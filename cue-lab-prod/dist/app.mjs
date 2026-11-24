@@ -374,7 +374,7 @@ const cueSkins={oak:{name:'Oak',price:0,aim:0,shaft:['#7a5230','#c99a62','#7a523
 // ball goes. The best cue reaches 65 cm, so longer pots still need judgement.
 // Every cue gets the full aim line and ghost ball; tiers differ only in how far
 // the object-ball line reaches towards the pocket.
-const AIM_REACH=[Infinity,Infinity,Infinity],OBJECT_LINE=[10,20,65],DEFLECT_LINE=[6,11,18],TOP_AIM=OBJECT_LINE.length-1;
+const AIM_REACH=[Infinity,Infinity,Infinity],OBJECT_LINE=[10,32.5,65],DEFLECT_LINE=[6,11,18],TOP_AIM=OBJECT_LINE.length-1;
 let ownedCues=['oak'];try{ownedCues=JSON.parse(localStorage.getItem('cue-lab-owned')||'["oak"]');}catch{}
 // Production build: cues are unlocked only by purchase.
 const unlockAllCues=false;
