@@ -84,11 +84,14 @@ export function chooseShot(state,match,{random=Math.random,onProgress=()=>{}}={}
  // Pick among different legal target balls before picking a comparable route.
  const targets=[...new Set(viable.map(c=>c.ball))],target=targets[Math.floor(random()*targets.length)];
  const options=viable.filter(c=>c.ball===target),chosen=options[Math.floor(random()*options.length)]||best;
- // Execution. Pot attempts (banks included) succeed about 8 in 10 for the
+ // Execution. Straight pot attempts succeed about 8 in 10 for the
  // professional, 5.5 in 10 for intermediate and 3.5 in 10 for a beginner. A
  // professional must also lose the table at least twice in a frame before
  // taking the winning shot. A miss is a real near-miss found by simulation.
- const accuracy=pro?.8:medium?.55:.35,graceLeft=pro&&!match.watch&&(match.cpuLost||0)<2&&chosen.wins;
+ // Bank pots (off a cushion) are harder: 5 in 10 for the professional, 3.5
+ // for intermediate, 2 for a beginner.
+ const bank=!!chosen.rail&&!chosen.contact;
+ const accuracy=bank?(pro?.5:medium?.35:.2):(pro?.8:medium?.55:.35),graceLeft=pro&&!match.watch&&(match.cpuLost||0)<2&&chosen.wins;
  // Success is set by accuracy alone: a clean shot is played exactly as planned
  // (good pots often have a tiny margin, so extra wobble would skew the rates).
  const clean=!graceLeft&&random()<accuracy;
