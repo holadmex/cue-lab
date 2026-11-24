@@ -19,7 +19,7 @@ export function checkMove(d){
  const allowed=new Set(['n','angle','power','top','side','cue','end','kind','call']);
  for(const k of Object.keys(d))if(!allowed.has(k))return false;
  if(!num(d.n,0,1e6))return false;
- if(!['shot','choice','resign'].includes(d.kind))return false;
+ if(!['shot','aim','choice','resign'].includes(d.kind))return false;
  if(d.angle!==undefined&&!num(d.angle,-720,720))return false;
  if(d.power!==undefined&&!num(d.power,0,100))return false;
  if(d.top!==undefined&&!num(d.top,-2,2))return false;
@@ -28,7 +28,7 @@ export function checkMove(d){
  if(d.cue!==undefined&&!point(d.cue))return false;
  if(d.end!==undefined){if(!Array.isArray(d.end)||d.end.length>23)return false;for(const b of d.end)if(!point(b)||!num(b.id,0,22)||typeof b.active!=='boolean')return false;}
  if(d.call!==undefined&&!(typeof d.call==='string'&&d.call.length<=24&&/^[a-z0-9:_-]*$/i.test(d.call)))return false;
- if(d.kind==='shot'&&!(num(d.angle,-720,720)&&num(d.power,0,100)&&point(d.cue)))return false;
+ if((d.kind==='shot'||d.kind==='aim')&&!(num(d.angle,-720,720)&&num(d.power,0,100)&&point(d.cue)))return false;
  return true;
 }
 

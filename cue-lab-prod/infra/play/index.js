@@ -25,6 +25,7 @@ const { ApiGatewayManagementApiClient, PostToConnectionCommand, DeleteConnection
 const db = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 const TABLE = process.env.TABLE;
 const ROOM_SECONDS = 2 * 60 * 60;
+const JOIN_SECONDS = 10 * 60;     // a code can be used to join for 10 minutes
 const MAX_MESSAGE = 4096;          // bytes per incoming frame
 const MAX_MOVE = 3000;             // bytes of game data relayed per move
 const MAX_BAD_JOINS = 8;           // wrong codes before the connection is closed
@@ -121,7 +122,7 @@ function validMove(d) {
   for (const k of Object.keys(d)) if (!allowed.has(k)) return false;
   const num = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
   if (!num(d.n, 0, 1e6)) return false;
-  if (d.kind !== undefined && !['shot', 'placement', 'choice', 'resign'].includes(d.kind)) return false;
+  if (d.kind !== undefined && !['shot', 'aim', 'placement', 'choice', 'resign'].includes(d.kind)) return false;
   if (d.angle !== undefined && !num(d.angle, -720, 720)) return false;
   if (d.power !== undefined && !num(d.power, 0, 100)) return false;
   if (d.top !== undefined && !num(d.top, -2, 2)) return false;
@@ -168,9 +169,9 @@ exports.handler = async (event) => {
         for (let i = 0; i < 5; i++) {
           const code = newCode();
           try {
-            await db.send(new PutCommand({ TableName: TABLE, Item: { pk: 'r#' + code, host: me, hostSub: sub, hostName: cleanName(ctx.authorizer?.name), game: m.game, ttl: now() + ROOM_SECONDS }, ConditionExpression: 'attribute_not_exists(pk)' }));
+            await db.send(new PutCommand({ TableName: TABLE, Item: { pk: 'r#' + code, host: me, hostSub: sub, joinBy: now() + JOIN_SECONDS, hostName: cleanName(ctx.authorizer?.name), game: m.game, ttl: now() + ROOM_SECONDS }, ConditionExpression: 'attribute_not_exists(pk)' }));
             await db.send(new PutCommand({ TableName: TABLE, Item: { pk: 'c#' + me, room: code, role: 'host', ttl: now() + ROOM_SECONDS } }));
-            await reply({ t: 'created', code, game: m.game, expires: ROOM_SECONDS });
+            await reply({ t: 'created', code, game: m.game, expires: JOIN_SECONDS });
             return { statusCode: 200 };
           } catch (e) { if (e.name !== 'ConditionalCheckFailedException') throw e; }
         }
@@ -193,11 +194,16 @@ exports.handler = async (event) => {
           room = (await db.send(new UpdateCommand({
             TableName: TABLE, Key: { pk: 'r#' + code },
             UpdateExpression: 'SET guest = :g, guestSub = :s, guestName = :n',
-            ConditionExpression: 'attribute_exists(pk) AND attribute_not_exists(guestSub) AND hostSub <> :s AND #t > :now',
+            ConditionExpression: 'attribute_exists(pk) AND attribute_not_exists(guestSub) AND hostSub <> :s AND joinBy > :now AND #t > :now',
             ExpressionAttributeNames: { '#t': 'ttl' }, ExpressionAttributeValues: { ':g': me, ':s': sub, ':n': name, ':now': now() },
             ReturnValues: 'ALL_NEW',
           }))).Attributes;
-        } catch (e) { if (e.name === 'ConditionalCheckFailedException') { await fail('not_found'); break; } throw e; }
+        } catch (e) {
+          if (e.name !== 'ConditionalCheckFailedException') throw e;
+          const r = await get('r#' + code);
+          if (r && !r.guestSub && r.joinBy <= now()) { await reply({ t: 'error', e: 'expired' }); break; }
+          await fail('not_found'); break;
+        }
         await db.send(new PutCommand({ TableName: TABLE, Item: { pk: 'c#' + me, room: code, role: 'guest', ttl: room.ttl } }));
         await reply({ t: 'joined', code, game: room.game, opponent: room.hostName, you: 'guest' });
         if (room.host) await send(ctx, room.host, { t: 'opponent', name, you: 'host' });
@@ -231,7 +237,8 @@ exports.handler = async (event) => {
         const peerRole = link.role === 'host' ? 'guest' : 'host';
         if (!room[peerRole + 'Sub']) { await reply({ t: 'error', e: 'no_opponent' }); break; }
         // Delivered now, or held until the other player comes back.
-        if (!room[peerRole] || !(await send(ctx, room[peerRole], { t: 'move', d: m.d }))) {
+        const live = room[peerRole] && (await send(ctx, room[peerRole], { t: 'move', d: m.d }));
+        if (!live && m.d.kind !== 'aim') { // aim previews are not worth keeping
           await db.send(new UpdateCommand({
             TableName: TABLE, Key: { pk: 'r#' + link.room },
             UpdateExpression: `SET held_${peerRole} = list_append(if_not_exists(held_${peerRole}, :e), :d)`,

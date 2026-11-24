@@ -379,3 +379,28 @@ body.offline .needs-net::after{content:"🔒";position:absolute;top:6px;right:8p
 #offlineNote{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:20;margin:0;background:#0c1725f0;border:1px solid #f0c66a;color:#ffe3a3;padding:8px 16px;border-radius:999px;font-size:12px;width:max-content;max-width:92%;text-align:center}
 #profileDialog.required #profileStatus{color:#ffe3a3;font-size:13px;font-weight:600}
 .online-code{-webkit-user-select:text;user-select:text;cursor:copy}#onlineCopy{border-radius:999px;border:1px solid #3a516b;background:#172a40;color:#fff;padding:7px 14px;font-weight:700}
+
+/* ---- Match header: both players centred, clear turn indicator ---- */
+body.in-match header{position:relative}
+body.in-match #matchHUD{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:12px;z-index:2}
+body.in-match .header-status{max-width:calc(50% - 260px);flex:0 1 auto!important;margin-right:auto}
+#matchHUD .player{display:grid!important;grid-template-columns:auto 1fr;grid-template-rows:auto auto;align-items:center;column-gap:7px;row-gap:0;width:168px;min-width:0;height:38px;padding:2px 9px;border:1.5px solid #34506a;border-radius:12px;background:#0f1d2ccc;text-align:left;box-shadow:none;opacity:.5;transition:opacity .25s,border-color .25s,box-shadow .25s,background .25s;overflow:hidden}
+#matchHUD #profileButton{display:contents}
+#matchHUD .player .avatar{grid-row:1/3;grid-column:1;width:30px;height:30px}
+#matchHUD .player b{grid-column:2;grid-row:1;font-size:12px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#e9f2f8;margin:0}
+#matchHUD #humanBalls,#matchHUD #cpuBalls{grid-column:2;grid-row:2;min-width:0;overflow:hidden;white-space:nowrap;line-height:1}
+#matchHUD .player small{font-size:9px;color:#9fb6c8}
+/* mirror the right-hand card: avatar on the outside */
+#matchHUD #cpuHUD{grid-template-columns:1fr auto;text-align:right}
+#matchHUD #cpuHUD .avatar{grid-column:2}
+#matchHUD #cpuHUD b,#matchHUD #cpuBalls{grid-column:1}
+#matchHUD #cpuBalls{justify-content:flex-end}
+/* whose turn */
+#matchHUD .player.active{opacity:1;border-color:#ffd36b;background:linear-gradient(180deg,#3a2e0e,#1b1708);box-shadow:0 0 0 1px #ffd36b55,0 0 14px #ffc94080;animation:turnGlow 1.6s ease-in-out infinite}
+#matchHUD .player.active b{color:#ffe08a}
+#matchHUD .player.active .avatar{box-shadow:0 0 0 2px #ffd36b}
+@keyframes turnGlow{50%{box-shadow:0 0 0 1px #ffd36b88,0 0 22px #ffc940bb}}
+#shotClock::before{content:"";position:absolute;top:50%;width:0;height:0;border:6px solid transparent;transform:translateY(-50%);opacity:0;transition:opacity .2s}
+#shotClock.to-left::before{left:-11px;border-right-color:#ffd36b;opacity:1}
+#shotClock.to-right::before{right:-11px;border-left-color:#ffd36b;opacity:1}
+@media(max-width:760px){#matchHUD .player{width:138px}body.in-match .header-status{max-width:calc(50% - 215px)}}
