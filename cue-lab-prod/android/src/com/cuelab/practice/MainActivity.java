@@ -1,0 +1,184 @@
+package com.cuelab.practice;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.net.Uri;
+import android.webkit.ValueCallback;
+import android.app.AlertDialog;
+import android.os.Bundle;
+import android.view.View;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebChromeClient;
+import android.webkit.ConsoleMessage;
+import android.util.Log;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.webkit.JavascriptInterface;
+import org.json.JSONArray;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Collections;
+
+public final class MainActivity extends Activity {
+    private WebView game;
+    private ValueCallback<Uri[]> photoCallback;
+    private static final String HOST = "appassets.androidplatform.net";
+    // Invite links: https://cuelab.holadmex.online/j/CODE. The code is checked
+    // against the strict 8-character format here, before it reaches the page.
+    private static final java.util.regex.Pattern JOIN_CODE = java.util.regex.Pattern.compile("[A-HJ-NP-Z2-9]{8}");
+    private String pendingJoin;
+    private boolean pageReady;
+    private void readJoin(Intent intent) {
+        if (intent == null || intent.getData() == null) return;
+        Uri link = intent.getData();
+        if (!"https".equals(link.getScheme()) || !"cuelab.holadmex.online".equals(link.getHost())) return;
+        String path = link.getPath();
+        if (path == null || !path.startsWith("/j/")) return;
+        String code = path.substring(3).toUpperCase(java.util.Locale.ROOT);
+        if (!JOIN_CODE.matcher(code).matches()) return;
+        pendingJoin = code;
+        deliverJoin();
+    }
+    private void deliverJoin() {
+        if (pendingJoin == null || !pageReady || game == null) return;
+        String code = pendingJoin; pendingJoin = null;
+        game.evaluateJavascript("window.cueLabJoin&&window.cueLabJoin('" + code + "')", null);
+    }
+    @Override protected void onNewIntent(Intent intent) { super.onNewIntent(intent); setIntent(intent); readJoin(intent); }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request == 41 && photoCallback != null) {
+            photoCallback.onReceiveValue(result == RESULT_OK && data != null && data.getData() != null ? new Uri[]{data.getData()} : null);
+            photoCallback = null;
+        }
+    }
+    @Override public void onCreate(Bundle state) {
+        super.onCreate(state);
+        game = new WebView(this);
+        game.setKeepScreenOn(true);
+        game.setBackgroundColor(0xff0c1520);
+        game.getSettings().setJavaScriptEnabled(true);
+        game.getSettings().setDomStorageEnabled(true);
+        game.getSettings().setAllowFileAccess(false);
+        game.getSettings().setAllowContentAccess(true);
+        game.getSettings().setMediaPlaybackRequiresUserGesture(true);
+        game.setWebViewClient(new WebViewClient() {
+            @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                String path = request.getUrl().getPath();
+                if ("https".equals(request.getUrl().getScheme()) && HOST.equals(request.getUrl().getHost()) && path != null && path.startsWith("/assets/") && !path.contains("..")) {
+                    String name = path.substring(8);
+                    String mime = name.endsWith(".html") ? "text/html" : name.endsWith(".css") ? "text/css" : name.endsWith(".mjs") || name.endsWith(".js") ? "text/javascript" : name.endsWith(".svg") ? "image/svg+xml" : name.endsWith(".mp4") ? "video/mp4" : name.endsWith(".mp3") ? "audio/mpeg" : "application/octet-stream";
+                    try {
+                        if (name.endsWith(".mp4")) {
+                            byte[] bytes;
+                            try (InputStream in = getAssets().open(name); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+                                byte[] buffer = new byte[32768]; int count;
+                                while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+                                bytes = out.toByteArray();
+                            }
+                            int start = 0, end = bytes.length - 1;
+                            String range = request.getRequestHeaders().get("Range");
+                            if (range == null) range = request.getRequestHeaders().get("range");
+                            boolean partial = range != null && range.matches("bytes=\\d+-\\d*");
+                            if (partial) {
+                                String[] parts = range.substring(6).split("-", -1);
+                                try { start = Integer.parseInt(parts[0]); if (!parts[1].isEmpty()) end = Math.min(end, Integer.parseInt(parts[1])); }
+                                catch (NumberFormatException invalid) { partial = false; start = 0; end = bytes.length - 1; }
+                            }
+                            Map<String, String> headers = new HashMap<>(); headers.put("Accept-Ranges", "bytes");
+                            if (start > end || start >= bytes.length) {
+                                headers.put("Content-Range", "bytes */" + bytes.length);
+                                return new WebResourceResponse(mime, null, 416, "Range Not Satisfiable", headers, new ByteArrayInputStream(new byte[0]));
+                            }
+                            headers.put("Content-Length", String.valueOf(end - start + 1));
+                            if (partial) headers.put("Content-Range", "bytes " + start + "-" + end + "/" + bytes.length);
+                            return new WebResourceResponse(mime, null, partial ? 206 : 200, partial ? "Partial Content" : "OK", headers, new ByteArrayInputStream(bytes, start, end - start + 1));
+                        }
+                        return new WebResourceResponse(mime, "UTF-8", 200, "OK", Collections.singletonMap("Cache-Control", "no-store"), getAssets().open(name));
+                    } catch (IOException ignored) { }
+                }
+                return new WebResourceResponse("text/plain", "UTF-8", 404, "Not Found", Collections.emptyMap(), new ByteArrayInputStream(new byte[0]));
+            }
+            @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                return !HOST.equals(request.getUrl().getHost()) || !"https".equals(request.getUrl().getScheme());
+            }
+            @Override public void onPageFinished(WebView view, String url) {
+                view.evaluateJavascript("document.getElementById('fullscreen').hidden=true;", null);
+                pageReady = true; deliverJoin();
+                Log.i("CueLab", "Bundled practice page loaded");
+            }
+        });
+        game.setWebChromeClient(new WebChromeClient() {
+            @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                if (photoCallback != null) photoCallback.onReceiveValue(null);
+                photoCallback = callback;
+                Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                picker.addCategory(Intent.CATEGORY_OPENABLE); picker.setType("image/*");
+                try { startActivityForResult(picker, 41); }
+                catch (Exception error) { photoCallback.onReceiveValue(null); photoCallback = null; }
+                return true;
+            }
+
+            @Override public boolean onConsoleMessage(ConsoleMessage message) {
+                if (message.messageLevel() == ConsoleMessage.MessageLevel.ERROR) Log.e("CueLab", "Web error: " + message.message() + " line " + message.lineNumber());
+                return true;
+            }
+        });
+        // Android WebView ignores navigator.vibrate, so turn alerts use this bridge.
+        game.addJavascriptInterface(new Object() {
+            @JavascriptInterface public void vibrate(String pattern) {
+                try {
+                    Vibrator vibrator = (Vibrator) getSystemService(VIBRATOR_SERVICE);
+                    if (vibrator == null || !vibrator.hasVibrator()) return;
+                    JSONArray steps = new JSONArray(pattern);
+                    int count = Math.min(steps.length(), 9);
+                    long[] timings = new long[count + 1];
+                    for (int i = 0; i < count; i++) timings[i + 1] = Math.max(0, Math.min(400, steps.getLong(i)));
+                    vibrator.vibrate(VibrationEffect.createWaveform(timings, -1));
+                } catch (Exception ignored) { }
+            }
+            // Share an invite through Android's share sheet: short plain text only.
+            @JavascriptInterface public void share(final String text) {
+                if (text == null || text.length() > 400) return;
+                runOnUiThread(new Runnable() { public void run() {
+                    Intent send = new Intent(Intent.ACTION_SEND);
+                    send.setType("text/plain");
+                    send.putExtra(Intent.EXTRA_TEXT, text);
+                    try { startActivity(Intent.createChooser(send, "Invite a friend")); } catch (Exception ignored) { }
+                }});
+            }
+        }, "CueLabNative");
+        setContentView(game);
+        hideBars();
+        game.loadUrl("https://" + HOST + "/assets/index.html");
+        readJoin(getIntent());
+    }
+    private void hideBars() {
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController controls = getWindow().getInsetsController();
+            if (controls != null) {
+                controls.hide(WindowInsets.Type.systemBars());
+                controls.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            }
+        } else {
+            getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+        }
+    }
+    @Override public void onWindowFocusChanged(boolean focus) { super.onWindowFocusChanged(focus); if (focus) hideBars(); }
+    @Override public void onBackPressed() {
+        new AlertDialog.Builder(this).setTitle("Leave practice?").setMessage("This table will reset when you reopen Cue Lab.").setNegativeButton("Keep playing", new android.content.DialogInterface.OnClickListener() { public void onClick(android.content.DialogInterface d, int w) { hideBars(); } }).setPositiveButton("Exit", new android.content.DialogInterface.OnClickListener() { public void onClick(android.content.DialogInterface d, int w) { finish(); } }).show();
+    }
+    @Override protected void onPause() { super.onPause(); game.onPause(); }
+    @Override protected void onResume() { super.onResume(); if (game != null) game.onResume(); }
+    @Override protected void onDestroy() { if (game != null) game.destroy(); super.onDestroy(); }
+}

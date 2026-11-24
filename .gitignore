@@ -1,0 +1,44 @@
+# Only the two Cue Lab app folders are tracked. Everything else in this
+# workspace (toolchain, signing keys, research captures) stays local.
+/*
+!/.gitignore
+!/README.md
+!/cue-lab-prod/
+!/cue-lab-local/
+
+# Build outputs and releases (rebuilt by android/build.py)
+**/android/build/
+**/releases/
+*.apk
+*.aab
+*.idsig
+
+# Tutorial recording work files and generated videos (rebuilt by qa/ pipeline)
+**/tutorial-work/
+**/dist/tutorials/*.mp4
+
+# QA screenshots and screen recordings
+**/qa/**/*.png
+**/qa/**/*.mp4
+**/qa/reference/
+
+# Never publish: third-party reference audio kept for local testing only
+cue-lab-local/dist/audio/pocket.mp3
+
+# Infra build artefacts
+**/infra/play.zip
+**/infra/.play-hash
+
+# Secrets and local environment (defence in depth; none live in these folders)
+*.jks
+*.keystore
+*password*.txt
+.env
+.env.*
+*.pem
+*credentials*
+node_modules/
+.DS_Store
+
+# Local config from other tools
+**/.openai/

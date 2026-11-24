@@ -1,0 +1,7 @@
+android/build/
+releases/
+qa/*.png
+
+demo/frames/
+demo/encode.log
+demo/phone-raw.mp4

@@ -1,0 +1,614 @@
+import {mirrorBank} from './bank-geometry.mjs';
+import {paintBall,paintShadow,ballColour,ballIconURL,poolColours} from './ball-render.mjs';
+import {difficultyNames,gameNames,makeRack,colourNames,snookerSpots,respotColours,inD} from './games.mjs';
+import {liveObjectPath} from './guide.mjs';
+import {bankOutcome,pocketNames} from './bank-target.mjs';
+import {createMatch,resolveShot,legalTargets} from './match.mjs';
+import {AVATAR_IDS,setAvatar,avatarSVG} from './avatars.mjs';
+import * as eco from './economy.mjs';
+import {OnlineLink,INVITE_BASE,validCode,normaliseCode,cleanName as cleanOnlineName} from './online.mjs';
+// Cue unlocks, trials and ad pacing (see economy.mjs). var: used during start-up.
+var wallet;try{wallet=eco.loadWallet(localStorage);}catch{wallet=eco.newWallet();}
+function saveWallet(){try{eco.saveWallet(localStorage,wallet);}catch{}}
+import {cueCardArt,menuSceneSVG} from './figures.mjs';
+import {initSound,unlockAudio,playShotEvent,playClockTick,playTurnCue,playCelebration,playConsolation} from './sound.mjs';
+import {dragAim,contactPlan,wrapAngle} from './coaching.mjs';
+import {W,H,R,pockets,cushions,jawOutlines,pocketShape,pocketScale,cornerHole,sideHole,clamp,simulate,setTableProfile} from './physics.mjs';
+const $=id=>document.getElementById(id),canvas=$('table');let ctx=canvas.getContext('2d');let S=3.8,OX=(1040-W*S)/2,OY=(550-H*S)/2;const colors=poolColours;let gameType='eight',boardSize='full',nextBreaker='human',beforeShotState=null,shotTime=0;try{boardSize=localStorage.getItem('cue-lab-size')||'full';nextBreaker=localStorage.getItem('cue-lab-next-breaker')||'human';}catch{}
+let opponentName="Alex",pickingCoach=false,bankRouteCache=null;
+let cloth="teal";try{cloth=localStorage.getItem("cue-lab-cloth")||"teal";}catch{}
+const cloths={teal:["#217582","#246e7b","#1a5a69"],grass:["#398c42","#327c38","#25632d"],baize:["#21613f","#1b5637","#12452a"],blue:["#277eaf","#236e9c","#195780"],red:["#9a2a32","#87232b","#6c1a21"]};
+let match=null,thinking=false,planner=null,job=0,cpuTimer=0,bank=false;
+let editing=false,selectedBall=null,charging=false,chargeStart=0,chargeOld=0,aimStart=null,aimInitial=0,strikeUntil=0,coachAngle=-2.6,showCorrection=false;
+let cue,objects,angle=0,power=60,top=0,side=0,playing=false,prediction,display=null,shots=0,total=15,undo=null,drag=null,guide=true,measure=false,move=false,ring=40,raf=0,calcTimer=0;
+const xy=(x,y)=>[OX+x*S,OY+y*S];// The match status already shows referee messages; never repeat them as a toast.
+const toast=s=>$('toast').textContent=(match&&s===match.message)||/^(Target: .*pull to)/.test(s)?'':s;
+function active(){return objects.filter(b=>b.active!==false);}
+function current(){return {cue:{...cue},objects:structuredClone(objects),angle,power,top,side,game:gameType};}
+function sync(){canvas.setAttribute('aria-label',`Pool table. Cue ball at ${cue.x.toFixed(1)}, ${cue.y.toFixed(1)} cm. ${active().length} object balls remaining. Drag the cloth to aim.`);for(const [k,v] of Object.entries({power,top,side}))$(k).value=v;$('powerOut').textContent=Math.round(power)+'%';document.querySelector('.power-track').style.setProperty('--pull',charging?power/100:0);for(const k of ['top','side'])$(k+'Out').textContent=(k==='top'?top:side).toFixed(2)+' cm';$('score').textContent=(total-active().length)+' / '+total;$('shots').textContent=shots;$('undo').disabled=!undo||playing||duel();drawSpin();syncMatch();}
+function preview(){clearTimeout(calcTimer);if(playing)return;prediction=simulate(current());syncBankTarget();sync();if(measure)refreshCoach(false);draw();}
+// Coalesce drag/aim updates: at most one shot simulation per animation frame.
+let previewFrame=0;function schedule(){if(previewFrame)return;previewFrame=requestAnimationFrame(()=>{previewFrame=0;preview();});}
+function snapshot(){return {cue:{...cue},objects:structuredClone(objects),angle,power,top,side,shots,total,match:match?.solo?structuredClone(match):undefined};}
+function newTable(kind){stopClock();toast('');gameType=kind==='empty'?gameType:kind==='snooker'?'snooker':kind==='nine'?'nine':'eight';setTableProfile(gameType);S=965.2/W;OX=(1040-W*S)/2;OY=(550-H*S)/2;applyBoardSize();measure=false;pickingCoach=false;showCorrection=false;$('spinPanel').hidden=$('measurePanel').hidden=true;$('measure').classList.remove('active');$('measure').setAttribute('aria-pressed','false');$('matchResult').close();cancelPlanning();match=null;document.body.classList.remove('in-match');setBank(false,false);cancelAnimationFrame(raf);playing=false;setLocked(false);undo=null;shots=0;top=side=0;cue={x:W*.23,y:H/2,id:0};objects=[];power=60;angle=0;editing=false;document.body.classList.remove('editing');$('creatorTray').hidden=true;move=false;$('move').classList.remove('active');$('move').setAttribute('aria-pressed','false');
+ if(kind==='empty'){objects=[];total=0;power=40;$('mode').textContent='CLEAR TABLE';}
+ else{const rack=makeRack(gameType);cue=rack.cue;objects=rack.objects;total=objects.length;$('mode').textContent=gameNames[gameType].toUpperCase()+' PRACTICE';match=createMatch('easy',gameType,'human');match.solo=true;match.ballInHand=false;match.message=gameType==='snooker'?'Break off · Red on':'Your break';}
+ display=null;populateCoach();preview();if(kind==='empty')enterCreator();}
+// Object-ball direction from the shot simulation, so the guide includes throw.
+function predictedDirection(id){if(!prediction)return null;prediction.dirs??={};if(id in prediction.dirs)return prediction.dirs[id];let dir=null;const first=prediction.events.find(e=>e.type==='contact'&&e.balls.includes(0));const crowded=first&&prediction.events.some(e=>e.type==='contact'&&e!==first&&e.balls.includes(id)&&e.t<first.t+.08);if(first&&first.balls.includes(id)&&!crowded){const i=prediction.frames[0].balls.findIndex(b=>b.id===id),o=prediction.frames[0].balls[i];for(const f of prediction.frames){if(f.t<first.t)continue;const b=f.balls[i];if(!b.active)break;if(Math.hypot(b.x-o.x,b.y-o.y)>2.5){dir=[b.x-o.x,b.y-o.y];break;}}}prediction.dirs[id]=dir;return dir;}
+const POT_ANIM=.6;
+// Centre and drawn radius of each pocket hole (matches the drop line in physics).
+function holeCentre(i){const [px,py]=pockets[i],hole=cornerHole();if(px===W/2){const side=sideHole();return {x:px,y:py===0?-side.depth:H+side.depth,r:side.draw};}return {x:px===0?-hole.offset:W+hole.offset,y:py===0?-hole.offset:H+hole.offset,r:hole.draw};}
+// A practice rack runs the same referee as 1 on 1 ("solo"): rules, what is on,
+// fouls and nominations apply, but the table always comes back to the player.
+const duel=()=>!!match&&!match.solo;
+function soloOn(){if(match.game==='snooker')return match.phase==='red'?'Red on':match.phase==='colour'?(match.nomination?colourNames[match.nomination]+' on':'Colour on · nominate'):colourNames[match.clearance]+' on';if(match.game==='nine')return 'On: '+(legalTargets(match,objects)[0]??'—');return match.groups?'You are '+match.groups.human:'Open table';}
+function soloReferee(){if(!match?.solo)return;const foul=match.foul,before=match.turn;match.turn='human';if(foul){match.freeBallAvailable=false;match.freeBall=null;}match.pushChoice=match.foulChoice=false;match.pushOutAvailable=false;match.pushOut=false;match.miss=false;
+ if(match.game==='snooker'&&before!=='human'){match.nomination=null;match.freeBall=null;}
+ const brk=match.game==='snooker'&&match.breakScore?` · break ${match.breakScore}`:'';
+ if(match.winner){match.message=match.winner==='human'?(match.game==='snooker'?`Frame complete · ${match.scores.human} points`:'Rack cleared!'):`Rack lost${foul?': '+foul:''}`;return;}
+ match.message=(foul?`Foul: ${foul}. `:'')+soloOn()+brk;}
+const soloKind=g=>g==='eight'?'rack':g;
+// Fine-tune a geometric aim (within ±1.5°) so the shot actually pots under the
+// physics, which includes small cut and spin throw. Falls back to geometry.
+function refineAim(base,ball,pocket){const state=current();for(let k=0;k<=60;k++){const a=base+(k%2?1:-1)*Math.ceil(k/2)*.05,r=simulate({...state,angle:a,record:false});if(r.end[0].active&&r.events.some(e=>e.type==='pot'&&e.ball===ball&&e.pocket===pocket))return a;}return base;}
+// TCP: the contact point that actually pots under the physics (throw included),
+// found by refining the geometric aim and reading where the cue ball meets the ball.
+let correctionAngle=null;
+function trueContact(b,pocket){const p=contactPlan(cue,b,pocket);if(!p)return null;const a=refineAim(p.aim,b.id,pocket)*Math.PI/180,dx=Math.cos(a),dy=Math.sin(a),vx=b.x-cue.x,vy=b.y-cue.y,t=vx*dx+vy*dy,cross=vx*dy-vy*dx;if(t<=0||Math.abs(cross)>=2*R)return p.correct;const near=t-Math.sqrt(4*R*R-cross*cross);return Math.atan2(cue.y+dy*near-b.y,cue.x+dx*near-b.x);}
+// Object-ball guide: the simulated path from first contact, cut at the cue's
+// length, the first cushion, another ball, or the pocket it drops into.
+// Guide lengths are defined for a full-size snooker table (356.9 cm) and scale
+// with the table in play, so a cue's guide looks the same on every table.
+const SNOOKER_LENGTH=356.9,guideScale=(len=W)=>len/SNOOKER_LENGTH,GUIDE_WORD=['short','medium','long'];
+function objectGuidePath(id,L){if(!prediction)return null;const ev=prediction.events,first=ev.find(e=>e.type==='contact'&&e.balls.includes(0));if(!first||!first.balls.includes(id))return null;
+ const stop=Math.min(ev.find(e=>e.type==='rail'&&e.ball===id&&e.t>first.t)?.t??Infinity,ev.find(e=>e.type==='contact'&&e!==first&&e.balls.includes(id)&&e.t>first.t)?.t??Infinity);
+ const i=prediction.frames[0].balls.findIndex(b=>b.id===id);if(i<0)return null;const pts=[];let len=0,prev=null;
+ for(const f of prediction.frames){if(f.t<first.t)continue;const b=f.balls[i];if(!b.active){if(b.pocket!==undefined&&isFinite(L)===false)pts.push([...pockets[b.pocket]]);break;}const pt=[b.x,b.y];
+  if(prev){const dl=Math.hypot(pt[0]-prev[0],pt[1]-prev[1]);if(len+dl>L){const r=(L-len)/(dl||1);pts.push([prev[0]+(pt[0]-prev[0])*r,prev[1]+(pt[1]-prev[1])*r]);break;}len+=dl;}
+  pts.push(pt);prev=pt;if(f.t>=stop)break;}
+ return pts.length>1?pts:null;}
+function blendQuat(a,b,t){if(!a||!b)return a||b;const d=a[0]*b[0]+a[1]*b[1]+a[2]*b[2]+a[3]*b[3],sg=d<0?-1:1,q=a.map((v,i)=>v+(sg*b[i]-v)*t),n=Math.hypot(...q)||1;return q.map(v=>v/n);}
+function circle(x,y,r,fill,stroke){ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);if(fill){ctx.fillStyle=fill;ctx.fill();}if(stroke){ctx.strokeStyle=stroke;ctx.stroke();}}
+function ballDraw(b,ghost=false){const [x,y]=xy(b.x,b.y),r=R*S;if(b.active===false){if(playing&&b.potTime!==undefined){const age=shotTime-b.potTime;if(age>=0&&age<POT_ANIM){
+ // As in a real pocket: the ball runs into the cup, knocks against the far
+ // leather and rattles to a stop, then drops out of sight.
+ const h=holeCentre(b.pocket),dx=b.x-h.x,dy=b.y-h.y,d=Math.hypot(dx,dy)||1,ux=dx/d,uy=dy/d,room=Math.max(.3,h.r-R*.95);
+ const entry=clamp(age/.07,0,1),reach=d+(room-d)*entry,swing=Math.exp(-4.5*age)*Math.cos(13*age),wob=Math.exp(-5*age)*Math.sin(17*age)*.35*room;
+ const px=h.x+ux*reach*swing-uy*wob,py=h.y+uy*reach*swing+ux*wob,sink=clamp((age-.38)/(POT_ANIM-.38),0,1),[qx,qy]=xy(px,py),rr=r*(1-.3*sink);
+ ctx.save();ctx.globalAlpha=1-sink;paintBall(ctx,b,qx,qy,rr,gameType==='snooker');ctx.globalAlpha=(1-sink)*(.25+.5*sink);circle(qx,qy,rr,'#000');ctx.restore();}}return;}if(ghost){ctx.save();ctx.lineWidth=1.8;circle(x,y,r*.62,'#e7f4fa18','#f4fbffbb');circle(x,y,1.7,'#ffffffbb');ctx.restore();return;}paintBall(ctx,b,x,y,r,gameType==='snooker');}
+function line(a,b,color,width=3){ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle=color;ctx.lineWidth=width;ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.stroke();}
+function aimHit(){const a=angle*Math.PI/180,dx=Math.cos(a),dy=Math.sin(a);let d=1000,hit=null;for(const b of active()){const vx=b.x-cue.x,vy=b.y-cue.y,t=vx*dx+vy*dy,cross=vx*dy-vy*dx;if(t>0&&Math.abs(cross)<2*R){const near=t-Math.sqrt(4*R*R-cross*cross);if(near>0&&near<d){d=near;hit=b;}}}for(const [q,v,lo,hi] of [[cue.x,dx,R,W-R],[cue.y,dy,R,H-R]]){if(Math.abs(v)>.00001){const t=((v>0?hi:lo)-q)/v;if(t<d){d=t;hit=null;}}}return {x:cue.x+dx*d,y:cue.y+dy*d,hit};}
+// Render at the phone's real pixel density; the 1040×550 layout is logical.
+function renderQuality(){const b=canvas.getBoundingClientRect(),rot=matchMedia('(orientation:portrait)').matches,cw=rot?b.height:b.width,ch=rot?b.width:b.height,scale=Math.min(cw/1040,ch/550)||1;return clamp(Math.round(scale*(window.devicePixelRatio||1)*4)/4,1,3.5);}
+let tableCache=null;
+function tableLayer(q){const key=[q,cloth,gameType,W,H,S,OX,OY].join('|');if(tableCache?.key===key)return tableCache.canvas;const c=tableCache?.canvas||document.createElement('canvas');c.width=Math.round(1040*q);c.height=Math.round(550*q);const main=ctx;ctx=c.getContext('2d');ctx.setTransform(q,0,0,q,0,0);ctx.clearRect(0,0,1040,550);try{paintTable();}finally{ctx=main;}tableCache={key,canvas:c};return c;}
+let clothNoise=null;
+function noisePattern(){if(clothNoise)return clothNoise;const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d'),img=g.createImageData(128,128);let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;for(let i=0;i<img.data.length;i+=4){const v=rnd()>.5?255:0;img.data[i]=img.data[i+1]=img.data[i+2]=v;img.data[i+3]=Math.floor(rnd()*14);}g.putImageData(img,0,0);clothNoise=c;return c;}
+// Cushions use the cloth's own diagonal gradient, a fixed step darker, so the
+// contrast between cushion and bed is the same at every pocket and corner.
+const shade=(hex,f)=>'#'+[1,3,5].map(i=>Math.round(parseInt(hex.slice(i,i+2),16)*f).toString(16).padStart(2,'0')).join('');
+function paintTable(){
+ const palette=cloths[cloth]||cloths.teal,TW=W*S,TH=H*S,k=pocketScale;
+ const rail=ctx.createLinearGradient(OX,OY,OX+TW,OY+TH);rail.addColorStop(0,shade(palette[0],.8));rail.addColorStop(.5,shade(palette[1],.8));rail.addColorStop(1,shade(palette[2],.8));
+ ctx.lineWidth=1;ctx.setLineDash([]);
+ // Walnut frame with a soft drop shadow and a polished bevel.
+ ctx.save();ctx.shadowBlur=22;ctx.shadowColor='#000b';ctx.shadowOffsetY=12;
+ const wood=ctx.createLinearGradient(0,OY-34,0,OY+TH+34);wood.addColorStop(0,'#6b3f22');wood.addColorStop(.08,'#4a2a17');wood.addColorStop(.5,'#3b2113');wood.addColorStop(.92,'#4a2a17');wood.addColorStop(1,'#2a170c');
+ ctx.fillStyle=wood;ctx.beginPath();ctx.roundRect(OX-34,OY-34,TW+68,TH+68,24);ctx.fill();ctx.restore();
+ ctx.save();ctx.beginPath();ctx.roundRect(OX-34,OY-34,TW+68,TH+68,24);ctx.clip();ctx.globalAlpha=.18;ctx.strokeStyle='#1c0e06';
+ let seed=11;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+ for(let n=0;n<46;n++){const y=OY-34+rnd()*(TH+68);ctx.lineWidth=.6+rnd()*1.4;ctx.beginPath();ctx.moveTo(OX-34,y);for(let x=OX-34;x<=OX+TW+34;x+=40)ctx.lineTo(x,y+Math.sin(x*.013+n)*2.2);ctx.stroke();}
+ ctx.restore();
+ ctx.lineWidth=2;ctx.strokeStyle='#a87a4f88';ctx.beginPath();ctx.roundRect(OX-33,OY-33,TW+66,TH+66,23);ctx.stroke();
+ ctx.lineWidth=1.5;ctx.strokeStyle='#1a0d0688';ctx.beginPath();ctx.roundRect(OX-15,OY-15,TW+30,TH+30,5);ctx.stroke();
+ // Cushion rubber band: cloth-covered, darker toward the wood.
+ ctx.fillStyle=rail;ctx.fillRect(OX-14,OY-14,TW+28,TH+28);
+ // Playing surface lit by a single lamp above the centre.
+ const felt=ctx.createLinearGradient(OX,OY,OX+TW,OY+TH);felt.addColorStop(0,palette[0]);felt.addColorStop(.5,palette[1]);felt.addColorStop(1,palette[2]);ctx.fillStyle=felt;ctx.fillRect(OX,OY,TW,TH);
+ const lamp=ctx.createRadialGradient(OX+TW/2,OY+TH/2,TH*.1,OX+TW/2,OY+TH/2,TW*.62);lamp.addColorStop(0,'rgba(255,255,240,.1)');lamp.addColorStop(.6,'rgba(255,255,240,.02)');lamp.addColorStop(1,'rgba(0,0,0,.1)');ctx.fillStyle=lamp;ctx.fillRect(OX,OY,TW,TH);
+ ctx.save();ctx.fillStyle=ctx.createPattern(noisePattern(),'repeat');ctx.fillRect(OX-14,OY-14,TW+28,TH+28);ctx.restore();
+ // Mother-of-pearl sights.
+ const sight=(x,y)=>{const g=ctx.createRadialGradient(x-.6,y-.6,0,x,y,3);g.addColorStop(0,'#fffaf0');g.addColorStop(.6,'#e2d6bd');g.addColorStop(1,'#9c8b6c');ctx.fillStyle=g;ctx.beginPath();ctx.ellipse(x,y,3.2,2.2,0,0,Math.PI*2);ctx.fill();};
+ for(let n=1;n<8;n++){if(n===4)continue;for(const y of [OY-24,OY+TH+24])sight(OX+n*TW/8,y);}for(let n=1;n<4;n++)for(const x of [OX-24,OX+TW+24])sight(x,OY+n*TH/4);
+ // Head string, one quarter of the table length from the left cushion.
+ line(xy(gameType==='snooker'?73.7:W/4,0),xy(gameType==='snooker'?73.7:W/4,H),'#d0e6df55',1.1);if(gameType==='snooker'){ctx.beginPath();ctx.arc(...xy(73.7,H/2),29.2*S,Math.PI/2,Math.PI*1.5);ctx.strokeStyle='#d0e6df88';ctx.lineWidth=1.1;ctx.stroke();for(const p of Object.values(snookerSpots()))circle(...xy(p.x,p.y),1.6,'#dde8ddcc');}
+ const {cornerMouth:C,cornerBack:B,cornerDepth:D,sideHalf:M,sideBack:T,sideDepth:Q}=pocketShape;
+ // Raised cushion strips sit behind the noses, leaving short cut facings.
+ for(let [ax,ay,bx,by] of cushions){
+  if(ay===by){ax-=.6*R;bx+=.6*R;}else if(ax===bx){ay-=.6*R;by+=.6*R;}
+  ctx.fillStyle=rail;
+  if(ay===by){const out=ay===0?-1:1;ctx.beginPath();ctx.moveTo(...xy(ax,ay));ctx.lineTo(...xy(bx,by));ctx.lineTo(...xy(bx+3,by+out*5));ctx.lineTo(...xy(ax-3,ay+out*5));ctx.closePath();ctx.fill();}
+  else if(ax===bx){const out=ax===0?-1:1;ctx.beginPath();ctx.moveTo(...xy(ax,ay));ctx.lineTo(...xy(bx,by));ctx.lineTo(...xy(bx+out*5,by+3));ctx.lineTo(...xy(ax+out*5,ay-3));ctx.closePath();ctx.fill();}
+ }
+ for(const [px,py] of pockets){
+  // Throat path in table coordinates: the same rounded jaw outline the balls hit.
+  {const outline=jawOutlines.find(o=>o.pocket===pockets.findIndex(p=>p[0]===px&&p[1]===py));ctx.beginPath();(outline?.points||[]).forEach(([x,y],i)=>{const [X,Y]=xy(x,y);i?ctx.lineTo(X,Y):ctx.moveTo(X,Y);});ctx.closePath();ctx.fillStyle=rail;ctx.fill();}
+  ctx.save();ctx.translate(...xy(px,py));ctx.scale(px===W?-1:1,py===H?-1:1);
+  // The drawn hole matches the physics: a ball disappears where its centre
+  // passes the slate edge, so the hole is only a little wider than a ball.
+  const middle=px===W/2,hole=cornerHole(),hx=middle?0:-hole.offset*S,hy=middle?-Q*.9*S:-hole.offset*S,hr=(middle?sideHole().draw:hole.draw)*S;
+  // Throat: the same rounded jaw outline the balls collide with.
+  const throat=ctx.createRadialGradient(hx,hy,hr*.8,hx,hy,hr*2.1);throat.addColorStop(0,'#050607');throat.addColorStop(.75,'rgba(5,6,7,0)');throat.addColorStop(1,'rgba(5,6,7,0)');ctx.fillStyle=throat;ctx.fill();
+  ctx.save();ctx.shadowColor='#000c';ctx.shadowBlur=5;ctx.beginPath();ctx.arc(hx,hy,hr+2.6,0,Math.PI*2);ctx.fillStyle='#24180f';ctx.fill();ctx.restore();
+  const well=ctx.createRadialGradient(hx-hr*.2,hy-hr*.2,1,hx,hy,hr);well.addColorStop(0,'#000');well.addColorStop(.75,'#030405');well.addColorStop(1,'#15110d');
+  ctx.beginPath();ctx.arc(hx,hy,hr,0,Math.PI*2);ctx.fillStyle=well;ctx.fill();ctx.lineWidth=1;ctx.strokeStyle='#ffffff14';ctx.stroke();
+  ctx.restore();
+ }
+ for(const [ax,ay,bx,by] of cushions){line(xy(ax,ay),xy(bx,by),'#00000055',3.2);line(xy(ax,ay),xy(bx,by),'#ffffff2a',.9);}
+}
+function draw(){const q=renderQuality(),cw=Math.round(1040*q);if(canvas.width!==cw){canvas.width=cw;canvas.height=Math.round(550*q);}ctx.setTransform(q,0,0,q,0,0);ctx.clearRect(0,0,1040,550);ctx.lineWidth=1;ctx.setLineDash([]);ctx.drawImage(tableLayer(q),0,0,1040,550);
+ ctx.save();ctx.beginPath();ctx.rect(OX-30,OY-30,W*S+60,H*S+60);ctx.clip();
+ if(!playing&&!display){
+ const end=aimHit();if(guide){
+ const illegal=!!(match&&!match.pushOut&&end.hit&&!legalTargets(match,objects).includes(end.hit.id));
+ // The cue's aim level limits how far the guide reaches; beyond it there is
+ // no ghost ball or object/cue-ball lines.
+ const lvl=aimLevel(),reach=AIM_REACH[lvl],dist=Math.hypot(end.x-cue.x,end.y-cue.y),short=dist>reach,tip=short?{x:cue.x+(end.x-cue.x)*reach/dist,y:cue.y+(end.y-cue.y)*reach/dist}:end;
+ line(xy(cue.x,cue.y),xy(tip.x,tip.y),illegal&&!short?'#ff3b3b':'#f2f8fbbb',illegal&&!short?4.5:3.4);
+ if(!short){ctx.lineWidth=illegal?4.2:2.8;circle(...xy(end.x,end.y),R*S,null,illegal?'#ff3b3b':'#edf7ff99');}
+ if(short){}else if(illegal){
+ circle(...xy(end.hit.x,end.hit.y),R*S+5,null,'#ff3b3b');
+ const contact={x:(end.x+end.hit.x)/2,y:(end.y+end.hit.y)/2};circle(...xy(contact.x,contact.y),5,'#ff3b3b','#fff');
+ line(xy(end.x-2.6,end.y-2.6),xy(end.x+2.6,end.y+2.6),'#ff3b3b',3.6);line(xy(end.x-2.6,end.y+2.6),xy(end.x+2.6,end.y-2.6),'#ff3b3b',3.6);
+ }else if(end.hit){const sim=predictedDirection(end.hit.id),dx=sim?sim[0]:end.hit.x-end.x,dy=sim?sim[1]:end.hit.y-end.y,d=Math.hypot(dx,dy);const ol=OBJECT_LINE[lvl]*guideScale()*(boardSize==='full'||!isFinite(OBJECT_LINE[lvl])?1:.65),path=objectGuidePath(end.hit.id,ol);{let L=isFinite(ol)?ol:60;if(path){let run=0;for(let i=1;i<path.length;i++)run+=Math.hypot(path[i][0]-path[i-1][0],path[i][1]-path[i-1][1]);L=Math.min(L,Math.max(run,2*R));}ctx.lineCap='round';line(xy(end.hit.x,end.hit.y),xy(end.hit.x+dx/d*L,end.hit.y+dy/d*L),'#fff0cf',3.1);}const nx=dx/d,ny=dy/d,ax=Math.cos(angle*Math.PI/180),ay=Math.sin(angle*Math.PI/180),dot=ax*nx+ay*ny,tx=ax-dot*nx,ty=ay-dot*ny,td=Math.hypot(tx,ty);if(td>.08)line(xy(end.x,end.y),xy(end.x+tx/td*DEFLECT_LINE[lvl]*guideScale(),end.y+ty/td*DEFLECT_LINE[lvl]*guideScale()),'#e3f2ffbb',2.6);}}
+
+ if(guide&&prediction){const b=prediction.end[0];if(b.active&&Math.hypot(b.x-cue.x,b.y-cue.y)>2*R){ballDraw({...b,id:0},true);ctx.fillStyle='#d5e8f6';ctx.font='11px system-ui';ctx.textAlign='center';}else if(!b.active){ctx.fillStyle='#ffb7a6';ctx.font='12px system-ui';ctx.textAlign='center';ctx.fillText('Scratch',...xy(end.x,clamp(end.y+10,8,H-3)));}}
+ }
+ 
+ {const r=R*S;for(const b of display??[cue,...objects])if(b.active!==false)paintShadow(ctx,...xy(b.x,b.y),r);}(display??[cue,...objects]).forEach(b=>{ballDraw(b);if(editing&&b.id===selectedBall){ctx.lineWidth=2;circle(...xy(b.x,b.y),R*S+5,null,'#f4d288');}});if(measure&&!bank)drawCoachMarkers();if(bank&&!playing&&!editing&&prediction)drawBankPaths();ctx.restore();
+ drawCue();
+
+ if(move&&!playing){ctx.save();if(match?.placement==='head'){ctx.fillStyle='#ffffff10';ctx.fillRect(OX,OY,W/4*S,H*S);}const [x,y]=xy(cue.x,cue.y);ctx.setLineDash([4,4]);ctx.lineWidth=2;circle(x,y,R*S+7,null,'#f4d288dd');ctx.restore();}
+}
+function drawCue(){
+ const overlay=$('cueOverlay'),arena=document.querySelector('.arena'),area=document.querySelector('.table-area');
+ const dpr=window.devicePixelRatio||1,ow=Math.round(arena.clientWidth*dpr),oh=Math.round(arena.clientHeight*dpr);if(overlay.width!==ow||overlay.height!==oh){overlay.width=ow;overlay.height=oh;}
+ const ctx=overlay.getContext('2d'),scale=Math.min(area.clientWidth/1040,area.clientHeight/550);ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,arena.clientWidth,arena.clientHeight);
+ ctx.translate(area.offsetLeft+(area.clientWidth-1040*scale)/2,area.offsetTop+(area.clientHeight-550*scale)/2);ctx.scale(scale,scale);
+ if((!playing&&!display)||performance.now()<strikeUntil){const a=angle*Math.PI/180,[x,y]=xy(cue.x,cue.y),back=playing?R*S+3+Math.max(0,(strikeUntil-performance.now())/120)*24:R*S+5+(charging?power*.7:0);ctx.save();ctx.translate(x,y);ctx.rotate(a);const k=cueSkin(),shaft=ctx.createLinearGradient(0,-5,0,5);shaft.addColorStop(0,k.shaft[0]);shaft.addColorStop(.5,k.shaft[1]);shaft.addColorStop(1,k.shaft[2]);ctx.fillStyle=shaft;ctx.beginPath();ctx.moveTo(-back,-2);ctx.lineTo(-back-420,-5.5);ctx.lineTo(-back-420,5.5);ctx.lineTo(-back,2);ctx.closePath();ctx.fill();ctx.fillStyle=k.butt;ctx.fillRect(-back-417,-5.2,140,10.4);ctx.fillStyle=k.ring;for(const offset of [270,274,410])ctx.fillRect(-back-offset,-5,2,10);ctx.fillStyle='#e4e2d8';ctx.fillRect(-back-9,-2.2,7,4.4);ctx.fillStyle=k.tip;ctx.fillRect(-back-2,-2.3,3,4.6);ctx.restore();}
+}
+function drawSpin(){for(const id of ['spin','miniSpin']){const c=$(id).getContext('2d'),size=$(id).width,m=size/2,r=size*.42;c.clearRect(0,0,size,size);const g=c.createRadialGradient(m-r*.3,m-r*.4,2,m,m,r);g.addColorStop(0,'#fff');g.addColorStop(.65,'#e6edf0');g.addColorStop(1,'#9baebf');c.fillStyle=g;c.beginPath();c.arc(m,m,r,0,Math.PI*2);c.fill();c.strokeStyle='#8195a855';c.setLineDash([3,4]);c.beginPath();c.moveTo(m-r,m);c.lineTo(m+r,m);c.moveTo(m,m-r);c.lineTo(m,m+r);c.stroke();c.setLineDash([]);const x=m+side/R*r,y=m-top/R*r;c.fillStyle='#e44f43';c.strokeStyle='#fff';c.lineWidth=2;c.beginPath();c.arc(x,y,size*.035,0,Math.PI*2);c.fill();c.stroke();}}
+function coordinates(e,el){const b=el.getBoundingClientRect(),rot=matchMedia('(orientation:portrait)').matches;return rot?{x:(e.clientY-b.top)/b.height*el.width,y:(b.right-e.clientX)/b.width*el.height}:{x:(e.clientX-b.left)/b.width*el.width,y:(e.clientY-b.top)/b.height*el.height};}
+function tablePoint(e){const b=canvas.getBoundingClientRect(),rot=matchMedia('(orientation:portrait)').matches;const cw=rot?b.height:b.width,ch=rot?b.width:b.height,scale=Math.min(cw/1040,ch/550);const px=rot?e.clientY-b.top:e.clientX-b.left,py=rot?b.right-e.clientX:e.clientY-b.top;return{x:((px-(cw-1040*scale)/2)/scale-OX)/S,y:((py-(ch-550*scale)/2)/scale-OY)/S};}
+function setSpin(t,s){const length=Math.hypot(t,s),f=length>2?2/length:1;top=Math.round(t*f*100)/100;side=Math.round(s*f*100)/100;schedule();}
+let spinDrag=false;$('spin').onpointerdown=e=>{spinDrag=true;$('spin').setPointerCapture(e.pointerId);spinMove(e);};function spinMove(e){if(!spinDrag||inputBlocked())return;const p=coordinates(e,$('spin'));setSpin((130-p.y)/(260*.42)*R,(p.x-130)/(260*.42)*R);}$('spin').onpointermove=spinMove;$('spin').onpointerup=$('spin').onpointercancel=()=>spinDrag=false;
+canvas.onpointerdown=e=>{if(inputBlocked()||charging)return;const p=tablePoint(e);if(measure&&!editing&&!move&&!duel()){const chosen=active().find(b=>Math.hypot(p.x-b.x,p.y-b.y)<R*2);if(chosen){$('coachBall').value=chosen.id;toast('');pickingCoach=false;showCorrection=false;$('measurePanel').hidden=false;refreshCoach(false);placeSpinPanel($('measurePanel'));draw();return;}const pocket=pockets.findIndex(([x,y])=>Math.hypot(p.x-x,p.y-y)<12);if(pocket!==-1){$('coachPocket').value=pocket;refreshCoach(false);draw();return;}if(pickingCoach)return;}if(bank&&!editing&&!move){const pocket=pockets.findIndex(([x,y])=>Math.hypot(p.x-x,p.y-y)<12);if(pocket!==-1){$('bankPocket').value=pocket;bankSelectionChanged();return;}const chosen=active().find(b=>Math.hypot(p.x-b.x,p.y-b.y)<R*1.8);if(chosen){$('bankBall').value=chosen.id;bankSelectionChanged();return;}}if(p.x<0||p.x>W||p.y<0||p.y>H)return;
+ if(editing){drag=[cue,...active()].find(b=>Math.hypot(p.x-b.x,p.y-b.y)<Math.max(10,R*1.8));selectedBall=drag?.id??null;$('removeBall').disabled=!selectedBall;if(!drag){drag='aim';aimStart=p;aimInitial=angle;}}
+ else if(move){drag=Math.hypot(p.x-cue.x,p.y-cue.y)<12?cue:'aim';if(drag==='aim'){aimStart=p;aimInitial=angle;}}
+ else{drag=!duel()?[cue,...active()].find(b=>Math.hypot(p.x-b.x,p.y-b.y)<R*1.6):null;if(!drag){drag='aim';aimStart=p;aimInitial=angle;}}
+ if(!drag)return;canvas.setPointerCapture(e.pointerId);draw();};
+function pointerMove(e){if(!drag||inputBlocked()||charging)return;const p=tablePoint(e);if(drag==='aim'){angle=dragAim(aimStart,p,cue,aimInitial);aimStart=p;aimInitial=angle;}else{const x=clamp(p.x,R+.15,drag===cue&&match?.placement==='head'?W/4:W-R-.15),y=clamp(p.y,R+.15,H-R-.15);if((!match||match.game!=='snooker'||!match.ballInHand||inD({x,y}))&&[cue,...active()].every(b=>b===drag||Math.hypot(b.x-x,b.y-y)>2*R+.1)){drag.x=x;drag.y=y;}}schedule();}
+canvas.onpointermove=pointerMove;canvas.onpointerup=canvas.onpointercancel=()=>{drag=null;aimStart=null;if(!playing)preview();};
+const pullY=e=>matchMedia('(orientation:portrait)').matches?-e.clientX:e.clientY;
+$('power').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('shoot').click();}};
+$('power').onpointerdown=e=>{if(inputBlocked())return;e.preventDefault();charging=true;chargeStart=pullY(e);chargeOld=power;power=0;$('power').setPointerCapture(e.pointerId);$('power').classList.add('charging');schedule();};
+$('power').onpointermove=e=>{if(!charging)return;e.preventDefault();const r=$('power').getBoundingClientRect(),length=matchMedia('(orientation:portrait)').matches?r.width:r.height;power=Math.round(clamp((pullY(e)-chargeStart)/(length*.8)*100,0,100));schedule();};
+$('power').onpointerup=e=>{if(!charging)return;e.preventDefault();charging=false;$('power').classList.remove('charging');if(power>=2)$('shoot').click();else{power=chargeOld;preview();toast('Shot cancelled.');}};
+$('power').onpointercancel=()=>{if(charging){charging=false;power=chargeOld;$('power').classList.remove('charging');preview();}};
+$('power').oninput=()=>{if(!charging){power=+$('power').value;schedule();}};$('top').oninput=()=>setSpin(+$('top').value,side);$('side').oninput=()=>setSpin(top,+$('side').value);$('center').onclick=()=>setSpin(0,0);
+$('spinButton').onclick=()=>{$('bankPanel').hidden=true;$('spinPanel').hidden=!$('spinPanel').hidden;if(!$('spinPanel').hidden)placeSpinPanel();$('measurePanel').hidden=true;};$('closeSpin').onclick=()=>$('spinPanel').hidden=true;
+$('guide').onclick=()=>{guide=!guide;$('guide').classList.toggle('active',guide);$('guide').setAttribute('aria-pressed',guide);draw();};$('measure').onclick=()=>{$('bankPanel').hidden=true;measure=!measure;$('measure').classList.toggle('active',measure);$('measure').setAttribute('aria-pressed',measure);$('measurePanel').hidden=!measure;$('spinPanel').hidden=true;if(measure){setBank(false,false);populateCoach();refreshCoach(false);placeSpinPanel($('measurePanel'));}draw();};
+$('closeCoach').onclick=()=>{$('measurePanel').hidden=true;pickingCoach=false;measure=false;$('measure').classList.remove('active');$('measure').setAttribute('aria-pressed','false');draw();};
+$('pickCoachBall').onclick=()=>{pickingCoach=true;$('measurePanel').hidden=true;toast('Tap the object ball you want to pot.');};
+$('move').onclick=()=>{if(duel()&&!match.ballInHand)return;if(editing)leaveCreator();move=!move;$('move').classList.toggle('active',move);$('move').setAttribute('aria-pressed',move);toast(move?'Ball in hand: drag the cue ball.':'');draw();};
+function setLocked(lock){for(const id of ['shoot','power','spinButton','top','side','center','new','move','measure','checkContact','correctContact','useContact','bank','findBank','bankBall','bankPocket','bankRail'])$(id).disabled=lock;$('undo').disabled=lock||!undo||duel();syncMatch();}
+// Pause state (var: read by code that can run before the clock section).
+var paused=false,pausedAt=0,shotPauseMs=0,cpuResume=false;
+function executeShot(cpu=false){if(playing||power<2||thinking||match?.winner||(!cpu&&match?.turn==='cpu'&&!match?.friend))return;stopClock();unlockAudio();preview();undo=snapshot();shots++;playing=true;const shotSpec={angle,power,top,side,cue:{x:cue.x,y:cue.y},call:match?.game==='snooker'?(match.freeBall?'free:'+match.freeBall:match.nomination?'nom:'+match.nomination:''):''};drag=null;$('bankPanel').hidden=true;$('spinPanel').hidden=$('measurePanel').hidden=true;setLocked(true);sync();toast('');strikeUntil=performance.now()+120;beforeShotState={state:current(),match:structuredClone(match)};const before=structuredClone(objects),result=prediction,t0=strikeUntil;shotPauseMs=0;let index=0,soundIndex=0;const soundEvents=result.events;function animate(now){if(!playing)return;if(paused){raf=requestAnimationFrame(animate);return;}const t=Math.max(0,(now-t0-shotPauseMs)/1000);shotTime=t;while(soundIndex<soundEvents.length&&soundEvents[soundIndex].t<=t){playShotEvent(soundEvents[soundIndex],gameType);soundIndex++;}while(index<result.frames.length-1&&result.frames[index+1].t<=t)index++;const f=result.frames[index],next=result.frames[Math.min(index+1,result.frames.length-1)],mix=next.t>f.t?clamp((t-f.t)/(next.t-f.t),0,1):0;display=f.balls.map((b,i)=>({...b,x:b.x+(next.balls[i].x-b.x)*mix,y:b.y+(next.balls[i].y-b.y)*mix,rollX:b.rollX+(next.balls[i].rollX-b.rollX)*mix,rollY:b.rollY+(next.balls[i].rollY-b.rollY)*mix,twist:b.twist+(next.balls[i].twist-b.twist)*mix,q:blendQuat(b.q,next.balls[i].q,mix)}));draw();if(t<result.duration+POT_ANIM+.05){raf=requestAnimationFrame(animate);return;}cue={...result.end[0],id:0};objects=result.end.slice(1).map(b=>({...b}));playing=false;display=null;const scratched=!cue.active;if(scratched){cue={x:55,y:H/2,id:0,active:true};for(let y=12;y<H-8;y+=8)if(active().every(b=>Math.hypot(b.x-55,b.y-y)>2*R+1)){cue.y=y;break;}}const pots=result.events.filter(e=>e.type==='pot').length;top=side=0;showCorrection=false;measure=false;pickingCoach=false;$('measure').classList.remove('active');$('measure').setAttribute('aria-pressed','false');if(match){match=resolveMatch(match,before,{...result,startCue:beforeShotState.state.cue});if(match.online)onlineShotDone(cpu,shotSpec,result);if(duel()&&beforeShotState.match?.turn==='cpu'&&match.turn==='human'&&!match.winner)match.cpuLost=(match.cpuLost||0)+1;soloReferee();if(match.game==='snooker'){respotColours(objects,match.respot||[],cue);if(match.ballInHand)cue={...safeD(),id:0,active:true};}else if(match.respot?.includes(9)){const b=objects.find(b=>b.id===9);Object.assign(b,safeSpot(W*.68,H/2),{active:true});}if(match.winner)showResult(match.solo?`${gameNames[match.game]} practice · ${shots} shots`:`${difficultyNames[match.difficulty]} · ${gameNames[match.game]} · ${shots} shots`);if(match.respotEight){let eight=objects.find(b=>b.id===8);Object.assign(eight,safeSpot(W*.68,H/2),{active:true});}move=match.ballInHand&&personToPlay()&&!match.winner;$('move').classList.toggle('active',move);$('move').setAttribute('aria-pressed',move);setLocked(false);populateCoach();preview();toast(match.message);handleRuleChoice();return;}setLocked(false);populateCoach();preview();toast(active().length===0&&total>0?'Table cleared! Tap Practice to rack again.':scratched?'Scratch. Cue ball returned to the table.':pots?`${pots} potted`:'');}raf=requestAnimationFrame(animate);}
+$('shoot').onclick=()=>executeShot();
+$('undo').onclick=()=>{if(!undo)return;{const u=structuredClone(undo);({cue,objects,angle,power,top,side,shots,total}=u);if(u.match)match=u.match;}undo=null;display=null;preview();toast('Shot rewound. Try it again.');};
+$('new').onclick=()=>$('setups').showModal();$('cancelSetup').onclick=()=>$('setups').close();for(const button of document.querySelectorAll('[data-setup]'))button.onclick=()=>{newTable(button.dataset.setup);$('setups').close();};
+$('fullscreen').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch{toast('Fullscreen is unavailable in this browser.');}};
+window.addEventListener('resize',draw);window.addEventListener('keydown',e=>{if(e.key==='Escape'){$('spinPanel').hidden=$('measurePanel').hidden=true;}});
+function populateCoach(){const bankOld=$('bankBall').value;$('bankBall').replaceChildren(new Option('Choose any ball',''),...active().map(b=>new Option('Ball '+b.id,b.id)));if(active().some(b=>String(b.id)===bankOld))$('bankBall').value=bankOld;const old=$('coachBall').value;$('coachBall').replaceChildren(new Option('Tap a ball',''),...active().map(b=>new Option('Ball '+b.id,b.id)));if(active().some(b=>String(b.id)===old))$('coachBall').value=old;}
+function coachBall(){return active().find(b=>b.id===Number($('coachBall').value));}
+function refreshCoach(check=false){const b=coachBall(),c=$('contactBall').getContext('2d');$('coachSelected').textContent=b?'Selected: Ball '+b.id:'Tap Select ball, then a ball on the table';c.clearRect(0,0,180,180);if(!b){$('coachResult').textContent='Select an object ball on the table.';return null;}const plan=contactPlan(cue,b,+$('coachPocket').value,coachAngle);if(!plan)return null;
+ c.fillStyle=ballColour(b.id,gameType==='snooker');c.beginPath();c.arc(90,90,63,0,Math.PI*2);c.fill();c.fillStyle='#fff';c.font='bold 24px system-ui';c.textAlign='center';c.fillText(b.id,90,98);function dot(a,color){c.fillStyle=color;c.strokeStyle='#fff';c.lineWidth=2;c.beginPath();c.arc(90+63*Math.cos(a),90+63*Math.sin(a),7,0,Math.PI*2);c.fill();c.stroke();}dot(coachAngle,'#ef7d65');if(showCorrection)dot(plan.correct,'#6ce09a');$('contactAngle').value=wrapAngle(coachAngle*180/Math.PI);
+ if(!check)$('coachResult').textContent='Check this contact point at the current power and spin.';
+ if(check){const result=simulate({...current(),angle:plan.aim}),pot=result.events.find(e=>e.type==='pot'&&e.ball===b.id),good=pot?.pocket===+$('coachPocket').value;let off=0;if(plan.reachable&&!good){const corr=trueContact(b,+$('coachPocket').value);off=corr==null?0:Math.abs(R*wrapAngle((coachAngle-corr)*180/Math.PI)*Math.PI/180);}$('coachResult').textContent=!plan.reachable?'That side cannot be contacted directly from the cue ball.':good?'Predicted pot at this power and spin.':off<.03?'This is the right contact, but the shot is blocked or needs different power or spin.':`Predicted miss: ${off.toFixed(2)} cm away from the contact that pots. Tap Show correction.`;}
+ return plan;}
+function drawCoachMarkers(){const b=coachBall();if(!b)return;const plan=contactPlan(cue,b,+$('coachPocket').value,coachAngle);if(!plan)return;const p=pockets[+$('coachPocket').value];ctx.lineWidth=2;circle(...xy(...p),25,null,'#ebc77b');circle(...xy(plan.contact.x,plan.contact.y),6.5,'#ff6b35','#ffffff');if(showCorrection){const ca=correctionAngle??plan.correct,n={x:Math.cos(ca),y:Math.sin(ca)};circle(...xy(b.x+R*n.x,b.y+R*n.y),6.5,'#36ff8b','#ffffff');circle(...xy(b.x+2*R*n.x,b.y+2*R*n.y),R*S,null,'#7af1ad99');line(xy(b.x,b.y),xy(...p),'#7af1ad66');}}
+$('coachBall').onchange=$('coachPocket').onchange=()=>{showCorrection=false;refreshCoach(false);draw();};
+let contactDrag=false;$('contactBall').onpointerdown=e=>{contactDrag=true;$('contactBall').setPointerCapture(e.pointerId);contactMove(e);};function contactMove(e){if(!contactDrag)return;const p=coordinates(e,$('contactBall'));coachAngle=Math.atan2(p.y-90,p.x-90);showCorrection=false;refreshCoach(false);draw();}$('contactBall').onpointermove=contactMove;$('contactBall').onpointerup=$('contactBall').onpointercancel=()=>{contactDrag=false;refreshCoach(true);draw();};
+$('contactAngle').oninput=()=>{coachAngle=+$('contactAngle').value*Math.PI/180;showCorrection=false;refreshCoach(false);draw();};$('contactAngle').onchange=()=>refreshCoach(true);$('checkContact').onclick=()=>{refreshCoach(true);draw();};
+$('correctContact').onclick=()=>{const b=coachBall();if(!b)return;const p=contactPlan(cue,b,+$('coachPocket').value);if(!p)return;coachAngle=trueContact(b,+$('coachPocket').value)??p.correct;correctionAngle=coachAngle;showCorrection=true;refreshCoach(true);draw();};
+$('useContact').onclick=()=>{const p=refreshCoach(true);if(!p||!p.reachable){toast('Choose a reachable contact point.');return;}angle=p.aim;$('measurePanel').hidden=true;preview();toast('Aimed at your contact point.');};
+function enterCreator(){editing=true;move=false;measure=false;setBank(false,false);$('measure').setAttribute('aria-pressed','false');$('measurePanel').hidden=$('spinPanel').hidden=true;$('measure').classList.remove('active');$('move').classList.remove('active');$('creatorTray').hidden=false;document.body.classList.add('editing');$('mode').textContent='CLEAR TABLE';$('shoot').disabled=false;$('addNumber').replaceChildren(...Array.from({length:gameType==='snooker'?21:15},(_,i)=>new Option('Ball '+(i+1),i+1)));refreshBallPalette();toast('Tap a ball to add it, drag to place. Shoot whenever you like.');draw();}
+function leaveCreator(){editing=false;selectedBall=null;$('creatorTray').hidden=true;document.body.classList.remove('editing');$('shoot').disabled=false;total=active().length;shots=0;undo=null;$('mode').textContent=gameNames[gameType].toUpperCase()+' PRACTICE';populateCoach();preview();}
+
+$('addBall').onclick=()=>{const id=+$('addNumber').value;if(active().some(b=>b.id===id)){toast('That ball is already on the table.');return;}let spot;for(let y=20;y<H-10&&!spot;y+=10)for(let x=30;x<W-10;x+=10)if([cue,...active()].every(b=>Math.hypot(b.x-x,b.y-y)>2*R+1)){spot={x,y};break;}if(!spot)return;objects=objects.filter(b=>b.id!==id);objects.push({...spot,id,active:true});selectedBall=id;$('removeBall').disabled=false;total=active().length;populateCoach();refreshBallPalette();preview();};
+$('removeBall').onclick=()=>{if(!selectedBall)return;objects=objects.filter(b=>b.id!==selectedBall);selectedBall=null;$('removeBall').disabled=true;total=active().length;populateCoach();refreshBallPalette();preview();};
+$('exitCreator').onclick=()=>leaveCreator();
+
+// A person is at the table: the human side, or either side in Pass & Play.
+function personToPlay(){return match?.turn==='human'||!!match?.friend;}
+function inputBlocked(){return playing||thinking||!!match?.winner||(match?.turn==='cpu'&&!match?.friend)||!!match?.watch;}
+function syncMatch(){
+ syncPotRacks();
+ document.body.classList.toggle('in-match',duel());$('shotClock').hidden=!!match?.watch;$('matchHUD').hidden=!duel();if(duel())for(const player of ['human','cpu']){const row=$(player+'Balls');row.replaceChildren();$(player+'HUD').classList.toggle('active',match.turn===player&&!match.winner);if(match.game==='snooker'){const text=document.createElement('small');text.textContent=match.scores[player]+' points';row.append(text);}else if(match.game==='nine'){const text=document.createElement('small');text.textContent='On: '+legalTargets(match,objects)[0];row.append(text);}else if(!match.groups){const text=document.createElement('small');text.textContent='Open table';row.append(text);}else for(const id of legalTargets(match,objects,player)){const ball=document.createElement('span');ball.className='hud-ball ball3d';ball.style.backgroundImage=`url(${ballIconURL(id,false,16)})`;ball.title='Ball '+id;row.append(ball);}}
+ $('pushOut').hidden=!(duel()&&match?.game==='nine'&&match.pushOutAvailable&&personToPlay());$('pushOut').classList.toggle('active',!!match?.pushOut);$('nominate').hidden=!(match?.game==='snooker'&&personToPlay()&&(match.phase==='colour'||match.freeBallAvailable));document.querySelector('.logo small').textContent=duel()?'1 ON 1':'PRACTICE';
+ if(!match){$('matchStatus').textContent='';return;}
+ const lock=inputBlocked();
+ for(const id of ['power','shoot','spinButton','top','side','center'])$(id).disabled=lock;
+ $('new').disabled=false;if(duel())for(const id of ['measure','undo'])$(id).disabled=true;for(const id of ['bank','findBank','bankBall','bankPocket','bankRail'])$(id).disabled=lock;
+ $('move').disabled=lock||(duel()&&!match.ballInHand);
+ $('mode').textContent=match.solo?`${gameNames[match.game].toUpperCase()} PRACTICE`:`${difficultyNames[match.difficulty]} · ${gameNames[match.game]}${match.game==='snooker'?' · '+(match.phase==='red'?'Red':match.phase==='colour'?'Colour':colourNames[match.clearance]):match.game==='eight'?' · '+(match.groups?.human??'open'):''}`;
+ $('matchStatus').textContent=match.winner?match.message:thinking?opponentName+' is planning…':match.message;
+}
+function cancelPlanning(){job++;if(planner)planner.terminate();planner=null;thinking=false;clearTimeout(cpuTimer);}
+function safeSpot(x=55,y=H/2){if(active().every(b=>Math.hypot(b.x-x,b.y-y)>2*R+1))return {x,y};for(let yy=12;yy<H-8;yy+=8)for(let xx=12;xx<W-8;xx+=8)if(active().every(b=>Math.hypot(b.x-xx,b.y-yy)>2*R+1))return {x:xx,y:yy};return {x:55,y:H/2};}
+function runPlanner(data,onDone){
+ cancelPlanning();const token=job;thinking=true;setLocked(true);draw();
+ try{planner=new Worker(new URL('./ai-worker.mjs',import.meta.url),{type:'module'});
+ planner.onmessage=({data})=>{if(token!==job)return;if(data.progress){if(match)$('matchStatus').textContent=`${opponentName} is thinking…`;else $('bankResult').textContent=`Testing ${data.progress} shots…`;return;}planner.terminate();planner=null;thinking=false;setLocked(false);if(data.error){toast('Opponent could not plan a shot. Start a new game from Play.');$('bankResult').textContent='Planner unavailable. You can still inspect the live bank path.';return;}onDone(data.result);};
+ planner.onerror=()=>{if(token!==job)return;cancelPlanning();setLocked(false);toast('Opponent unavailable. Start a new game from Play.');};planner.postMessage(data);
+ }catch{cancelPlanning();setLocked(false);toast('Opponent unavailable on this device.');}
+}
+function queueComputer(){if(match?.friend||match?.online){startClock();return;}if(paused){if((match?.turn==='cpu'||match?.watch)&&!match.winner)cpuResume=true;return;}startClock();if(!match||(match.turn!=='cpu'&&!match.watch)||match.winner)return;const token=job;cpuTimer=setTimeout(()=>{if(token!==job||!match||(match.turn!=='cpu'&&!match.watch))return;runPlanner({kind:'cpu',state:current(),match:match.turn==='human'?swapSides(match):match},shot=>{if(!shot)return;({angle,power,top,side}=shot);if(shot.cue)cue={...shot.cue,id:0,active:true};preview();toast(`${match.watch&&match.turn==='human'?match.playerAName:opponentName} is lining up…`);const token=job;cpuTimer=setTimeout(()=>{if(token===job&&(match?.turn==='cpu'||match?.watch))executeShot(true);},800);});},500);}
+$('closePlay').onclick=()=>$('playDialog').close();
+// The planner always plays as 'cpu'; in Watch mode the other side is planned on
+// a mirrored copy of the match so both computers play to win.
+function swapSides(m){const sw=v=>v==='human'?'cpu':v==='cpu'?'human':v,out={};for(const [k,v] of Object.entries(m))out[k]=v&&typeof v==='object'&&!Array.isArray(v)&&'human' in v&&'cpu' in v?{human:v.cpu,cpu:v.human}:sw(v);return out;}
+function watchText(text,m=match){if(!(m?.watch||m?.friend)||!text)return text;const a=m.playerAName;return text.replace(/\bYour break\b/g,a+"'s break").replace(/\bYour turn\b/g,a+"'s turn").replace(/\bYou win the frame!/g,a+' wins the frame!').replace(/\bYou win!/g,a+' wins!').replace(/\bYour\b/g,a+"'s").replace(/\bYou\b/g,a).replace(/\bOpponent\b/g,m.opponentName||'Opponent');}
+function resolveMatch(...args){const m=resolveShot(...args);if(m.watch||m.friend)m.message=watchText(m.message,m);return m;}
+function startWatch(game){hideMenu();startMatch('hard',game,true);}
+function startFriendGame(game){const friend=($('friendName').value||'').trim().slice(0,16)||'Friend';try{localStorage.setItem('cue-lab-friend',friend);}catch{}hideMenu();startMatch('medium',game,false,friend);}
+function startMatch(difficulty,game=$('gameType').value,watch=false,friend=null,online=null){if(!online)endOnline();$('playDialog').close();newTable(game==='eight'?'rack':game);opponentName=['Alex','Jordan','Sam','Riley','Morgan','Casey','Taylor','Jamie'][Math.floor(Math.random()*8)];$('opponentName').textContent=opponentName;{const pool=AVATAR_IDS.filter(a=>a!==profile.avatar);setAvatar($('cpuAvatar'),{avatar:pool[Math.floor(Math.random()*pool.length)]});}match=createMatch(difficulty,game,online?(online.role==='host'?'human':'cpu'):nextBreaker);if(watch){match.watch=true;const names=['Alex','Jordan','Sam','Riley','Morgan','Casey','Taylor','Jamie'].filter(n=>n!==opponentName);match.playerAName=names[Math.floor(Math.random()*names.length)];$('humanName').textContent=match.playerAName;const pool=AVATAR_IDS.filter(a=>a!==profile.avatar);setAvatar($('humanAvatar'),{avatar:pool[Math.floor(Math.random()*pool.length)]});match.message=watchText(match.message);}else if(online){showProfile();match.online=true;match.role=online.role;opponentName=online.opponent;match.opponentName=online.opponent;$('opponentName').textContent=online.opponent;{const pool=AVATAR_IDS.filter(a=>a!==profile.avatar);setAvatar($('cpuAvatar'),{avatar:pool[Math.floor(Math.random()*pool.length)]});}}else if(friend){showProfile();match.friend=true;opponentName=friend;match.opponentName=friend;$('opponentName').textContent=friend;match.playerAName=profile.name&&profile.name!=='You'?profile.name:'Player 1';{const pool=AVATAR_IDS.filter(a=>a!==profile.avatar);setAvatar($('cpuAvatar'),{avatar:pool[Math.floor(Math.random()*pool.length)]});}match.message=watchText(match.message);}else{showProfile();if(!ownsCue(cueChoice)&&(wallet.rentals[cueChoice]||0)>0){const left=eco.useTrial(wallet,cueChoice);saveWallet();setTimeout(()=>toast(`${cueSkin().name} trial · ${left} match${left===1?'':'es'} left after this one`),2600);}}announcedTurn=null;pausedRemaining=0;if(!online)nextBreaker=nextBreaker==='human'?'cpu':'human';try{localStorage.setItem('cue-lab-next-breaker',nextBreaker);}catch{}match.opponentName=opponentName;measure=false;guide=true;$('guide').classList.add('active');$('guide').setAttribute('aria-pressed','true');$('measure').classList.remove('active');$('measure').setAttribute('aria-pressed','false');$('spinPanel').hidden=$('measurePanel').hidden=true;populateCoach();move=match.ballInHand&&personToPlay();$('move').classList.toggle('active',move);$('move').setAttribute('aria-pressed',move);sync();toast(match.message);draw();queueComputer();}
+for(const b of document.querySelectorAll('[data-difficulty]'))b.onclick=()=>startMatch(b.dataset.difficulty);$('rematch').onclick=()=>{clearTimeout(resultTimer);$('matchResult').close();if(match?.solo)newTable(soloKind(match.game));else if(match?.online){showMenu();menuPage('Friends');}else startMatch(match.difficulty,match.game,!!match.watch,match.friend?match.opponentName:null);};
+function setBank(enabled,redraw=true){bank=enabled;$('bank').classList.toggle('active',bank);$('bank').setAttribute('aria-pressed',bank);$('bank').setAttribute('aria-label','Bank path '+(bank?'on':'off'));$('bank').querySelector('span').textContent='BANK';$('openBank').hidden=!bank;$('bankRouteHint').hidden=!bank;$('bankTargetStatus').hidden=!bank;if(!bank)$('bankPanel').hidden=true;if(redraw){syncBankTarget();draw();}}
+// Bank guide in 1-on-1: owned ($1), or a pass from a rewarded ad (2 matches).
+// Practice keeps it free so players can learn what it does.
+const TEST_BUILD=!!document.getElementById('unlockCues');
+let bankOwned=false,bankPasses=0;try{bankOwned=localStorage.getItem('cue-lab-bank-owned')==='1';bankPasses=+localStorage.getItem('cue-lab-bank-passes')||0;}catch{}
+// Ads. The Play build's Android side (AdMob) will expose CueLabNative.showAd
+// and call cueLabAdFinished(rewarded). Until then the store build shows none
+// and the test build shows a clearly labelled test ad.
+let adDone=null;
+function runAd(kind,onDone){const native=window.CueLabNative;if(typeof native?.showAd==='function'){adDone=onDone;native.showAd(kind);return true;}if(TEST_BUILD){showTestAd(kind,onDone);return true;}return false;}
+window.cueLabAdFinished=rewarded=>{const f=adDone;adDone=null;f?.(!!rewarded);};
+function showTestAd(kind,onDone){$('adKind').textContent=kind==='rewarded'?'TEST AD · REWARDED':'TEST AD';let n=5;const btn=$('adClose');btn.disabled=true;btn.textContent=`Close in ${n}`;$('adDialog').showModal();const t=setInterval(()=>{n--;if(n>0){btn.textContent=`Close in ${n}`;return;}clearInterval(t);btn.disabled=false;btn.textContent=kind==='rewarded'?'Collect reward':'Close';},1000);btn.onclick=()=>{clearInterval(t);$('adDialog').close();onDone(true);};}
+function rewardedAd(onReward,note){if(!runAd('rewarded',ok=>{if(ok)onReward();})){if(note)note.textContent='Rewarded ads arrive with the Google Play release.';else toast('Rewarded ads arrive with the Google Play release.');}}
+function maybeInterstitial(kind){if(!eco.interstitialDue(wallet,kind))return;if(runAd('interstitial',()=>{})){eco.adShown(wallet);saveWallet();}}
+function saveBank(){try{localStorage.setItem('cue-lab-bank-owned',bankOwned?'1':'0');localStorage.setItem('cue-lab-bank-passes',String(bankPasses));}catch{}}
+function bankAllowed(){if(!duel()||unlockAllCues||bankOwned||match.bankPass)return true;if(bankPasses>0){bankPasses--;saveBank();match.bankPass=true;toast(`Bank guide on for this match · ${bankPasses} match${bankPasses===1?'':'es'} left`);return true;}return false;}
+$('closeBankUnlock').onclick=()=>$('bankUnlockDialog').close();
+$('bankBuy').onclick=()=>{$('bankUnlockNote').textContent='Purchases open with the Google Play release.';};
+$('bankAd').onclick=()=>rewardedAd(()=>{bankPasses+=2;saveBank();wallet.lastAdAt=Date.now();saveWallet();$('bankUnlockDialog').close();toast('Bank guide unlocked for your next 2 matches.');},$('bankUnlockNote'));
+$('bank').onclick=()=>{if(inputBlocked())return;if(!bank&&!bankAllowed()){$('bankUnlockNote').textContent='';$('bankUnlockDialog').showModal();return;}if(!bank&&!$('bankBall').value){const hit=aimHit().hit;if(hit)$('bankBall').value=hit.id;}setBank(!bank);toast(bank?'Bank guide on. Tap a pocket to target it.':'Bank guide off.');};
+$('openBank').onclick=()=>{$('bankPanel').hidden=!$('bankPanel').hidden;$('spinPanel').hidden=$('measurePanel').hidden=true;populateCoach();};
+$('closeBank').onclick=()=>$('bankPanel').hidden=true;
+function syncBankTarget(){const ball=+$('bankBall').value,pocket=+$('bankPocket').value;const outcome=bankOutcome(prediction,ball,pocket,$('bankRail').value);$('bankTargetStatus').textContent=objects?.some(b=>b.id===ball&&b.active===false)?`Ball ${ball} potted · Select another ball`:ball?`Ball ${ball} → ${pocketNames[pocket]} · ${outcome.message}`:'Choose an object ball in Plan bank';$('bankTargetStatus').dataset.success=outcome.success;}
+function bankSelectionChanged(){if(thinking&&!match){cancelPlanning();setLocked(false);}$('bankResult').textContent=`Target: Ball ${$('bankBall').value} → ${pocketNames[+$('bankPocket').value]}. Find bank shot to aim at this pocket.`;syncBankTarget();draw();}
+for(const id of ['bankBall','bankPocket','bankRail'])$(id).onchange=bankSelectionChanged;
+$('findBank').onclick=()=>{if(inputBlocked())return;const ball=+$('bankBall').value,pocket=+$('bankPocket').value;if(!ball){$('bankResult').textContent='Select any object ball first.';return;}runPlanner({kind:'bank',state:current(),ball,pocket,rail:$('bankRail').value},shot=>{if(ball!==+$('bankBall').value||pocket!==+$('bankPocket').value)return;if(!shot?.success){$('bankResult').textContent=`No bank found to ${pocketNames[pocket]}. Move a ball, choose a different rail, or adjust spin.`;return;}({angle,power,top,side}=shot);preview();$('bankResult').textContent=`Bank found to ${pocketNames[pocket]} via ${shot.rail} rail · ${power}% power. Close this panel to see the path, then pull and release at this percentage.`;toast(`Target: ${pocketNames[pocket]} · pull to ${power}% and release`);});};
+function drawBankPaths(){
+ const target=+$('bankBall').value,pocket=+$('bankPocket').value,p=pockets[pocket],hit=aimHit();
+ const illegal=match&&!match.pushOut&&hit.hit&&!legalTargets(match,objects).includes(hit.hit.id);
+ const outcome=bankOutcome(prediction,target,pocket,$('bankRail').value);
+ ctx.save();ctx.lineWidth=2.8;circle(...xy(...p),R*S*2.0,null,outcome.success?'#7af1ad':'#73dfff');
+ if(hit.hit&&!illegal){
+  const path=liveObjectPath(prediction,hit.hit.id);ctx.lineCap=ctx.lineJoin='round';ctx.strokeStyle=outcome.success?'#7af1ad':'#ffe1a0';ctx.lineWidth=3.5;
+  if(path.length>1){ctx.beginPath();path.forEach((pt,i)=>i?ctx.lineTo(...xy(...pt)):ctx.moveTo(...xy(...pt)));ctx.stroke();}
+ }
+ drawBankMath(target,pocket);$('bankRouteHint').textContent=illegal?'Wrong ball first':outcome.success?'Bank is on target':'Adjust aim and power';ctx.restore();
+}
+
+$('settingsButton').onclick=()=>$('settingsDialog').showModal();$('closeSettings').onclick=()=>$('settingsDialog').close();
+$('clothColour').value=cloths[cloth]?cloth:'teal';$('clothColour').onchange=()=>{cloth=$('clothColour').value;try{localStorage.setItem('cue-lab-cloth',cloth);}catch{}draw();};
+let tutorialUrl=null,tutorialLoad=0;
+for(const button of document.querySelectorAll('[data-video]'))button.onclick=async()=>{
+ const token=++tutorialLoad;$('settingsDialog').close();$('videoTitle').textContent=button.querySelector('b').textContent;$('videoStatus').textContent='Loading tutorial…';$('videoDialog').showModal();
+ try{const response=await fetch('tutorials/'+button.dataset.video+'.mp4');if(!response.ok)throw Error('Video unavailable');const blob=await response.blob();if(token!==tutorialLoad)return;tutorialUrl=URL.createObjectURL(blob);$('tutorialVideo').src=tutorialUrl;$('videoStatus').textContent='';$('tutorialVideo').play().catch(()=>{$('videoStatus').textContent='Tap play to watch.';});}
+ catch{if(token===tutorialLoad)$('videoStatus').textContent='Tutorial unavailable. Please reinstall the complete app package.';}
+};
+$('closeVideo').onclick=()=>$('videoDialog').close();$('videoDialog').addEventListener('close',()=>{tutorialLoad++;$('tutorialVideo').pause();$('tutorialVideo').removeAttribute('src');$('tutorialVideo').load();if(tutorialUrl){URL.revokeObjectURL(tutorialUrl);tutorialUrl=null;}});$('tutorialVideo').onerror=()=>{$('videoStatus').textContent='Tutorial unavailable. Please reinstall the complete app package.';};
+initSound($('sound'),$('vibrateToggle'));
+
+
+function applyBoardSize(){if(typeof objects!=='undefined')syncPotRacks();document.body.classList.toggle('medium-board',boardSize==='medium'&&gameType!=='snooker');if($('boardSize')){$('boardSize').value=gameType==='snooker'?'full':boardSize;$('boardSize').disabled=gameType==='snooker';}requestAnimationFrame(draw);}
+$('boardSize').value=boardSize;$('boardSize').onchange=()=>{boardSize=$('boardSize').value;try{localStorage.setItem('cue-lab-size',boardSize);}catch{}applyBoardSize();};applyBoardSize();
+function safeD(){for(let x=55;x<=73;x+=3)for(let y=H/2-20;y<=H/2+20;y+=3)if(inD({x,y})&&active().every(b=>Math.hypot(b.x-x,b.y-y)>2*R+.05))return {x,y};return {x:55,y:H/2};}
+$('pushOut').onclick=()=>{if(!inputBlocked()&&match?.pushOutAvailable){match.pushOut=!match.pushOut;sync();}};
+$('nominate').onclick=()=>{if(inputBlocked())return;const list=$('nominationList');list.replaceChildren();for(const b of active().filter(b=>match.freeBallAvailable?!legalTargets(match,objects).includes(b.id):b.id>=16)){const button=document.createElement('button');button.textContent=colourNames[b.id]||'Red '+b.id;button.onclick=()=>{if(match.freeBallAvailable)match.freeBall=b.id;else match.nomination=b.id;$('nominationDialog').close();preview();};list.append(button);}$('nominationDialog').showModal();};$('closeNomination').onclick=()=>$('nominationDialog').close();
+function handleRuleChoice(){if(!match||match.winner)return;if(match.solo){match.pushChoice=match.foulChoice=false;return;}if(match.online){match.pushChoice=match.foulChoice=false;queueComputer();return;}if(match.pushChoice||match.foulChoice){if((match.turn==='cpu'&&!match.friend)||match.watch){match.pushChoice=false;match.foulChoice=false;queueComputer();return;}$('choiceTitle').textContent=match.pushChoice?'After push out':'After foul';$('choiceDetail').textContent=match.message;$('restoreShot').hidden=!match.miss||!beforeShotState;$('ruleChoice').showModal();}else queueComputer();}
+function ruleDecision(action){$('ruleChoice').close();if(!match)return;if(action==='return'){match.turn=match.pushChoice?match.pushPlayer:match.offender;}if(action==='restore'&&beforeShotState){const score=match.scores,sequence=match.missSequence||0;({cue,objects,angle,power,top,side}=structuredClone(beforeShotState.state));match={...structuredClone(beforeShotState.match),scores:score,breaking:false,nomination:null,freeBall:null,missSequence:sequence,missWarning:sequence>=2};if(sequence>=2)toast('Warning: another miss from this position loses the frame.');}if(action!=='restore'){match.missSequence=0;match.missWarning=false;}match.pushChoice=match.foulChoice=false;match.freeBallAvailable=action==='play'&&match.freeBallAvailable;move=match.ballInHand&&personToPlay();preview();queueComputer();}
+$('takeShot').onclick=()=>ruleDecision('play');$('returnShot').onclick=()=>ruleDecision('return');$('restoreShot').onclick=()=>ruleDecision('restore');$('closeRuleChoice').onclick=()=>ruleDecision('play');
+
+$('leaveMatch').onclick=()=>{endOnline();cancelPlanning();newTable('rack');showMenu();};
+
+function refreshBallPalette(){const tray=$('ballPalette');tray.replaceChildren();for(let id=0;id<=(gameType==='snooker'?21:15);id++){const button=document.createElement('button');button.className='palette-ball';button.dataset.ball=id;button.style.backgroundImage=`url(${ballIconURL(id,gameType==='snooker',30)})`;button.setAttribute('aria-label',id===0?'Cue ball':gameType==='snooker'?(colourNames[id]||'Red'):'Ball '+id);button.title=id===0?'White · drag on table':active().some(b=>b.id===id)?'Already on table':'Place '+(colourNames[id]||'ball '+id);button.disabled=id===0||active().some(b=>b.id===id);button.onclick=()=>{$('addNumber').value=id;$('addBall').click();};tray.append(button);}}
+// Seconds allowed per shot in 1 on 1 (ticks from 10).
+const SHOT_TIME=45;let clockDeadline=0,clockTurn=null,lastTick=0,announcedTurn=null,pausedRemaining=0;
+function stopClock(){clockDeadline=0;clockTurn=null;lastTick=0;}
+function startClock(){if(!match||match.solo||match.watch||(match.online&&match.turn==='cpu')||match.winner||playing||match.foulChoice||match.pushChoice){stopClock();return;}if(!clockDeadline||clockTurn!==match.turn){clockDeadline=performance.now()+SHOT_TIME*1000;clockTurn=match.turn;lastTick=0;}
+ // Tell the player when the table becomes theirs (sound + vibration), once per turn change.
+ if(match.turn!==announcedTurn){announcedTurn=match.turn;if(personToPlay())playTurnCue();}}
+// A backgrounded app must not burn the shot clock or leave a pull half-charged.
+// Pause: the menu, any dialog over the table, or the app going to the
+// background freezes a live game — shot clock, the computer's turn and any
+// balls still rolling (their sounds included). Everything resumes as it was.
+function coveringUI(){return document.hidden||!$('mainMenu').hidden||[...document.querySelectorAll('dialog[open]')].some(x=>x.id!=='matchResult');}
+function syncPause(){
+ const live=playing||(duel()&&!match.winner),want=live&&coveringUI();
+ if(want&&!paused){paused=true;pausedAt=performance.now();
+  if(charging){charging=false;power=chargeOld;$('power').classList.remove('charging');}
+  if(clockDeadline){pausedRemaining=Math.max(1000,clockDeadline-performance.now());clockDeadline=0;}
+  if(!playing&&duel()&&(match.turn==='cpu'||match.watch)){cpuResume=true;cancelPlanning();}
+ }else if(!want&&paused){paused=false;shotPauseMs+=performance.now()-pausedAt;
+  if(pausedRemaining&&match&&!match.winner){clockDeadline=performance.now()+pausedRemaining;pausedRemaining=0;}
+  if(cpuResume){cpuResume=false;if(!playing&&(match?.turn==='cpu'||match?.watch)&&!match.winner){setLocked(false);queueComputer();}}
+ }
+}
+document.addEventListener('visibilitychange',()=>{syncPause();if(!document.hidden)draw();});
+for(const dlg of document.querySelectorAll('dialog'))new MutationObserver(syncPause).observe(dlg,{attributes:true,attributeFilter:['open']});
+setInterval(()=>{const remaining=clockDeadline?Math.max(0,Math.ceil((clockDeadline-performance.now())/1000)):SHOT_TIME;$('shotClock').textContent=remaining;$('shotClock').style.setProperty('--left',clockDeadline?remaining/SHOT_TIME:1);$('shotClock').classList.toggle('urgent',remaining<=10&&!!clockDeadline);if(clockDeadline&&remaining<=10&&remaining>0&&remaining!==lastTick&&!playing&&personToPlay()&&!match.winner){lastTick=remaining;playClockTick(remaining);}if(!clockDeadline||remaining||playing||!match||match.winner)return;applyTimeout(true);},150);
+function applyTimeout(local){cancelPlanning();stopClock();if(charging){charging=false;$('power').classList.remove('charging');}if(local&&match.online)onlineSend({kind:'choice',call:'timeout'});match=resolveMatch({...match,missSequence:0,missWarning:false},objects,{events:[],end:[structuredClone(cue),...structuredClone(objects)]});match.miss=false;match.message='Time expired. '+match.message;if(match.winner)showResult(gameNames[match.game]);move=match.ballInHand&&personToPlay();setLocked(false);preview();toast(match.message);handleRuleChoice();}
+let profile={name:'You',avatar:'p0'};try{profile=JSON.parse(localStorage.getItem('cue-lab-profile'))||profile;}catch{}
+if(!AVATAR_IDS.includes(profile.avatar))profile.avatar='p0';
+function showProfile(){ $('humanName').textContent=profile.name||'You';setAvatar($('humanAvatar'),profile);document.querySelectorAll('#avatarChoices button').forEach(b=>b.classList.toggle('on',!profile.photo&&b.dataset.avatar===profile.avatar));$('playerName').value=profile.name||'You';try{localStorage.setItem('cue-lab-profile',JSON.stringify(profile));}catch{$('profileStatus').textContent='Photo could not be saved. Choose a smaller image.';}}
+$('profileButton').onclick=()=>$('profileDialog').showModal();function syncRemoveAds(){$('removeAds').textContent=wallet.adsRemoved?'Ads removed ✓':`Remove ads · ${eco.REMOVE_ADS_PRICE}`;}
+$('removeAds').onclick=()=>{if(wallet.adsRemoved){$('removeAdsNote').textContent='Thank you for supporting Cue Lab.';return;}if(TEST_BUILD){wallet.adsRemoved=true;saveWallet();syncRemoveAds();$('removeAdsNote').textContent='Test build: ads removed.';return;}$('removeAdsNote').textContent='Purchases open with the Google Play release.';};syncRemoveAds();
+$('settingsProfile').onclick=()=>{$('settingsDialog').close();$('profileDialog').showModal();};$('closeProfile').onclick=()=>$('profileDialog').close();$('playerName').onchange=()=>{profile.name=$('playerName').value.trim()||'You';showProfile();};for(const a of AVATAR_IDS){const button=document.createElement('button');button.className='avatar-choice';button.dataset.avatar=a;button.setAttribute('aria-label','Avatar '+a.slice(1));setAvatar(button,{avatar:a});button.onclick=()=>{profile.avatar=a;delete profile.photo;showProfile();syncMenu();};$('avatarChoices').append(button);}
+$('profilePhoto').onchange=async()=>{const file=$('profilePhoto').files[0];if(!file)return;try{const bitmap=await createImageBitmap(file),c=document.createElement('canvas');c.width=c.height=160;const context=c.getContext('2d'),size=Math.min(bitmap.width,bitmap.height);context.drawImage(bitmap,(bitmap.width-size)/2,(bitmap.height-size)/2,size,size,0,0,160,160);profile.photo=c.toDataURL('image/jpeg',.82);bitmap.close();showProfile();$('profileStatus').textContent='Photo saved on this device.';}catch{$('profileStatus').textContent='Could not read this photo.';}};
+$('bankMath').onchange=()=>draw();
+function drawBankMath(id,pocket){if(!$('bankMath').checked){$('bankMathText').textContent='';return;}const ball=active().find(b=>b.id===id);if(!ball)return;let rail=$('bankRail').value;if(rail==='any'){const hit=prediction?.events.find(e=>e.type==='rail'&&e.ball===id);rail=hit?(Math.abs(hit.nx)>Math.abs(hit.ny)?(hit.nx>0?'left':'right'):(hit.ny>0?'top':'bottom')):'bottom';}const p=pockets[pocket],g=mirrorBank(ball,{x:p[0],y:p[1]},rail,W,H,R);if(!g){$('bankMathText').textContent='Choose another rail for this construction.';return;}ctx.save();ctx.setLineDash([5,7]);line(xy(ball.x,ball.y),xy(g.hit.x,g.hit.y),'#c5e3ef77',1.2);line(xy(g.hit.x,g.hit.y),xy(...p),'#c5e3ef77',1.2);const horizontal=rail==='top'||rail==='bottom';const footA=horizontal?{x:ball.x,y:g.hit.y}:{x:g.hit.x,y:ball.y},footB=horizontal?{x:p[0],y:g.hit.y}:{x:g.hit.x,y:p[1]};line(xy(ball.x,ball.y),xy(footA.x,footA.y),'#c5e3ef44',.8);line(xy(...p),xy(footB.x,footB.y),'#c5e3ef44',.8);line(xy(g.hit.x-(horizontal?0:10),g.hit.y-(horizontal?10:0)),xy(g.hit.x+(horizontal?0:10),g.hit.y+(horizontal?10:0)),'#c5e3ef77',1);ctx.setLineDash([]);ctx.fillStyle='#d5e7efbb';ctx.font='10px system-ui';ctx.fillText(g.angle.toFixed(1)+'° = '+g.angle.toFixed(1)+'°',...xy(g.hit.x,Math.max(8,Math.min(H-8,g.hit.y))));ctx.restore();$('bankMathText').textContent=`Mirror-pocket construction · ${rail} rail: ${g.angle.toFixed(1)}° in = out, measured from the cushion normal. Rail point ${g.hit.x.toFixed(1)}, ${g.hit.y.toFixed(1)} cm. A midpoint works only when both ends are equally far from the rail. Spin, speed and cushion loss change the actual bank.`;}
+// Cue catalogue: the free cue has the shortest guide; each price step ($1-$5)
+// lengthens it, and the $5 cue has the full guide.
+const cueSkins={oak:{name:'Oak',price:0,aim:0,shaft:['#7a5230','#c99a62','#7a5230'],butt:'#3b2414',ring:'#e6c27a',tip:'#4f9cc4'},carbon:{name:'Carbon',price:1,aim:1,shaft:['#22262b','#4b525a','#22262b'],butt:'#101317',ring:'#e04848',tip:'#5aa6c8'},diamond:{name:'Diamond',price:3,aim:2,shaft:['#9fc6e8','#f4fbff','#9fc6e8'],butt:'#1c2b4a',ring:'#bfe8ff',tip:'#8ad7ff'}};
+// Guide reach per aim level: aim-line length (cm), object line, cue-ball deflection line.
+// The object-ball line is what upgraded cues are for: it shows where the object
+// ball goes. The best cue reaches 65 cm, so longer pots still need judgement.
+// Every cue gets the full aim line and ghost ball; tiers differ only in how far
+// the object-ball line reaches towards the pocket.
+const AIM_REACH=[Infinity,Infinity,Infinity],OBJECT_LINE=[10,20,65],DEFLECT_LINE=[6,11,18],TOP_AIM=OBJECT_LINE.length-1;
+let ownedCues=['oak'];try{ownedCues=JSON.parse(localStorage.getItem('cue-lab-owned')||'["oak"]');}catch{}
+let unlockAllCues=false;try{unlockAllCues=localStorage.getItem('cue-lab-unlock-all')==='on';}catch{}
+const ownsCue=id=>id==='oak'||unlockAllCues||ownedCues.includes(id)||eco.earnedCue(wallet,id);
+// Usable now: owned, earned, or on a trial from a rewarded ad.
+const cueUsable=id=>ownsCue(id)||(wallet.rentals[id]||0)>0;
+let cueChoice='oak';try{cueChoice=localStorage.getItem('cue-lab-cue')||'oak';}catch{}if(!cueSkins[cueChoice]||!cueUsable(cueChoice))cueChoice='oak';
+function cueSkin(){return cueSkins[cueChoice]||cueSkins.oak;}
+function aimLevel(){return cueSkin().aim??0;}
+showProfile();newTable('rack');
+// ---- Main menu ----
+function paintCueIcon(el,k){el.style.setProperty('--butt',k.butt);el.style.setProperty('--shaft',k.shaft[1]);el.style.setProperty('--tip',k.tip);}
+function syncMenu(){$('mmName').textContent=profile.name&&profile.name!=='You'?profile.name:'Profile';setAvatar($('mmAvatar'),profile);$('mmCueName').textContent=cueSkin().name;paintCueIcon(document.querySelector('#mmCues .mm-cue'),cueSkin());}
+function menuPage(name){for(const p of ['Main','Play','Level','Practice','Cues','Guide','Rules','Watch','Friends'])$('mmPage'+p).hidden=p!==name;}
+// Resume only when there is a game to return to: a 1-on-1 in progress or a
+// practice table that has been played on.
+function canResume(){return (duel()&&!match.winner)||(!!match?.solo&&!match.winner&&shots>0)||(!match&&(shots>0||editing));}
+// Menu background: the player as a silhouette at the table, holding today's featured cue.
+function paintMenuScene(){const k=cueSkin();$('mainMenu').style.backgroundImage='linear-gradient(#0a142030,#0a142030),url("data:image/svg+xml;charset=utf-8,'+encodeURIComponent(menuSceneSVG(k))+'")';}
+function showMenu(){if(!cueUsable(cueChoice)&&!(duel()&&!match.winner)){toast(`Your ${cueSkin().name} trial has ended. Back to Oak.`);cueChoice='oak';try{localStorage.setItem('cue-lab-cue','oak');}catch{}}document.querySelectorAll('dialog[open]').forEach(d=>d.close());syncMenu();syncFeatured();paintMenuScene();menuPage('Main');$('mmResume').hidden=!canResume();$('mainMenu').hidden=false;syncPause();}
+function hideMenu(){$('mainMenu').hidden=true;syncPause();draw();}
+$('mmResume').onclick=hideMenu;let mmGame='eight',mmLevel='medium';
+function syncPlayPage(){document.querySelectorAll('[data-mm-game]').forEach(b=>b.classList.toggle('selected',b.dataset.mmGame===mmGame));document.querySelectorAll('[data-mm-level]').forEach(b=>b.classList.toggle('on',b.dataset.mmLevel===mmLevel));}
+$('mmPlay').onclick=()=>{syncPlayPage();menuPage('Play');};
+// Game tiles show the real rack for each game, drawn with the game's own
+// ball renderer (top-down close-up, cropped to the round tile).
+function gameThumbURL(kind){
+ const game=kind==='rack'||kind==='empty'?'eight':kind,size=360,c=document.createElement('canvas');c.width=c.height=size;const g=c.getContext('2d');
+ let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+ const rack=makeRack(game,rnd),bR=R;let balls=rack.objects;
+ if(kind==='empty')balls=[{id:3,x:rack.cue.x+3,y:rack.cue.y-15},{id:0,x:rack.cue.x-2,y:rack.cue.y},{id:11,x:rack.cue.x+3,y:rack.cue.y+15}].map(b=>({...b,active:true}));
+ const focus=game==='snooker'?balls.filter(b=>b.id<=15||b.id===20):balls,cx=focus.reduce((a,b)=>a+b.x,0)/focus.length,cy=focus.reduce((a,b)=>a+b.y,0)/focus.length,view=game==='snooker'?84:kind==='empty'?62:game==='nine'?66:76,k=size/view;
+ const felt=g.createRadialGradient(size*.45,size*.4,size*.05,size/2,size/2,size*.75);felt.addColorStop(0,'#2f8a55');felt.addColorStop(1,'#14532f');g.fillStyle=felt;g.fillRect(0,0,size,size);
+ g.globalAlpha=.06;for(let i=0;i<1400;i++){g.fillStyle=i%2?'#fff':'#000';g.fillRect(rnd()*size,rnd()*size,1.5,1.5);}g.globalAlpha=1;
+ if(game==='snooker')balls=focus;const at=b=>[size/2-(b.y-cy)*k,size*(kind==='empty'?.22:.34)+(b.x-cx)*k];
+ for(const b of balls){const [x,y]=at(b);paintShadow(g,x,y,bR*k);}
+ for(const b of balls){const [x,y]=at(b);paintBall(g,{...b,q:undefined},x,y,bR*k,game==='snooker');}
+ setTableProfile(gameType);return c.toDataURL('image/png');
+}
+function decorateGameTiles(){for(const b of document.querySelectorAll('[data-mm-game],[data-mm-setup],[data-mm-watch],[data-mm-friend]')){const kind=b.dataset.mmGame||b.dataset.mmSetup||b.dataset.mmWatch||b.dataset.mmFriend;b.style.backgroundImage=`url(${gameThumbURL(kind)})`;b.classList.add('has-thumb');const ico=b.querySelector('.mm-ico');if(ico)ico.remove();if(!b.querySelector('.mm-band')){const band=document.createElement('span');band.className='mm-band';band.append(...b.querySelectorAll('b,small'));b.append(band);}}}
+decorateGameTiles();
+
+document.querySelectorAll('[data-mm-game]').forEach(b=>b.onclick=()=>{mmGame=b.dataset.mmGame;syncPlayPage();$('mmLevelTitle').textContent=gameNames[mmGame]+' · choose your opponent';menuPage('Level');});
+$('mmLevelBack').onclick=()=>menuPage('Play');
+document.querySelectorAll('[data-mm-level]').forEach(b=>b.onclick=()=>{mmLevel=b.dataset.mmLevel;hideMenu();startMatch(mmLevel,mmGame);});
+$('mmStart').onclick=()=>{hideMenu();startMatch(mmLevel,mmGame);};
+document.querySelectorAll('[data-mm-setup]').forEach(b=>b.onclick=()=>{endOnline();hideMenu();newTable(b.dataset.mmSetup);});
+document.querySelectorAll('.mm-back').forEach(b=>b.onclick=()=>menuPage('Main'));
+document.querySelectorAll('.mm-home').forEach(b=>b.onclick=()=>menuPage('Main'));
+$('mmPractice').onclick=()=>menuPage('Practice');$('mmWatch').onclick=()=>menuPage('Watch');$('mmFriends').onclick=()=>{try{$('friendName').value=localStorage.getItem('cue-lab-friend')||'';}catch{}menuPage('Friends');};document.querySelectorAll('[data-mm-friend]').forEach(b=>b.onclick=()=>startFriendGame(b.dataset.mmFriend));document.querySelectorAll('[data-mm-watch]').forEach(b=>b.onclick=()=>startWatch(b.dataset.mmWatch));$('mmSettings').onclick=()=>$('settingsDialog').showModal();$('mmGuide').onclick=()=>menuPage('Guide');$('mmRules').onclick=()=>menuPage('Rules');
+$('mmProfile').onclick=()=>$('profileDialog').showModal();$('profileDialog').addEventListener('close',syncMenu);
+// Cue Shop: tap a cue to preview the exact guide it gives before using or buying it.
+let previewCue='oak';
+function drawCuePreview(id,c=$('cuePreview'),info=true){
+ const k2=cueSkins[id],lvl=k2.aim,g=c.getContext('2d'),Wt=224,Ht=112,pad=22,s=(c.width-2*pad)/Wt,r=3.35*s,X=x=>pad+x*s,Y=y=>pad+y*s;
+ g.clearRect(0,0,c.width,c.height);
+ g.fillStyle='#4a2a17';g.beginPath();g.roundRect(0,0,c.width,c.height,22);g.fill();
+ const felt=g.createRadialGradient(c.width/2,c.height/2,20,c.width/2,c.height/2,c.width*.6);felt.addColorStop(0,'#2f8a55');felt.addColorStop(1,'#1b5c39');g.fillStyle=felt;g.fillRect(X(0),Y(0),Wt*s,Ht*s);
+ for(const [px,py] of [[0,0],[Wt/2,0],[Wt,0],[0,Ht],[Wt/2,Ht],[Wt,Ht]]){g.fillStyle='#050607';g.beginPath();g.arc(X(px),Y(py),r*1.7,0,Math.PI*2);g.fill();}
+ const cueB={x:30,y:84},obj={x:95,y:58},pk={x:Wt,y:0},pd=Math.hypot(pk.x-obj.x,pk.y-obj.y),ghost={x:obj.x+(obj.x-pk.x)/pd*2*3.35,y:obj.y+(obj.y-pk.y)/pd*2*3.35};
+ const dist=Math.hypot(ghost.x-cueB.x,ghost.y-cueB.y),ux=(ghost.x-cueB.x)/dist,uy=(ghost.y-cueB.y)/dist,on={x:(pk.x-obj.x)/pd,y:(pk.y-obj.y)/pd};
+ let tx=ux-(ux*on.x+uy*on.y)*on.x,ty=uy-(ux*on.x+uy*on.y)*on.y;const tl=Math.hypot(tx,ty)||1;tx/=tl;ty/=tl;
+ const seg=(a,b,col,w,dash)=>{g.save();g.strokeStyle=col;g.lineWidth=w;g.lineCap='round';if(dash)g.setLineDash(dash);g.beginPath();g.moveTo(X(a.x),Y(a.y));g.lineTo(X(b.x),Y(b.y));g.stroke();g.restore();};
+ // full Diamond guide, faint and dashed, for comparison
+ seg(cueB,ghost,'#ffffff40',3,[8,8]);{const L=Math.min(OBJECT_LINE[TOP_AIM]*guideScale(Wt),pd);seg(obj,{x:obj.x+on.x*L,y:obj.y+on.y*L},'#ffffff40',3,[8,8]);}seg(ghost,{x:ghost.x+tx*DEFLECT_LINE[TOP_AIM]*guideScale(Wt),y:ghost.y+ty*DEFLECT_LINE[TOP_AIM]*guideScale(Wt)},'#ffffff40',3,[8,8]);
+ // this cue's guide
+ const reach=AIM_REACH[lvl],short=dist>reach,tip=short?{x:cueB.x+ux*reach,y:cueB.y+uy*reach}:ghost;
+ seg(cueB,tip,'#f2f8fb',4);
+ if(!short){g.strokeStyle='#edf7ffcc';g.lineWidth=3;g.beginPath();g.arc(X(ghost.x),Y(ghost.y),r,0,Math.PI*2);g.stroke();{const L=Math.min(OBJECT_LINE[lvl]*guideScale(Wt),pd);seg(obj,{x:obj.x+on.x*L,y:obj.y+on.y*L},'#fff0cf',4);}seg(ghost,{x:ghost.x+tx*DEFLECT_LINE[lvl]*guideScale(Wt),y:ghost.y+ty*DEFLECT_LINE[lvl]*guideScale(Wt)},'#e3f2ff',3.5);}
+ // balls and this cue's stick
+ for(const b of [cueB,obj])paintShadow(g,X(b.x),Y(b.y),r);paintBall(g,{id:0},X(cueB.x),Y(cueB.y),r,false);paintBall(g,{id:3},X(obj.x),Y(obj.y),r,false);
+ g.save();g.translate(X(cueB.x),Y(cueB.y));g.rotate(Math.atan2(uy,ux));const back=r+6,sh=g.createLinearGradient(0,-6,0,6);sh.addColorStop(0,k2.shaft[0]);sh.addColorStop(.5,k2.shaft[1]);sh.addColorStop(1,k2.shaft[2]);g.fillStyle=sh;g.beginPath();g.moveTo(-back,-2.5);g.lineTo(-back-300,-7);g.lineTo(-back-300,7);g.lineTo(-back,2.5);g.closePath();g.fill();g.fillStyle=k2.butt;g.fillRect(-back-298,-6.6,100,13.2);g.fillStyle=k2.ring;g.fillRect(-back-190,-6,3,12);g.fillStyle=k2.tip;g.fillRect(-back-3,-2.8,4,5.6);g.restore();
+if(!info)return;
+ const owned=ownsCue(id),need=eco.CUE_WINS[id];$('cpName').textContent=`${k2.name}${k2.price?' · $'+k2.price:' · Free'}`;$('cpEarn').textContent=owned||!need?'':`Or earn it: win ${need} matches vs Intermediate or Pro · ${Math.min(wallet.wins,need)} / ${need}`;
+ $('cpAim').textContent=`Aim ${lvl+1} of ${OBJECT_LINE.length} · ${GUIDE_WORD[lvl]} object-ball line towards the pocket`;
+ $('cpAction').textContent=id===cueChoice?(owned?'In use':`On trial · ${wallet.rentals[id]||0} matches left`):cueUsable(id)?'Use this cue':'Get this cue';$('cpAction').disabled=id===cueChoice;
+}
+$('cpAction').onclick=()=>{const id=previewCue,k2=cueSkins[id];if(!cueUsable(id)){const need=eco.CUE_WINS[id];$('cueBuyTitle').textContent=`${k2.name} cue`;$('cueBuyText').textContent=`${GUIDE_WORD[k2.aim][0].toUpperCase()+GUIDE_WORD[k2.aim].slice(1)} object-ball line. Buy it, earn it with ${need} wins against Intermediate or Pro (you have ${Math.min(wallet.wins,need)}), or try it free for ${eco.TRIAL_MATCHES} matches.`;$('cueBuyPrice').textContent=`Buy · $${k2.price}`;$('cueBuyNote').textContent='';$('cueBuyDialog').showModal();return;}cueChoice=id;try{localStorage.setItem('cue-lab-cue',id);}catch{}syncMenu();renderCueShop();draw();};
+// Cue Shop tabs: every cue, or just the player's own collection.
+let cueTab='all';
+for(const t of document.querySelectorAll('#cueTabs button'))t.onclick=()=>{cueTab=t.dataset.tab;if(cueTab==='mine'&&!ownsCue(previewCue))previewCue=cueChoice;renderCueShop();};
+function renderCueShop(){const list=$('mmCueList');list.replaceChildren();document.querySelectorAll('#cueTabs button').forEach(t=>t.classList.toggle('on',t.dataset.tab===cueTab));$('myCueCount').textContent=Object.keys(cueSkins).filter(ownsCue).length;for(const [id,k] of Object.entries(cueSkins)){if(cueTab==='mine'&&!ownsCue(id))continue;const owned=ownsCue(id),b=document.createElement('button');b.className='cue-card'+(id===previewCue?' selected':'')+(owned?'':' locked');const bar=document.createElement('img');bar.className='cue-art';bar.alt='';bar.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(cueCardArt(k,k.aim));const t=document.createElement('b');t.textContent=k.name;const dots=document.createElement('small');dots.className='mm-aim';dots.textContent='●'.repeat(k.aim+1)+'○'.repeat(TOP_AIM-k.aim);const sm=document.createElement('small');sm.className='mm-price';sm.textContent=id===cueChoice?(owned?'In use':`Trial · ${wallet.rentals[id]||0} left`):owned?(k.price?'Owned':'Free'):(wallet.rentals[id]||0)>0?`Trial · ${wallet.rentals[id]} left`:'$'+k.price;b.append(bar,t,dots,sm);b.onclick=()=>{previewCue=id;renderCueShop();};list.append(b);}drawCuePreview(previewCue);}
+$('mmCues').onclick=()=>{previewCue=cueChoice;renderCueShop();menuPage('Cues');};
+// Featured cue on the main menu: a paid cue you don't own yet, changing daily.
+function featuredCue(){const paid=Object.keys(cueSkins).filter(id=>cueSkins[id].price&&!ownsCue(id));return paid.length?paid[Math.floor(Date.now()/864e5)%paid.length]:cueChoice;}
+function syncFeatured(){const id=featuredCue(),k=cueSkins[id];drawCuePreview(id,$('featuredPreview'),false);$('featName').textContent=k.name+(k.price?' \u00b7 $'+k.price:'');$('featAim').textContent=GUIDE_WORD[k.aim][0].toUpperCase()+GUIDE_WORD[k.aim].slice(1)+' object-ball line';$('mmFeatured').querySelector('small').textContent=ownsCue(id)&&!k.price?'YOUR CUE':ownsCue(id)?'YOUR CUE':"TODAY'S CUE";}
+$('mmFeatured').onclick=()=>{previewCue=featuredCue();renderCueShop();menuPage('Cues');};
+$('closeCueBuy').onclick=()=>$('cueBuyDialog').close();
+$('cueBuyPrice').onclick=()=>{$('cueBuyNote').textContent='Purchases open with the Google Play release.';};
+$('cueTrial').onclick=()=>{const id=previewCue;rewardedAd(()=>{const left=eco.rentCue(wallet,id);saveWallet();cueChoice=id;try{localStorage.setItem('cue-lab-cue',id);}catch{}$('cueBuyDialog').close();syncMenu();renderCueShop();draw();toast(`${cueSkins[id].name} is yours to try for ${left} matches.`);},$('cueBuyNote'));};
+$('unlockCues').checked=unlockAllCues;$('unlockCues').onchange=()=>{unlockAllCues=$('unlockCues').checked;try{localStorage.setItem('cue-lab-unlock-all',unlockAllCues?'on':'off');}catch{}if(!ownsCue(cueChoice)){cueChoice='oak';try{localStorage.setItem('cue-lab-cue','oak');}catch{}}syncMenu();draw();};
+$('closeCues').onclick=()=>$('cueDialog').close();
+$('playMenu').onclick=showMenu;
+// Starting a game from the menu hides it.
+for(const id of ['playDialog','setups'])$(id).addEventListener('close',()=>{if(!$('mainMenu').hidden&&(document.activeElement?.dataset?.difficulty||document.activeElement?.dataset?.setup))hideMenu();});
+document.querySelectorAll('[data-difficulty],[data-setup]').forEach(b=>b.addEventListener('click',hideMenu));
+// A finished game never sits stale: the result offers Play again or Menu, and
+// returns to the menu by itself after a few seconds.
+let resultTimer=0;new MutationObserver(()=>{clearTimeout(resultTimer);// The result screen stays until the player chooses Play again, Menu or close.
+if($('matchResult').open){}else{stopConfetti();if(pendingAd){const k=pendingAd;pendingAd=null;setTimeout(()=>maybeInterstitial(k),250);}}}).observe($('matchResult'),{attributes:true,attributeFilter:['open']});
+function nextCueText(){const next=Object.entries(eco.CUE_WINS).find(([id,n])=>!ownsCue(id)&&wallet.wins<n);return next?`${next[1]-wallet.wins} more win${next[1]-wallet.wins===1?'':'s'} to earn the ${cueSkins[next[0]].name} cue`:'';}
+function showFriendResult(detail){
+ const winner=match.winner==='human'?match.playerAName:match.opponentName;
+ eco.finishFriendGame(wallet);saveWallet();pendingAd='match';
+ $('matchResult').classList.add('won');$('matchResult').classList.remove('lost');$('resultRibbon').textContent='CONGRATULATIONS';
+ $('winnerText').textContent=`${winner} wins the frame!`;$('resultLine').textContent=pick(['What a frame between friends!','Bragging rights earned. Rematch?','Brilliant game, both of you.']);
+ $('resultDetail').textContent=detail+(match.game==='snooker'&&match.scores?` · ${match.scores.human} – ${match.scores.cpu}`:'');$('resultReward').textContent='';$('resultTrophy').innerHTML=TROPHY_SVG;
+ $('resultAvatar').replaceChildren(($(match.winner==='human'?'humanAvatar':'cpuAvatar').firstElementChild)?.cloneNode(true)||'');
+ $('matchResult').showModal();playCelebration();startConfetti();
+}
+function showOnlineResult(detail){
+ const won=match.winner==='human',me=profile.name&&profile.name!=='You'?profile.name:'You',them=match.opponentName;
+ eco.finishFriendGame(wallet);saveWallet();pendingAd='match';endOnline();
+ $('matchResult').classList.toggle('won',won);$('matchResult').classList.toggle('lost',!won);$('resultRibbon').textContent=won?'CONGRATULATIONS':'FRAME OVER';
+ $('winnerText').textContent=won?(me==='You'?'You win the frame!':me+' wins the frame!'):them+' wins the frame';
+ $('resultLine').textContent=match.message&&/left the game/.test(match.message)?match.message:won?pick(WIN_LINES):pick(LOSS_LINES);
+ $('resultDetail').textContent=detail+' · online'+(match.game==='snooker'&&match.scores?` · ${match.scores.human} – ${match.scores.cpu}`:'');$('resultReward').textContent='';$('resultTrophy').innerHTML=won?TROPHY_SVG:'';
+ $('resultAvatar').replaceChildren(($(won?'humanAvatar':'cpuAvatar').firstElementChild)?.cloneNode(true)||'');
+ $('matchResult').showModal();if(won){playCelebration();startConfetti();}else playConsolation();
+}
+function showWatchResult(detail){
+ const a=match.playerAName,b=match.opponentName||opponentName,winner=match.winner==='human'?a:b;
+ eco.finishWatch(wallet);saveWallet();pendingAd='watch';
+ $('matchResult').classList.remove('won');$('matchResult').classList.add('lost');$('resultRibbon').textContent='FRAME OVER';
+ $('winnerText').textContent=`${winner} wins the frame`;$('resultLine').textContent='Enjoyed that? Run another Auto Play frame, or step up and play one yourself.';
+ $('resultDetail').textContent=detail+(match.game==='snooker'&&match.scores?` · ${match.scores.human} – ${match.scores.cpu}`:'');$('resultReward').textContent='';$('resultTrophy').innerHTML='';
+ $('resultAvatar').replaceChildren(($(match.winner==='human'?'humanAvatar':'cpuAvatar').firstElementChild)?.cloneNode(true)||'');
+ $('matchResult').showModal();
+}
+// End of a frame. A win gets the full celebration: poppers and confetti, a
+// fanfare with applause, a trophy and a warm message. A loss gets a gentle card.
+const WIN_LINES=['What a frame! You played it beautifully.','Brilliant! That was class from start to finish.','You earned every ball of that one. Well played!','Champion stuff! Take a bow.'];
+const LOSS_LINES=['Hard luck. Every great player loses frames, the next one is yours.','So close! Shake it off and go again.','Good fight. A couple of shots either way and that was yours.'];
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+let pendingAd=null;
+function showResult(detail){
+ if(match.watch)return showWatchResult(detail);
+ if(match.online)return showOnlineResult(detail);
+ if(match.friend)return showFriendResult(detail);
+ const won=match.winner==='human',me=profile.name&&profile.name!=='You'?profile.name:'You',them=match.opponentName||opponentName;
+ let earned=[];if(!match.solo){earned=eco.finishMatch(wallet,{won,difficulty:match.difficulty});saveWallet();pendingAd='match';}
+ $('resultReward').textContent=earned.length?`New cue earned: ${earned.map(id=>cueSkins[id].name).join(', ')}!`:won&&!match.solo&&match.difficulty!=='easy'?nextCueText():'';
+ $('matchResult').classList.toggle('won',won);$('matchResult').classList.toggle('lost',!won);
+ $('resultRibbon').textContent=won?'CONGRATULATIONS':match.solo?'FRAME OVER':'FRAME OVER';
+ $('winnerText').textContent=won?(match.solo?(me==='You'?'You cleared the table!':me+' clears the table!'):(me==='You'?'You win the frame!':me+' wins the frame!')):(match.solo?'Frame over':them+' wins the frame');
+ $('resultLine').textContent=won?pick(WIN_LINES):pick(LOSS_LINES);
+ const score=match.game==='snooker'&&match.scores?` · ${match.scores.human} – ${match.scores.cpu}`:'';
+ $('resultDetail').textContent=detail+score;
+ $('resultTrophy').innerHTML=won?TROPHY_SVG:'';
+ if(won)setAvatar($('resultAvatar'),profile);else $('resultAvatar').replaceChildren($('cpuAvatar').firstElementChild?.cloneNode(true)||'');
+ $('matchResult').showModal();
+ if(won){playCelebration();startConfetti();}else playConsolation();
+}
+const TROPHY_SVG='<svg viewBox="0 0 64 64"><defs><linearGradient id="tg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff2b0"/><stop offset=".45" stop-color="#f5c542"/><stop offset="1" stop-color="#b9821b"/></linearGradient></defs><path d="M18 8h28v10c0 10-6 17-14 17S18 28 18 18Z" fill="url(#tg)"/><path d="M18 12H9c0 9 5 13 11 13M46 12h9c0 9-5 13-11 13" fill="none" stroke="#e0a93f" stroke-width="3.5"/><path d="M28 34h8v9h-8Z" fill="#d9a531"/><path d="M20 44h24l3 9H17Z" fill="url(#tg)"/><path d="M15 53h34v5H15Z" fill="#8a5c14"/><path d="M24 12l3 6M33 11v10" stroke="#fff8" stroke-width="2.5" stroke-linecap="round"/></svg>';
+// Confetti: party poppers fire from both bottom corners, then a soft fall.
+let confettiRaf=0;
+function stopConfetti(){cancelAnimationFrame(confettiRaf);confettiRaf=0;const c=$('confetti');c.getContext('2d').clearRect(0,0,c.width,c.height);}
+function startConfetti(){
+ // Poppers burst from both bottom corners, then confetti rains from the top for
+ // ~5 s. Pieces fall at a paper-like terminal speed scaled to the screen height,
+ // so the rain lasts as long on a short landscape phone as on a tall screen.
+ const c=$('confetti'),g=c.getContext('2d'),dpr=Math.min(2,window.devicePixelRatio||1),Wd=innerWidth,Hd=innerHeight;c.width=Wd*dpr;c.height=Hd*dpr;g.setTransform(dpr,0,0,dpr,0,0);
+ const colours=['#ffd23f','#ff5fa2','#2ad4c4','#ffffff','#8e6cff','#ff4d4d','#5be37d','#ff9f1c'],parts=[],gravity=Hd*1.6,terminal=Hd*.28;
+ const piece=(x,y,vx,vy,i)=>({x,y,vx,vy,rot:Math.random()*6,vr:(Math.random()-.5)*12,w:5+Math.random()*6,h:8+Math.random()*8,col:colours[i%colours.length],ribbon:Math.random()<.22,phase:Math.random()*6,life:0});
+ const burst=(x,y,dir,n)=>{for(let i=0;i<n;i++){const a=dir+(Math.random()-.5)*.9,v=Hd*(1.9+Math.random()*1.3);parts.push(piece(x,y,Math.cos(a)*v,Math.sin(a)*v,i));}};
+ const fire=k=>{burst(0,Hd,-Math.PI/3.1,Math.round(90*k));burst(Wd,Hd,-Math.PI+Math.PI/3.1,Math.round(90*k));};
+ fire(1);const later=[setTimeout(()=>fire(.7),650)];
+ const start=performance.now(),rainUntil=start+5200,end=start+7500;let last=start,rained=0;cancelAnimationFrame(confettiRaf);
+ const step=now=>{const dt=Math.min(.05,(now-last)/1000);last=now;g.clearRect(0,0,Wd,Hd);
+  if(now<rainUntil){const due=Math.floor((now-start)/1000*38);for(;rained<due;rained++)parts.push(piece(Math.random()*Wd,-12-Math.random()*20,(Math.random()-.5)*Wd*.05,terminal*(.4+Math.random()*.5),rained));}
+  const fade=now>end-1300?Math.max(0,(end-now)/1300):1;
+  for(let i=parts.length-1;i>=0;i--){const p=parts[i];p.life+=dt;p.vy+=gravity*dt;p.vx*=1-1.5*dt;if(p.vy>terminal)p.vy+=(terminal-p.vy)*Math.min(1,4*dt);
+   p.x+=p.vx*dt+Math.sin(p.life*5+p.phase)*Hd*.06*dt;p.y+=p.vy*dt;p.rot+=p.vr*dt;if(p.y>Hd+30){parts.splice(i,1);continue;}
+   g.globalAlpha=fade;g.save();g.translate(p.x,p.y);g.rotate(p.rot);g.fillStyle=p.col;g.strokeStyle=p.col;
+   if(p.ribbon){g.lineWidth=2.4;g.beginPath();for(let s=0;s<=14;s++)g.lineTo(Math.sin(s*.9+p.life*8)*4,s*2.2-15);g.stroke();}else g.fillRect(-p.w/2,-p.h/2,p.w,p.h*Math.abs(Math.cos(p.life*7+p.phase)));g.restore();}
+  g.globalAlpha=1;if(now<end&&$('matchResult').open)confettiRaf=requestAnimationFrame(step);else{later.forEach(clearTimeout);stopConfetti();}};
+ confettiRaf=requestAnimationFrame(step);
+}
+
+$('resultPractice').onclick=showMenu;$('closeResult').onclick=showMenu;
+syncMenu();showMenu();
+
+function syncPotRacks(){for(const id of ['potRackLeft','potRackRight']){$(id).replaceChildren();$(id).hidden=true;}if(!match||match.game==='snooker'||(match.game==='eight'&&boardSize!=='medium'))return;for(const b of objects.filter(b=>b.active===false)){let rack='potRackRight';if(match.game==='eight'){const group=b.id>=9?'stripes':b.id<=7?'solids':null;rack=group&&group===match.groups?.human?'potRackLeft':'potRackRight';}const dot=document.createElement('span');dot.style.backgroundImage=`url(${ballIconURL(b.id,false,16)})`;dot.title='Ball '+b.id;dot.className='ball3d';$(rack).append(dot);$(rack).hidden=false;}}
+
+// Open the spin panel in the corner farthest from the action: cue ball, the
+// contact point, the object ball and where the cue ball will finish.
+function placeSpinPanel(panel=$('spinPanel')){const end=aimHit(),finish=prediction?.end[0];
+ // Try each docking spot, measure what the panel would really cover on the
+ // table, and keep the one that hides the least of the shot: object ball and
+ // contact point first, then the cue ball and the aim line, then the finish.
+ const points=[[cue,3],[end,4],[end.hit,4],[finish?.active!==false?finish:null,1.5],...[.25,.5,.75].map(t=>[{x:cue.x+(end.x-cue.x)*t,y:cue.y+(end.y-cue.y)*t},1]),...active().filter(b=>b!==end.hit&&end.hit&&Math.hypot(b.x-end.hit.x,b.y-end.hit.y)<18).map(b=>[b,.5])].filter(([p])=>p);
+ const spots=[];for(const side of ['right','left','centre'])for(const top of [true,false])spots.push({side,top});
+ const apply=({side,top})=>{const centre=side==='centre';panel.style.transform=centre?'translateX(-50%)':'';panel.style.left=centre?'50%':side==='left'?'82px':'auto';panel.style.right=centre||side==='left'?'auto':'82px';panel.style.top=top?'52px':'auto';panel.style.bottom=top?'auto':'40px';};
+ let best=null;for(const spot of spots){apply(spot);const r=panel.getBoundingClientRect(),a=tablePoint({clientX:r.left,clientY:r.top}),b=tablePoint({clientX:r.right,clientY:r.bottom}),x0=Math.min(a.x,b.x),x1=Math.max(a.x,b.x),y0=Math.min(a.y,b.y),y1=Math.max(a.y,b.y);let cost=0,clear=Infinity;for(const [p,w] of points){if(p.x>x0-R&&p.x<x1+R&&p.y>y0-R&&p.y<y1+R)cost+=w;clear=Math.min(clear,Math.hypot(p.x-(x0+x1)/2,p.y-(y0+y1)/2));}const score=cost*1000-clear;if(!best||score<best.score)best={...spot,score};}
+ apply(best);}
+// Round pickers drive the (hidden) selects so existing game code is unchanged.
+function syncPickers(){document.querySelectorAll('#clothSwatches button').forEach(b=>b.classList.toggle('on',b.dataset.cloth===$('clothColour').value));document.querySelectorAll('#sizePills button').forEach(b=>{b.classList.toggle('on',b.dataset.size===$('boardSize').value);b.disabled=$('boardSize').disabled;});}
+for(const b of document.querySelectorAll('#clothSwatches button'))b.onclick=()=>{$('clothColour').value=b.dataset.cloth;$('clothColour').dispatchEvent(new Event('change'));syncPickers();};
+for(const b of document.querySelectorAll('#sizePills button'))b.onclick=()=>{if($('boardSize').disabled)return;$('boardSize').value=b.dataset.size;$('boardSize').dispatchEvent(new Event('change'));syncPickers();};
+for(const id of ['clothColour','boardSize']){$(id).addEventListener('change',syncPickers);$(id).addEventListener('input',syncPickers);}
+$('settingsDialog').addEventListener('click',syncPickers);new MutationObserver(syncPickers).observe($('settingsDialog'),{attributes:true,attributeFilter:['open']});syncPickers();
+// Test build only: read-only state and a win trigger for automated checks.
+if(TEST_BUILD)window.cueLabQA={state:()=>({paused,playing,thinking,turn:match?.turn,winner:match?.winner,shots,cpuLost:match?.cpuLost??0,clock:clockDeadline?Math.ceil((clockDeadline-performance.now())/1000):null,saved:pausedRemaining?Math.ceil(pausedRemaining/1000):0}),win:(who='human')=>{if(!match)return;match.winner=who;showResult('Test frame');}};
+
+// ---------------- Online play with a friend ----------------
+// Each phone plays its own shots and sends them; the other phone replays them
+// with the same physics. The shooter's final table is authoritative if the two
+// ever differ. Moves are only accepted on the opponent's turn, in order, once.
+let onlineSeq=0,lastRemote=-1,onlineQueue=[],onlinePending=null,onlineGame='eight',onlineHosting=null;
+const link=new OnlineLink({onMessage:onOnline,onClose:()=>{if(match?.online&&!match.winner){match.winner='human';match.message='Connection lost. The online game has ended.';toast(match.message);syncMatch();}else setOnlineStatus('Disconnected.');}});
+function onlineSend(d){onlineSeq++;link.send({a:'move',d:{n:onlineSeq,...d}});}
+function endOnline(){if(link.connected)link.send({a:'leave'});link.close(true);onlineQueue=[];onlinePending=null;onlineHosting=null;$('onlineInvite').hidden=true;}
+function setOnlineStatus(t){$('onlineStatus').textContent=t;}
+const ONLINE_ERRORS={not_found:'No open game with that code. Check it with your friend.',bad_code:'Codes are 8 letters and numbers.',busy:'Server busy, please try again.',server:'Something went wrong. Please try again.',no_opponent:'Your friend has not joined yet.'};
+function onOnline(m){
+ if(m.t==='created'){onlineHosting={code:m.code,game:m.game};$('onlineCode').textContent=m.code.slice(0,4)+' '+m.code.slice(4);$('onlineInvite').hidden=false;setOnlineStatus('Waiting for your friend to join…');return;}
+ if(m.t==='opponent'&&onlineHosting){const g=onlineHosting.game;onlineHosting=null;onlineSeq=0;lastRemote=-1;onlineQueue=[];$('onlineInvite').hidden=true;hideMenu();startMatch('medium',g,false,null,{role:'host',opponent:m.name});toast(`${m.name} joined. Your break.`);return;}
+ if(m.t==='joined'){onlineSeq=0;lastRemote=-1;onlineQueue=[];hideMenu();startMatch('medium',m.game,false,null,{role:'guest',opponent:m.opponent});toast(`Joined ${m.opponent}'s game. ${m.opponent} breaks.`);return;}
+ if(m.t==='move'){if(match?.online&&!match.winner){onlineQueue.push(m.d);processOnline();}return;}
+ if(m.t==='left'){if(match?.online&&!match.winner){cancelAnimationFrame(raf);playing=false;display=null;match.winner='human';match.message=`${match.opponentName} left the game.`;showResult(gameNames[match.game]);}else{setOnlineStatus('Your friend left.');$('onlineInvite').hidden=true;}return;}
+ if(m.t==='error')setOnlineStatus(ONLINE_ERRORS[m.e]||'Could not do that. Please try again.');
+}
+function processOnline(){
+ if(!onlineQueue.length||playing||paused||!match?.online||match.winner)return;
+ const d=onlineQueue.shift();if(d.n<=lastRemote)return processOnline();
+ if(match.turn!=='cpu')return processOnline(); // not their turn: ignore
+ lastRemote=d.n;
+ if(d.kind==='choice'&&d.call==='timeout'){applyTimeout(false);return;}
+ if(d.kind!=='shot')return;
+ // Cue ball: moved only with ball in hand, and only to a free spot on the table.
+ if(match.ballInHand){const p={x:Math.max(R,Math.min(W-R,d.cue.x)),y:Math.max(R,Math.min(H-R,d.cue.y))};if(active().every(b=>Math.hypot(b.x-p.x,b.y-p.y)>2*R-.01))cue={...p,id:0,active:true};}
+ if(match.game==='snooker'&&d.call){const [k,v]=d.call.split(':'),id=+v;if(active().some(b=>b.id===id)){if(k==='nom'&&id>=16)match.nomination=id;if(k==='free')match.freeBall=id;}}
+ angle=d.angle;power=d.power;top=d.top??0;side=d.side??0;onlinePending=d;preview();executeShot(true);
+}
+function onlineShotDone(remote,spec,result){
+ if(!remote){onlineSend({kind:'shot',angle:spec.angle,power:spec.power,top:spec.top,side:spec.side,cue:spec.cue,call:spec.call||undefined,end:result.end.map(b=>({id:b.id,x:Math.round(b.x*100)/100,y:Math.round(b.y*100)/100,active:b.active!==false}))});return;}
+ const theirs=onlinePending?.end;onlinePending=null;if(!theirs)return;
+ // Physics is deterministic, but if the phones ever disagree the shooter's table wins.
+ for(const r of theirs){const mine=r.id===0?cue:objects.find(o=>o.id===r.id);if(mine&&mine.active!==false&&r.active&&Math.hypot(mine.x-r.x,mine.y-r.y)>.5){mine.x=r.x;mine.y=r.y;}}
+}
+setInterval(processOnline,300);
+for(const b of document.querySelectorAll('#onlineGame button'))b.onclick=()=>{onlineGame=b.dataset.og;document.querySelectorAll('#onlineGame button').forEach(x=>x.classList.toggle('on',x===b));};
+async function onlineConnect(){if(link.connected)return true;setOnlineStatus('Connecting…');try{await link.open();return true;}catch{setOnlineStatus('Could not reach the Cue Lab server. Check your internet connection.');return false;}}
+const myOnlineName=()=>cleanOnlineName(profile.name&&profile.name!=='You'?profile.name:'Player');
+$('onlineCreate').onclick=async()=>{if(!await onlineConnect())return;link.send({a:'create',game:onlineGame,name:myOnlineName()});setOnlineStatus('Creating your game…');};
+$('onlineJoin').onclick=async()=>{const code=normaliseCode($('joinCode').value);if(!validCode(code)){setOnlineStatus(ONLINE_ERRORS.bad_code);return;}if(!await onlineConnect())return;link.send({a:'join',code,name:myOnlineName()});setOnlineStatus('Joining…');};
+$('joinCode').oninput=()=>{const c=normaliseCode($('joinCode').value);$('joinCode').value=c.length>4?c.slice(0,4)+' '+c.slice(4):c;};
+$('onlineCancel').onclick=()=>{endOnline();setOnlineStatus('Game cancelled.');};
+$('onlineShare').onclick=()=>{const c=$('onlineCode').textContent.replace(' ','');if(!validCode(c))return;const text=`Play pool with me on Cue Lab! Game code: ${c.slice(0,4)} ${c.slice(4)}\n${INVITE_BASE}${c}`;if(typeof window.CueLabNative?.share==='function')window.CueLabNative.share(text);else if(navigator.share)navigator.share({text}).catch(()=>{});else{navigator.clipboard?.writeText(text);setOnlineStatus('Invite copied. Paste it to your friend.');}};
+// Invite links open the app with a code (validated again on the Android side).
+window.cueLabJoin=c=>{const code=normaliseCode(c);if(!validCode(code))return;showMenu();menuPage('Friends');$('joinCode').value=code.slice(0,4)+' '+code.slice(4);setOnlineStatus('Tap Join to play your friend.');};

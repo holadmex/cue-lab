@@ -1,0 +1,44 @@
+{
+  "version": "0.14.0",
+  "sha256": "cf2431d23b18bf9dfd9f90b23f5a3a5c8a948cff024de67df63068ba4c4858db",
+  "installed": true,
+  "download_copies_verified": true,
+  "unit_tests_passed": 48,
+  "browser_checks": [
+    "break placement at head string",
+    "snooker full-only size",
+    "medium pool size",
+    "bottom cushion arrangement row",
+    "direct object drag",
+    "live bank changes with aim and power",
+    "red illegal-contact guide without pot extension"
+  ],
+  "phone_checks": [
+    "version14 confirmed",
+    "difficulty labels and three game modes",
+    "snooker D drag",
+    "wrong-colour penalty followed by AI red pot",
+    "snooker AI colour turn",
+    "alternating next match CPU break",
+    "1on1 bank toggle and object path",
+    "1on1 cue finish marker"
+  ],
+  "implemented": [
+    "TCP larger indicators",
+    "Cue ball foul wording",
+    "rounded thicker guide",
+    "random racks and comparable AI shot choices",
+    "40/60/90 internal aim probabilities without UI percentages",
+    "new sphere colours and natural rolling orientation",
+    "damped pocket jaws and drop animation",
+    "8-ball rail/contact rules",
+    "9-ball lowest-first/push-out/three-foul rules",
+    "snooker red-colour/clearance/fouls/respots/free-ball/replacement rules"
+  ],
+  "limitations": [
+    "Reference observation and attempted live control do not establish complete Miniclip gameplay parity.",
+    "Snooker referee judgments are automated; touching-ball, jump, push-stroke and stalemate rulings are not fully implemented.",
+    "Pool uses automatic pots and simplified break options rather than full tournament called-shot/re-rack procedure.",
+    "Tutorial videos remain the 0.13 recordings; new names and modes are not re-recorded."
+  ]
+}

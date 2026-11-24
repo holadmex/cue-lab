@@ -1,0 +1,10 @@
+// Browser-response-only fixtures for clearly labelled prepared match examples.
+// No state-control API is bundled with the APK.
+import fs from 'node:fs/promises';
+import {ws,call} from './cdp.mjs';
+export async function installTutorialFixtures(){
+ const prev=ws.onmessage;ws.onmessage=e=>{prev(e);const m=JSON.parse(e.data);if(m.method==='Fetch.requestPaused')void(async()=>{
+ let source=await fs.readFile(new URL('../dist/app.mjs',import.meta.url),'utf8');source+=`\nglobalThis.tutorialDemo={setup(game){document.querySelectorAll('dialog[open]').forEach(d=>d.close());cancelPlanning();stopClock();newTable(game==='snooker'?'snooker':'rack');match=createMatch('easy',game);match.breaking=false;match.ballInHand=false;match.placement=null;match.turn='human';match.message='Prepared example · your turn';match.opponentName='Alex';opponentName='Alex';move=false;guide=true;bank=false;measure=false;top=side=0;shots=0;cue={id:0,x:65,y:45,active:true};if(game==='snooker'){objects=[{id:1,x:40,y:25},{id:16,x:73.7,y:118.1},{id:17,x:73.7,y:59.7},{id:18,x:73.7,y:88.9},{id:19,x:178.45,y:88.9},{id:20,x:267.7,y:88.9},{id:21,x:324.5,y:88.9}].map(b=>({...b,active:true}));power=15;angle=refineAim(contactPlan(cue,objects[0],0).aim,1,0);}else{objects=[{id:1,x:95,y:50,active:true},{id:2,x:130,y:80,active:true},{id:8,x:160,y:35,active:true},{id:9,x:180,y:85,active:true},{id:3,x:0,y:0,active:false},{id:10,x:224,y:112,active:false}];if(game==='nine'){objects=objects.filter(b=>b.id!==10);match.pushOutAvailable=true;}else match.groups={human:'solids',cpu:'stripes'};angle=0;power=25;}total=objects.length;setLocked(false);populateCoach();preview();startClock();},aim(a){angle=a;preview();draw();},wrongColour(){const b=objects.find(b=>b.id===16);angle=Math.atan2(b.y-cue.y,b.x-cue.x)*180/Math.PI;power=30;preview();}};`;
+ await call('Fetch.fulfillRequest',{requestId:m.params.requestId,responseCode:200,responseHeaders:[{name:'Content-Type',value:'text/javascript'}],body:Buffer.from(source).toString('base64')});})();};
+ await call('Fetch.enable',{patterns:[{urlPattern:'*app.mjs*',requestStage:'Response'}]});
+}
