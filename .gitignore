@@ -42,3 +42,6 @@ node_modules/
 
 # Local config from other tools
 **/.openai/
+
+# Web build output (rebuilt by infra/build-web.py)
+**/infra/build/

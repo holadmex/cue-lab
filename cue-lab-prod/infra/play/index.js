@@ -24,6 +24,7 @@ const MAX_BAD_JOINS = 8;           // wrong codes before the connection is close
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O/1/I
 const CODE = /^[A-HJ-NP-Z2-9]{8}$/;
 const GAMES = new Set(['eight', 'nine', 'snooker']);
+const ALLOWED_ORIGINS = new Set(['https://appassets.androidplatform.net', 'https://cuelab.holadmex.online']);
 
 const now = () => Math.floor(Date.now() / 1000);
 const newCode = () => { let s = ''; for (const b of crypto.randomBytes(8)) s += ALPHABET[b & 31]; return s; };
@@ -78,7 +79,14 @@ function validMove(d) {
 
 exports.handler = async (event) => {
   const ctx = event.requestContext, me = ctx.connectionId;
-  if (ctx.routeKey === '$connect') return { statusCode: 200 };
+  // Browsers always send Origin: only the Android app and the Cue Lab website may
+  // connect from a browser, so other sites can't use this server through their
+  // visitors. (Non-browser clients are still bound by every check below.)
+  if (ctx.routeKey === '$connect') {
+    const h = event.headers || {}, origin = h.Origin || h.origin;
+    if (origin && !ALLOWED_ORIGINS.has(origin)) return { statusCode: 403 };
+    return { statusCode: 200 };
+  }
   if (ctx.routeKey === '$disconnect') { await leave(ctx, me).catch(() => {}); return { statusCode: 200 }; }
 
   const raw = event.body || '';

@@ -612,3 +612,7 @@ $('onlineCancel').onclick=()=>{endOnline();setOnlineStatus('Game cancelled.');};
 $('onlineShare').onclick=()=>{const c=$('onlineCode').textContent.replace(' ','');if(!validCode(c))return;const text=`Play pool with me on Cue Lab! Game code: ${c.slice(0,4)} ${c.slice(4)}\n${INVITE_BASE}${c}`;if(typeof window.CueLabNative?.share==='function')window.CueLabNative.share(text);else if(navigator.share)navigator.share({text}).catch(()=>{});else{navigator.clipboard?.writeText(text);setOnlineStatus('Invite copied. Paste it to your friend.');}};
 // Invite links open the app with a code (validated again on the Android side).
 window.cueLabJoin=c=>{const code=normaliseCode(c);if(!validCode(code))return;showMenu();menuPage('Friends');$('joinCode').value=code.slice(0,4)+' '+code.slice(4);setOnlineStatus('Tap Join to play your friend.');};
+// Web version: /play/#join=CODE opens the join screen (code validated first),
+// and the Fullscreen button hides where the browser has no fullscreen (iPhone).
+{const m=/^#join=([A-Za-z0-9]{8})$/.exec(location.hash);if(m){history.replaceState(null,'',location.pathname);setTimeout(()=>window.cueLabJoin(m[1]),300);}}
+if(!document.fullscreenEnabled)$('fullscreen').hidden=true;

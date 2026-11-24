@@ -5,5 +5,5 @@
   if(!m)return;
   var c=m[1].toUpperCase();
   document.getElementById('code').textContent=c.slice(0,4)+' '+c.slice(4);
-  document.getElementById('open').href='https://cuelab.holadmex.online/j/'+c;
+  document.getElementById('web').href='/play/#join='+c;
 })();
