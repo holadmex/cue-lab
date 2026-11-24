@@ -53,4 +53,11 @@ export async function rename(name){
  save({...a,name});await signIn(); // new token carries the new name
 }
 // Make sure the account exists and matches the current name. Safe to call often.
-export async function ensureAccount(name){const a=load();if(!a)return register(name);if(a.name!==name)return rename(name);if(!session)await signIn();}
+// Calls that overlap (e.g. Save then Create game) share one request, so a
+// device never ends up with two accounts.
+let pending=null;
+export function ensureAccount(name){
+ if(pending)return pending.catch(()=>{}).then(()=>ensureAccount(name));
+ pending=(async()=>{const a=load();if(!a)return register(name);if(a.name!==name)return rename(name);if(!session)await signIn();})().finally(()=>{pending=null;});
+ return pending;
+}

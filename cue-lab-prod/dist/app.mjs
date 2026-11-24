@@ -7,7 +7,7 @@ import {createMatch,resolveShot,legalTargets} from './match.mjs';
 import {AVATAR_IDS,setAvatar,avatarSVG} from './avatars.mjs';
 import * as eco from './economy.mjs';
 import * as account from './auth.mjs';
-import {OnlineLink,INVITE_BASE,validCode,normaliseCode,cleanName as cleanOnlineName} from './online.mjs';
+import {OnlineLink,validCode,normaliseCode,cleanName as cleanOnlineName} from './online.mjs';
 // Cue unlocks, trials and ad pacing (see economy.mjs). var: used during start-up.
 var wallet;try{wallet=eco.loadWallet(localStorage);}catch{wallet=eco.newWallet();}
 function saveWallet(){try{eco.saveWallet(localStorage,wallet);}catch{}}
@@ -349,7 +349,7 @@ $('profileButton').onclick=()=>openProfile(false);function syncRemoveAds(){$('re
 $('removeAds').onclick=()=>{if(wallet.adsRemoved){$('removeAdsNote').textContent='Thank you for supporting Cue Lab.';return;}if(TEST_BUILD){wallet.adsRemoved=true;saveWallet();syncRemoveAds();$('removeAdsNote').textContent='Test build: ads removed.';return;}$('removeAdsNote').textContent='Purchases open with the Google Play release.';};syncRemoveAds();
 $('settingsProfile').onclick=()=>{$('settingsDialog').close();openProfile(false);};$('closeProfile').onclick=()=>$('profileDialog').close();// Username: required before playing, editable any time from Profile.
 const validUsername=n=>/^[\p{L}\p{N}][\p{L}\p{N} ._-]{1,15}$/u.test(n)&&!/^(you|player( ?\d+)?|friend|opponent)$/i.test(n.trim());
-function openProfile(required=false){$('profileDialog').classList.toggle('required',required);$('profileTitle').textContent=required?'Create your username':'Your player profile';$('closeProfile').hidden=required;$('saveProfile').textContent=required?'Continue':'Save';$('playerName').value=validUsername(profile.name||'')?profile.name:'';$('profileStatus').textContent=required?'Choose the name other players will see. You can change it later in Profile.':'';$('profileDialog').showModal();setTimeout(()=>$('playerName').focus(),50);}
+function openProfile(required=false){$('profileDialog').classList.toggle('required',required);$('profileTitle').textContent=required?'Create your username':'Your player profile';$('closeProfile').hidden=required;$('saveProfile').textContent=required?'Continue':'Save';$('playerName').value=validUsername(profile.name||'')?profile.name:'';$('profileStatus').textContent=required?'Create a username before you continue. Other players will see it, and you can change it later in Profile.':'';$('profileDialog').showModal();setTimeout(()=>$('playerName').focus(),50);}
 $('profileDialog').addEventListener('cancel',e=>{if($('profileDialog').classList.contains('required'))e.preventDefault();});
 $('playerName').oninput=()=>{const n=$('playerName').value.trim();$('saveProfile').disabled=!validUsername(n);if(n&&!validUsername(n))$('profileStatus').textContent='Use 2–16 letters or numbers (spaces, dots, dashes allowed).';else if(validUsername(n))$('profileStatus').textContent='';};
 $('saveProfile').onclick=()=>{const n=$('playerName').value.trim();if(!validUsername(n)){$('profileStatus').textContent='Use 2–16 letters or numbers (spaces, dots, dashes allowed).';return;}profile.name=n;showProfile();syncMenu();$('profileDialog').classList.remove('required');$('profileDialog').close();syncAccount();};
@@ -609,16 +609,23 @@ function onlineShotDone(remote,spec,result){
 }
 setInterval(processOnline,300);
 for(const b of document.querySelectorAll('#onlineGame button'))b.onclick=()=>{onlineGame=b.dataset.og;document.querySelectorAll('#onlineGame button').forEach(x=>x.classList.toggle('on',x===b));};
-async function onlineConnect(){if(link.connected)return true;if(!validUsername(profile.name||'')){openProfile(true);return false;}setOnlineStatus('Connecting…');try{if(!await syncAccount())throw 0;await link.open(await account.idToken());return true;}catch{setOnlineStatus('Could not reach the Cue Lab server. Check your internet connection.');return false;}}
+async function onlineConnect(){if(link.connected)return true;if(!validUsername(profile.name||'')){setOnlineStatus('Create a username first, then try again.');openProfile(true);return false;}setOnlineStatus('Connecting…');try{if(!await syncAccount())throw 0;await link.open(await account.idToken());return true;}catch{setOnlineStatus('Could not reach the Cue Lab server. Check your internet connection.');return false;}}
 const myOnlineName=()=>cleanOnlineName(profile.name&&profile.name!=='You'?profile.name:'Player');
-$('onlineCreate').onclick=async()=>{if(!await onlineConnect())return;link.send({a:'create',game:onlineGame,name:myOnlineName()});setOnlineStatus('Creating your game…');};
+$('onlineCreate').onclick=async()=>{if(!await onlineConnect())return;link.send({a:'create',game:onlineGame,name:myOnlineName()});setOnlineStatus('Generating your code…');};
 $('onlineJoin').onclick=async()=>{const code=normaliseCode($('joinCode').value);if(!validCode(code)){setOnlineStatus(ONLINE_ERRORS.bad_code);return;}if(!await onlineConnect())return;link.send({a:'join',code,name:myOnlineName()});setOnlineStatus('Joining…');};
 $('joinCode').oninput=()=>{const c=normaliseCode($('joinCode').value);$('joinCode').value=c.length>4?c.slice(0,4)+' '+c.slice(4):c;};
 $('onlineCancel').onclick=()=>{endOnline();setOnlineStatus('Game cancelled.');};
-$('onlineShare').onclick=()=>{const c=$('onlineCode').textContent.replace(' ','');if(!validCode(c))return;const text=`Play pool with me on Cue Lab! Game code: ${c.slice(0,4)} ${c.slice(4)}\n${INVITE_BASE}${c}`;if(typeof window.CueLabNative?.share==='function')window.CueLabNative.share(text);else if(navigator.share)navigator.share({text}).catch(()=>{});else{navigator.clipboard?.writeText(text);setOnlineStatus('Invite copied. Paste it to your friend.');}};
+$('onlineShare').onclick=()=>{const c=$('onlineCode').textContent.replace(' ','');if(!validCode(c))return;const text=`Play pool with me on Cue Lab! Open Play with Friend and join with code: ${c.slice(0,4)} ${c.slice(4)}`;if(typeof window.CueLabNative?.share==='function')window.CueLabNative.share(text);else if(navigator.share)navigator.share({text}).catch(()=>{});else{navigator.clipboard?.writeText(text);setOnlineStatus('Code copied. Send it to your friend.');}};
 // Invite links open the app with a code (validated again on the Android side).
 window.cueLabJoin=c=>{const code=normaliseCode(c);if(!validCode(code))return;showMenu();menuPage('Friends');$('joinCode').value=code.slice(0,4)+' '+code.slice(4);setOnlineStatus('Tap Join to play your friend.');};
 // Web version: /play/#join=CODE opens the join screen (code validated first),
 // and the Fullscreen button hides where the browser has no fullscreen (iPhone).
 {const m=/^#join=([A-Za-z0-9]{8})$/.exec(location.hash);if(m){history.replaceState(null,'',location.pathname);setTimeout(()=>window.cueLabJoin(m[1]),300);}}
 if(!document.fullscreenEnabled)$('fullscreen').hidden=true;
+
+// No internet: only Practice works (8-ball, 9-ball and clear table; snooker
+// needs a connection like the other modes). Games already running continue.
+{const NET=['mmPlay','mmFriends','mmWatch','mmCues','mmFeatured'].map(id=>$(id)).filter(Boolean);const snk=document.querySelector('[data-mm-setup="snooker"]');if(snk)NET.push(snk);
+ for(const el of NET)el.classList.add('needs-net');
+ const sync=()=>document.body.classList.toggle('offline',!navigator.onLine);sync();addEventListener('online',sync);addEventListener('offline',sync);
+ let t=0;document.addEventListener('click',e=>{if(navigator.onLine)return;const el=e.target.closest?.('.needs-net');if(!el)return;e.preventDefault();e.stopImmediatePropagation();const n=$('offlineNote');n.textContent='No internet connection. Practice works offline (8-ball, 9-ball, clear table).';n.hidden=false;clearTimeout(t);t=setTimeout(()=>n.hidden=true,3500);},true);}

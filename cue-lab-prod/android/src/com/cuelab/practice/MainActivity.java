@@ -32,6 +32,9 @@ public final class MainActivity extends Activity {
     private WebView game;
     private ValueCallback<Uri[]> photoCallback;
     private static final String HOST = "appassets.androidplatform.net";
+    // The only outside service the page may call over HTTPS (player accounts).
+    // Everything else stays blocked; the page's CSP limits it the same way.
+    private static final String ACCOUNTS_HOST = "cognito-idp.eu-west-2.amazonaws.com";
     // Invite links: https://cuelab.holadmex.online/j/CODE. The code is checked
     // against the strict 8-character format here, before it reaches the page.
     private static final java.util.regex.Pattern JOIN_CODE = java.util.regex.Pattern.compile("[A-HJ-NP-Z2-9]{8}");
@@ -75,6 +78,7 @@ public final class MainActivity extends Activity {
         game.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 String path = request.getUrl().getPath();
+                if ("https".equals(request.getUrl().getScheme()) && ACCOUNTS_HOST.equals(request.getUrl().getHost())) return null; // load normally
                 if ("https".equals(request.getUrl().getScheme()) && HOST.equals(request.getUrl().getHost()) && path != null && path.startsWith("/assets/") && !path.contains("..")) {
                     String name = path.substring(8);
                     String mime = name.endsWith(".html") ? "text/html" : name.endsWith(".css") ? "text/css" : name.endsWith(".mjs") || name.endsWith(".js") ? "text/javascript" : name.endsWith(".svg") ? "image/svg+xml" : name.endsWith(".mp4") ? "video/mp4" : name.endsWith(".mp3") ? "audio/mpeg" : "application/octet-stream";

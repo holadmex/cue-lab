@@ -363,7 +363,8 @@ select:not(.visually-hidden):not([hidden]){-webkit-appearance:none;appearance:no
 #joinCode::placeholder{text-transform:none;letter-spacing:0;font-family:inherit;font-weight:600}
 
 /* Bigger spin (cue ball) panel */
-#spinPanel{width:360px!important}#spinPanel .contact{width:150px!important}#spinPanel #spin{width:150px!important;height:150px!important}#spinPanel .contact>span{font-size:10px!important}#spinPanel .panel-head strong{font-size:14px!important}
+#spinPanel{width:292px!important;padding:8px 10px!important}#spinPanel .spin-body{gap:12px!important;margin-top:4px!important}#spinPanel .contact{flex:0 0 108px!important;width:108px!important}#spinPanel #spin{width:108px!important;height:108px!important}#spinPanel .panel-head strong{font-size:13px!important}
+#spinPanel .spin-rulers{display:flex;flex-direction:column;gap:8px}#spinPanel .spin-rulers label{margin:0!important;font-size:10px}#spinPanel input[type=range]{margin:5px 0 0!important}#spinPanel button#center{margin-top:4px;padding:5px 10px!important;font-size:10px;align-self:flex-start}
 /* 9-ball: remaining balls in order, the ball on ringed */
 .hud-ball.on{box-shadow:0 0 0 2px #ffd982,0 0 8px #ffd982aa;border-radius:50%}
 /* Result screen: no "frame over" label, the heading says it */
@@ -371,3 +372,9 @@ select:not(.visually-hidden):not([hidden]){-webkit-appearance:none;appearance:no
 /* Username */
 .save-profile{border-radius:999px;border:0;padding:9px 18px;font-weight:800;background:linear-gradient(#ffe48a,#e0a93f);color:#2a1a02;margin:6px 0}.save-profile:disabled{opacity:.5}
 #profileDialog.required::backdrop{background:#050b14ee}
+
+/* No internet: only Practice (8-ball, 9-ball, clear table) */
+body.offline .needs-net{opacity:.45;filter:grayscale(.7);position:relative}
+body.offline .needs-net::after{content:"🔒";position:absolute;top:6px;right:8px;font-size:14px}
+#offlineNote{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:20;margin:0;background:#0c1725f0;border:1px solid #f0c66a;color:#ffe3a3;padding:8px 16px;border-radius:999px;font-size:12px;width:max-content;max-width:92%;text-align:center}
+#profileDialog.required #profileStatus{color:#ffe3a3;font-size:13px;font-weight:600}
