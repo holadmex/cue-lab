@@ -41,7 +41,8 @@ export function parseServer(raw){
   case 'joined':return validCode(m.code)&&GAMES.has(m.game)?{t:'joined',code:m.code,game:m.game,opponent:cleanName(m.opponent)}:null;
   case 'opponent':return {t:'opponent',name:cleanName(m.name)};
   case 'move':return checkMove(m.d)?{t:'move',d:m.d}:null;
-  case 'left':case 'bye':case 'pong':return {t:m.t};
+  case 'resumed':return validCode(m.code)&&GAMES.has(m.game)&&(m.role==='host'||m.role==='guest')?{t:'resumed',code:m.code,game:m.game,role:m.role,opponent:m.opponent==null?null:cleanName(m.opponent),here:m.here===true}:null;
+  case 'left':case 'bye':case 'pong':case 'away':case 'back':return {t:m.t};
   case 'error':return {t:'error',e:String(m.e??'').replace(/[^a-z_]/g,'').slice(0,20)};
   default:return null;
  }

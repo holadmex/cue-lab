@@ -4,6 +4,10 @@
 // - Rooms are joined only with a random 8-character code (crypto RNG, 32-symbol
 //   alphabet, ~1.1e12 combinations) that expires after 2 hours.
 // - A room accepts one guest; after that it is closed to everyone else.
+// - Seats belong to Cognito accounts (token "sub"). If a phone's connection
+//   drops (app in the background, network change) the room stays; only the
+//   same account can take its seat back ("resume"). Moves sent while the other
+//   player is away are held (max 20) and delivered when they return.
 // - Every message is size-limited and schema-checked; anything else is rejected.
 // - A connection that guesses wrong codes repeatedly is disconnected.
 // - Moves are relayed only to the other player in the same room.
@@ -80,6 +84,23 @@ async function send(ctx, id, msg) {
 const get = async (pk) => (await db.send(new GetCommand({ TableName: TABLE, Key: { pk } }))).Item;
 const del = (pk) => db.send(new DeleteCommand({ TableName: TABLE, Key: { pk } }));
 
+const MAX_HELD = 20;
+
+// Connection dropped without "leave": free the seat but keep the room.
+async function drop(ctx, me) {
+  const link = await get('c#' + me);
+  if (!link) return;
+  await del('c#' + me);
+  const seat = link.role === 'host' ? 'host' : 'guest';
+  const room = await db.send(new UpdateCommand({
+    TableName: TABLE, Key: { pk: 'r#' + link.room },
+    UpdateExpression: `REMOVE ${seat}`, ConditionExpression: `attribute_exists(pk) AND ${seat} = :me`,
+    ExpressionAttributeValues: { ':me': me }, ReturnValues: 'ALL_NEW',
+  })).then((r) => r.Attributes, () => null);
+  const peer = room && (seat === 'host' ? room.guest : room.host);
+  if (peer) await send(ctx, peer, { t: 'away' });
+}
+
 async function leave(ctx, me) {
   const link = await get('c#' + me);
   if (!link) return;
@@ -126,7 +147,9 @@ exports.handler = async (event) => {
     if (origin && !ALLOWED_ORIGINS.has(origin)) { console.log('connect refused: origin', String(origin).slice(0, 80)); return { statusCode: 403 }; }
     return { statusCode: 200 };
   }
-  if (ctx.routeKey === '$disconnect') { await leave(ctx, me).catch(() => {}); return { statusCode: 200 }; }
+  if (ctx.routeKey === '$disconnect') { await drop(ctx, me).catch(() => {}); return { statusCode: 200 }; }
+  const sub = String(ctx.authorizer?.sub || '');
+  if (!sub) return { statusCode: 403 };
 
   const raw = event.body || '';
   const reply = (msg) => send(ctx, me, msg);
@@ -145,7 +168,7 @@ exports.handler = async (event) => {
         for (let i = 0; i < 5; i++) {
           const code = newCode();
           try {
-            await db.send(new PutCommand({ TableName: TABLE, Item: { pk: 'r#' + code, host: me, hostName: cleanName(ctx.authorizer?.name), game: m.game, ttl: now() + ROOM_SECONDS }, ConditionExpression: 'attribute_not_exists(pk)' }));
+            await db.send(new PutCommand({ TableName: TABLE, Item: { pk: 'r#' + code, host: me, hostSub: sub, hostName: cleanName(ctx.authorizer?.name), game: m.game, ttl: now() + ROOM_SECONDS }, ConditionExpression: 'attribute_not_exists(pk)' }));
             await db.send(new PutCommand({ TableName: TABLE, Item: { pk: 'c#' + me, room: code, role: 'host', ttl: now() + ROOM_SECONDS } }));
             await reply({ t: 'created', code, game: m.game, expires: ROOM_SECONDS });
             return { statusCode: 200 };
@@ -169,15 +192,33 @@ exports.handler = async (event) => {
         try {
           room = (await db.send(new UpdateCommand({
             TableName: TABLE, Key: { pk: 'r#' + code },
-            UpdateExpression: 'SET guest = :g, guestName = :n',
-            ConditionExpression: 'attribute_exists(pk) AND attribute_not_exists(guest) AND host <> :g AND #t > :now',
-            ExpressionAttributeNames: { '#t': 'ttl' }, ExpressionAttributeValues: { ':g': me, ':n': name, ':now': now() },
+            UpdateExpression: 'SET guest = :g, guestSub = :s, guestName = :n',
+            ConditionExpression: 'attribute_exists(pk) AND attribute_not_exists(guestSub) AND hostSub <> :s AND #t > :now',
+            ExpressionAttributeNames: { '#t': 'ttl' }, ExpressionAttributeValues: { ':g': me, ':s': sub, ':n': name, ':now': now() },
             ReturnValues: 'ALL_NEW',
           }))).Attributes;
         } catch (e) { if (e.name === 'ConditionalCheckFailedException') { await fail('not_found'); break; } throw e; }
         await db.send(new PutCommand({ TableName: TABLE, Item: { pk: 'c#' + me, room: code, role: 'guest', ttl: room.ttl } }));
         await reply({ t: 'joined', code, game: room.game, opponent: room.hostName, you: 'guest' });
-        await send(ctx, room.host, { t: 'opponent', name, you: 'host' });
+        if (room.host) await send(ctx, room.host, { t: 'opponent', name, you: 'host' });
+        break;
+      }
+
+      // Take back your seat after the connection dropped (same account only).
+      case 'resume': {
+        const code = String(m.code ?? '').toUpperCase();
+        if (!CODE.test(code)) { await reply({ t: 'error', e: 'gone' }); break; }
+        const room = await get('r#' + code);
+        const role = room && room.ttl > now() ? (room.hostSub === sub ? 'host' : room.guestSub === sub ? 'guest' : null) : null;
+        if (!role) { await reply({ t: 'error', e: 'gone' }); break; }
+        const peerRole = role === 'host' ? 'guest' : 'host';
+        const held = room['held_' + role] || [];
+        await db.send(new UpdateCommand({ TableName: TABLE, Key: { pk: 'r#' + code }, UpdateExpression: `SET ${role} = :me REMOVE held_${role}`, ExpressionAttributeValues: { ':me': me } }));
+        await db.send(new PutCommand({ TableName: TABLE, Item: { pk: 'c#' + me, room: code, role, ttl: room.ttl } }));
+        const opponent = room[peerRole + 'Sub'] ? room[peerRole + 'Name'] : null;
+        await reply({ t: 'resumed', code, game: room.game, role, opponent, here: !!room[peerRole] });
+        for (const d of held) await reply({ t: 'move', d });
+        if (room[peerRole]) await send(ctx, room[peerRole], { t: 'back' });
         break;
       }
 
@@ -186,9 +227,18 @@ exports.handler = async (event) => {
         const link = await get('c#' + me);
         if (!link) { await reply({ t: 'error', e: 'no_room' }); break; }
         const room = await get('r#' + link.room);
-        const peer = room && (link.role === 'host' ? room.guest : room.host);
-        if (!peer) { await reply({ t: 'error', e: 'no_opponent' }); break; }
-        if (!(await send(ctx, peer, { t: 'move', d: m.d }))) { await leave(ctx, me); await reply({ t: 'left' }); }
+        if (!room) { await reply({ t: 'left' }); break; }
+        const peerRole = link.role === 'host' ? 'guest' : 'host';
+        if (!room[peerRole + 'Sub']) { await reply({ t: 'error', e: 'no_opponent' }); break; }
+        // Delivered now, or held until the other player comes back.
+        if (!room[peerRole] || !(await send(ctx, room[peerRole], { t: 'move', d: m.d }))) {
+          await db.send(new UpdateCommand({
+            TableName: TABLE, Key: { pk: 'r#' + link.room },
+            UpdateExpression: `SET held_${peerRole} = list_append(if_not_exists(held_${peerRole}, :e), :d)`,
+            ConditionExpression: `attribute_not_exists(held_${peerRole}) OR size(held_${peerRole}) < :max`,
+            ExpressionAttributeValues: { ':e': [], ':d': [m.d], ':max': MAX_HELD },
+          })).catch(() => {});
+        }
         break;
       }
 

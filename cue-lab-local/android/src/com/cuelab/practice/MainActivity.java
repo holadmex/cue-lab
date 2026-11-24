@@ -2,6 +2,8 @@ package com.cuelab.practice;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.net.Uri;
 import android.webkit.ValueCallback;
 import android.app.AlertDialog;
@@ -155,6 +157,15 @@ public final class MainActivity extends Activity {
                 } catch (Exception ignored) { }
             }
             // Share an invite through Android's share sheet: short plain text only.
+            // Copies a game code (8 letters/numbers only) to the clipboard.
+            @JavascriptInterface public boolean copyCode(final String code) {
+                if (code == null || !JOIN_CODE.matcher(code).matches()) return false;
+                runOnUiThread(new Runnable() { public void run() {
+                    ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                    if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("Cue Lab code", code));
+                }});
+                return true;
+            }
             @JavascriptInterface public void share(final String text) {
                 if (text == null || text.length() > 400) return;
                 runOnUiThread(new Runnable() { public void run() {

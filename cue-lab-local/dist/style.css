@@ -375,3 +375,4 @@ select:not(.visually-hidden):not([hidden]){-webkit-appearance:none;appearance:no
 #profileDialog.required::backdrop{background:#050b14ee}
 
 #profileDialog.required #profileStatus{color:#ffe3a3;font-size:13px;font-weight:600}
+.online-code{-webkit-user-select:text;user-select:text;cursor:copy}#onlineCopy{border-radius:999px;border:1px solid #3a516b;background:#172a40;color:#fff;padding:7px 14px;font-weight:700}

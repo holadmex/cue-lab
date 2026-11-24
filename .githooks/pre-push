@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Publish the website + web game (and clear the CloudFront cache) whenever a
+# push changes game or website code. Enable once per clone:
+#   git config core.hooksPath .githooks
+# A failed publish stops the push so the site never lags behind GitHub.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+zero=0000000000000000000000000000000000000000
+changed=""
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [ "$local_sha" = "$zero" ] && continue
+  if [ "$remote_sha" = "$zero" ]; then range="$local_sha"; else range="$remote_sha..$local_sha"; fi
+  changed+=$(git diff --name-only "$range" 2>/dev/null || git ls-tree -r --name-only "$local_sha")
+  changed+=$'\n'
+done
+if grep -qE '^cue-lab-prod/(dist/|infra/site/|infra/build-web\.py|infra/deploy-web\.sh|infra/web-icons/)' <<<"$changed"; then
+  echo "pre-push: web code changed - publishing site and invalidating CloudFront…"
+  bash cue-lab-prod/infra/deploy-web.sh
+else
+  echo "pre-push: no web code changes - site not republished"
+fi

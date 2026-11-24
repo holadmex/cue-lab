@@ -378,3 +378,4 @@ body.offline .needs-net{opacity:.45;filter:grayscale(.7);position:relative}
 body.offline .needs-net::after{content:"🔒";position:absolute;top:6px;right:8px;font-size:14px}
 #offlineNote{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:20;margin:0;background:#0c1725f0;border:1px solid #f0c66a;color:#ffe3a3;padding:8px 16px;border-radius:999px;font-size:12px;width:max-content;max-width:92%;text-align:center}
 #profileDialog.required #profileStatus{color:#ffe3a3;font-size:13px;font-weight:600}
+.online-code{-webkit-user-select:text;user-select:text;cursor:copy}#onlineCopy{border-radius:999px;border:1px solid #3a516b;background:#172a40;color:#fff;padding:7px 14px;font-weight:700}

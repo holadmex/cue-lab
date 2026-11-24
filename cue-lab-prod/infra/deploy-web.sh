@@ -12,9 +12,9 @@ cd build/web
 put() { aws s3 cp "$1" "s3://$B/$1" --content-type "$2" --cache-control "$3" --only-show-errors; }
 find . -type f | sed 's#^\./##' | while read -r f; do
   case "$f" in
-    *.html) put "$f" "text/html; charset=utf-8" "public, max-age=300" ;;
-    *.mjs|*.js) put "$f" "text/javascript; charset=utf-8" "public, max-age=300" ;;
-    *.css) put "$f" "text/css; charset=utf-8" "public, max-age=300" ;;
+    *.html) put "$f" "text/html; charset=utf-8" "no-cache" ;;
+    *.mjs|*.js) put "$f" "text/javascript; charset=utf-8" "no-cache" ;;
+    *.css) put "$f" "text/css; charset=utf-8" "no-cache" ;;
     *.json) put "$f" "application/json" "public, max-age=300" ;;
     *.webmanifest) put "$f" "application/manifest+json" "public, max-age=300" ;;
     *.svg) put "$f" "image/svg+xml" "public, max-age=86400" ;;

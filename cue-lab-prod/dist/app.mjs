@@ -254,7 +254,7 @@ function swapSides(m){const sw=v=>v==='human'?'cpu':v==='cpu'?'human':v,out={};f
 function watchText(text,m=match){if(!(m?.watch||m?.friend)||!text)return text;const a=m.playerAName;return text.replace(/\bYour break\b/g,a+"'s break").replace(/\bYour turn\b/g,a+"'s turn").replace(/\bYou win the frame!/g,a+' wins the frame!').replace(/\bYou win!/g,a+' wins!').replace(/\bYour\b/g,a+"'s").replace(/\bYou\b/g,a).replace(/\bOpponent\b/g,m.opponentName||'Opponent');}
 function resolveMatch(...args){const m=resolveShot(...args);if(m.watch||m.friend)m.message=watchText(m.message,m);return m;}
 function startWatch(game){hideMenu();startMatch('hard',game,true);}
-function startFriendGame(game){const friend=($('friendName').value||'').trim().slice(0,16)||'Friend';try{localStorage.setItem('cue-lab-friend',friend);}catch{}hideMenu();startMatch('medium',game,false,friend);}
+function startFriendGame(game){const friend='Friend';hideMenu();startMatch('medium',game,false,friend);}
 function startMatch(difficulty,game=$('gameType').value,watch=false,friend=null,online=null){if(!online)endOnline();$('playDialog').close();newTable(game==='eight'?'rack':game);opponentName=['Alex','Jordan','Sam','Riley','Morgan','Casey','Taylor','Jamie'][Math.floor(Math.random()*8)];$('opponentName').textContent=opponentName;{const pool=AVATAR_IDS.filter(a=>a!==profile.avatar);setAvatar($('cpuAvatar'),{avatar:pool[Math.floor(Math.random()*pool.length)]});}match=createMatch(difficulty,game,online?(online.role==='host'?'human':'cpu'):nextBreaker);if(watch){match.watch=true;const names=['Alex','Jordan','Sam','Riley','Morgan','Casey','Taylor','Jamie'].filter(n=>n!==opponentName);match.playerAName=names[Math.floor(Math.random()*names.length)];$('humanName').textContent=match.playerAName;const pool=AVATAR_IDS.filter(a=>a!==profile.avatar);setAvatar($('humanAvatar'),{avatar:pool[Math.floor(Math.random()*pool.length)]});match.message=watchText(match.message);}else if(online){showProfile();match.online=true;match.role=online.role;opponentName=online.opponent;match.opponentName=online.opponent;$('opponentName').textContent=online.opponent;{const pool=AVATAR_IDS.filter(a=>a!==profile.avatar);setAvatar($('cpuAvatar'),{avatar:pool[Math.floor(Math.random()*pool.length)]});}}else if(friend){showProfile();match.friend=true;opponentName=friend;match.opponentName=friend;$('opponentName').textContent=friend;match.playerAName=profile.name&&profile.name!=='You'?profile.name:'Player 1';{const pool=AVATAR_IDS.filter(a=>a!==profile.avatar);setAvatar($('cpuAvatar'),{avatar:pool[Math.floor(Math.random()*pool.length)]});}match.message=watchText(match.message);}else{showProfile();if(!ownsCue(cueChoice)&&(wallet.rentals[cueChoice]||0)>0){const left=eco.useTrial(wallet,cueChoice);saveWallet();setTimeout(()=>toast(`${cueSkin().name} trial · ${left} match${left===1?'':'es'} left after this one`),2600);}}announcedTurn=null;pausedRemaining=0;if(!online)nextBreaker=nextBreaker==='human'?'cpu':'human';try{localStorage.setItem('cue-lab-next-breaker',nextBreaker);}catch{}match.opponentName=opponentName;measure=false;guide=true;$('guide').classList.add('active');$('guide').setAttribute('aria-pressed','true');$('measure').classList.remove('active');$('measure').setAttribute('aria-pressed','false');$('spinPanel').hidden=$('measurePanel').hidden=true;populateCoach();move=match.ballInHand&&personToPlay();$('move').classList.toggle('active',move);$('move').setAttribute('aria-pressed',move);sync();toast(match.message);draw();queueComputer();}
 for(const b of document.querySelectorAll('[data-difficulty]'))b.onclick=()=>startMatch(b.dataset.difficulty);$('rematch').onclick=()=>{clearTimeout(resultTimer);$('matchResult').close();if(match?.solo)newTable(soloKind(match.game));else if(match?.online){showMenu();menuPage('Friends');}else startMatch(match.difficulty,match.game,!!match.watch,match.friend?match.opponentName:null);};
 function setBank(enabled,redraw=true){bank=enabled;$('bank').classList.toggle('active',bank);$('bank').setAttribute('aria-pressed',bank);$('bank').setAttribute('aria-label','Bank path '+(bank?'on':'off'));$('bank').querySelector('span').textContent='BANK';$('openBank').hidden=!bank;$('bankRouteHint').hidden=!bank;$('bankTargetStatus').hidden=!bank;if(!bank)$('bankPanel').hidden=true;if(redraw){syncBankTarget();draw();}}
@@ -416,7 +416,7 @@ $('mmStart').onclick=()=>{hideMenu();startMatch(mmLevel,mmGame);};
 document.querySelectorAll('[data-mm-setup]').forEach(b=>b.onclick=()=>{endOnline();hideMenu();newTable(b.dataset.mmSetup);});
 document.querySelectorAll('.mm-back').forEach(b=>b.onclick=()=>menuPage('Main'));
 document.querySelectorAll('.mm-home').forEach(b=>b.onclick=()=>menuPage('Main'));
-$('mmPractice').onclick=()=>menuPage('Practice');$('mmWatch').onclick=()=>menuPage('Watch');$('mmFriends').onclick=()=>{try{$('friendName').value=localStorage.getItem('cue-lab-friend')||'';}catch{}menuPage('Friends');};document.querySelectorAll('[data-mm-friend]').forEach(b=>b.onclick=()=>startFriendGame(b.dataset.mmFriend));document.querySelectorAll('[data-mm-watch]').forEach(b=>b.onclick=()=>startWatch(b.dataset.mmWatch));$('mmSettings').onclick=()=>$('settingsDialog').showModal();$('mmGuide').onclick=()=>menuPage('Guide');$('mmRules').onclick=()=>menuPage('Rules');
+$('mmPractice').onclick=()=>menuPage('Practice');$('mmWatch').onclick=()=>menuPage('Watch');$('mmFriends').onclick=()=>menuPage('Friends');document.querySelectorAll('[data-mm-friend]').forEach(b=>b.onclick=()=>startFriendGame(b.dataset.mmFriend));document.querySelectorAll('[data-mm-watch]').forEach(b=>b.onclick=()=>startWatch(b.dataset.mmWatch));$('mmSettings').onclick=()=>$('settingsDialog').showModal();$('mmGuide').onclick=()=>menuPage('Guide');$('mmRules').onclick=()=>menuPage('Rules');
 $('mmProfile').onclick=()=>openProfile(false);$('profileDialog').addEventListener('close',syncMenu);
 // Cue Shop: tap a cue to preview the exact guide it gives before using or buying it.
 let previewCue='oak';
@@ -576,17 +576,38 @@ if(TEST_BUILD)window.cueLabQA={state:()=>({paused,playing,thinking,turn:match?.t
 // with the same physics. The shooter's final table is authoritative if the two
 // ever differ. Moves are only accepted on the opponent's turn, in order, once.
 let onlineSeq=0,lastRemote=-1,onlineQueue=[],onlinePending=null,onlineGame='eight',onlineHosting=null;
-const link=new OnlineLink({onMessage:onOnline,onClose:()=>{if(match?.online&&!match.winner){match.winner='human';match.message='Connection lost. The online game has ended.';toast(match.message);syncMatch();}else setOnlineStatus('Disconnected.');}});
+// onlineRoom: the game this phone belongs to. If the connection drops (app in
+// the background while sharing the code, network change), the server keeps the
+// room and we reconnect and take our seat back.
+let onlineRoom=null,reconnectTimer=0,reconnectTries=0;
+const link=new OnlineLink({onMessage:onOnline,onClose:()=>{if(onlineRoom){setOnlineStatus('Reconnecting…');if(match?.online&&!match.winner)toast('Connection lost. Reconnecting…');scheduleReconnect(1000);}else setOnlineStatus('Disconnected.');}});
+function scheduleReconnect(ms){clearTimeout(reconnectTimer);if(!onlineRoom)return;reconnectTimer=setTimeout(reconnectOnline,ms);}
+async function reconnectOnline(){
+ clearTimeout(reconnectTimer);if(!onlineRoom||link.connected||document.hidden)return;
+ try{await link.open(await account.idToken());reconnectTries=0;link.send({a:'resume',code:onlineRoom.code});}
+ catch{reconnectTries++;if(reconnectTries>40){onlineLost('Could not reconnect. The online game has ended.');return;}scheduleReconnect(Math.min(15000,1500*reconnectTries));}
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&onlineRoom&&!link.connected)reconnectOnline();});
+addEventListener('online',()=>{if(onlineRoom&&!link.connected)reconnectOnline();});
+function onlineLost(msg){const r=onlineRoom;onlineRoom=null;clearTimeout(reconnectTimer);link.close(true);$('onlineInvite').hidden=true;if(match?.online&&!match.winner){cancelAnimationFrame(raf);playing=false;display=null;match.winner='human';match.message=msg;showResult(gameNames[match.game]);}else if(r)setOnlineStatus(msg);}
 function onlineSend(d){onlineSeq++;link.send({a:'move',d:{n:onlineSeq,...d}});}
-function endOnline(){if(link.connected)link.send({a:'leave'});link.close(true);onlineQueue=[];onlinePending=null;onlineHosting=null;$('onlineInvite').hidden=true;}
+function endOnline(){onlineRoom=null;clearTimeout(reconnectTimer);if(link.connected)link.send({a:'leave'});link.close(true);onlineQueue=[];onlinePending=null;onlineHosting=null;$('onlineInvite').hidden=true;}
 function setOnlineStatus(t){$('onlineStatus').textContent=t;}
 const ONLINE_ERRORS={not_found:'No open game with that code. Check it with your friend.',bad_code:'Codes are 8 letters and numbers.',busy:'Server busy, please try again.',server:'Something went wrong. Please try again.',no_opponent:'Your friend has not joined yet.'};
 function onOnline(m){
- if(m.t==='created'){onlineHosting={code:m.code,game:m.game};$('onlineCode').textContent=m.code.slice(0,4)+' '+m.code.slice(4);$('onlineInvite').hidden=false;setOnlineStatus('Waiting for your friend to join…');return;}
+ if(m.t==='created'){onlineHosting={code:m.code,game:m.game};onlineRoom={code:m.code,role:'host'};$('onlineCode').textContent=m.code.slice(0,4)+' '+m.code.slice(4);$('onlineInvite').hidden=false;setOnlineStatus('Waiting for your friend to join…');return;}
  if(m.t==='opponent'&&onlineHosting){const g=onlineHosting.game;onlineHosting=null;onlineSeq=0;lastRemote=-1;onlineQueue=[];$('onlineInvite').hidden=true;hideMenu();startMatch('medium',g,false,null,{role:'host',opponent:m.name});toast(`${m.name} joined. Your break.`);return;}
- if(m.t==='joined'){onlineSeq=0;lastRemote=-1;onlineQueue=[];hideMenu();startMatch('medium',m.game,false,null,{role:'guest',opponent:m.opponent});toast(`Joined ${m.opponent}'s game. ${m.opponent} breaks.`);return;}
+ if(m.t==='joined'){onlineRoom={code:m.code,role:'guest'};onlineSeq=0;lastRemote=-1;onlineQueue=[];hideMenu();startMatch('medium',m.game,false,null,{role:'guest',opponent:m.opponent});toast(`Joined ${m.opponent}'s game. ${m.opponent} breaks.`);return;}
  if(m.t==='move'){if(match?.online&&!match.winner){onlineQueue.push(m.d);processOnline();}return;}
- if(m.t==='left'){if(match?.online&&!match.winner){cancelAnimationFrame(raf);playing=false;display=null;match.winner='human';match.message=`${match.opponentName} left the game.`;showResult(gameNames[match.game]);}else{setOnlineStatus('Your friend left.');$('onlineInvite').hidden=true;}return;}
+ if(m.t==='left'){onlineLost(match?.online&&!match.winner?`${match.opponentName} left the game.`:'Your friend left.');return;}
+ if(m.t==='resumed'){
+  if(match?.online&&!match.winner){toast(m.here?'Reconnected.':`Reconnected. Waiting for ${match.opponentName}…`);return;}
+  if(onlineHosting){if(m.opponent)onOnline({t:'opponent',name:m.opponent});else setOnlineStatus('Waiting for your friend to join…');return;}
+  return;
+ }
+ if(m.t==='away'){if(match?.online&&!match.winner)toast(`${match.opponentName} lost connection. Waiting for them to come back…`);return;}
+ if(m.t==='back'){if(match?.online&&!match.winner)toast(`${match.opponentName} is back.`);return;}
+ if(m.t==='error'&&m.e==='gone'){onlineLost(match?.online&&!match.winner?'The online game has ended.':'That game has ended. Generate a new code.');return;}
  if(m.t==='error')setOnlineStatus(ONLINE_ERRORS[m.e]||'Could not do that. Please try again.');
 }
 function processOnline(){
@@ -615,6 +636,12 @@ $('onlineCreate').onclick=async()=>{if(!await onlineConnect())return;link.send({
 $('onlineJoin').onclick=async()=>{const code=normaliseCode($('joinCode').value);if(!validCode(code)){setOnlineStatus(ONLINE_ERRORS.bad_code);return;}if(!await onlineConnect())return;link.send({a:'join',code,name:myOnlineName()});setOnlineStatus('Joining…');};
 $('joinCode').oninput=()=>{const c=normaliseCode($('joinCode').value);$('joinCode').value=c.length>4?c.slice(0,4)+' '+c.slice(4):c;};
 $('onlineCancel').onclick=()=>{endOnline();setOnlineStatus('Game cancelled.');};
+$('onlineCopy').onclick=async()=>{const c=$('onlineCode').textContent.replace(' ','');if(!validCode(c))return;let ok=false;
+ if(typeof window.CueLabNative?.copyCode==='function')ok=!!window.CueLabNative.copyCode(c);
+ else try{await navigator.clipboard.writeText(c);ok=true;}catch{}
+ if(!ok){const r=document.createRange();r.selectNodeContents($('onlineCode'));getSelection().removeAllRanges();getSelection().addRange(r);ok=document.execCommand?.('copy');}
+ setOnlineStatus(ok?'Code copied. Paste it to your friend.':'Press and hold the code to copy it.');};
+$('onlineCode').onclick=()=>$('onlineCopy').click();
 $('onlineShare').onclick=()=>{const c=$('onlineCode').textContent.replace(' ','');if(!validCode(c))return;const text=`Play pool with me on Cue Lab! Open Play with Friend and join with code: ${c.slice(0,4)} ${c.slice(4)}`;if(typeof window.CueLabNative?.share==='function')window.CueLabNative.share(text);else if(navigator.share)navigator.share({text}).catch(()=>{});else{navigator.clipboard?.writeText(text);setOnlineStatus('Code copied. Send it to your friend.');}};
 // Invite links open the app with a code (validated again on the Android side).
 window.cueLabJoin=c=>{const code=normaliseCode(c);if(!validCode(code))return;showMenu();menuPage('Friends');$('joinCode').value=code.slice(0,4)+' '+code.slice(4);setOnlineStatus('Tap Join to play your friend.');};

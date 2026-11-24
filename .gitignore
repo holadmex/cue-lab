@@ -5,6 +5,7 @@
 !/README.md
 !/cue-lab-prod/
 !/cue-lab-local/
+!/.githooks/
 
 # Build outputs and releases (rebuilt by android/build.py)
 **/android/build/
