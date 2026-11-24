@@ -83,7 +83,7 @@ public final class MainActivity extends Activity {
                 if ("https".equals(request.getUrl().getScheme()) && ACCOUNTS_HOST.equals(request.getUrl().getHost())) return null; // load normally
                 if ("https".equals(request.getUrl().getScheme()) && HOST.equals(request.getUrl().getHost()) && path != null && path.startsWith("/assets/") && !path.contains("..")) {
                     String name = path.substring(8);
-                    String mime = name.endsWith(".html") ? "text/html" : name.endsWith(".css") ? "text/css" : name.endsWith(".mjs") || name.endsWith(".js") ? "text/javascript" : name.endsWith(".svg") ? "image/svg+xml" : name.endsWith(".mp4") ? "video/mp4" : name.endsWith(".mp3") ? "audio/mpeg" : "application/octet-stream";
+                    String mime = name.endsWith(".html") ? "text/html" : name.endsWith(".css") ? "text/css" : name.endsWith(".mjs") || name.endsWith(".js") ? "text/javascript" : name.endsWith(".svg") ? "image/svg+xml" : name.endsWith(".png") ? "image/png" : name.endsWith(".jpg") ? "image/jpeg" : name.endsWith(".mp4") ? "video/mp4" : name.endsWith(".mp3") ? "audio/mpeg" : "application/octet-stream";
                     try {
                         if (name.endsWith(".mp4")) {
                             byte[] bytes;

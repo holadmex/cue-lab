@@ -1,10 +1,10 @@
 # Third-party notices — Cue Lab
 
-Everything shipped inside the app (code, graphics, ball and table art, avatars, sounds, logo) is original to Cue Lab, except the player silhouette below. Ball, cushion, cue, pocket, clock and turn sounds are synthesised in `dist/sound.mjs`; avatars are drawn in `dist/avatars.mjs`; table and balls are rendered in code.
+Everything shipped inside the app (code, graphics, ball and table art, avatars, sounds, logo) is original to Cue Lab. Ball, cushion, cue, pocket, clock and turn sounds are synthesised in `dist/sound.mjs`; avatars are drawn in `dist/avatars.mjs`; table and balls are rendered in code.
 
 | Asset | Where | Licence |
 |---|---|---|
-| "Snooker Player" silhouette by wasat, Openclipart (https://openclipart.org/detail/27936) | Menu background and Cue Shop card art (`dist/figures.mjs`) | Public domain (Openclipart, CC0-style dedication); no attribution required, credited here anyway |
+| Menu background, Cue Shop player cards and app icon (`infra/art-src/`, built into `dist/art/`, `dist/logo.png` and the app icon) | Generated with ChatGPT image generation for the app's author | Owned by the app's author under OpenAI's terms (outputs belong to the user) |
 
 The tutorial videos bundled in `dist/tutorials/` were produced with:
 

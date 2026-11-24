@@ -14,6 +14,9 @@ play = OUT / 'play'
 shutil.copytree(DIST, play, ignore=shutil.ignore_patterns('*.map', '.DS_Store'))
 for icon in (INFRA / 'web-icons').glob('*.png'):
     shutil.copy(icon, play / icon.name)
+# Browser tab icon for every page (multi-size .ico made from the app icon).
+from PIL import Image
+Image.open(INFRA / 'web-icons' / 'icon-192.png').convert('RGBA').save(OUT / 'favicon.ico', sizes=[(16, 16), (32, 32), (48, 48)])
 (play / 'manifest.webmanifest').write_text(json.dumps({
     'name': 'Cue Lab', 'short_name': 'Cue Lab', 'start_url': '/play/', 'scope': '/play/',
     'display': 'fullscreen', 'orientation': 'landscape', 'background_color': '#0c1520', 'theme_color': '#0c1520',
@@ -21,7 +24,7 @@ for icon in (INFRA / 'web-icons').glob('*.png'):
               {'src': 'icon-512.png', 'sizes': '512x512', 'type': 'image/png'},
               {'src': 'icon-maskable-512.png', 'sizes': '512x512', 'type': 'image/png', 'purpose': 'maskable'}]}, indent=1))
 html = (play / 'index.html').read_text()
-head = ('<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="apple-touch-icon.png">'
+head = ('<link rel="icon" href="/favicon.ico" sizes="any"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="apple-touch-icon.png">'
         '<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">'
         '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Cue Lab">'
         '<meta name="theme-color" content="#0c1520">')

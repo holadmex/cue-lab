@@ -20,6 +20,8 @@ find . -type f | sed 's#^\./##' | while read -r f; do
     *.webmanifest) put "$f" "application/manifest+json" "public, max-age=300" ;;
     *.svg) put "$f" "image/svg+xml" "public, max-age=86400" ;;
     *.png) put "$f" "image/png" "public, max-age=86400" ;;
+    *.jpg) put "$f" "image/jpeg" "public, max-age=86400" ;;
+    *.ico) put "$f" "image/x-icon" "public, max-age=86400" ;;
     *.mp4) put "$f" "video/mp4" "public, max-age=86400" ;;
     *.mp3) echo "refusing to publish audio file $f" >&2; exit 1 ;;
     *) echo "unknown file type, not published: $f" >&2 ;;

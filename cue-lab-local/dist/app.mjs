@@ -11,7 +11,6 @@ import {OnlineLink,cleanState,validCode,normaliseCode,cleanName as cleanOnlineNa
 // Cue unlocks, trials and ad pacing (see economy.mjs). var: used during start-up.
 var wallet;try{wallet=eco.loadWallet(localStorage);}catch{wallet=eco.newWallet();}
 function saveWallet(){try{eco.saveWallet(localStorage,wallet);}catch{}}
-import {cueCardArt,menuSceneSVG} from './figures.mjs';
 import {initSound,unlockAudio,playShotEvent,playClockTick,playTurnCue,playCelebration,playConsolation,prepareCelebration} from './sound.mjs';
 import {dragAim,contactPlan,wrapAngle} from './coaching.mjs';
 import {W,H,R,pockets,cushions,jawOutlines,pocketShape,pocketScale,cornerHole,sideHole,clamp,simulate,setTableProfile} from './physics.mjs';
@@ -388,12 +387,13 @@ showProfile();newTable('rack');
 // ---- Main menu ----
 function paintCueIcon(el,k){el.style.setProperty('--butt',k.butt);el.style.setProperty('--shaft',k.shaft[1]);el.style.setProperty('--tip',k.tip);}
 function syncMenu(){$('mmName').textContent=profile.name&&profile.name!=='You'?profile.name:'Profile';setAvatar($('mmAvatar'),profile);$('mmCueName').textContent=cueSkin().name;paintCueIcon(document.querySelector('#mmCues .mm-cue'),cueSkin());}
-function menuPage(name){for(const p of ['Main','Play','Level','Practice','Cues','Guide','Rules','Watch','Friends'])$('mmPage'+p).hidden=p!==name;}
+function menuPage(name){for(const p of ['Main','Play','Level','Practice','Cues','Guide','Rules','Watch','Friends'])$('mmPage'+p).hidden=p!==name;paintMenuScene(name!=='Main');}
 // Resume only when there is a game to return to: a 1-on-1 in progress or a
 // practice table that has been played on.
 function canResume(){return (duel()&&!match.winner)||(!!match?.solo&&!match.winner&&shots>0)||(!match&&(shots>0||editing));}
 // Menu background: the player as a silhouette at the table, holding today's featured cue.
-function paintMenuScene(){const k=cueSkin();$('mainMenu').style.backgroundImage='linear-gradient(#0a142030,#0a142030),url("data:image/svg+xml;charset=utf-8,'+encodeURIComponent(menuSceneSVG(k))+'")';}
+// Main menu shows the room brightly; other menu pages dim it so text stays readable.
+function paintMenuScene(dim=false){$('mainMenu').style.backgroundImage=(dim?'linear-gradient(#08120ce0,#08120cd0)':'linear-gradient(#08120c99,#08120c22 40%,#08120c55)')+',url("art/menu.jpg")';}
 function showMenu(){if(!cueUsable(cueChoice)&&!(duel()&&!match.winner)){toast(`Your ${cueSkin().name} trial has ended. Back to Oak.`);cueChoice='oak';try{localStorage.setItem('cue-lab-cue','oak');}catch{}}document.querySelectorAll('dialog[open]').forEach(d=>d.close());syncMenu();syncFeatured();paintMenuScene();menuPage('Main');$('mmResume').hidden=!canResume();$('mainMenu').hidden=false;syncPause();setTimeout(prepareCelebration,1200);}
 function hideMenu(){$('mainMenu').hidden=true;syncPause();draw();}
 $('mmResume').onclick=hideMenu;let mmGame='eight',mmLevel='medium';
@@ -456,7 +456,7 @@ $('cpAction').onclick=()=>{const id=previewCue,k2=cueSkins[id];if(!cueUsable(id)
 // Cue Shop tabs: every cue, or just the player's own collection.
 let cueTab='all';
 for(const t of document.querySelectorAll('#cueTabs button'))t.onclick=()=>{cueTab=t.dataset.tab;if(cueTab==='mine'&&!ownsCue(previewCue))previewCue=cueChoice;renderCueShop();};
-function renderCueShop(){const list=$('mmCueList');list.replaceChildren();document.querySelectorAll('#cueTabs button').forEach(t=>t.classList.toggle('on',t.dataset.tab===cueTab));$('myCueCount').textContent=Object.keys(cueSkins).filter(ownsCue).length;for(const [id,k] of Object.entries(cueSkins)){if(cueTab==='mine'&&!ownsCue(id))continue;const owned=ownsCue(id),b=document.createElement('button');b.className='cue-card'+(id===previewCue?' selected':'')+(owned?'':' locked');const bar=document.createElement('img');bar.className='cue-art';bar.alt='';bar.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(cueCardArt(k,k.aim));const t=document.createElement('b');t.textContent=k.name;const dots=document.createElement('small');dots.className='mm-aim';dots.textContent='●'.repeat(k.aim+1)+'○'.repeat(TOP_AIM-k.aim);const sm=document.createElement('small');sm.className='mm-price';sm.textContent=id===cueChoice?(owned?'In use':`Trial · ${wallet.rentals[id]||0} left`):owned?(k.price?'Owned':'Free'):(wallet.rentals[id]||0)>0?`Trial · ${wallet.rentals[id]} left`:'$'+k.price;b.append(bar,t,dots,sm);b.onclick=()=>{previewCue=id;renderCueShop();};list.append(b);}drawCuePreview(previewCue);}
+function renderCueShop(){const list=$('mmCueList');list.replaceChildren();document.querySelectorAll('#cueTabs button').forEach(t=>t.classList.toggle('on',t.dataset.tab===cueTab));$('myCueCount').textContent=Object.keys(cueSkins).filter(ownsCue).length;for(const [id,k] of Object.entries(cueSkins)){if(cueTab==='mine'&&!ownsCue(id))continue;const owned=ownsCue(id),b=document.createElement('button');b.className='cue-card'+(id===previewCue?' selected':'')+(owned?'':' locked');const bar=document.createElement('img');bar.className='cue-art';bar.alt='';bar.src=`art/cue-${id}.jpg`;const t=document.createElement('b');t.textContent=k.name;const dots=document.createElement('small');dots.className='mm-aim';dots.textContent='●'.repeat(k.aim+1)+'○'.repeat(TOP_AIM-k.aim);const sm=document.createElement('small');sm.className='mm-price';sm.textContent=id===cueChoice?(owned?'In use':`Trial · ${wallet.rentals[id]||0} left`):owned?(k.price?'Owned':'Free'):(wallet.rentals[id]||0)>0?`Trial · ${wallet.rentals[id]} left`:'$'+k.price;b.append(bar,t,dots,sm);b.onclick=()=>{previewCue=id;renderCueShop();};list.append(b);}drawCuePreview(previewCue);}
 $('mmCues').onclick=()=>{previewCue=cueChoice;renderCueShop();menuPage('Cues');};
 // Featured cue on the main menu: a paid cue you don't own yet, changing daily.
 function featuredCue(){const paid=Object.keys(cueSkins).filter(id=>cueSkins[id].price&&!ownsCue(id));return paid.length?paid[Math.floor(Date.now()/864e5)%paid.length]:cueChoice;}
