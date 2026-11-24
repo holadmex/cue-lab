@@ -361,3 +361,13 @@ select:not(.visually-hidden):not([hidden]){-webkit-appearance:none;appearance:no
 .online-join{display:flex;gap:8px}#joinCode{width:9.5em;border-radius:999px;border:1px solid #3a516b;background:#172a40;color:#fff;padding:7px 12px;font:700 15px ui-monospace,monospace;letter-spacing:.08em;text-transform:uppercase}
 #onlineStatus{min-height:1.2em;margin:0;font-size:12px;color:#c9d8e4;text-align:center;max-width:24em}
 #joinCode::placeholder{text-transform:none;letter-spacing:0;font-family:inherit;font-weight:600}
+
+/* Bigger spin (cue ball) panel */
+#spinPanel{width:360px!important}#spinPanel .contact{width:150px!important}#spinPanel #spin{width:150px!important;height:150px!important}#spinPanel .contact>span{font-size:10px!important}#spinPanel .panel-head strong{font-size:14px!important}
+/* 9-ball: remaining balls in order, the ball on ringed */
+.hud-ball.on{box-shadow:0 0 0 2px #ffd982,0 0 8px #ffd982aa;border-radius:50%}
+/* Result screen: no "frame over" label, the heading says it */
+#matchResult.lost .result-ribbon{display:none}
+/* Username */
+.save-profile{border-radius:999px;border:0;padding:9px 18px;font-weight:800;background:linear-gradient(#ffe48a,#e0a93f);color:#2a1a02;margin:6px 0}.save-profile:disabled{opacity:.5}
+#profileDialog.required::backdrop{background:#050b14ee}

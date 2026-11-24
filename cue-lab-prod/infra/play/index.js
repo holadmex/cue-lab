@@ -84,7 +84,7 @@ exports.handler = async (event) => {
   // visitors. (Non-browser clients are still bound by every check below.)
   if (ctx.routeKey === '$connect') {
     const h = event.headers || {}, origin = h.Origin || h.origin;
-    if (origin && !ALLOWED_ORIGINS.has(origin)) return { statusCode: 403 };
+    if (origin && !ALLOWED_ORIGINS.has(origin)) { console.log('connect refused: origin', String(origin).slice(0, 80)); return { statusCode: 403 }; }
     return { statusCode: 200 };
   }
   if (ctx.routeKey === '$disconnect') { await leave(ctx, me).catch(() => {}); return { statusCode: 200 }; }
