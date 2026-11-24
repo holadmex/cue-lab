@@ -7,12 +7,12 @@ import {createMatch,resolveShot,legalTargets} from './match.mjs';
 import {AVATAR_IDS,setAvatar,avatarSVG} from './avatars.mjs';
 import * as eco from './economy.mjs';
 import * as account from './auth.mjs';
-import {OnlineLink,validCode,normaliseCode,cleanName as cleanOnlineName} from './online.mjs';
+import {OnlineLink,cleanState,validCode,normaliseCode,cleanName as cleanOnlineName} from './online.mjs';
 // Cue unlocks, trials and ad pacing (see economy.mjs). var: used during start-up.
 var wallet;try{wallet=eco.loadWallet(localStorage);}catch{wallet=eco.newWallet();}
 function saveWallet(){try{eco.saveWallet(localStorage,wallet);}catch{}}
 import {cueCardArt,menuSceneSVG} from './figures.mjs';
-import {initSound,unlockAudio,playShotEvent,playClockTick,playTurnCue,playCelebration,playConsolation} from './sound.mjs';
+import {initSound,unlockAudio,playShotEvent,playClockTick,playTurnCue,playCelebration,playConsolation,prepareCelebration} from './sound.mjs';
 import {dragAim,contactPlan,wrapAngle} from './coaching.mjs';
 import {W,H,R,pockets,cushions,jawOutlines,pocketShape,pocketScale,cornerHole,sideHole,clamp,simulate,setTableProfile} from './physics.mjs';
 const $=id=>document.getElementById(id),canvas=$('table');let ctx=canvas.getContext('2d');let S=3.8,OX=(1040-W*S)/2,OY=(550-H*S)/2;const colors=poolColours;let gameType='eight',boardSize='full',nextBreaker='human',beforeShotState=null,shotTime=0;try{boardSize=localStorage.getItem('cue-lab-size')||'full';nextBreaker=localStorage.getItem('cue-lab-next-breaker')||'human';}catch{}
@@ -23,7 +23,10 @@ let match=null,thinking=false,planner=null,job=0,cpuTimer=0,bank=false;
 let editing=false,selectedBall=null,charging=false,chargeStart=0,chargeOld=0,aimStart=null,aimInitial=0,strikeUntil=0,coachAngle=-2.6,showCorrection=false;
 let cue,objects,angle=0,power=60,top=0,side=0,playing=false,prediction,display=null,shots=0,total=15,undo=null,drag=null,guide=true,measure=false,move=false,ring=40,raf=0,calcTimer=0;
 const xy=(x,y)=>[OX+x*S,OY+y*S];// The match status already shows referee messages; never repeat them as a toast.
-const toast=s=>$('toast').textContent=(match&&s===match.message)||/^(Target: .*pull to)/.test(s)?'':s;
+// Short wording for the status bar and pop-ups, so messages fit without "…".
+const SHORT=[[/Time expired\. /g,'Time up · '],[/Cue ball foul/g,'Scratch'],[/Wrong ball hit first/g,'Wrong ball first'],[/No object ball hit/g,'Missed'],[/Lowest ball must be hit first/g,'Hit the lowest ball first'],[/No rail reached after contact|No rail after contact/g,'No rail'],[/Illegal break: four object balls must reach cushions|Break must reach four rails or pot/g,'Illegal break'],[/Cue ball beyond the break line/g,'Behind the line'],[/'s turn — ball in hand/g,' · ball in hand'],[/Your turn — ball in hand/g,'Your shot · ball in hand'],[/ — ball in hand/g,' · ball in hand'],[/ · ball in hand · ball in hand/g,' · ball in hand'],[/\. (?=\S)/g,' · '],[/\.$/,'']];
+const shortText=s=>{let t=String(s??'');for(const [a,b] of SHORT)t=t.replace(a,b);return t;};
+const toast=s=>$('toast').textContent=(match&&s===match.message)||/^(Target: .*pull to)/.test(s)?'':shortText(s);
 function active(){return objects.filter(b=>b.active!==false);}
 function current(){return {cue:{...cue},objects:structuredClone(objects),angle,power,top,side,game:gameType};}
 function sync(){canvas.setAttribute('aria-label',`Pool table. Cue ball at ${cue.x.toFixed(1)}, ${cue.y.toFixed(1)} cm. ${active().length} object balls remaining. Drag the cloth to aim.`);for(const [k,v] of Object.entries({power,top,side}))$(k).value=v;$('powerOut').textContent=Math.round(power)+'%';document.querySelector('.power-track').style.setProperty('--pull',charging?power/100:0);for(const k of ['top','side'])$(k+'Out').textContent=(k==='top'?top:side).toFixed(2)+' cm';$('score').textContent=(total-active().length)+' / '+total;$('shots').textContent=shots;$('undo').disabled=!undo||playing||duel();drawSpin();syncMatch();}
@@ -50,6 +53,8 @@ function soloReferee(){if(!match?.solo)return;const foul=match.foul,before=match
  if(match.winner){match.message=match.winner==='human'?(match.game==='snooker'?`Frame complete · ${match.scores.human} points`:'Rack cleared!'):`Rack lost${foul?': '+foul:''}`;return;}
  match.message=(foul?`Foul: ${foul}. `:'')+soloOn()+brk;}
 const soloKind=g=>g==='eight'?'rack':g;
+// Online: both phones build the same rack, shuffled from the game code.
+function seededRandom(text){let h=2166136261;for(const ch of text){h^=ch.charCodeAt(0);h=Math.imul(h,16777619);}return ()=>{h=h+0x6D2B79F5|0;let t=Math.imul(h^h>>>15,1|h);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
 // Fine-tune a geometric aim (within ±1.5°) so the shot actually pots under the
 // physics, which includes small cut and spin throw. Falls back to geometry.
 function refineAim(base,ball,pocket){const state=current();for(let k=0;k<=60;k++){const a=base+(k%2?1:-1)*Math.ceil(k/2)*.05,r=simulate({...state,angle:a,record:false});if(r.end[0].active&&r.events.some(e=>e.type==='pot'&&e.ball===ball&&e.pocket===pocket))return a;}return base;}
@@ -167,7 +172,7 @@ function drawCue(){
  const dpr=window.devicePixelRatio||1,ow=Math.round(arena.clientWidth*dpr),oh=Math.round(arena.clientHeight*dpr);if(overlay.width!==ow||overlay.height!==oh){overlay.width=ow;overlay.height=oh;}
  const ctx=overlay.getContext('2d'),scale=Math.min(area.clientWidth/1040,area.clientHeight/550);ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,arena.clientWidth,arena.clientHeight);
  ctx.translate(area.offsetLeft+(area.clientWidth-1040*scale)/2,area.offsetTop+(area.clientHeight-550*scale)/2);ctx.scale(scale,scale);
- if((!playing&&!display)||performance.now()<strikeUntil){const a=angle*Math.PI/180,[x,y]=xy(cue.x,cue.y),back=playing?R*S+3+Math.max(0,(strikeUntil-performance.now())/120)*24:R*S+5+(charging?power*.7:0);ctx.save();ctx.translate(x,y);ctx.rotate(a);const k=cueSkin(),shaft=ctx.createLinearGradient(0,-5,0,5);shaft.addColorStop(0,k.shaft[0]);shaft.addColorStop(.5,k.shaft[1]);shaft.addColorStop(1,k.shaft[2]);ctx.fillStyle=shaft;ctx.beginPath();ctx.moveTo(-back,-2);ctx.lineTo(-back-420,-5.5);ctx.lineTo(-back-420,5.5);ctx.lineTo(-back,2);ctx.closePath();ctx.fill();ctx.fillStyle=k.butt;ctx.fillRect(-back-417,-5.2,140,10.4);ctx.fillStyle=k.ring;for(const offset of [270,274,410])ctx.fillRect(-back-offset,-5,2,10);ctx.fillStyle='#e4e2d8';ctx.fillRect(-back-9,-2.2,7,4.4);ctx.fillStyle=k.tip;ctx.fillRect(-back-2,-2.3,3,4.6);ctx.restore();}
+ if((!playing&&!display)||performance.now()<strikeUntil){const a=angle*Math.PI/180,[x,y]=xy(cue.x,cue.y),back=playing?R*S+3+Math.max(0,(strikeUntil-performance.now())/120)*24:R*S+5+(charging||remotePull?power*.7:0);ctx.save();ctx.translate(x,y);ctx.rotate(a);const k=cueSkin(),shaft=ctx.createLinearGradient(0,-5,0,5);shaft.addColorStop(0,k.shaft[0]);shaft.addColorStop(.5,k.shaft[1]);shaft.addColorStop(1,k.shaft[2]);ctx.fillStyle=shaft;ctx.beginPath();ctx.moveTo(-back,-2);ctx.lineTo(-back-420,-5.5);ctx.lineTo(-back-420,5.5);ctx.lineTo(-back,2);ctx.closePath();ctx.fill();ctx.fillStyle=k.butt;ctx.fillRect(-back-417,-5.2,140,10.4);ctx.fillStyle=k.ring;for(const offset of [270,274,410])ctx.fillRect(-back-offset,-5,2,10);ctx.fillStyle='#e4e2d8';ctx.fillRect(-back-9,-2.2,7,4.4);ctx.fillStyle=k.tip;ctx.fillRect(-back-2,-2.3,3,4.6);ctx.restore();}
 }
 function drawSpin(){for(const id of ['spin','miniSpin']){const c=$(id).getContext('2d'),size=$(id).width,m=size/2,r=size*.42;c.clearRect(0,0,size,size);const g=c.createRadialGradient(m-r*.3,m-r*.4,2,m,m,r);g.addColorStop(0,'#fff');g.addColorStop(.65,'#e6edf0');g.addColorStop(1,'#9baebf');c.fillStyle=g;c.beginPath();c.arc(m,m,r,0,Math.PI*2);c.fill();c.strokeStyle='#8195a855';c.setLineDash([3,4]);c.beginPath();c.moveTo(m-r,m);c.lineTo(m+r,m);c.moveTo(m,m-r);c.lineTo(m,m+r);c.stroke();c.setLineDash([]);const x=m+side/R*r,y=m-top/R*r;c.fillStyle='#e44f43';c.strokeStyle='#fff';c.lineWidth=2;c.beginPath();c.arc(x,y,size*.035,0,Math.PI*2);c.fill();c.stroke();}}
 function coordinates(e,el){const b=el.getBoundingClientRect(),rot=matchMedia('(orientation:portrait)').matches;return rot?{x:(e.clientY-b.top)/b.height*el.width,y:(b.right-e.clientX)/b.width*el.height}:{x:(e.clientX-b.left)/b.width*el.width,y:(e.clientY-b.top)/b.height*el.height};}
@@ -196,8 +201,10 @@ $('move').onclick=()=>{if(duel()&&!match.ballInHand)return;if(editing)leaveCreat
 function setLocked(lock){for(const id of ['shoot','power','spinButton','top','side','center','new','move','measure','checkContact','correctContact','useContact','bank','findBank','bankBall','bankPocket','bankRail'])$(id).disabled=lock;$('undo').disabled=lock||!undo||duel();syncMatch();}
 // Pause state (var: read by code that can run before the clock section).
 var paused=false,pausedAt=0,shotPauseMs=0,cpuResume=false;
-function executeShot(cpu=false){if(playing||power<2||thinking||match?.winner||(!cpu&&match?.turn==='cpu'&&!match?.friend))return;stopClock();unlockAudio();preview();undo=snapshot();shots++;playing=true;const shotSpec={angle,power,top,side,cue:{x:cue.x,y:cue.y},call:match?.game==='snooker'?(match.freeBall?'free:'+match.freeBall:match.nomination?'nom:'+match.nomination:''):''};drag=null;$('bankPanel').hidden=true;$('spinPanel').hidden=$('measurePanel').hidden=true;setLocked(true);sync();toast('');strikeUntil=performance.now()+120;beforeShotState={state:current(),match:structuredClone(match)};const before=structuredClone(objects),result=prediction,t0=strikeUntil;if(match?.online&&!cpu)onlineShotDone(false,shotSpec,result); // sent at the strike so the other phone plays it live
-shotPauseMs=0;let index=0,soundIndex=0;const soundEvents=result.events;function animate(now){if(!playing)return;if(paused){raf=requestAnimationFrame(animate);return;}const t=Math.max(0,(now-t0-shotPauseMs)/1000);shotTime=t;while(soundIndex<soundEvents.length&&soundEvents[soundIndex].t<=t){playShotEvent(soundEvents[soundIndex],gameType);soundIndex++;}while(index<result.frames.length-1&&result.frames[index+1].t<=t)index++;const f=result.frames[index],next=result.frames[Math.min(index+1,result.frames.length-1)],mix=next.t>f.t?clamp((t-f.t)/(next.t-f.t),0,1):0;display=f.balls.map((b,i)=>({...b,x:b.x+(next.balls[i].x-b.x)*mix,y:b.y+(next.balls[i].y-b.y)*mix,rollX:b.rollX+(next.balls[i].rollX-b.rollX)*mix,rollY:b.rollY+(next.balls[i].rollY-b.rollY)*mix,twist:b.twist+(next.balls[i].twist-b.twist)*mix,q:blendQuat(b.q,next.balls[i].q,mix)}));draw();if(t<result.duration+POT_ANIM+.05){raf=requestAnimationFrame(animate);return;}cue={...result.end[0],id:0};objects=result.end.slice(1).map(b=>({...b}));playing=false;display=null;const scratched=!cue.active;if(scratched){cue={x:55,y:H/2,id:0,active:true};for(let y=12;y<H-8;y+=8)if(active().every(b=>Math.hypot(b.x-55,b.y-y)>2*R+1)){cue.y=y;break;}}const pots=result.events.filter(e=>e.type==='pot').length;top=side=0;showCorrection=false;measure=false;pickingCoach=false;$('measure').classList.remove('active');$('measure').setAttribute('aria-pressed','false');if(match){match=resolveMatch(match,before,{...result,startCue:beforeShotState.state.cue});if(match.online&&cpu)onlineShotDone(true,shotSpec,result);if(duel()&&beforeShotState.match?.turn==='cpu'&&match.turn==='human'&&!match.winner)match.cpuLost=(match.cpuLost||0)+1;soloReferee();if(match.game==='snooker'){respotColours(objects,match.respot||[],cue);if(match.ballInHand)cue={...safeD(),id:0,active:true};}else if(match.respot?.includes(9)){const b=objects.find(b=>b.id===9);Object.assign(b,safeSpot(W*.68,H/2),{active:true});}if(match.winner)showResult(match.solo?`${gameNames[match.game]} practice · ${shots} shots`:`${difficultyNames[match.difficulty]} · ${gameNames[match.game]} · ${shots} shots`);if(match.respotEight){let eight=objects.find(b=>b.id===8);Object.assign(eight,safeSpot(W*.68,H/2),{active:true});}move=match.ballInHand&&personToPlay()&&!match.winner;$('move').classList.toggle('active',move);$('move').setAttribute('aria-pressed',move);setLocked(false);populateCoach();preview();toast(match.message);handleRuleChoice();return;}setLocked(false);populateCoach();preview();toast(active().length===0&&total>0?'Table cleared! Tap Practice to rack again.':scratched?'Scratch. Cue ball returned to the table.':pots?`${pots} potted`:'');}raf=requestAnimationFrame(animate);}
+// Online: the other player is pulling the cue back (drawn by drawCue; var so it exists from start-up).
+var remotePull=false;
+function executeShot(cpu=false){if(!cpu&&match?.online&&awaitingState)return;if(cpu)remotePull=false;if(playing||power<2||thinking||match?.winner||(!cpu&&match?.turn==='cpu'&&!match?.friend))return;stopClock();unlockAudio();preview();undo=snapshot();shots++;playing=true;const shotSpec={angle,power,top,side,cue:{x:cue.x,y:cue.y},call:match?.game==='snooker'?(match.freeBall?'free:'+match.freeBall:match.nomination?'nom:'+match.nomination:''):''};drag=null;$('bankPanel').hidden=true;$('spinPanel').hidden=$('measurePanel').hidden=true;setLocked(true);sync();toast('');strikeUntil=performance.now()+120;beforeShotState={state:current(),match:structuredClone(match)};const before=structuredClone(objects),result=prediction,t0=strikeUntil;if(match?.online&&!cpu)onlineShotDone(false,shotSpec,result); // sent at the strike so the other phone plays it live
+shotPauseMs=0;let index=0,soundIndex=0;const soundEvents=result.events;function animate(now){if(!playing)return;if(paused){raf=requestAnimationFrame(animate);return;}const t=Math.max(0,(now-t0-shotPauseMs)/1000);shotTime=t;while(soundIndex<soundEvents.length&&soundEvents[soundIndex].t<=t){playShotEvent(soundEvents[soundIndex],gameType);soundIndex++;}while(index<result.frames.length-1&&result.frames[index+1].t<=t)index++;const f=result.frames[index],next=result.frames[Math.min(index+1,result.frames.length-1)],mix=next.t>f.t?clamp((t-f.t)/(next.t-f.t),0,1):0;display=f.balls.map((b,i)=>({...b,x:b.x+(next.balls[i].x-b.x)*mix,y:b.y+(next.balls[i].y-b.y)*mix,rollX:b.rollX+(next.balls[i].rollX-b.rollX)*mix,rollY:b.rollY+(next.balls[i].rollY-b.rollY)*mix,twist:b.twist+(next.balls[i].twist-b.twist)*mix,q:blendQuat(b.q,next.balls[i].q,mix)}));draw();if(t<result.duration+POT_ANIM+.05){raf=requestAnimationFrame(animate);return;}cue={...result.end[0],id:0};objects=result.end.slice(1).map(b=>({...b}));playing=false;display=null;const scratched=!cue.active;if(scratched){cue={x:55,y:H/2,id:0,active:true};for(let y=12;y<H-8;y+=8)if(active().every(b=>Math.hypot(b.x-55,b.y-y)>2*R+1)){cue.y=y;break;}}const pots=result.events.filter(e=>e.type==='pot').length;top=side=0;showCorrection=false;measure=false;pickingCoach=false;$('measure').classList.remove('active');$('measure').setAttribute('aria-pressed','false');if(match){match=resolveMatch(match,before,{...result,startCue:beforeShotState.state.cue});if(match.online&&cpu){onlineShotDone(true,shotSpec,result);if(match.winner){match.winner=null;match.message='Checking the result…';}}if(duel()&&beforeShotState.match?.turn==='cpu'&&match.turn==='human'&&!match.winner)match.cpuLost=(match.cpuLost||0)+1;soloReferee();if(match.game==='snooker'){respotColours(objects,match.respot||[],cue);if(match.ballInHand)cue={...safeD(),id:0,active:true};}else if(match.respot?.includes(9)){const b=objects.find(b=>b.id===9);Object.assign(b,safeSpot(W*.68,H/2),{active:true});}if(match.winner&&match.online&&!cpu)sendState();if(match.winner&&!(match.online&&cpu))showResult(match.solo?`${gameNames[match.game]} practice · ${shots} shots`:`${difficultyNames[match.difficulty]} · ${gameNames[match.game]} · ${shots} shots`);if(match.respotEight){let eight=objects.find(b=>b.id===8);Object.assign(eight,safeSpot(W*.68,H/2),{active:true});}move=match.ballInHand&&personToPlay()&&!match.winner;$('move').classList.toggle('active',move);$('move').setAttribute('aria-pressed',move);setLocked(false);populateCoach();preview();toast(match.message);handleRuleChoice();if(match?.online&&!match.winner){if(cpu){awaitingState=true;clearTimeout(stateTimer);stateTimer=setTimeout(()=>{awaitingState=false;},5000);}else sendState();}return;}setLocked(false);populateCoach();preview();toast(active().length===0&&total>0?'Table cleared! Tap Practice to rack again.':scratched?'Scratch. Cue ball returned to the table.':pots?`${pots} potted`:'');}raf=requestAnimationFrame(animate);}
 $('shoot').onclick=()=>executeShot();
 $('undo').onclick=()=>{if(!undo)return;{const u=structuredClone(undo);({cue,objects,angle,power,top,side,shots,total}=u);if(u.match)match=u.match;}undo=null;display=null;preview();toast('Shot rewound. Try it again.');};
 $('new').onclick=()=>$('setups').showModal();$('cancelSetup').onclick=()=>$('setups').close();for(const button of document.querySelectorAll('[data-setup]'))button.onclick=()=>{newTable(button.dataset.setup);$('setups').close();};
@@ -236,7 +243,7 @@ function syncMatch(){
  $('new').disabled=false;$('undo').hidden=duel();$('new').hidden=duel();if(duel()){$('undo').disabled=true;$('measure').disabled=lock;}for(const id of ['bank','findBank','bankBall','bankPocket','bankRail'])$(id).disabled=lock;
  $('move').disabled=lock||(duel()&&!match.ballInHand);
  $('mode').textContent=match.solo?`${gameNames[match.game].toUpperCase()} PRACTICE`:`${difficultyNames[match.difficulty]} · ${gameNames[match.game]}${match.game==='snooker'?' · '+(match.phase==='red'?'Red':match.phase==='colour'?'Colour':colourNames[match.clearance]):match.game==='eight'?' · '+(match.groups?.human??'open'):''}`;
- $('matchStatus').textContent=match.winner?match.message:thinking?opponentName+' is planning…':match.message;
+ $('matchStatus').textContent=shortText(match.winner?match.message:thinking?opponentName+' is planning…':match.message);
 }
 function cancelPlanning(){job++;if(planner)planner.terminate();planner=null;thinking=false;clearTimeout(cpuTimer);}
 function safeSpot(x=55,y=H/2){if(active().every(b=>Math.hypot(b.x-x,b.y-y)>2*R+1))return {x,y};for(let yy=12;yy<H-8;yy+=8)for(let xx=12;xx<W-8;xx+=8)if(active().every(b=>Math.hypot(b.x-xx,b.y-yy)>2*R+1))return {x:xx,y:yy};return {x:55,y:H/2};}
@@ -253,10 +260,10 @@ $('closePlay').onclick=()=>$('playDialog').close();
 // a mirrored copy of the match so both computers play to win.
 function swapSides(m){const sw=v=>v==='human'?'cpu':v==='cpu'?'human':v,out={};for(const [k,v] of Object.entries(m))out[k]=v&&typeof v==='object'&&!Array.isArray(v)&&'human' in v&&'cpu' in v?{human:v.cpu,cpu:v.human}:sw(v);return out;}
 function watchText(text,m=match){if(!(m?.watch||m?.friend)||!text)return text;const a=m.playerAName;return text.replace(/\bYour break\b/g,a+"'s break").replace(/\bYour turn\b/g,a+"'s turn").replace(/\bYou win the frame!/g,a+' wins the frame!').replace(/\bYou win!/g,a+' wins!').replace(/\bYour\b/g,a+"'s").replace(/\bYou\b/g,a).replace(/\bOpponent\b/g,m.opponentName||'Opponent');}
-function resolveMatch(...args){const m=resolveShot(...args);if(m.watch||m.friend)m.message=watchText(m.message,m);return m;}
+function resolveMatch(...args){const m=resolveShot(...args);if(m.watch||m.friend)m.message=watchText(m.message,m);else if(m.online&&m.message)m.message=m.message.replace(/\bOpponent\b/g,m.opponentName||'Opponent');return m;}
 function startWatch(game){hideMenu();startMatch('hard',game,true);}
 function startFriendGame(game){const friend='Friend';hideMenu();startMatch('medium',game,false,friend);}
-function startMatch(difficulty,game=$('gameType').value,watch=false,friend=null,online=null){if(!online)endOnline();$('playDialog').close();newTable(game==='eight'?'rack':game);opponentName=['Alex','Jordan','Sam','Riley','Morgan','Casey','Taylor','Jamie'][Math.floor(Math.random()*8)];$('opponentName').textContent=opponentName;{const pool=AVATAR_IDS.filter(a=>a!==profile.avatar);setAvatar($('cpuAvatar'),{avatar:pool[Math.floor(Math.random()*pool.length)]});}match=createMatch(difficulty,game,online?(online.role==='host'?'human':'cpu'):nextBreaker);if(watch){match.watch=true;const names=['Alex','Jordan','Sam','Riley','Morgan','Casey','Taylor','Jamie'].filter(n=>n!==opponentName);match.playerAName=names[Math.floor(Math.random()*names.length)];$('humanName').textContent=match.playerAName;const pool=AVATAR_IDS.filter(a=>a!==profile.avatar);setAvatar($('humanAvatar'),{avatar:pool[Math.floor(Math.random()*pool.length)]});match.message=watchText(match.message);}else if(online){showProfile();match.online=true;match.role=online.role;opponentName=online.opponent;match.opponentName=online.opponent;$('opponentName').textContent=online.opponent;{const pool=AVATAR_IDS.filter(a=>a!==profile.avatar);setAvatar($('cpuAvatar'),{avatar:pool[Math.floor(Math.random()*pool.length)]});}}else if(friend){showProfile();match.friend=true;opponentName=friend;match.opponentName=friend;$('opponentName').textContent=friend;match.playerAName=profile.name&&profile.name!=='You'?profile.name:'Player 1';{const pool=AVATAR_IDS.filter(a=>a!==profile.avatar);setAvatar($('cpuAvatar'),{avatar:pool[Math.floor(Math.random()*pool.length)]});}match.message=watchText(match.message);}else{showProfile();if(!ownsCue(cueChoice)&&(wallet.rentals[cueChoice]||0)>0){const left=eco.useTrial(wallet,cueChoice);saveWallet();setTimeout(()=>toast(`${cueSkin().name} trial · ${left} match${left===1?'':'es'} left after this one`),2600);}}announcedTurn=null;pausedRemaining=0;if(!online)nextBreaker=nextBreaker==='human'?'cpu':'human';try{localStorage.setItem('cue-lab-next-breaker',nextBreaker);}catch{}match.opponentName=opponentName;measure=false;guide=true;$('guide').classList.add('active');$('guide').setAttribute('aria-pressed','true');$('measure').classList.remove('active');$('measure').setAttribute('aria-pressed','false');$('spinPanel').hidden=$('measurePanel').hidden=true;populateCoach();move=match.ballInHand&&personToPlay();$('move').classList.toggle('active',move);$('move').setAttribute('aria-pressed',move);sync();toast(match.message);draw();queueComputer();}
+function startMatch(difficulty,game=$('gameType').value,watch=false,friend=null,online=null){if(!online)endOnline();$('playDialog').close();newTable(game==='eight'?'rack':game);opponentName=['Alex','Jordan','Sam','Riley','Morgan','Casey','Taylor','Jamie'][Math.floor(Math.random()*8)];$('opponentName').textContent=opponentName;{const pool=AVATAR_IDS.filter(a=>a!==profile.avatar);setAvatar($('cpuAvatar'),{avatar:pool[Math.floor(Math.random()*pool.length)]});}match=createMatch(difficulty,game,online?(online.role==='host'?'human':'cpu'):nextBreaker);if(watch){match.watch=true;const names=['Alex','Jordan','Sam','Riley','Morgan','Casey','Taylor','Jamie'].filter(n=>n!==opponentName);match.playerAName=names[Math.floor(Math.random()*names.length)];$('humanName').textContent=match.playerAName;const pool=AVATAR_IDS.filter(a=>a!==profile.avatar);setAvatar($('humanAvatar'),{avatar:pool[Math.floor(Math.random()*pool.length)]});match.message=watchText(match.message);}else if(online){showProfile();match.online=true;match.role=online.role;opponentName=online.opponent;match.opponentName=online.opponent;match.message=match.message.replace(/\bOpponent\b/g,online.opponent);{const rack=makeRack(game,seededRandom(onlineRoom?.code||''));cue=rack.cue;objects=rack.objects;total=objects.length;preview();}$('opponentName').textContent=online.opponent;{const pool=AVATAR_IDS.filter(a=>a!==profile.avatar);setAvatar($('cpuAvatar'),{avatar:pool[Math.floor(Math.random()*pool.length)]});}}else if(friend){showProfile();match.friend=true;opponentName=friend;match.opponentName=friend;$('opponentName').textContent=friend;match.playerAName=profile.name&&profile.name!=='You'?profile.name:'Player 1';{const pool=AVATAR_IDS.filter(a=>a!==profile.avatar);setAvatar($('cpuAvatar'),{avatar:pool[Math.floor(Math.random()*pool.length)]});}match.message=watchText(match.message);}else{showProfile();if(!ownsCue(cueChoice)&&(wallet.rentals[cueChoice]||0)>0){const left=eco.useTrial(wallet,cueChoice);saveWallet();setTimeout(()=>toast(`${cueSkin().name} trial · ${left} match${left===1?'':'es'} left after this one`),2600);}}announcedTurn=null;pausedRemaining=0;if(!online)nextBreaker=nextBreaker==='human'?'cpu':'human';try{localStorage.setItem('cue-lab-next-breaker',nextBreaker);}catch{}match.opponentName=opponentName;measure=false;guide=true;$('guide').classList.add('active');$('guide').setAttribute('aria-pressed','true');$('measure').classList.remove('active');$('measure').setAttribute('aria-pressed','false');$('spinPanel').hidden=$('measurePanel').hidden=true;populateCoach();move=match.ballInHand&&personToPlay();$('move').classList.toggle('active',move);$('move').setAttribute('aria-pressed',move);sync();toast(match.message);draw();queueComputer();setTimeout(prepareCelebration,2500);}
 for(const b of document.querySelectorAll('[data-difficulty]'))b.onclick=()=>startMatch(b.dataset.difficulty);$('rematch').onclick=()=>{clearTimeout(resultTimer);$('matchResult').close();if(match?.solo)newTable(soloKind(match.game));else if(match?.online){showMenu();menuPage('Friends');}else startMatch(match.difficulty,match.game,!!match.watch,match.friend?match.opponentName:null);};
 function setBank(enabled,redraw=true){bank=enabled;$('bank').classList.toggle('active',bank);$('bank').setAttribute('aria-pressed',bank);$('bank').setAttribute('aria-label','Bank path '+(bank?'on':'off'));$('bank').querySelector('span').textContent='BANK';$('openBank').hidden=!bank;$('bankRouteHint').hidden=!bank;$('bankTargetStatus').hidden=!bank;if(!bank)$('bankPanel').hidden=true;if(redraw){syncBankTarget();draw();}}
 // Bank guide in 1-on-1: owned ($1), or a pass from a rewarded ad (2 matches).
@@ -329,7 +336,7 @@ function startClock(){if(!match||match.solo||match.watch||match.winner||playing|
 // balls still rolling (their sounds included). Everything resumes as it was.
 function coveringUI(){return document.hidden||!$('mainMenu').hidden||[...document.querySelectorAll('dialog[open]')].some(x=>x.id!=='matchResult');}
 function syncPause(){
- const live=playing||(duel()&&!match.winner),want=live&&coveringUI();
+ const live=(playing||(duel()&&!match.winner))&&!match?.online,want=live&&coveringUI();
  if(want&&!paused){paused=true;pausedAt=performance.now();
   if(charging){charging=false;power=chargeOld;$('power').classList.remove('charging');}
   if(clockDeadline){pausedRemaining=Math.max(1000,clockDeadline-performance.now());clockDeadline=0;}
@@ -343,7 +350,7 @@ document.addEventListener('visibilitychange',()=>{syncPause();if(!document.hidde
 for(const dlg of document.querySelectorAll('dialog'))new MutationObserver(syncPause).observe(dlg,{attributes:true,attributeFilter:['open']});
 setInterval(()=>{const remaining=clockDeadline?Math.max(0,Math.ceil((clockDeadline-performance.now())/1000)):SHOT_TIME;$('shotClock').textContent=remaining;$('shotClock').style.setProperty('--left',clockDeadline?remaining/SHOT_TIME:1);$('shotClock').classList.toggle('urgent',remaining<=10&&!!clockDeadline);if(clockDeadline&&remaining<=10&&remaining>0&&remaining!==lastTick&&!playing&&personToPlay()&&!match.winner){lastTick=remaining;playClockTick(remaining);}if(!clockDeadline||remaining||playing||!match||match.winner)return;if(match.online&&match.turn==='cpu')return; // their phone calls their timeout
 applyTimeout(true);},150);
-function applyTimeout(local){cancelPlanning();stopClock();if(charging){charging=false;$('power').classList.remove('charging');}if(local&&match.online)onlineSend({kind:'choice',call:'timeout'});match=resolveMatch({...match,missSequence:0,missWarning:false},objects,{events:[],end:[structuredClone(cue),...structuredClone(objects)]});match.miss=false;match.message='Time expired. '+match.message;if(match.winner)showResult(gameNames[match.game]);move=match.ballInHand&&personToPlay();setLocked(false);preview();toast(match.message);handleRuleChoice();}
+function applyTimeout(local,claim=false){cancelPlanning();stopClock();if(charging){charging=false;$('power').classList.remove('charging');}if(local&&match.online)onlineSend({kind:'choice',call:'timeout'});match=resolveMatch({...match,missSequence:0,missWarning:false},objects,{events:[],end:[structuredClone(cue),...structuredClone(objects)]});match.miss=false;match.message='Time expired. '+match.message;if(match.online&&(local||claim))sendState();if(match.winner)showResult(gameNames[match.game]);move=match.ballInHand&&personToPlay();setLocked(false);preview();toast(match.message);handleRuleChoice();}
 let profile={name:'You',avatar:'p0'};try{profile=JSON.parse(localStorage.getItem('cue-lab-profile'))||profile;}catch{}
 if(!AVATAR_IDS.includes(profile.avatar))profile.avatar='p0';
 function showProfile(){ $('humanName').textContent=profile.name||'You';setAvatar($('humanAvatar'),profile);document.querySelectorAll('#avatarChoices button').forEach(b=>b.classList.toggle('on',!profile.photo&&b.dataset.avatar===profile.avatar));$('playerName').value=profile.name||'You';try{localStorage.setItem('cue-lab-profile',JSON.stringify(profile));}catch{$('profileStatus').textContent='Photo could not be saved. Choose a smaller image.';}}
@@ -388,7 +395,7 @@ function menuPage(name){for(const p of ['Main','Play','Level','Practice','Cues',
 function canResume(){return (duel()&&!match.winner)||(!!match?.solo&&!match.winner&&shots>0)||(!match&&(shots>0||editing));}
 // Menu background: the player as a silhouette at the table, holding today's featured cue.
 function paintMenuScene(){const k=cueSkin();$('mainMenu').style.backgroundImage='linear-gradient(#0a142030,#0a142030),url("data:image/svg+xml;charset=utf-8,'+encodeURIComponent(menuSceneSVG(k))+'")';}
-function showMenu(){if(!cueUsable(cueChoice)&&!(duel()&&!match.winner)){toast(`Your ${cueSkin().name} trial has ended. Back to Oak.`);cueChoice='oak';try{localStorage.setItem('cue-lab-cue','oak');}catch{}}document.querySelectorAll('dialog[open]').forEach(d=>d.close());syncMenu();syncFeatured();paintMenuScene();menuPage('Main');$('mmResume').hidden=!canResume();$('mainMenu').hidden=false;syncPause();}
+function showMenu(){if(!cueUsable(cueChoice)&&!(duel()&&!match.winner)){toast(`Your ${cueSkin().name} trial has ended. Back to Oak.`);cueChoice='oak';try{localStorage.setItem('cue-lab-cue','oak');}catch{}}document.querySelectorAll('dialog[open]').forEach(d=>d.close());syncMenu();syncFeatured();paintMenuScene();menuPage('Main');$('mmResume').hidden=!canResume();$('mainMenu').hidden=false;syncPause();setTimeout(prepareCelebration,1200);}
 function hideMenu(){$('mainMenu').hidden=true;syncPause();draw();}
 $('mmResume').onclick=hideMenu;let mmGame='eight',mmLevel='medium';
 function syncPlayPage(){document.querySelectorAll('[data-mm-game]').forEach(b=>b.classList.toggle('selected',b.dataset.mmGame===mmGame));document.querySelectorAll('[data-mm-level]').forEach(b=>b.classList.toggle('on',b.dataset.mmLevel===mmLevel));}
@@ -481,7 +488,7 @@ function showFriendResult(detail){
 }
 function showOnlineResult(detail){
  const won=match.winner==='human',me=profile.name&&profile.name!=='You'?profile.name:'You',them=match.opponentName;
- eco.finishFriendGame(wallet);saveWallet();pendingAd='match';endOnline();
+ eco.finishFriendGame(wallet);saveWallet();pendingAd='match';finishOnline();
  $('matchResult').classList.toggle('won',won);$('matchResult').classList.toggle('lost',!won);$('resultRibbon').textContent=won?'CONGRATULATIONS':'FRAME OVER';
  $('winnerText').textContent=won?(me==='You'?'You win the frame!':me+' wins the frame!'):them+' wins the frame';
  $('resultLine').textContent=match.message&&/left the game/.test(match.message)?match.message:won?pick(WIN_LINES):pick(LOSS_LINES);
@@ -550,6 +557,9 @@ function startConfetti(){
 
 $('resultPractice').onclick=showMenu;$('closeResult').onclick=showMenu;
 syncMenu();showMenu();if(!validUsername(profile.name||''))setTimeout(()=>openProfile(true),400);else setTimeout(syncAccount,1500);
+// Reopened mid-game: reconnect to the saved online game and take our seat back.
+setTimeout(()=>{let saved=null;try{saved=JSON.parse(localStorage.getItem(ONLINE_KEY)||'null');}catch{}if(!saved)return;if(!validCode(saved.code)||!['host','guest'].includes(saved.role)||Date.now()-(saved.at||0)>2*3600e3){forgetOnline();return;}
+ onlineRoom={code:saved.code,role:saved.role};rejoining=true;toast('Reconnecting to your online game…');setOnlineStatus('Reconnecting to your online game…');reconnectOnline();},900);
 
 function syncPotRacks(){for(const id of ['potRackLeft','potRackRight']){$(id).replaceChildren();$(id).hidden=true;}if(!match||duel()||match.game==='snooker'||(match.game==='eight'&&boardSize!=='medium'))return;for(const b of objects.filter(b=>b.active===false)){let rack='potRackRight';if(match.game==='eight'){const group=b.id>=9?'stripes':b.id<=7?'solids':null;rack=group&&group===match.groups?.human?'potRackLeft':'potRackRight';}const dot=document.createElement('span');dot.style.backgroundImage=`url(${ballIconURL(b.id,false,16)})`;dot.title='Ball '+b.id;dot.className='ball3d';$(rack).append(dot);$(rack).hidden=false;}}
 
@@ -582,39 +592,54 @@ let onlineSeq=0,lastRemote=-1,onlineQueue=[],onlinePending=null,onlineGame='eigh
 // the background while sharing the code, network change), the server keeps the
 // room and we reconnect and take our seat back.
 let codeTimer=0,onlineRoom=null,reconnectTimer=0,reconnectTries=0;
-const link=new OnlineLink({onMessage:onOnline,onClose:()=>{if(onlineRoom){setOnlineStatus('Reconnecting…');if(match?.online&&!match.winner)toast('Connection lost. Reconnecting…');scheduleReconnect(1000);}else setOnlineStatus('Disconnected.');}});
+const link=new OnlineLink({onPong:()=>gotPong(),onMessage:onOnline,onClose:()=>{if(onlineRoom){setOnlineStatus('Reconnecting…');if(match?.online&&!match.winner)toast('Connection lost. Reconnecting…');scheduleReconnect(1000);}else setOnlineStatus('Disconnected.');}});
 function scheduleReconnect(ms){clearTimeout(reconnectTimer);if(!onlineRoom)return;reconnectTimer=setTimeout(reconnectOnline,ms);}
+let reconnecting=false;
 async function reconnectOnline(){
- clearTimeout(reconnectTimer);if(!onlineRoom||link.connected||document.hidden)return;
- try{await link.open(await account.idToken());reconnectTries=0;link.send({a:'resume',code:onlineRoom.code});}
- catch{reconnectTries++;if(reconnectTries>40){onlineLost('Could not reconnect. The online game has ended.');return;}scheduleReconnect(Math.min(15000,1500*reconnectTries));}
+ clearTimeout(reconnectTimer);if(!onlineRoom||link.connected||reconnecting)return;reconnecting=true;
+ try{await link.open(await account.idToken());reconnectTries=0;pingAt=0;link.send({a:'resume',code:onlineRoom.code});}
+ catch{reconnectTries++;if(reconnectTries>40){reconnecting=false;onlineLost('Could not reconnect. The online game has ended.');return;}scheduleReconnect(Math.min(15000,1500*reconnectTries));}
+ finally{reconnecting=false;}
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&onlineRoom&&!link.connected)reconnectOnline();});
 addEventListener('online',()=>{if(onlineRoom&&!link.connected)reconnectOnline();});
-function onlineLost(msg){const r=onlineRoom;onlineRoom=null;clearTimeout(reconnectTimer);link.close(true);$('onlineInvite').hidden=true;if(match?.online&&!match.winner){cancelAnimationFrame(raf);playing=false;display=null;match.winner='human';match.message=msg;showResult(gameNames[match.game]);}else if(r)setOnlineStatus(msg);}
-function onlineSend(d){onlineSeq++;link.send({a:'move',d:{n:onlineSeq,...d}});}
-function endOnline(){onlineRoom=null;clearTimeout(reconnectTimer);if(link.connected)link.send({a:'leave'});link.close(true);onlineQueue=[];onlinePending=null;onlineHosting=null;$('onlineInvite').hidden=true;}
+function onlineLost(msg){forgetOnline();rejoining=false;const r=onlineRoom;onlineRoom=null;clearTimeout(reconnectTimer);link.close(true);$('onlineInvite').hidden=true;if(match?.online&&!match.winner){cancelAnimationFrame(raf);playing=false;display=null;match.winner='human';match.message=msg;showResult(gameNames[match.game]);}else if(r)setOnlineStatus(msg);}
+function onlineSend(d){onlineSeq++;link.send({a:'move',d:{n:onlineSeq,...d}});saveOnline();}
+// The current online game survives an app restart: reopening rejoins it.
+const ONLINE_KEY='cue-lab-online';
+function saveOnline(){if(!onlineRoom)return;try{localStorage.setItem(ONLINE_KEY,JSON.stringify({...onlineRoom,game:match?.game||onlineHosting?.game,opponent:match?.opponentName||null,seq:onlineSeq,last:lastRemote,at:Date.now()}));}catch{}}
+function forgetOnline(){try{localStorage.removeItem(ONLINE_KEY);}catch{}}
+let rejoining=false;
+function finishOnline(){forgetOnline();onlineRoom=null;clearTimeout(reconnectTimer);clearTimeout(codeTimer);const ws=link.ws;setTimeout(()=>{if(!onlineRoom&&!onlineHosting&&link.ws===ws)endOnline();},4000);}
+function resetOnlineGame(){lastContact=performance.now();remotePull=false;stateV=0;peerBack();onlineSeq=0;lastRemote=-1;onlineQueue=[];onlinePending=null;awaitingState=false;clearTimeout(stateTimer);lastAim='';pingAt=0;theirRttAt=0;}
+function endOnline(){forgetOnline();resetOnlineGame();onlineRoom=null;clearTimeout(reconnectTimer);if(link.connected)link.send({a:'leave'});link.close(true);onlineQueue=[];onlinePending=null;onlineHosting=null;$('onlineInvite').hidden=true;}
 function setOnlineStatus(t){$('onlineStatus').textContent=t;}
 const ONLINE_ERRORS={not_found:'No open game with that code. Check it with your friend.',bad_code:'Codes are 8 letters and numbers.',busy:'Server busy, please try again.',server:'Something went wrong. Please try again.',no_opponent:'Your friend has not joined yet.',expired:'That code has expired. Ask your friend to generate a new one.'};
 function onOnline(m){
- if(m.t==='created'){onlineHosting={code:m.code,game:m.game};clearTimeout(codeTimer);codeTimer=setTimeout(()=>{if(onlineHosting?.code===m.code){endOnline();setOnlineStatus('Your code expired after 10 minutes. Generate a new code.');}},10*60*1000);onlineRoom={code:m.code,role:'host'};$('onlineCode').textContent=m.code.slice(0,4)+' '+m.code.slice(4);$('onlineInvite').hidden=false;setOnlineStatus('Waiting for your friend to join…');return;}
- if(m.t==='opponent'&&onlineHosting){const g=onlineHosting.game;onlineHosting=null;onlineSeq=0;lastRemote=-1;onlineQueue=[];$('onlineInvite').hidden=true;hideMenu();startMatch('medium',g,false,null,{role:'host',opponent:m.name});toast(`${m.name} joined. Your break.`);return;}
- if(m.t==='joined'){onlineRoom={code:m.code,role:'guest'};onlineSeq=0;lastRemote=-1;onlineQueue=[];hideMenu();startMatch('medium',m.game,false,null,{role:'guest',opponent:m.opponent});toast(`Joined ${m.opponent}'s game. ${m.opponent} breaks.`);return;}
- if(m.t==='move'){if(m.d.kind==='aim'){showRemoteAim(m.d);return;}if(match?.online&&!match.winner){onlineQueue.push(m.d);processOnline();}return;}
+ if(m.t==='created'){onlineHosting={code:m.code,game:m.game};clearTimeout(codeTimer);codeTimer=setTimeout(()=>{if(onlineHosting?.code===m.code){endOnline();setOnlineStatus('Your code expired after 10 minutes. Generate a new code.');}},10*60*1000);onlineRoom={code:m.code,role:'host'};$('onlineCode').textContent=m.code.slice(0,4)+' '+m.code.slice(4);$('onlineInvite').hidden=false;setOnlineStatus('Waiting for your friend to join…');saveOnline();return;}
+ if(m.t==='opponent'&&onlineHosting){const g=onlineHosting.game;onlineHosting=null;resetOnlineGame();$('onlineInvite').hidden=true;hideMenu();startMatch('medium',g,false,null,{role:'host',opponent:m.name});toast(`${m.name} joined. Your break.`);saveOnline();return;}
+ if(m.t==='joined'){onlineRoom={code:m.code,role:'guest'};resetOnlineGame();hideMenu();startMatch('medium',m.game,false,null,{role:'guest',opponent:m.opponent});toast(`Joined ${m.opponent}'s game. ${m.opponent} breaks.`);saveOnline();return;}
+ if(m.t==='move'){if(m.d.kind==='aim'){showRemoteAim(m.d);return;}if(m.d.kind==='net'){theirNet(+m.d.call.slice(4));return;}if(match?.online&&(!match.winner||m.d.kind==='state')){onlineQueue.push(m.d);processOnline();}return;}
  if(m.t==='left'){onlineLost(match?.online&&!match.winner?`${match.opponentName} left the game.`:'Your friend left.');return;}
  if(m.t==='resumed'){
-  if(match?.online&&!match.winner){toast(m.here?'Reconnected.':`Reconnected. Waiting for ${match.opponentName}…`);return;}
+  theirRttAt=performance.now();if(m.here)peerBack();else startForfeit();
+  if(rejoining){rejoining=false;const saved=(()=>{try{return JSON.parse(localStorage.getItem(ONLINE_KEY)||'null');}catch{return null;}})();
+   if(m.opponent){resetOnlineGame();onlineSeq=saved?.seq||0;lastRemote=saved?.last??-1;hideMenu();startMatch('medium',m.game,false,null,{role:m.role,opponent:m.opponent});toast(`Back in your game with ${m.opponent}.`);saveOnline();return;}
+   onlineHosting={code:m.code,game:m.game};$('onlineCode').textContent=m.code.slice(0,4)+' '+m.code.slice(4);$('onlineInvite').hidden=false;menuPage('Friends');setOnlineStatus('Waiting for your friend to join…');return;}
+  if(match?.online&&!match.winner){toast(m.here?'Reconnected.':`Reconnected · waiting for ${match.opponentName}`);if(m.here)resyncPeer();return;}
   if(onlineHosting){if(m.opponent)onOnline({t:'opponent',name:m.opponent});else setOnlineStatus('Waiting for your friend to join…');return;}
   return;
  }
- if(m.t==='away'){if(match?.online&&!match.winner)toast(`${match.opponentName} lost connection. Waiting for them to come back…`);return;}
- if(m.t==='back'){if(match?.online&&!match.winner)toast(`${match.opponentName} is back.`);return;}
- if(m.t==='error'&&m.e==='gone'){onlineLost(match?.online&&!match.winner?'The online game has ended.':'That game has ended. Generate a new code.');return;}
+ if(m.t==='away'){setNet('cpu','off');if(match?.online&&!match.winner){toast(`${match.opponentName} is offline`);startForfeit();}return;}
+ if(m.t==='back'){setNet('cpu','good');peerBack();theirRttAt=performance.now();if(match?.online&&!match.winner){toast(`${match.opponentName} is back.`);resyncPeer();}return;}
+ if(m.t==='error'&&m.e==='gone'){const was=rejoining||match?.online;const name=match?.opponentName||(()=>{try{return JSON.parse(localStorage.getItem(ONLINE_KEY)||'null')?.opponent;}catch{return null;}})()||'your opponent';onlineLost(was?`You were away for more than a minute · the game went to ${name}`:'That game has ended · generate a new code');if(was)toast(`You were away too long · ${name} wins`);return;}
  if(m.t==='error')setOnlineStatus(ONLINE_ERRORS[m.e]||'Could not do that. Please try again.');
 }
 function processOnline(){
- if(!onlineQueue.length||playing||paused||!match?.online||match.winner)return;
+ if(!onlineQueue.length||playing||paused||!match?.online)return;
+ if(match.winner&&onlineQueue[0].kind!=='state'){onlineQueue.shift();return processOnline();}
  const d=onlineQueue.shift();if(d.n<=lastRemote)return processOnline();
+ if(d.kind==='state'){lastRemote=d.n;applyState(d);return processOnline();}
  if(match.turn!=='cpu')return processOnline(); // not their turn: ignore
  lastRemote=d.n;
  if(d.kind==='choice'&&d.call==='timeout'){applyTimeout(false);return;}
@@ -631,13 +656,81 @@ function onlineShotDone(remote,spec,result){
  for(const r of theirs){const mine=r.id===0?cue:objects.find(o=>o.id===r.id);if(mine&&mine.active!==false&&r.active&&Math.hypot(mine.x-r.x,mine.y-r.y)>.5){mine.x=r.x;mine.y=r.y;}}
 }
 setInterval(processOnline,300);
+// Connection quality, so a slow network never looks like a bug. Each phone
+// times a ping to the server every 4 s and shares the number with the other.
+let pingAt=0,myRtt=0,theirRttAt=0,netLevel={human:'',cpu:''};
+const NET_TEXT={weak:'slow',bad:'poor',off:'lost'};
+function levelFor(ms){return ms<300?'good':ms<900?'weak':'bad';}
+// Away (app closed or no signal): after 30 s the player loses their turn, after
+// 1 minute the game. goneAt: when the opponent went quiet (0 = here).
+const TURN_AWAY=30000,GAME_AWAY=60000;let goneAt=0,offlineSince=0;
+function startForfeit(from=performance.now()){if(goneAt||!match?.online||match.winner)return;goneAt=from;}
+function peerBack(){goneAt=0;}
+function awardForfeit(){cancelAnimationFrame(raf);playing=false;display=null;awaitingState=false;match.winner='human';match.message=`${match.opponentName} left the game`;stateV++;showResult(gameNames[match.game]);}
+// Reconnecting screen: shown while our own connection is down (with the time
+// left before the game is awarded to the opponent), and a banner while theirs is.
+setInterval(()=>{const o=$('reconnectOverlay');if(!match?.online||match.winner){o.hidden=true;offlineSince=0;return;}
+ const meDown=!link.connected||netLevel.human==='off';
+ if(meDown){if(!offlineSince)offlineSince=lastContact&&performance.now()-lastContact<20000?lastContact:performance.now(); // count from our last contact, as the opponent does
+ const el=performance.now()-offlineSince,turnLeft=Math.ceil((TURN_AWAY-el)/1000),gameLeft=Math.max(0,Math.ceil((GAME_AWAY-el)/1000));
+  o.classList.remove('peer');$('rcTitle').textContent='Reconnecting…';$('rcText').textContent=turnLeft>0?`Your connection dropped. Your game is saved · reconnect within ${turnLeft} s or you lose your turn.`:gameLeft?`You lost your turn · reconnect within ${gameLeft} s or you lose the game.`:'Still trying to reconnect…';o.hidden=false;return;}
+ offlineSince=0;
+ if(!goneAt&&theirRttAt&&performance.now()-theirRttAt>9000){setNet('cpu','off');startForfeit(theirRttAt);}
+ if(goneAt){const el=performance.now()-goneAt;
+  if(el>=GAME_AWAY){o.hidden=true;awardForfeit();return;}
+  // Away past 30 s: whenever it is their turn, take it (ball in hand to us).
+  if(el>=TURN_AWAY&&match.turn==='cpu'&&!playing&&!awaitingState&&!onlineQueue.length){applyTimeout(false,true);toast(`${match.opponentName} lost their turn`);}
+  const turnLeft=Math.ceil((TURN_AWAY-el)/1000),gameLeft=Math.ceil((GAME_AWAY-el)/1000);o.classList.add('peer');$('rcTitle').textContent=turnLeft>0?`${match.opponentName} is reconnecting… ${turnLeft} s`:`${match.opponentName} lost their turn · ${gameLeft} s left`;$('rcText').textContent='';o.hidden=false;return;}
+ o.hidden=true;},500);
+function setNet(who,level){if(netLevel[who]===level)return;const was=netLevel[who];netLevel[who]=level;$(who+'HUD').dataset.net=level;
+ if(!match?.online||match.winner||!was)return;
+ if(level==='good'){if(was!=='good')toast(who==='human'?'Connection back to normal':`${match.opponentName} is back to normal`);return;}
+ toast(who==='human'?(level==='off'?'Offline · reconnecting…':`Your connection is ${NET_TEXT[level]}`):(level==='off'?`${match.opponentName} is offline · waiting`:`${match.opponentName}'s connection is ${NET_TEXT[level]}`));}
+let lastContact=0;
+function gotPong(){lastContact=performance.now();if(!pingAt)return;myRtt=Math.round(performance.now()-pingAt);pingAt=0;setNet('human',levelFor(myRtt));if(match?.online&&!match.winner)link.send({a:'move',d:{n:onlineSeq,kind:'net',call:'rtt:'+Math.min(99999,myRtt)}});}
+function theirNet(ms){theirRttAt=performance.now();setNet('cpu',levelFor(ms));peerBack();}
+setInterval(()=>{if(!match?.online||match.winner){if(netLevel.human||netLevel.cpu){netLevel={human:'',cpu:''};delete $('humanHUD').dataset.net;delete $('cpuHUD').dataset.net;}return;}
+ if(!link.connected){setNet('human','off');if(onlineRoom)reconnectOnline();return;}
+ if(pingAt&&performance.now()-pingAt>12000){setNet('human','off');pingAt=0;link.close(true);toast('Connection lost. Reconnecting…');reconnectOnline();return;}
+ if(pingAt&&performance.now()-pingAt>3500){setNet('human','bad');}
+ if(!pingAt){pingAt=performance.now();link.send({a:'ping'});}
+ if(theirRttAt&&performance.now()-theirRttAt>13000&&netLevel.cpu!=='off')setNet('cpu','bad');
+},4000);
+// The shooter's phone is the referee: after every shot (or a claimed timeout)
+// it sends the final table and rules state, and the other phone adopts it.
+// stateV counts results (shots, timeouts). After a reconnect both phones re-send
+// their latest state; the higher version wins, and on a tie the host's does.
+let awaitingState=false,stateTimer=0,stateV=0;
+const ballState=b=>({id:b.id,x:Math.round(b.x*100)/100,y:Math.round(b.y*100)/100,active:b.active!==false});
+// The other phone just reconnected: anything sent into its dead connection may
+// be lost, so send the current table and rules once our own shot has settled.
+function resyncPeer(tries=0){if(!match?.online||match.winner)return;if((playing||awaitingState)&&tries<40){setTimeout(()=>resyncPeer(tries+1),250);return;}sendState(false);}
+function sendState(bump=true){if(!match?.online)return;if(bump)stateV++;const m={};for(const [k,v] of Object.entries(match))if(v!==undefined)m[k]=v;const st=cleanState(Object.fromEntries(Object.entries(m).filter(([k])=>STATE_FIELDS.includes(k))));if(st)st.v=stateV;onlineSend({kind:'state',end:[ballState(cue),...objects.map(ballState)],m:st});}
+const STATE_FIELDS=['turn','breaker','groups','breaking','ballInHand','placement','winner','scores','phase','clearance','breakScore','fouls','nomination','freeBall','freeBallAvailable','foul','miss','fullBallMiss','respot','respotEight','pushOutAvailable','pushOut','pushPlayer','pushChoice','foulChoice','missSequence','missWarning','tieBreaker','reSpottedBlack','offender'];
+function applyState(d){
+ const m=cleanState(d.m);if(!m||!match?.online)return;
+ const v=Number.isInteger(m.v)?m.v:stateV+1;delete m.v;if(v<stateV)return;if(v===stateV){const sw=swapSides(m);if(match.role==='host'||(sw.turn===match.turn&&(sw.winner??null)===(match.winner??null)))return;}stateV=v;
+ clearTimeout(stateTimer);awaitingState=false;
+ for(const r of d.end||[]){if(r.id===0){if(r.active)cue={x:r.x,y:r.y,id:0,active:true};continue;}const o=objects.find(o=>o.id===r.id);if(o){o.x=r.x;o.y=r.y;o.active=r.active;}}
+ const had=match.winner;const keep={game:match.game,online:match.online,opponentName:match.opponentName,difficulty:match.difficulty,role:match.role,cpuLost:match.cpuLost};
+ for(const k of STATE_FIELDS)delete match[k];
+ match={...match,...swapSides(m),...keep};
+ match.message=match.winner?(match.winner==='human'?'You win!':`${match.opponentName} wins.`):`${match.turn==='human'?'Your':match.opponentName+"'s"} turn${match.ballInHand?' — ball in hand':''}.`;
+ display=null;stopClock();move=match.ballInHand&&personToPlay()&&!match.winner;$('move').classList.toggle('active',move);$('move').setAttribute('aria-pressed',move);
+ setLocked(false);populateCoach();preview();syncMatch();startClock();toast(match.message);
+ if(match.winner&&!had)showResult(gameNames[match.game]);
+}
+// Safety net: if the other player's clock has been at 0 for 15 s and nothing
+// came from their phone (app closed or frozen), apply their timeout here and
+// tell their phone, so a game can never freeze.
+setInterval(()=>{if(!match?.online||match.winner||playing||awaitingState||match.turn!=='cpu'||!clockDeadline||onlineQueue.length)return;if(performance.now()-clockDeadline<15000)return;applyTimeout(false,true);},1000);
 // Live aim: while it's our turn, send where the cue points (max ~7 a second,
 // only when it changes) so the other player watches us line up the shot.
 let lastAim='';
-setInterval(()=>{if(!match?.online||match.winner||playing||match.turn!=='human'||!link.connected)return;const k=angle.toFixed(3)+','+Math.round(cue.x*4)+','+Math.round(cue.y*4)+','+Math.round(power);if(k===lastAim)return;lastAim=k;link.send({a:'move',d:{n:onlineSeq,kind:'aim',angle:Math.round(angle*1e4)/1e4,power:Math.round(power),cue:{x:Math.round(cue.x*100)/100,y:Math.round(cue.y*100)/100}}});},140);
+setInterval(()=>{if(!match?.online||match.winner||playing||match.turn!=='human'||!link.connected)return;const k=angle.toFixed(3)+','+Math.round(cue.x*4)+','+Math.round(cue.y*4)+','+Math.round(power)+','+charging;if(k===lastAim)return;lastAim=k;link.send({a:'move',d:{n:onlineSeq,kind:'aim',angle:Math.round(angle*1e4)/1e4,power:Math.round(power),cue:{x:Math.round(cue.x*100)/100,y:Math.round(cue.y*100)/100},call:charging?'pull':undefined}});},140);
 function showRemoteAim(d){
  if(!match?.online||match.winner||match.turn!=='cpu'||playing||onlineQueue.length)return;
- angle=d.angle;power=d.power;$('power').value=power;$('powerOut').value=Math.round(power)+'%';
+ angle=d.angle;power=d.power;remotePull=d.call==='pull';$('power').value=power;$('powerOut').value=Math.round(power)+'%';
  if(match.ballInHand){const p={x:Math.max(R,Math.min(W-R,d.cue.x)),y:Math.max(R,Math.min(H-R,d.cue.y))};if(active().every(b=>Math.hypot(b.x-p.x,b.y-p.y)>2*R-.01))cue={...p,id:0,active:true};}
  preview();
 }

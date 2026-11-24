@@ -16,10 +16,12 @@ export const cleanName=n=>String(n??'').replace(/[^\p{L}\p{N} ._-]/gu,'').trim()
 export function checkMove(d){
  if(!d||typeof d!=='object'||Array.isArray(d))return false;
  if(JSON.stringify(d).length>3000)return false;
- const allowed=new Set(['n','angle','power','top','side','cue','end','kind','call']);
+ const allowed=new Set(['n','angle','power','top','side','cue','end','kind','call','m']);
  for(const k of Object.keys(d))if(!allowed.has(k))return false;
  if(!num(d.n,0,1e6))return false;
- if(!['shot','aim','choice','resign'].includes(d.kind))return false;
+ if(!['shot','aim','state','net','choice','resign'].includes(d.kind))return false;
+ if(d.kind==='net'&&!(typeof d.call==='string'&&/^rtt:\d{1,5}$/.test(d.call)))return false;
+ if(d.m!==undefined&&!(d.kind==='state'&&cleanState(d.m)))return false;
  if(d.angle!==undefined&&!num(d.angle,-720,720))return false;
  if(d.power!==undefined&&!num(d.power,0,100))return false;
  if(d.top!==undefined&&!num(d.top,-2,2))return false;
@@ -30,6 +32,25 @@ export function checkMove(d){
  if(d.call!==undefined&&!(typeof d.call==='string'&&d.call.length<=24&&/^[a-z0-9:_-]*$/i.test(d.call)))return false;
  if((d.kind==='shot'||d.kind==='aim')&&!(num(d.angle,-720,720)&&num(d.power,0,100)&&point(d.cue)))return false;
  return true;
+}
+
+// Rules state sent by the shooter after each shot (their perspective). Only
+// known keys and simple values pass; text like messages is never taken.
+const STATE_KEYS=new Set(['turn','breaker','groups','breaking','ballInHand','placement','winner','scores','phase','clearance','breakScore','fouls','nomination','freeBall','freeBallAvailable','foul','miss','fullBallMiss','respot','respotEight','pushOutAvailable','pushOut','pushPlayer','pushChoice','foulChoice','missSequence','missWarning','tieBreaker','reSpottedBlack','offender','v']);
+const simple=v=>v===null||typeof v==='boolean'||(typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<1e6)||(typeof v==='string'&&v.length<=24&&/^[a-z0-9_-]*$/i.test(v));
+export function cleanState(m){
+ if(!m||typeof m!=='object'||Array.isArray(m))return null;
+ const out={};
+ for(const [k,v] of Object.entries(m)){
+  if(!STATE_KEYS.has(k))continue; // unknown or display-only fields are dropped
+  if(simple(v))out[k]=v;
+  else if(Array.isArray(v)&&v.length<=23&&v.every(simple))out[k]=[...v];
+  else if(v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length<=4&&Object.entries(v).every(([kk,vv])=>/^[a-z]{1,12}$/i.test(kk)&&simple(vv)))out[k]={...v};
+ }
+ const side=v=>v==='human'||v==='cpu';
+ if(!side(out.turn))return null;
+ if(out.winner!==undefined&&out.winner!==null&&!side(out.winner))return null;
+ return out;
 }
 
 export function parseServer(raw){
@@ -50,13 +71,13 @@ export function parseServer(raw){
 
 // One connection at a time. Keeps itself alive inside API Gateway's idle limit.
 export class OnlineLink{
- constructor({onMessage,onClose}){this.onMessage=onMessage;this.onClose=onClose;this.ws=null;this.timer=0;}
+ constructor({onMessage,onClose,onPong}){this.onMessage=onMessage;this.onClose=onClose;this.onPong=onPong;this.ws=null;this.timer=0;}
  open(token){return new Promise((resolve,reject)=>{
   this.close(true);let ws;try{ws=new WebSocket(SERVER+'?token='+encodeURIComponent(token||''));}catch(e){reject(e);return;}this.ws=ws;
   const fail=setTimeout(()=>{reject(new Error('timeout'));try{ws.close();}catch{}},10000);
   let opened=false;
   ws.onopen=()=>{opened=true;clearTimeout(fail);this.timer=setInterval(()=>this.send({a:'ping'}),4*60*1000);resolve();};
-  ws.onmessage=e=>{const m=parseServer(e.data);if(m&&m.t!=='pong')this.onMessage(m);};
+  ws.onmessage=e=>{const m=parseServer(e.data);if(!m)return;if(m.t==='pong')this.onPong?.();else this.onMessage(m);};
   ws.onclose=()=>{clearTimeout(fail);clearInterval(this.timer);if(!opened){if(this.ws===ws)this.ws=null;reject(new Error('refused'));return;}if(this.ws===ws){this.ws=null;this.onClose?.();}};
   ws.onerror=()=>{};
  });}

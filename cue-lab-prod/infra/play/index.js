@@ -118,11 +118,11 @@ async function leave(ctx, me) {
 function validMove(d) {
   if (!d || typeof d !== 'object' || Array.isArray(d)) return false;
   if (JSON.stringify(d).length > MAX_MOVE) return false;
-  const allowed = new Set(['n', 'angle', 'power', 'top', 'side', 'cue', 'end', 'kind', 'call']);
+  const allowed = new Set(['n', 'angle', 'power', 'top', 'side', 'cue', 'end', 'kind', 'call', 'm']);
   for (const k of Object.keys(d)) if (!allowed.has(k)) return false;
   const num = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
   if (!num(d.n, 0, 1e6)) return false;
-  if (d.kind !== undefined && !['shot', 'aim', 'placement', 'choice', 'resign'].includes(d.kind)) return false;
+  if (d.kind !== undefined && !['shot', 'aim', 'state', 'net', 'placement', 'choice', 'resign'].includes(d.kind)) return false;
   if (d.angle !== undefined && !num(d.angle, -720, 720)) return false;
   if (d.power !== undefined && !num(d.power, 0, 100)) return false;
   if (d.top !== undefined && !num(d.top, -2, 2)) return false;
@@ -132,6 +132,16 @@ function validMove(d) {
   if (d.end !== undefined) {
     if (!Array.isArray(d.end) || d.end.length > 23) return false;
     for (const b of d.end) if (!point(b) || !num(b.id, 0, 22) || typeof b.active !== 'boolean') return false;
+  }
+  // Rules state (the client checks every key/value again before using it).
+  if (d.m !== undefined) {
+    if (d.kind !== 'state' || !d.m || typeof d.m !== 'object' || Array.isArray(d.m) || Object.keys(d.m).length > 40) return false;
+    const ok = (v) => v === null || ['boolean', 'number'].includes(typeof v) || (typeof v === 'string' && v.length <= 24 && /^[a-z0-9_-]*$/i.test(v));
+    for (const v of Object.values(d.m)) {
+      if (ok(v)) continue;
+      if (Array.isArray(v) ? v.length <= 23 && v.every(ok) : v && typeof v === 'object' && Object.keys(v).length <= 4 && Object.values(v).every(ok)) continue;
+      return false;
+    }
   }
   if (d.call !== undefined && !(typeof d.call === 'string' && d.call.length <= 24 && /^[a-z0-9:_-]*$/i.test(d.call))) return false;
   return true;
@@ -238,7 +248,7 @@ exports.handler = async (event) => {
         if (!room[peerRole + 'Sub']) { await reply({ t: 'error', e: 'no_opponent' }); break; }
         // Delivered now, or held until the other player comes back.
         const live = room[peerRole] && (await send(ctx, room[peerRole], { t: 'move', d: m.d }));
-        if (!live && m.d.kind !== 'aim') { // aim previews are not worth keeping
+        if (!live && m.d.kind !== 'aim' && m.d.kind !== 'net') { // live-only messages are not kept
           await db.send(new UpdateCommand({
             TableName: TABLE, Key: { pk: 'r#' + link.room },
             UpdateExpression: `SET held_${peerRole} = list_append(if_not_exists(held_${peerRole}, :e), :d)`,

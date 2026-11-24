@@ -6,6 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 export AWS_PROFILE=cuelab AWS_REGION=us-east-1
 python3 build-web.py
+node smoke-web.mjs   # refuse to publish a build that fails to start
 B=$(aws cloudformation describe-stacks --stack-name cuelab-web --query "Stacks[0].Outputs[?OutputKey=='Bucket'].OutputValue" --output text)
 D=$(aws cloudformation describe-stacks --stack-name cuelab-web --query "Stacks[0].Outputs[?OutputKey=='DistributionId'].OutputValue" --output text)
 cd build/web

@@ -86,20 +86,16 @@ function playPocket(){
  else play('pocket',.8);
 }
 export function playClockTick(remaining){play('tick',remaining<=5?.75:.45,{rate:remaining<=5?1.35:1});}
-// Victory: party-popper bangs, a bright fanfare and applause. Consolation: a
+// Victory is silent (vibration only). Consolation: a
 // soft two-note phrase. Rendered on first use, all synthesised.
 function buildCelebration(){
- if(banks.pop)return;const r=rng(271);
- banks.pop=[0,1].map(()=>render(.5,(d,rate)=>{let lp=0,bp=0;for(let i=0;i<d.length;i++){const t=i/rate,w=r()*2-1;lp+=(w-lp)*.5;bp+=(lp-bp)*.25;
-  const bang=Math.exp(-t/.006)*(w*.8+Math.sin(2*Math.PI*90*t)*.9);
-  const paper=t>.015?.22*Math.exp(-(t-.015)/.16)*(lp-bp)*(.6+.4*Math.sin(2*Math.PI*23*t)):0;d[i]=bang*Math.min(1,t/.0002)+paper;}}));
- banks.fanfare=[render(2.2,(d,rate)=>{const notes=[[0,523.25,.5],[.14,659.25,.5],[.28,783.99,.5],[.42,1046.5,1.6],[.42,659.25,1.6],[.42,783.99,1.6]];
-  for(let i=0;i<d.length;i++){const t=i/rate;let v=0;for(const [at,f,len] of notes){if(t<at)continue;const u=t-at,env=Math.min(1,u/.02)*Math.exp(-u/(len*.55)),vib=1+.004*Math.sin(2*Math.PI*5.5*u)*Math.min(1,u/.3);
-   for(let h=1;h<=6;h++)v+=env*Math.sin(2*Math.PI*f*h*vib*u)*(.5/h)*(h%2?1:.7);}d[i]=v;}})];
- banks.applause=[render(3.4,(d,rate)=>{for(let c=0;c<900;c++){const at=Math.pow(r(),.8)*3.1,s=Math.floor(at*rate),amp=(.35+.65*r())*Math.min(1,at/.25)*Math.max(0,1-Math.pow(at/3.2,3)),f=.25+r()*.35;let lp=0;for(let i=0;i<rate*.025&&s+i<d.length;i++){const t=i/rate,w=r()*2-1;lp+=(w-lp)*f;d[s+i]+=amp*Math.exp(-t/.006)*(w-lp);}}})];
+ if(banks.sad)return;
  banks.sad=[render(1.4,(d,rate)=>{for(let i=0;i<d.length;i++){const t=i/rate,f=t<.45?392:329.63,u=t<.45?t:t-.45;d[i]=Math.exp(-u/.5)*Math.min(1,u/.02)*(Math.sin(2*Math.PI*f*u)+.3*Math.sin(4*Math.PI*f*u));}})];
 }
-export function playCelebration(){unlockAudio();if(!context)return;buildCelebration();play('pop',.9);setTimeout(()=>play('pop',.8,{rate:1.1}),260);setTimeout(()=>play('fanfare',.55),120);setTimeout(()=>play('applause',.7),300);setTimeout(()=>play('pop',.6,{rate:.95}),1500);buzz([90,70,90,70,260]);}
+// Winning is silent by choice (no fanfare, cheers or applause): just a celebratory buzz.
+export function playCelebration(){buzz([90,70,90,70,260]);}
+// Build the win/lose sounds ahead of time (called shortly after a game starts) so the result screen never stutters.
+export function prepareCelebration(){}
 export function playConsolation(){unlockAudio();if(!context)return;buildCelebration();play('sad',.4);}
 export function playTurnCue(){play('chime',.5);buzz([60,70,60]);}
 export function buzz(pattern){
