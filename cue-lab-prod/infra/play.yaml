@@ -15,6 +15,82 @@ Resources:
       ValidationMethod: DNS
       DomainValidationOptions: [{ DomainName: !Ref DomainName, HostedZoneId: !Ref HostedZoneId }]
 
+  # ---- Player accounts (Cognito). The app creates one silently per device:
+  # hidden username "<name>-<3 random chars>", random 40-char password kept on
+  # the device, display name in the "name" attribute.
+  PreSignUpRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: cuelab-presignup-fn
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement: [{ Effect: Allow, Principal: { Service: lambda.amazonaws.com }, Action: sts:AssumeRole }]
+      Policies:
+        - PolicyName: logs-only
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement: [{ Effect: Allow, Action: [logs:CreateLogGroup, logs:CreateLogStream, logs:PutLogEvents], Resource: !Sub 'arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/cuelab-presignup:*' }]
+
+  PreSignUpFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: cuelab-presignup
+      Runtime: nodejs20.x
+      Handler: index.handler
+      Role: !GetAtt PreSignUpRole.Arn
+      Timeout: 3
+      Code:
+        ZipFile: |
+          // Server-side check of every new account: a modified app cannot register
+          // other shapes of usernames or display names. Valid accounts are
+          // confirmed automatically (no email needed).
+          exports.handler = async (event) => {
+            const name = String(event.request?.userAttributes?.name || '');
+            const user = String(event.userName || '');
+            const goodName = /^[\p{L}\p{N}][\p{L}\p{N} ._-]{1,15}$/u.test(name) && !/^(you|player( ?\d+)?|friend|opponent)$/i.test(name.trim());
+            const goodUser = /^[\p{L}\p{N}][\p{L}\p{N}._-]{1,15}-[a-z2-9]{3}$/u.test(user);
+            if (!goodName || !goodUser) throw new Error('Invalid username');
+            event.response.autoConfirmUser = true;
+            return event;
+          };
+
+  UserPool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: cuelab-players
+      UserPoolTier: LITE
+      DeletionProtection: ACTIVE
+      UsernameConfiguration: { CaseSensitive: false }
+      AdminCreateUserConfig: { AllowAdminCreateUserOnly: false }
+      AccountRecoverySetting: { RecoveryMechanisms: [{ Name: admin_only, Priority: 1 }] }
+      Policies:
+        PasswordPolicy: { MinimumLength: 32, RequireLowercase: true, RequireUppercase: true, RequireNumbers: true, RequireSymbols: true, TemporaryPasswordValidityDays: 1 }
+      LambdaConfig: { PreSignUp: !GetAtt PreSignUpFunction.Arn }
+
+  PreSignUpPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref PreSignUpFunction
+      Principal: cognito-idp.amazonaws.com
+      SourceArn: !GetAtt UserPool.Arn
+
+  AppClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      ClientName: cuelab-app
+      UserPoolId: !Ref UserPool
+      GenerateSecret: false
+      ExplicitAuthFlows: [ALLOW_USER_PASSWORD_AUTH, ALLOW_REFRESH_TOKEN_AUTH]
+      PreventUserExistenceErrors: ENABLED
+      EnableTokenRevocation: true
+      ReadAttributes: [name]
+      WriteAttributes: [name]
+      AccessTokenValidity: 60
+      IdTokenValidity: 60
+      RefreshTokenValidity: 30
+      TokenValidityUnits: { AccessToken: minutes, IdToken: minutes, RefreshToken: days }
+
   Rooms:
     Type: AWS::DynamoDB::Table
     Properties:
@@ -69,7 +145,7 @@ Resources:
       Role: !GetAtt FunctionRole.Arn
       MemorySize: 256
       Timeout: 6
-      Environment: { Variables: { TABLE: !Ref Rooms } }
+      Environment: { Variables: { TABLE: !Ref Rooms, USER_POOL_ID: !Ref UserPool, APP_CLIENT_ID: !Ref AppClient } }
 
   Integration:
     Type: AWS::ApiGatewayV2::Integration
@@ -78,7 +154,17 @@ Resources:
       IntegrationType: AWS_PROXY
       IntegrationUri: !Sub 'arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${Function.Arn}/invocations'
 
-  ConnectRoute: { Type: AWS::ApiGatewayV2::Route, Properties: { ApiId: !Ref Api, RouteKey: $connect, Target: !Sub 'integrations/${Integration}' } }
+  # Only signed-in players may open a connection.
+  Authorizer:
+    Type: AWS::ApiGatewayV2::Authorizer
+    Properties:
+      ApiId: !Ref Api
+      Name: cuelab-player-token
+      AuthorizerType: REQUEST
+      AuthorizerUri: !Sub 'arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${Function.Arn}/invocations'
+      IdentitySource: [route.request.querystring.token]
+
+  ConnectRoute: { Type: AWS::ApiGatewayV2::Route, Properties: { ApiId: !Ref Api, RouteKey: $connect, AuthorizationType: CUSTOM, AuthorizerId: !Ref Authorizer, Target: !Sub 'integrations/${Integration}' } }
   DisconnectRoute: { Type: AWS::ApiGatewayV2::Route, Properties: { ApiId: !Ref Api, RouteKey: $disconnect, Target: !Sub 'integrations/${Integration}' } }
   DefaultRoute: { Type: AWS::ApiGatewayV2::Route, Properties: { ApiId: !Ref Api, RouteKey: $default, Target: !Sub 'integrations/${Integration}' } }
 
@@ -119,5 +205,7 @@ Resources:
       AliasTarget: { DNSName: !GetAtt Domain.RegionalDomainName, HostedZoneId: !GetAtt Domain.RegionalHostedZoneId }
 
 Outputs:
+  UserPoolId: { Value: !Ref UserPool }
+  AppClientId: { Value: !Ref AppClient }
   Url: { Value: !Sub 'wss://${DomainName}' }
   DirectUrl: { Value: !Sub 'wss://${Api}.execute-api.${AWS::Region}.amazonaws.com/prod' }

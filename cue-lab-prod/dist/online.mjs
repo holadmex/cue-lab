@@ -50,12 +50,13 @@ export function parseServer(raw){
 // One connection at a time. Keeps itself alive inside API Gateway's idle limit.
 export class OnlineLink{
  constructor({onMessage,onClose}){this.onMessage=onMessage;this.onClose=onClose;this.ws=null;this.timer=0;}
- open(){return new Promise((resolve,reject)=>{
-  this.close(true);let ws;try{ws=new WebSocket(SERVER);}catch(e){reject(e);return;}this.ws=ws;
+ open(token){return new Promise((resolve,reject)=>{
+  this.close(true);let ws;try{ws=new WebSocket(SERVER+'?token='+encodeURIComponent(token||''));}catch(e){reject(e);return;}this.ws=ws;
   const fail=setTimeout(()=>{reject(new Error('timeout'));try{ws.close();}catch{}},10000);
-  ws.onopen=()=>{clearTimeout(fail);this.timer=setInterval(()=>this.send({a:'ping'}),4*60*1000);resolve();};
+  let opened=false;
+  ws.onopen=()=>{opened=true;clearTimeout(fail);this.timer=setInterval(()=>this.send({a:'ping'}),4*60*1000);resolve();};
   ws.onmessage=e=>{const m=parseServer(e.data);if(m&&m.t!=='pong')this.onMessage(m);};
-  ws.onclose=()=>{clearTimeout(fail);clearInterval(this.timer);if(this.ws===ws){this.ws=null;this.onClose?.();}};
+  ws.onclose=()=>{clearTimeout(fail);clearInterval(this.timer);if(!opened){if(this.ws===ws)this.ws=null;reject(new Error('refused'));return;}if(this.ws===ws){this.ws=null;this.onClose?.();}};
   ws.onerror=()=>{};
  });}
  get connected(){return this.ws?.readyState===1;}

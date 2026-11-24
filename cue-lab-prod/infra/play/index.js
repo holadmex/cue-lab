@@ -8,6 +8,9 @@
 // - A connection that guesses wrong codes repeatedly is disconnected.
 // - Moves are relayed only to the other player in the same room.
 // - No names, codes or message bodies are logged.
+// - Only signed-in players connect: the Cognito ID token is verified here
+//   (RS256 signature, issuer, audience, expiry) before the connection opens,
+//   and the player's name comes from the verified token, never from the client.
 // - The function's IAM role can only touch its own table and connections.
 'use strict';
 const crypto = require('crypto');
@@ -29,6 +32,41 @@ const ALLOWED_ORIGINS = new Set(['https://appassets.androidplatform.net', 'https
 const now = () => Math.floor(Date.now() / 1000);
 const newCode = () => { let s = ''; for (const b of crypto.randomBytes(8)) s += ALPHABET[b & 31]; return s; };
 const cleanName = (n) => String(n ?? '').replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, 16) || 'Player';
+
+// ---- Cognito ID token verification (no external libraries) ----
+const ISSUER = `https://cognito-idp.${process.env.AWS_REGION}.amazonaws.com/${process.env.USER_POOL_ID}`;
+let jwks = null, jwksAt = 0;
+async function keyFor(kid) {
+  if (!jwks || Date.now() - jwksAt > 3600e3 || !jwks[kid]) {
+    const res = await fetch(`${ISSUER}/.well-known/jwks.json`);
+    const { keys } = await res.json();
+    jwks = Object.fromEntries(keys.map((k) => [k.kid, crypto.createPublicKey({ key: k, format: 'jwk' })]));
+    jwksAt = Date.now();
+  }
+  return jwks[kid];
+}
+const b64json = (part) => JSON.parse(Buffer.from(part, 'base64url').toString('utf8'));
+async function verifyIdToken(token) {
+  if (typeof token !== 'string' || token.length > 4096) return null;
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+  let header, claims;
+  try { header = b64json(parts[0]); claims = b64json(parts[1]); } catch { return null; }
+  if (header.alg !== 'RS256' || typeof header.kid !== 'string') return null;
+  const key = await keyFor(header.kid);
+  if (!key) return null;
+  const ok = crypto.verify('RSA-SHA256', Buffer.from(parts[0] + '.' + parts[1]), key, Buffer.from(parts[2], 'base64url'));
+  if (!ok) return null;
+  if (claims.iss !== ISSUER || claims.aud !== process.env.APP_CLIENT_ID || claims.token_use !== 'id') return null;
+  if (typeof claims.exp !== 'number' || claims.exp <= now()) return null;
+  return claims;
+}
+// WebSocket REQUEST authorizer: allow the connection only with a valid token.
+async function authorize(event) {
+  const claims = await verifyIdToken(event.queryStringParameters?.token).catch(() => null);
+  if (!claims) throw new Error('Unauthorized');
+  return { principalId: claims.sub, policyDocument: { Version: '2012-10-17', Statement: [{ Action: 'execute-api:Invoke', Effect: 'Allow', Resource: event.methodArn }] }, context: { name: cleanName(claims.name), sub: claims.sub } };
+}
 
 let api;
 function management(ctx) {
@@ -78,6 +116,7 @@ function validMove(d) {
 }
 
 exports.handler = async (event) => {
+  if (event.type === 'REQUEST' && event.methodArn) return authorize(event);
   const ctx = event.requestContext, me = ctx.connectionId;
   // Browsers always send Origin: only the Android app and the Cue Lab website may
   // connect from a browser, so other sites can't use this server through their
@@ -106,7 +145,7 @@ exports.handler = async (event) => {
         for (let i = 0; i < 5; i++) {
           const code = newCode();
           try {
-            await db.send(new PutCommand({ TableName: TABLE, Item: { pk: 'r#' + code, host: me, hostName: cleanName(m.name), game: m.game, ttl: now() + ROOM_SECONDS }, ConditionExpression: 'attribute_not_exists(pk)' }));
+            await db.send(new PutCommand({ TableName: TABLE, Item: { pk: 'r#' + code, host: me, hostName: cleanName(ctx.authorizer?.name), game: m.game, ttl: now() + ROOM_SECONDS }, ConditionExpression: 'attribute_not_exists(pk)' }));
             await db.send(new PutCommand({ TableName: TABLE, Item: { pk: 'c#' + me, room: code, role: 'host', ttl: now() + ROOM_SECONDS } }));
             await reply({ t: 'created', code, game: m.game, expires: ROOM_SECONDS });
             return { statusCode: 200 };
@@ -125,7 +164,7 @@ exports.handler = async (event) => {
         };
         if (!CODE.test(code)) { await fail('bad_code'); break; }
         await leave(ctx, me);
-        const name = cleanName(m.name);
+        const name = cleanName(ctx.authorizer?.name);
         let room;
         try {
           room = (await db.send(new UpdateCommand({

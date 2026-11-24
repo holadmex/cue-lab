@@ -12,6 +12,9 @@ export async function layout(f){await tap('#new');await tap('[data-setup="empty"
 export async function aim(b,pocket){if(await evaluate("document.querySelector('#measure').getAttribute('aria-pressed')==='false'"))await tap('#measure');await tap('#pickCoachBall');await ballTap(b);await set('coachPocket',pocket);await tap('#correctContact');await tap('#useContact');await tap('#measure');}
 export async function spin(top,side){await tap('#spinButton');await tap('#center');await drag('#spin',.5,.5,.5+side/3.35*.42,.5-top/3.35*.42);}
 export async function shoot(power){await drag('#power',.5,.08,.5,.08+power*.008);await until("!document.querySelector('#shoot').disabled");}
-export async function boot(){await call('Emulation.setDeviceMetricsOverride',{width:1000,height:500,deviceScaleFactor:1,mobile:true});await call('Page.navigate',{url:'http://127.0.0.1:8765/?v=12'});await wait(800);await closeMenu();}
+export async function boot(){await call('Emulation.setDeviceMetricsOverride',{width:1000,height:500,deviceScaleFactor:1,mobile:true});await call('Page.navigate',{url:'http://127.0.0.1:8765/?v=12'});await wait(800);
+ // Recordings play as a player who already has a username (the app requires one).
+ if(await evaluate("!/^[A-Za-z0-9][A-Za-z0-9 ._-]{1,15}$/.test((JSON.parse(localStorage.getItem('cue-lab-profile')||'{}').name)||'')||/^you$/i.test(JSON.parse(localStorage.getItem('cue-lab-profile')||'{}').name)")){await evaluate("localStorage.setItem('cue-lab-profile',JSON.stringify({name:'DMX Player',avatar:'p2'}))");await call('Page.navigate',{url:'http://127.0.0.1:8765/?v=12'});await wait(1200);}
+ await closeMenu();}
 // The app opens on the main menu; close it to reach the table.
 export async function closeMenu(){if(await evaluate("document.getElementById('mainMenu').hidden"))return;if(await evaluate("!document.getElementById('mmResume').hidden"))await tap('#mmResume');else{await tap('#mmPractice');await tap('[data-mm-setup=\"rack\"]');}}

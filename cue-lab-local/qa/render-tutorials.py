@@ -50,5 +50,7 @@ for index in range(len(json.loads((d/'capture.json').read_text())['chapters'])):
  run(args+['-filter_complex',filters,'-map','[out]','-map','[a]','-t',offset,'-c:v','libx264','-preset','fast','-crf','21','-c:a','aac','-ar','48000','-ac','2',out]);clips[c['video']].append(out);entry={'name':name,'title':c['title'],'video':c['video'],'duration':offset,'recorded':c['end']-c['start'],'beats':beats,'verified':c.get('verified')};audit[index:index+1]=[entry];(d/'audit.json').write_text(json.dumps(audit,indent=2));print('Rendered',name,round(offset),flush=True)
 if only:sys.exit(0)
 (root/'dist/tutorials').mkdir(exist_ok=True)
-for kind,paths in clips.items():
- concat=d/f'{kind}-clips.txt';concat.write_text(''.join(f"file '{p}'\n" for p in paths));out=root/f'dist/tutorials/{kind}.mp4';run([ff,'-y','-f','concat','-safe','0','-i',concat,'-c','copy','-movflags','+faststart',out]);print('DONE',kind,out.stat().st_size,flush=True)
+# One guide video: the spin shots first, then controls and game modes.
+paths=clips['position']+clips['controls']
+concat=d/'guide-clips.txt';concat.write_text(''.join(f"file '{p}'\n" for p in paths));out=root/'dist/tutorials/guide.mp4';run([ff,'-y','-f','concat','-safe','0','-i',concat,'-c','copy','-movflags','+faststart',out]);print('DONE guide',out.stat().st_size,flush=True)
+for old in ('position','controls'):(root/f'dist/tutorials/{old}.mp4').unlink(missing_ok=True)
