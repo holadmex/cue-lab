@@ -449,3 +449,21 @@ body.in-match .header-status{max-width:calc(50% - 260px);flex:0 1 auto!important
 .cue-card .mm-price{background:linear-gradient(#deca9f,#b39a68)!important;color:#1d1608!important}
 .cue-card .mm-price{padding:1px 10px!important;border-radius:999px!important;display:inline-block}
 .mm-guide{background:radial-gradient(circle at 35% 30%,#5fd3a0,#22885b 60%,#155a3c)}
+/* ---- Result dialog in Forest & Brass (same palette as the menu) ---- */
+#matchResult::backdrop,#matchResult.won::backdrop{background:radial-gradient(ellipse at 50% 38%,#234b3dcc,#0b1613f2 72%)}
+.result-card,#matchResult.won .result-card{background:linear-gradient(170deg,var(--forest),var(--forest-d));border:1.5px solid #b39a6888;box-shadow:0 24px 70px #000c}
+#matchResult.won .result-card{border:2px solid var(--brass);box-shadow:0 0 0 6px #b39a6822,0 24px 80px #000d,0 0 70px #b39a6840}
+#matchResult.won .result-ribbon,#rematch{color:#1e1404;background:linear-gradient(var(--brass-l),var(--brass));box-shadow:0 4px 14px #b39a6855}
+#matchResult.won #winnerText{background:linear-gradient(var(--cream),var(--brass-l));-webkit-background-clip:text;background-clip:text;color:transparent}
+#matchResult.won .result-avatar{box-shadow:0 0 0 4px var(--brass),0 0 22px #b39a6899}
+.result-trophy svg{filter:drop-shadow(0 6px 14px #b39a6877)}
+#resultLine{color:var(--cream)}#resultReward{color:var(--brass-l)}#resultDetail{color:#a9bdb3}
+#resultPractice,#closeResult{background:#eae6db1a;color:var(--cream);border:1px solid #b39a6855}
+/* Shot clock ring and the ad screen in the menu palette */
+#shotClock{background:radial-gradient(circle,#fbf7ea 0 58%,transparent 59%),conic-gradient(var(--brass) calc(var(--left)*360deg),#2f4a40 0)}
+#adDialog{background:radial-gradient(ellipse at 50% 35%,var(--forest),var(--forest-d) 75%);color:var(--cream)}
+/* Play with Friend score history */
+.friend-history{display:flex;flex-direction:column;gap:3px;width:min(320px,100%);margin-top:6px;padding:8px 12px;border-radius:14px;background:#12271fcc;border:1px solid #b39a6855}
+.friend-history>b{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--brass-l)}
+.fh-row{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:8px;font-size:13px;color:var(--cream)}
+.fh-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}.fh-row small{font-size:10px;color:#a9bdb3}.fh-score{font-weight:900;color:var(--brass-l);font-variant-numeric:tabular-nums}

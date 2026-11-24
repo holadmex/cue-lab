@@ -13,3 +13,15 @@ test('a rolling cue ball bends forward after a cut',()=>{const ball={x:150,y:56,
 test('throw stays small so the guide remains trustworthy',()=>{const ball={x:120,y:56,id:1};for(const c of [15,30,45]){const a=c*Math.PI/180,cue={x:ball.x-2*R-50*Math.cos(a),y:ball.y-50*Math.sin(a)};const r=simulate({cue,objects:[ball],angle:c,power:20});const f=r.frames.find(f=>Math.hypot(f.balls[1].x-ball.x,f.balls[1].y-ball.y)>20);const d=Math.atan2(f.balls[1].y-ball.y,f.balls[1].x-ball.x)*180/Math.PI;assert(d>0&&d<2.5,c+':'+d);}});
 test('contacts and rails report impact speed for audio',()=>{const r=simulate({cue:{x:60,y:56},objects:[{x:100,y:56,id:1}],angle:0,power:50});assert(r.events.find(e=>e.type==='contact').speed>100);assert(r.events.some(e=>e.type==='rail'&&e.speed>0));assert.equal(r.events[0].type,'cue');});
 test('a full break spreads the rack instead of leaving dead middle balls',async()=>{const {makeRack}=await import('../dist/games.mjs');let still=0,n=0;for(const da of [-1,-.4,0,.4,1]){const r=makeRack('eight',()=>.37);const s=simulate({cue:r.cue,objects:r.objects,angle:da,power:100,record:false});still+=s.end.slice(1).filter((b,i)=>b.active&&Math.hypot(b.x-r.objects[i].x,b.y-r.objects[i].y)<10).length;n++;}assert(still/n<1.6,String(still/n));});
+test('a thin cut the aim line touches always makes contact',async()=>{
+ const P=await import('../dist/physics.mjs');P.setTableProfile('eight');const {W,H}=P;
+ let sd=11,checked=0;const rnd=()=>(sd=(sd*16807)%2147483647)/2147483647;
+ for(let i=0;i<400;i++){
+  const cue={x:15+rnd()*(W-30),y:12+rnd()*(H-24)},b={x:15+rnd()*(W-30),y:12+rnd()*(H-24),id:1};const d=Math.hypot(b.x-cue.x,b.y-cue.y);if(d<12)continue;
+  const frac=.95+rnd()*.0499,angle=(Math.atan2(b.y-cue.y,b.x-cue.x)+Math.asin(frac*2*P.R/d)*(rnd()<.5?-1:1))*180/Math.PI,a=angle*Math.PI/180,dx=Math.cos(a),dy=Math.sin(a);
+  const t=(b.x-cue.x)*dx+(b.y-cue.y)*dy,cr=(b.x-cue.x)*dy-(b.y-cue.y)*dx;const near=t-Math.sqrt(Math.max(0,4*P.R*P.R-cr*cr));
+  let wall=1e9;for(const [q,v,lo,hi] of [[cue.x,dx,P.R,W-P.R],[cue.y,dy,P.R,H-P.R]])if(Math.abs(v)>1e-5)wall=Math.min(wall,((v>0?hi:lo)-q)/v);if(wall<near+1)continue;
+  for(const power of [50,90]){checked++;const r=P.simulate({cue,objects:[b],angle,power,record:false});assert(r.events.some(e=>e.type==='contact'),`missed graze ${JSON.stringify({cue,b,angle,power})}`);}
+ }
+ assert(checked>100);
+});

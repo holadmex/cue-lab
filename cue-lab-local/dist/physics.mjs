@@ -130,6 +130,9 @@ function collide(c,b,nx,ny,rel,events,t){
 }
 // Progressive cue: fine control for touch shots, ~9.5 m/s for a full break.
 export const powerToSpeed=p=>Math.max(0,p)*6+.035*Math.max(0,p)**2;
+// Time back from the end of a sub-step to when two separating balls first
+// touched, if that touch began during this sub-step; 0 otherwise.
+function grazed(d,pw,ww,h){if(pw<=0||ww<1e-9)return 0;const disc=pw*pw-ww*(d*d-4*R*R);if(disc<=0)return 0;const s=(pw+Math.sqrt(disc))/ww;return s<=h?s:0;}
 export function simulate({cue,ball,angle=0,power=40,top=0,side=0,objects,record=true,game='eight'}){
  setTableProfile(game);
  const a=angle*Math.PI/180,speed=powerToSpeed(power),offset=Math.hypot(top,side),factor=offset>2?2/offset:1;
@@ -172,20 +175,26 @@ export function simulate({cue,ball,angle=0,power=40,top=0,side=0,objects,record=
   const hits=[];
   for(let i=0;i<balls.length;i++)for(let j=i+1;j<balls.length;j++){
    const c=balls[i],b=balls[j];if(!c.active||!b.active)continue;
-   const dx=b.x-c.x,dy=b.y-c.y;if(dx>2*R||dx<-2*R||dy>2*R||dy<-2*R)continue;
    if(c.vx===0&&c.vy===0&&b.vx===0&&b.vy===0)continue;
-   const d=Math.hypot(dx,dy);if(d>=2*R||d<=0)continue;
-   const wx=b.vx-c.vx,wy=b.vy-c.vy,ww=wx*wx+wy*wy,pw=dx*wx+dy*wy;
-   hits.push({c,b,s:pw<0&&ww>1e-9?clamp((pw+Math.sqrt(Math.max(0,pw*pw-ww*(d*d-4*R*R))))/ww,0,h):0});
+   const wx=b.vx-c.vx,wy=b.vy-c.vy,reach=2*R+Math.hypot(wx,wy)*h;
+   const dx=b.x-c.x,dy=b.y-c.y;if(dx>reach||dx<-reach||dy>reach||dy<-reach)continue;
+   const d=Math.hypot(dx,dy);if(d<=0)continue;
+   const ww=wx*wx+wy*wy,pw=dx*wx+dy*wy;
+   if(d<2*R)hits.push({c,b,s:pw<0&&ww>1e-9?clamp((pw+Math.sqrt(Math.max(0,pw*pw-ww*(d*d-4*R*R))))/ww,0,h):grazed(d,pw,ww,h)});
+   else{const s=grazed(d,pw,ww,h);if(s>0)hits.push({c,b,s});}
   }
   hits.sort((p,q)=>q.s-p.s);
   for(const {c,b} of hits){
-   let dx=b.x-c.x,dy=b.y-c.y,d=Math.hypot(dx,dy);if(d>=2*R||d<=0)continue;
+   let dx=b.x-c.x,dy=b.y-c.y,d=Math.hypot(dx,dy);if(d<=0)continue;
    const wx=b.vx-c.vx,wy=b.vy-c.vy,ww=wx*wx+wy*wy,pw=dx*wx+dy*wy;
-   if(pw<0&&ww>1e-9){
+   // A thin graze can enter contact and start leaving it inside one sub-step
+   // (already apart, or overlapping but separating): rewind to the moment of
+   // touch and collide, instead of just nudging the balls apart unrecorded.
+   const graze=d>=2*R||pw>0?grazed(d,pw,ww,h):0;if(d>=2*R&&!graze)continue;
+   if(graze||(pw<0&&ww>1e-9)){
     // Rewind both balls to the exact moment of contact so the contact normal,
     // and therefore the cut angle, is exact even at break speed.
-    const disc=pw*pw-ww*(d*d-4*R*R),s=clamp((pw+Math.sqrt(Math.max(0,disc)))/ww,0,h);
+    const disc=pw*pw-ww*(d*d-4*R*R),s=graze||clamp((pw+Math.sqrt(Math.max(0,disc)))/ww,0,h);
     c.x-=c.vx*s;c.y-=c.vy*s;b.x-=b.vx*s;b.y-=b.vy*s;
     dx=b.x-c.x;dy=b.y-c.y;d=Math.hypot(dx,dy)||2*R;
     const nx=dx/d,ny=dy/d,rel=(c.vx-b.vx)*nx+(c.vy-b.vy)*ny;

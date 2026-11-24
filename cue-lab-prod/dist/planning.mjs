@@ -54,14 +54,22 @@ export function chooseShot(state,match,{random=Math.random,onProgress=()=>{}}={}
  if(!pool.length&&!escapes.length)return {angle:0,power:30,top:0,side:0,checked:0};
  function evaluate(candidate){
   const result=simulate({...state,...candidate,record:false}),outcome=resolveShot(match,state.objects,result);checked++;
-  let score=outcome.winner==='cpu'?100000:outcome.winner==='human'?-100000:0;
-  score+=match.game==='snooker'?((outcome.scores?.cpu||0)-(match.scores?.cpu||0))*250:result.events.filter(e=>e.type==='pot'&&(match.game==='nine'||ids.includes(e.ball))).length*1000;if(match.game==='snooker'&&outcome.foul)score-=2500;
+  // A human-like plan: the ball it aimed at, into the pocket. A clean single
+  // pot is preferred over one that also drops other balls, and a ball falling
+  // off a kiss is worth little, so multi-ball pots and flukes happen now and
+  // then by chance rather than being sought out.
+  const potted=result.events.filter(e=>e.type==='pot'&&(match.game==='nine'||match.game==='snooker'||ids.includes(e.ball))).map(e=>e.ball);
+  const aimed=candidate.ball!=null&&!candidate.contact&&potted.includes(candidate.ball);
+  let score=outcome.winner==='cpu'?(aimed||match.game==='snooker'?100000:300):outcome.winner==='human'?-100000:0;
+  score+=match.game==='snooker'?((outcome.scores?.cpu||0)-(match.scores?.cpu||0))*(aimed?250:60):(aimed?1000:potted.length?150:0)-Math.max(0,potted.length-1)*120;if(match.game==='snooker'&&outcome.foul)score-=2500;
+  // Banks only when nothing straightforward is on.
+  if(candidate.rail&&!candidate.contact)score-=450;
   if(outcome.ballInHand)score-=2500;
   if(outcome.turn==='cpu')score+=100;
   if(hard)score+=positionScore(outcome,result);
   score-=candidate.power*.02;
-  const pots=match.game==='snooker'?(outcome.scores?.cpu||0)>(match.scores?.cpu||0):result.events.some(e=>e.type==='pot'&&(match.game==='nine'||ids.includes(e.ball)));
-  return {...candidate,score,pots,wins:outcome.winner==='cpu'};
+  const pots=match.game==='snooker'?(outcome.scores?.cpu||0)>(match.scores?.cpu||0):potted.length>0;
+  return {...candidate,score,pots,aimed,wins:outcome.winner==='cpu'};
  }
  for(const seed of pool){
   for(const power of hard?[15,22,30,40,52,68]:medium?[22,36,52]:[32,48])ranked.push(evaluate({...seed,power,top:0,side:0}));
@@ -83,18 +91,23 @@ export function chooseShot(state,match,{random=Math.random,onProgress=()=>{}}={}
  const viable=ranked.filter(c=>c.score>=best.score-(hard?60:medium?100:180));
  // Pick among different legal target balls before picking a comparable route.
  const targets=[...new Set(viable.map(c=>c.ball))],target=targets[Math.floor(random()*targets.length)];
- const options=viable.filter(c=>c.ball===target),chosen=options[Math.floor(random()*options.length)]||best;
- // Execution. Straight pot attempts succeed about 8 in 10 for the
- // professional, 5.5 in 10 for intermediate and 3.5 in 10 for a beginner. A
- // professional must also lose the table at least twice in a frame before
- // taking the winning shot. A miss is a real near-miss found by simulation.
+ const options=viable.filter(c=>c.ball===target);let chosen=options[Math.floor(random()*options.length)]||best;
+ // Even when a bank is the only pot on, it is only tried now and then
+ // (Pro 4 in 10, Intermediate 3, Beginner 2); otherwise it plays the best
+ // non-bank shot (usually a safe contact) instead.
+ if(chosen.rail&&!chosen.contact&&chosen.pots&&random()>(pro?.4:medium?.3:.2)){const alt=ranked.find(c=>!(c.rail&&!c.contact)&&!c.pots&&c.score>-2000)||ranked.find(c=>!(c.rail&&!c.contact));if(alt)chosen=alt;}
+ // Execution. Straight pot attempts succeed about 8.5 in 10 for the
+ // professional (measured: ~2 chances for the opponent per frame, cleared in
+ // ~3 visits), 6.5 in 10 for intermediate and 3.5 in 10 for a beginner.
+ // Nothing is missed on purpose: chances come only from these rates. A miss
+ // is a real near-miss found by simulation.
  // Bank pots (off a cushion) are harder: 5 in 10 for the professional, 3.5
  // for intermediate, 2 for a beginner.
  const bank=!!chosen.rail&&!chosen.contact;
- const accuracy=bank?(pro?.5:medium?.35:.2):(pro?.8:medium?.55:.35),graceLeft=pro&&!match.watch&&(match.cpuLost||0)<2&&chosen.wins;
+ const accuracy=bank?(pro?.5:medium?.35:.2):(pro?.85:medium?.65:.35);
  // Success is set by accuracy alone: a clean shot is played exactly as planned
  // (good pots often have a tiny margin, so extra wobble would skew the rates).
- const clean=!graceLeft&&random()<accuracy;
+ const clean=random()<accuracy;
  const shot={...chosen,checked};
  if(clean||!chosen.pots)return shot;
  const dir=random()<.5?-1:1;

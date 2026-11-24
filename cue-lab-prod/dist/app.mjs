@@ -16,7 +16,7 @@ import {dragAim,contactPlan,wrapAngle} from './coaching.mjs';
 import {W,H,R,pockets,cushions,jawOutlines,pocketShape,pocketScale,cornerHole,sideHole,clamp,simulate,setTableProfile} from './physics.mjs';
 const $=id=>document.getElementById(id),canvas=$('table');let ctx=canvas.getContext('2d');let S=3.8,OX=(1040-W*S)/2,OY=(550-H*S)/2;const colors=poolColours;let gameType='eight',boardSize='full',nextBreaker='human',beforeShotState=null,shotTime=0;try{boardSize=localStorage.getItem('cue-lab-size')||'full';nextBreaker=localStorage.getItem('cue-lab-next-breaker')||'human';}catch{}
 let opponentName="Alex",pickingCoach=false,bankRouteCache=null;
-let cloth="teal";try{cloth=localStorage.getItem("cue-lab-cloth")||"teal";}catch{}
+let cloth="baize";try{cloth=localStorage.getItem("cue-lab-cloth")||"baize";}catch{}
 const cloths={teal:["#217582","#246e7b","#1a5a69"],grass:["#398c42","#327c38","#25632d"],baize:["#21613f","#1b5637","#12452a"],blue:["#277eaf","#236e9c","#195780"],red:["#9a2a32","#87232b","#6c1a21"]};
 let match=null,thinking=false,planner=null,job=0,cpuTimer=0,bank=false;
 let editing=false,selectedBall=null,charging=false,chargeStart=0,chargeOld=0,aimStart=null,aimInitial=0,strikeUntil=0,coachAngle=-2.6,showCorrection=false;
@@ -268,6 +268,15 @@ function setBank(enabled,redraw=true){bank=enabled;$('bank').classList.toggle('a
 // Bank guide in 1-on-1: owned ($1), or a pass from a rewarded ad (2 matches).
 // Practice keeps it free so players can learn what it does.
 const TEST_BUILD=!!document.getElementById('unlockCues');
+// Ads. The Play build's Android side (AdMob) will expose CueLabNative.showAd
+// and call cueLabAdFinished(rewarded). Until then the store build shows none
+// and the test build shows a clearly labelled test ad.
+let adDone=null;
+function runAd(kind,onDone){const native=window.CueLabNative;if(typeof native?.showAd==='function'){adDone=onDone;native.showAd(kind);return true;}if(TEST_BUILD){showTestAd(kind,onDone);return true;}return false;}
+window.cueLabAdFinished=rewarded=>{const f=adDone;adDone=null;f?.(!!rewarded);};
+function showTestAd(kind,onDone){$('adKind').textContent=kind==='rewarded'?'TEST AD · REWARDED':'TEST AD';let n=5;const btn=$('adClose');btn.disabled=true;btn.textContent=`Close in ${n}`;$('adDialog').showModal();const t=setInterval(()=>{n--;if(n>0){btn.textContent=`Close in ${n}`;return;}clearInterval(t);btn.disabled=false;btn.textContent=kind==='rewarded'?'Collect reward':'Close';},1000);btn.onclick=()=>{clearInterval(t);$('adDialog').close();onDone(true);};}
+function rewardedAd(onReward,note){if(!runAd('rewarded',ok=>{if(ok)onReward();})){if(note)note.textContent='Rewarded ads arrive with the Google Play release.';else toast('Rewarded ads arrive with the Google Play release.');}}
+function maybeInterstitial(kind){if(!eco.interstitialDue(wallet,kind))return;if(runAd('interstitial',()=>{})){eco.adShown(wallet);saveWallet();}}
 // Paid helpers in 1-on-1 (free in practice): owned for $1, or a pass for the
 // next 2 matches from a rewarded ad. One system for the bank guide and TCP.
 const FEATURES={bank:{title:'Bank guide',text:'Shows the exact bank path into the pocket during 1-on-1 matches. Always free in Practice.'},tcp:{title:'TCP · contact point',text:'Shows the exact contact point on the object ball during 1-on-1 matches. Always free in Practice.'}};
@@ -300,7 +309,7 @@ function drawBankPaths(){
 }
 
 $('settingsButton').onclick=()=>$('settingsDialog').showModal();$('closeSettings').onclick=()=>$('settingsDialog').close();
-$('clothColour').value=cloths[cloth]?cloth:'teal';$('clothColour').onchange=()=>{cloth=$('clothColour').value;try{localStorage.setItem('cue-lab-cloth',cloth);}catch{}draw();};
+$('clothColour').value=cloths[cloth]?cloth:'baize';$('clothColour').onchange=()=>{cloth=$('clothColour').value;try{localStorage.setItem('cue-lab-cloth',cloth);}catch{}draw();};
 let tutorialUrl=null,tutorialLoad=0;
 for(const button of document.querySelectorAll('[data-video]'))button.onclick=async()=>{
  const token=++tutorialLoad;$('settingsDialog').close();$('videoTitle').textContent=button.querySelector('b').textContent;$('videoStatus').textContent='Loading tutorial…';$('videoDialog').showModal();
@@ -388,7 +397,7 @@ showProfile();newTable('rack');
 // ---- Main menu ----
 function paintCueIcon(el,k){el.style.setProperty('--butt',k.butt);el.style.setProperty('--shaft',k.shaft[1]);el.style.setProperty('--tip',k.tip);}
 function syncMenu(){$('mmName').textContent=profile.name&&profile.name!=='You'?profile.name:'Profile';setAvatar($('mmAvatar'),profile);$('mmCueName').textContent=cueSkin().name;paintCueIcon(document.querySelector('#mmCues .mm-cue'),cueSkin());}
-function menuPage(name){for(const p of ['Main','Play','Level','Practice','Cues','Guide','Rules','Watch','Friends'])$('mmPage'+p).hidden=p!==name;paintMenuScene(name!=='Main');}
+function menuPage(name){if(name==='Friends')renderFriendHistory();for(const p of ['Main','Play','Level','Practice','Cues','Guide','Rules','Watch','Friends'])$('mmPage'+p).hidden=p!==name;paintMenuScene(name!=='Main');}
 // Resume only when there is a game to return to: a 1-on-1 in progress or a
 // practice table that has been played on.
 function canResume(){return (duel()&&!match.winner)||(!!match?.solo&&!match.winner&&shots>0)||(!match&&(shots>0||editing));}
@@ -477,12 +486,32 @@ document.querySelectorAll('[data-difficulty],[data-setup]').forEach(b=>b.addEven
 let resultTimer=0;new MutationObserver(()=>{clearTimeout(resultTimer);// The result screen stays until the player chooses Play again, Menu or close.
 if($('matchResult').open){}else{stopConfetti();if(pendingAd){const k=pendingAd;pendingAd=null;setTimeout(()=>maybeInterstitial(k),250);}}}).observe($('matchResult'),{attributes:true,attributeFilter:['open']});
 function nextCueText(){const next=Object.entries(eco.CUE_WINS).find(([id,n])=>!ownsCue(id)&&wallet.wins<n);return next?`${next[1]-wallet.wins} more win${next[1]-wallet.wins===1?'':'s'} to earn the ${cueSkins[next[0]].name} cue`:'';}
+// Head-to-head record with each friend, kept on this device: online games
+// under the friend's username, take-turns games under "Friend".
+const FRIEND_KEY='cue-lab-friend-record';
+function friendRecords(){try{const r=JSON.parse(localStorage.getItem(FRIEND_KEY)||'{}');return r&&typeof r==='object'&&!Array.isArray(r)?r:{};}catch{return {};}}
+function recordFriend(name,mode,meWon){
+ if(!match)return null;if(match.recorded)return typeof match.recorded==='object'?match.recorded:null;
+ const all=friendRecords(),label=String(name||'Friend').slice(0,24),key=mode+':'+label.toLowerCase();
+ const old=all[key],r={name:label,mode,me:(+old?.me|0)+(meWon?1:0),them:(+old?.them|0)+(meWon?0:1),at:Date.now()};all[key]=r;
+ for(const k of Object.keys(all).sort((a,b)=>(+all[b]?.at||0)-(+all[a]?.at||0)).slice(30))delete all[k];
+ try{localStorage.setItem(FRIEND_KEY,JSON.stringify(all));}catch{}
+ match.recorded=r;renderFriendHistory();return r;
+}
+function renderFriendHistory(){
+ const box=$('friendHistory');if(!box)return;
+ const rows=Object.values(friendRecords()).filter(r=>r&&typeof r.name==='string').sort((a,b)=>(+b.at||0)-(+a.at||0)).slice(0,4);
+ box.hidden=!rows.length;if(!rows.length)return box.replaceChildren();
+ const head=document.createElement('b');head.textContent='Score history';
+ box.replaceChildren(head,...rows.map(r=>{const row=document.createElement('span');row.className='fh-row';const n=document.createElement('span');n.className='fh-name';n.textContent=r.name;const sc=document.createElement('span');sc.className='fh-score';sc.textContent=`${+r.me|0} – ${+r.them|0}`;const m=document.createElement('small');m.textContent=r.mode==='online'?'Online':'Take turns';row.append(n,m,sc);return row;}));
+}
+function headToHead(r,me,them){return r?`Head to head: ${me} ${r.me} – ${r.them} ${them}`:'';}
 function showFriendResult(detail){
  const winner=match.winner==='human'?match.playerAName:match.opponentName;
  eco.finishFriendGame(wallet);saveWallet();pendingAd='match';
  $('matchResult').classList.add('won');$('matchResult').classList.remove('lost');$('resultRibbon').textContent='CONGRATULATIONS';
- $('winnerText').textContent=`${winner} wins the frame!`;$('resultLine').textContent=pick(['What a frame between friends!','Bragging rights earned. Rematch?','Brilliant game, both of you.']);
- $('resultDetail').textContent=detail+(match.game==='snooker'&&match.scores?` · ${match.scores.human} – ${match.scores.cpu}`:'');$('resultReward').textContent='';$('resultTrophy').innerHTML=TROPHY_SVG;
+ $('winnerText').textContent=`${winner} wins the frame!`;{const r=recordFriend('Friend','table',match.winner==='human');$('resultReward').textContent=headToHead(r,match.playerAName,match.opponentName);}$('resultLine').textContent=pick(['What a frame between friends!','Bragging rights earned. Rematch?','Brilliant game, both of you.']);
+ $('resultDetail').textContent=detail+(match.game==='snooker'&&match.scores?` · ${match.scores.human} – ${match.scores.cpu}`:'');$('resultTrophy').innerHTML=TROPHY_SVG;
  $('resultAvatar').replaceChildren(($(match.winner==='human'?'humanAvatar':'cpuAvatar').firstElementChild)?.cloneNode(true)||'');
  $('matchResult').showModal();playCelebration();startConfetti();
 }
@@ -492,7 +521,7 @@ function showOnlineResult(detail){
  $('matchResult').classList.toggle('won',won);$('matchResult').classList.toggle('lost',!won);$('resultRibbon').textContent=won?'CONGRATULATIONS':'FRAME OVER';
  $('winnerText').textContent=won?(me==='You'?'You win the frame!':me+' wins the frame!'):them+' wins the frame';
  $('resultLine').textContent=match.message&&/left the game/.test(match.message)?match.message:won?pick(WIN_LINES):pick(LOSS_LINES);
- $('resultDetail').textContent=detail+' · online'+(match.game==='snooker'&&match.scores?` · ${match.scores.human} – ${match.scores.cpu}`:'');$('resultReward').textContent='';$('resultTrophy').innerHTML=won?TROPHY_SVG:'';
+ $('resultDetail').textContent=detail+' · online'+(match.game==='snooker'&&match.scores?` · ${match.scores.human} – ${match.scores.cpu}`:'');$('resultReward').textContent=headToHead(recordFriend(them,'online',won),me==='You'?'You':me,them);$('resultTrophy').innerHTML=won?TROPHY_SVG:'';
  $('resultAvatar').replaceChildren(($(won?'humanAvatar':'cpuAvatar').firstElementChild)?.cloneNode(true)||'');
  $('matchResult').showModal();if(won){playCelebration();startConfetti();}else playConsolation();
 }
@@ -529,7 +558,7 @@ function showResult(detail){
  $('matchResult').showModal();
  if(won){playCelebration();startConfetti();}else playConsolation();
 }
-const TROPHY_SVG='<svg viewBox="0 0 64 64"><defs><linearGradient id="tg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff2b0"/><stop offset=".45" stop-color="#f5c542"/><stop offset="1" stop-color="#b9821b"/></linearGradient></defs><path d="M18 8h28v10c0 10-6 17-14 17S18 28 18 18Z" fill="url(#tg)"/><path d="M18 12H9c0 9 5 13 11 13M46 12h9c0 9-5 13-11 13" fill="none" stroke="#e0a93f" stroke-width="3.5"/><path d="M28 34h8v9h-8Z" fill="#d9a531"/><path d="M20 44h24l3 9H17Z" fill="url(#tg)"/><path d="M15 53h34v5H15Z" fill="#8a5c14"/><path d="M24 12l3 6M33 11v10" stroke="#fff8" stroke-width="2.5" stroke-linecap="round"/></svg>';
+const TROPHY_SVG='<svg viewBox="0 0 64 64"><defs><linearGradient id="tg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f3ead2"/><stop offset=".45" stop-color="#d9c498"/><stop offset="1" stop-color="#8f7746"/></linearGradient></defs><path d="M18 8h28v10c0 10-6 17-14 17S18 28 18 18Z" fill="url(#tg)"/><path d="M18 12H9c0 9 5 13 11 13M46 12h9c0 9-5 13-11 13" fill="none" stroke="#c5ab78" stroke-width="3.5"/><path d="M28 34h8v9h-8Z" fill="#b39a68"/><path d="M20 44h24l3 9H17Z" fill="url(#tg)"/><path d="M15 53h34v5H15Z" fill="#5b3a24"/><path d="M24 12l3 6M33 11v10" stroke="#fff8" stroke-width="2.5" stroke-linecap="round"/></svg>';
 // Confetti: party poppers fire from both bottom corners, then a soft fall.
 let confettiRaf=0;
 function stopConfetti(){cancelAnimationFrame(confettiRaf);confettiRaf=0;const c=$('confetti');c.getContext('2d').clearRect(0,0,c.width,c.height);}
@@ -538,7 +567,7 @@ function startConfetti(){
  // ~5 s. Pieces fall at a paper-like terminal speed scaled to the screen height,
  // so the rain lasts as long on a short landscape phone as on a tall screen.
  const c=$('confetti'),g=c.getContext('2d'),dpr=Math.min(2,window.devicePixelRatio||1),Wd=innerWidth,Hd=innerHeight;c.width=Wd*dpr;c.height=Hd*dpr;g.setTransform(dpr,0,0,dpr,0,0);
- const colours=['#ffd23f','#ff5fa2','#2ad4c4','#ffffff','#8e6cff','#ff4d4d','#5be37d','#ff9f1c'],parts=[],gravity=Hd*1.6,terminal=Hd*.28;
+ const colours=['#d9c498','#b39a68','#eae6db','#ffffff','#5fd3a0','#2f6b55','#c5a35a','#f3ead2'],parts=[],gravity=Hd*1.6,terminal=Hd*.28;
  const piece=(x,y,vx,vy,i)=>({x,y,vx,vy,rot:Math.random()*6,vr:(Math.random()-.5)*12,w:5+Math.random()*6,h:8+Math.random()*8,col:colours[i%colours.length],ribbon:Math.random()<.22,phase:Math.random()*6,life:0});
  const burst=(x,y,dir,n)=>{for(let i=0;i<n;i++){const a=dir+(Math.random()-.5)*.9,v=Hd*(1.9+Math.random()*1.3);parts.push(piece(x,y,Math.cos(a)*v,Math.sin(a)*v,i));}};
  const fire=k=>{burst(0,Hd,-Math.PI/3.1,Math.round(90*k));burst(Wd,Hd,-Math.PI+Math.PI/3.1,Math.round(90*k));};
@@ -612,7 +641,7 @@ function forgetOnline(){try{localStorage.removeItem(ONLINE_KEY);}catch{}}
 let rejoining=false;
 function finishOnline(){forgetOnline();onlineRoom=null;clearTimeout(reconnectTimer);clearTimeout(codeTimer);const ws=link.ws;setTimeout(()=>{if(!onlineRoom&&!onlineHosting&&link.ws===ws)endOnline();},4000);}
 function resetOnlineGame(){lastContact=performance.now();remotePull=false;stateV=0;peerBack();onlineSeq=0;lastRemote=-1;onlineQueue=[];onlinePending=null;awaitingState=false;clearTimeout(stateTimer);lastAim='';pingAt=0;theirRttAt=0;}
-function endOnline(){forgetOnline();resetOnlineGame();onlineRoom=null;clearTimeout(reconnectTimer);if(link.connected)link.send({a:'leave'});link.close(true);onlineQueue=[];onlinePending=null;onlineHosting=null;$('onlineInvite').hidden=true;}
+function endOnline(){if(match?.online&&!match.winner&&!match.recorded&&match.opponentName)recordFriend(match.opponentName,'online',false);forgetOnline();resetOnlineGame();onlineRoom=null;clearTimeout(reconnectTimer);if(link.connected)link.send({a:'leave'});link.close(true);onlineQueue=[];onlinePending=null;onlineHosting=null;$('onlineInvite').hidden=true;}
 function setOnlineStatus(t){$('onlineStatus').textContent=t;}
 const ONLINE_ERRORS={not_found:'No open game with that code. Check it with your friend.',bad_code:'Codes are 8 letters and numbers.',busy:'Server busy, please try again.',server:'Something went wrong. Please try again.',no_opponent:'Your friend has not joined yet.',expired:'That code has expired. Ask your friend to generate a new one.'};
 function onOnline(m){
