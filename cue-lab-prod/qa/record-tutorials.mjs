@@ -59,7 +59,7 @@ await beat('After the final red and colour, clear yellow through black. Cue-ball
 await begin('nine-rules','Nine-ball — prepared push-out example','controls');
 await beat('Nine-ball requires the lowest number first. A legal combination into the nine wins.',async()=>{await evaluate("tutorialDemo.setup('nine')");},8);
 await beat('After a legal break, Push out allows repositioning. Toggle it before your shot; the opponent can accept or return.',async()=>{await tap('#pushOut');},10);
-await beat('Three consecutive fouls lose. In a match, the bank guide and TCP unlock for one dollar or with an ad; in Practice they are always free.',async()=>{await tap('#pushOut');await tap('#bank');await wait(3500);await tap('#closeBankUnlock');},10);
+await beat('Three consecutive fouls lose. In a match, the bank guide and TCP can be bought once or unlocked with an ad; in Practice they are always free.',async()=>{await tap('#pushOut');await tap('#bank');await wait(3500);await tap('#closeBankUnlock');},10);
 await beat('Use Play one on one, then Leave match, to return to the menu without closing the app.',async()=>{await leaveGame();},9);await end();
 await begin('learn','Guide and rules','controls');await beat('Tap Guide in the menu to watch these videos anytime.',async()=>{await tap('#playMenu');await tap('#mmGuide');},8);await beat('Tap Rules to read the rules for eight-ball, nine-ball and snooker.',async()=>{await tap('#mmPageGuide .mm-back');await tap('#mmRules');},8);await beat('Practise one change at a time. Check the next ball, not just the first pot.',null,7);await end();
 }
