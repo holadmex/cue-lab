@@ -269,7 +269,7 @@ function syncMatch(){
  if(!match){$('matchStatus').textContent='';return;}
  const lock=inputBlocked();
  for(const id of ['power','shoot','spinButton','top','side','center'])$(id).disabled=lock;
- $('new').disabled=false;$('undo').hidden=duel();$('new').hidden=duel();if(duel()){$('undo').disabled=true;$('measure').disabled=lock;}for(const id of ['bank','findBank','bankBall','bankPocket','bankRail'])$(id).disabled=lock;
+ $('new').disabled=false;$('undo').hidden=duel();$('new').hidden=duel();$('leaveGame').hidden=!duel()||!!match?.winner;if(duel()){$('undo').disabled=true;$('measure').disabled=lock;}for(const id of ['bank','findBank','bankBall','bankPocket','bankRail'])$(id).disabled=lock;
  $('move').disabled=lock||(duel()&&!match.ballInHand);
  $('mode').textContent=match.solo?`${gameNames[match.game].toUpperCase()} PRACTICE`:`${difficultyNames[match.difficulty]} · ${gameNames[match.game]}${match.game==='snooker'?' · '+(match.phase==='red'?'Red':match.phase==='colour'?'Colour':colourNames[match.clearance]):match.game==='eight'?' · '+(match.groups?.human??'open'):''}`;
  $('matchStatus').textContent=shortText(match.winner?match.message:match.message);
@@ -416,6 +416,10 @@ function ruleDecision(action){$('ruleChoice').close();if(!match)return;if(action
 $('takeShot').onclick=()=>ruleDecision('play');$('returnShot').onclick=()=>ruleDecision('return');$('restoreShot').onclick=()=>ruleDecision('restore');$('closeRuleChoice').onclick=()=>ruleDecision('play');
 
 $('leaveMatch').onclick=()=>{endOnline();cancelPlanning();newTable('rack');showMenu();};
+// Leave: asks first; vs the computer the match simply ends, online it counts as a loss.
+$('leaveGame').onclick=()=>{if(!duel()||match.winner)return;$('leaveText').textContent=match.online?`Leaving counts as a loss against ${match.opponentName||'your friend'}.`:match.friend?'This game will end.':match.watch?'This game will end.':"This match will end and won't count.";$('leaveDialog').showModal();};
+$('leaveNo').onclick=()=>$('leaveDialog').close();
+$('leaveYes').onclick=()=>{$('leaveDialog').close();$('leaveMatch').click();};
 
 function refreshBallPalette(){const tray=$('ballPalette');tray.replaceChildren();for(let id=0;id<=(gameType==='snooker'?21:15);id++){const button=document.createElement('button');button.className='palette-ball';button.dataset.ball=id;button.style.backgroundImage=`url(${ballIconURL(id,gameType==='snooker',30)})`;button.setAttribute('aria-label',id===0?'Cue ball':gameType==='snooker'?(colourNames[id]||'Red'):'Ball '+id);button.title=id===0?'White · drag on table':active().some(b=>b.id===id)?'Already on table':'Place '+(colourNames[id]||'ball '+id);button.disabled=id===0||active().some(b=>b.id===id);button.onclick=()=>{$('addNumber').value=id;$('addBall').click();};tray.append(button);}}
 // Seconds allowed per shot in 1 on 1 (ticks from 10).
