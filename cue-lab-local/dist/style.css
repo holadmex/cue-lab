@@ -464,3 +464,15 @@ body.in-match .header-status{max-width:calc(50% - 260px);flex:0 1 auto!important
 .friend-history>b{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--brass-l)}
 .fh-row{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:8px;font-size:13px;color:var(--cream)}
 .fh-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}.fh-row small{font-size:10px;color:#a9bdb3}.fh-score{font-weight:900;color:var(--brass-l);font-variant-numeric:tabular-nums}
+/* TCP panel: same size and look as the spin panel */
+#measurePanel{width:292px!important;max-width:none;padding:8px 10px!important;background:rgba(12,25,37,.62);border:1px solid #bfe1d56b;box-shadow:0 3px 14px #0004;border-radius:12px}
+#measurePanel .panel-head strong{font-size:12px}#measurePanel .panel-head button{min-height:24px;padding:0 8px}
+#measurePanel .tcp-body{display:flex;gap:12px;align-items:center;margin-top:4px}
+#measurePanel #contactBall{flex:0 0 108px;width:108px!important;height:108px!important;touch-action:none;cursor:crosshair}
+#measurePanel .tcp-side{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+#measurePanel #coachSelected{margin:0;font-size:11px;font-weight:800;color:var(--brass-l)}
+.tcp-signal{margin:0;min-height:30px;padding:5px 8px;border-radius:8px;font-size:11px;font-weight:800;line-height:1.25;background:#ffffff12;color:var(--cream)}
+.tcp-signal.ok{background:#3ddc8426;color:#7ff0b0;box-shadow:inset 3px 0 #3ddc84}.tcp-signal.bad{background:#ff5a4f24;color:#ffb0a8;box-shadow:inset 3px 0 #ff5a4f}
+#measurePanel #useContact{padding:6px 10px;font-size:11px;font-weight:800;border-radius:999px;border:0;color:#1e1404;background:linear-gradient(var(--brass-l),var(--brass))}
+#measurePanel .tcp-side small{font-size:9px;color:#a9bdb3}
+.tcp-signal.review{background:#3ddc841c;color:#cfeedd;box-shadow:inset 3px 0 #3ddc84}

@@ -9,7 +9,8 @@ export async function dragBall(from,to){await gesture(await point(from.x,from.y)
 export async function drag(selector,fx,fy,tx,ty){const r=await evaluate(`document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect().toJSON()`);await gesture({x:r.x+r.width*fx,y:r.y+r.height*fy},{x:r.x+r.width*tx,y:r.y+r.height*ty});}
 export async function until(expr,timeout=40000){const end=Date.now()+timeout;while(!await evaluate(expr)){if(Date.now()>end)throw Error('Timeout '+expr);await wait(100);}}
 export async function layout(f){await tap('#new');await tap('[data-setup="empty"]');await dragBall({x:51.52,y:56},f.cue);for(const b of f.objects){await set('addNumber',b.id);await tap('[data-ball="'+b.id+'"]');await dragBall({x:30,y:20},b);}await tap('#exitCreator');await set('power',f.power);await aim(f.objects[0],f.pocket);}
-export async function aim(b,pocket){if(await evaluate("document.querySelector('#measure').getAttribute('aria-pressed')==='false'"))await tap('#measure');await tap('#pickCoachBall');await ballTap(b);await set('coachPocket',pocket);await tap('#correctContact');await tap('#useContact');await tap('#measure');}
+// Exact pot aim for prepared lessons (fixture hook; same physics refinement the app uses).
+export async function aim(b,pocket){if(!await evaluate(`tutorialDemo.potAim(${b.id},${pocket})`))throw Error('potAim failed for ball '+b.id);}
 export async function spin(top,side){await tap('#spinButton');await tap('#center');await drag('#spin',.5,.5,.5+side/3.35*.42,.5-top/3.35*.42);}
 export async function shoot(power){await drag('#power',.5,.08,.5,.08+power*.008);await until("!document.querySelector('#shoot').disabled");}
 export async function boot(){await call('Emulation.setDeviceMetricsOverride',{width:1000,height:500,deviceScaleFactor:1,mobile:true});await call('Page.navigate',{url:'http://127.0.0.1:8765/?v=12'});await wait(800);
