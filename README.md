@@ -4,8 +4,8 @@ Pool and snooker trainer for Android (8-ball, 9-ball, snooker): practice, 1 on 1
 
 | Folder | What it is |
 |---|---|
-| `cue-lab-prod/` | The Google Play app (`com.cuelab.practice`): game code in `dist/`, Android wrapper in `android/`, tests in `tests/`, tutorial pipeline in `qa/`, AWS infrastructure in `infra/`. |
-| `cue-lab-local/` | Offline development build (`com.cuelab.practice.local`) with test-only switches. |
+| `cue-lab-prod/` | The Google Play app (`com.holadmex.cuelab`): game code in `dist/`, Android wrapper in `android/`, tests in `tests/`, tutorial pipeline in `qa/`, AWS infrastructure in `infra/`. |
+| `cue-lab-local/` | Offline development build (`com.holadmex.cuelab.local`) with test-only switches. |
 
 ## Build
 `npm test` runs the unit tests; `python3 cue-lab-prod/android/build.py` runs the tests and builds a signed APK. The Android toolchain and the signing key live outside this repository (`../tools`, `../.private`) and are never committed.

@@ -10,10 +10,10 @@ android {
     namespace 'com.cuelab.practice'
     compileSdk 36
     defaultConfig {
-        applicationId 'com.cuelab.practice'
+        applicationId 'com.holadmex.cuelab'
         minSdk 26
         targetSdk 36
-        versionCode 17
+        versionCode 1
         versionName '1.0.0'
         // AdMob IDs. Google's public test IDs until the real ones are set.
         manifestPlaceholders = [admobAppId: 'ca-app-pub-3940256099942544~3347511713']
