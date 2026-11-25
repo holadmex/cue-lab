@@ -46,3 +46,10 @@ node_modules/
 
 # Web build output (rebuilt by infra/build-web.py)
 **/infra/build/
+
+# Gradle (Play Store build)
+**/android/.gradle/
+**/android/local.properties
+**/android/.kotlin/
+__pycache__/
+*.pyc

@@ -20,13 +20,22 @@ export function resolveShot(match,objects,result){
  let foul=events.some(e=>e.type==='scratch')?'Cue ball foul':!first?'No object ball hit':!legal.includes(hit)?'Wrong ball hit first':null;
  if(!foul&&!pots.length&&!events.some(e=>e.type==='rail'&&e.t>=first.t))foul='No rail reached after contact';
  if(!foul&&m.breaking&&!pots.length&&new Set(events.filter(e=>e.type==='rail'&&e.ball!==0&&e.t>=first.t).map(e=>e.ball)).size<4)foul='Illegal break: four object balls must reach cushions';
+ // WPA 4.3(d): a break that misses the rack or drives no ball to a cushion is an illegal break too.
+ if(m.breaking&&(foul==='No object ball hit'||foul==='No rail reached after contact'))foul='Illegal break: four object balls must reach cushions';
  if(!foul&&m.placement==='head'&&result.startCue&&result.startCue.x>W/4)foul='Cue ball beyond the break line';
  if(eight&&!m.breaking){m.winner=!foul&&legal.includes(8)?player:opponent;m.message=m.winner==='human'?'You win!':(m.opponentName||'Computer')+' wins.';m.ballInHand=false;return m;}
  m.respotEight=eight&&m.breaking;
+ const breakShot=m.breaking,illegalBreak=breakShot&&!!foul&&foul.startsWith('Illegal break');
  if(!foul&&!m.groups&&!m.breaking){const p=pots.find(e=>groupOf(e.ball));if(p){const g=groupOf(p.ball);m.groups={[player]:g,[opponent]:g==='solids'?'stripes':'solids'};}}
- const scored=pots.some(e=>e.ball!==8&&(!m.groups||groupOf(e.ball)===m.groups[player]));
- m.turn=!foul&&scored?player:opponent;m.ballInHand=!!foul;m.placement=null;m.foul=foul;m.breaking=false;
- const who=m.turn==='human'?'Your turn':(m.opponentName||'Opponent')+"'s turn";m.message=foul?`${foul}. ${who} — ball in hand.`:who+(m.groups?` · ${m.groups[m.turn]}`:' · open table');
+ // WPA 4.3: a ball pocketed on a legal break (the 8 included, which is
+ // re-spotted) keeps the breaker at the table.
+ const scored=pots.some(e=>e.ball!==8&&(!m.groups||groupOf(e.ball)===m.groups[player]))||(breakShot&&!foul&&pots.length>0);
+ m.turn=!foul&&scored?player:opponent;m.foul=foul;m.breaking=false;
+ // WPA 4.3(d),(h): after an illegal break the incoming player takes the table
+ // as it lies; any other foul on the break gives cue ball in hand behind the
+ // head string. Fouls after the break give cue ball in hand anywhere (4.9).
+ m.ballInHand=!!foul&&!illegalBreak;m.placement=breakShot&&foul&&!illegalBreak?'head':null;
+ const who=m.turn==='human'?'Your turn':(m.opponentName||'Opponent')+"'s turn";m.message=illegalBreak?`${foul}. ${who} · table as it lies.`:foul?`${foul}. ${who} — ball in hand${m.placement==='head'?' behind the line':''}.`:who+(m.groups?` · ${m.groups[m.turn]}`:' · open table');
  return m;
 }
 

@@ -1,4 +1,4 @@
-// Cue unlocks, cue trials, "remove ads" and ad pacing. No in-game currency.
+// Cue unlocks by wins, cue trials and ad pacing (purchases: store.mjs). No in-game currency.
 // Everything is stored on the device. The rules are deliberately gentle: no
 // ads during play, none in practice, none for a new player's first matches,
 // and long gaps between them. Rewarded ads are always the player's choice.
@@ -7,12 +7,11 @@
 // or Professional (Beginner wins don't count, so they can't be farmed).
 export const CUE_WINS={carbon:10,diamond:30};
 export const TRIAL_MATCHES=3;             // "try a cue" from one rewarded ad
-export const REMOVE_ADS_PRICE='$2.99';
 export const AD_POLICY={
- firstFreeMatches:5,   // the first full-screen ad comes only after 5 games have been played
- everyMatches:5,       // then at most one after every 5 finished games
+ firstFreeMatches:3,   // no full-screen ad during a new player's first 3 games
+ everyMatches:2,       // then at most one after every 2 finished games
  watchEvery:3,         // or after every 3 computer-vs-computer games watched
- minGapMs:4*60*1000,   // and never within 4 minutes of the previous ad
+ minGapMs:3*60*1000,   // and never within 3 minutes of the previous ad
 };
 
 export function newWallet(){return {wins:0,rentals:{},adsRemoved:false,matchesPlayed:0,matchesSinceAd:0,watchSinceAd:0,lastAdAt:0};}

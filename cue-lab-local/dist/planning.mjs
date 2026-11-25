@@ -69,33 +69,42 @@ export function chooseShot(state,match,{random=Math.random,onProgress=()=>{}}={}
   if(hard)score+=positionScore(outcome,result);
   score-=candidate.power*.02;
   const pots=match.game==='snooker'?(outcome.scores?.cpu||0)>(match.scores?.cpu||0):potted.length>0;
-  return {...candidate,score,pots,aimed,wins:outcome.winner==='cpu'};
+  // Professional safety value of a shot that hands the table over legally:
+  // fewer direct pots left for the opponent is better.
+  let safety=null;
+  if(pro&&!pots&&!outcome.winner&&!outcome.ballInHand&&!outcome.foul&&outcome.turn!=='cpu'&&result.end[0].active){const end=result.end.slice(1),opp=shotSeeds({cue:result.end[0],objects:end},legalTargets(outcome,end,outcome.turn),false).length;safety=600-150*Math.min(4,opp);score+=safety*.6;}
+  return {...candidate,score,pots,aimed,safety,wins:outcome.winner==='cpu'};
  }
  for(const seed of pool){
   for(const power of hard?[15,22,30,40,52,68]:medium?[22,36,52]:[32,48])ranked.push(evaluate({...seed,power,top:0,side:0}));
   if(checked%24===0)onProgress(checked);
-  if(Date.now()-start>4000)break;
+  if(Date.now()-start>(hard?2600:4000))break;
  }
- for(const seed of escapes){if(Date.now()-start>5200)break;for(const da of seed.contact==='kick'?[-.6,0,.6]:[0])for(const power of [26,40])ranked.push(evaluate({...seed,angle:seed.angle+da,power,top:0,side:0}));}
+ for(const seed of escapes){if(Date.now()-start>(hard?3300:5200))break;for(const da of seed.contact==='kick'?[-.6,0,.6]:pro?[-1.2,-.5,0,.5,1.2]:[0])for(const power of pro?[14,22,30,40]:[26,40])ranked.push(evaluate({...seed,angle:seed.angle+da,power,top:0,side:0}));}
  ranked.sort((a,b)=>b.score-a.score);
  if(hard){
   const best=ranked.slice(0,5);
   for(const seed of best)for(const offset of [-.3,-.12,0,.12,.3])for(const spin of [-.8,0,.8]){
-   if(Date.now()-start>6000)break;
+   if(Date.now()-start>3900)break;
    ranked.push(evaluate({...seed,angle:seed.angle+offset,power:Math.max(10,seed.power+(offset<0?-3:3)),top:spin,side:0}));
   }
-  for(const seed of ranked.slice().sort((a,b)=>b.score-a.score).slice(0,3))for(const side of [-1,1])for(const top of [-1,0,1]){if(Date.now()-start>7000)break;ranked.push(evaluate({...seed,top,side}));}
+  for(const seed of ranked.slice().sort((a,b)=>b.score-a.score).slice(0,3))for(const side of [-1,1])for(const top of [-1,0,1]){if(Date.now()-start>4500)break;ranked.push(evaluate({...seed,top,side}));}
   ranked.sort((a,b)=>b.score-a.score);
  }
  const best=ranked[0]??{angle:0,power:35,top:0,side:0};
- const viable=ranked.filter(c=>c.score>=best.score-(hard?60:medium?100:180));
+ // The professional takes the shot that leaves the best next ball; the others
+ // pick among comparable shots.
+ const viable=ranked.filter(c=>c.score>=best.score-(hard?12:medium?100:180));
  // Pick among different legal target balls before picking a comparable route.
  const targets=[...new Set(viable.map(c=>c.ball))],target=targets[Math.floor(random()*targets.length)];
  const options=viable.filter(c=>c.ball===target);let chosen=options[Math.floor(random()*options.length)]||best;
  // Even when a bank is the only pot on, it is only tried now and then
- // (Pro 4 in 10, Intermediate 3, Beginner 2); otherwise it plays the best
+ // (Pro 2.5 in 10, Intermediate 2, Beginner 1.5); otherwise it plays the best
  // non-bank shot (usually a safe contact) instead.
- if(chosen.rail&&!chosen.contact&&chosen.pots&&random()>(pro?.4:medium?.3:.2)){const alt=ranked.find(c=>!(c.rail&&!c.contact)&&!c.pots&&c.score>-2000)||ranked.find(c=>!(c.rail&&!c.contact));if(alt)chosen=alt;}
+ if(chosen.rail&&!chosen.contact&&chosen.pots&&random()>(pro?.25:medium?.2:.15)){const alt=ranked.find(c=>!(c.rail&&!c.contact)&&!c.pots&&c.score>-2000)||ranked.find(c=>!(c.rail&&!c.contact));if(alt)chosen=alt;}
+ // Professional safety only when no pot is on (its object balls are blocked);
+ // it plays for position so this stays rare.
+ if(pro&&!match.breaking&&!chosen.pots){const safe=ranked.filter(c=>c.safety!=null&&c.score>-2000).sort((a,b)=>b.safety-a.safety)[0];if(safe&&safe.safety>=450)chosen={...safe,safetyReason:'no pot'};}
  // Now and then the white follows the object ball in (a real in-off): about
  // 2.5 in 100 pot attempts for the professional, 4.5 intermediate, 5 beginner
  // (measured: Pro about one in-off every 6 frames).
@@ -143,8 +152,11 @@ export function computerShot(state,match,options={}){
  setTableProfile(state.game||match.game);
  let cue;
  if(match.ballInHand){
-  let best=Infinity;
-  for(let y=14;y<H-10;y+=16)for(let x=14;x<W-10;x+=16){const point={x,y,id:0};if(match.game==='snooker'&&!inD(point))continue;if(match.placement==='head'&&x>W/4)continue;if(state.objects.some(b=>b.active!==false&&dist(point,b)<2*R+1))continue;const seeds=shotSeeds({...state,cue:point},legalTargets(match,state.objects));const value=seeds[0]?.distance??Infinity;if(value<best){best=value;cue=point;}}
+  // Best legal spot for a pot; if no spot has one, the legal spot nearest a
+  // sensible place (never outside the D or behind-the-line area).
+  let best=Infinity,fallback=null,near=Infinity;const pref=match.placement==='head'?{x:W*.18,y:H/2}:state.cue;
+  for(let y=14;y<H-10;y+=16)for(let x=14;x<W-10;x+=16){const point={x,y,id:0};if(match.game==='snooker'&&!inD(point))continue;if(match.placement==='head'&&x>W/4)continue;if(state.objects.some(b=>b.active!==false&&dist(point,b)<2*R+1))continue;const d0=dist(point,pref);if(d0<near){near=d0;fallback=point;}const seeds=shotSeeds({...state,cue:point},legalTargets(match,state.objects));const value=seeds[0]?.distance??Infinity;if(value<best){best=value;cue=point;}}
+  if(!cue)cue=fallback;
   if(cue)state={...state,cue};
  }
  return {...chooseShot(state,match,options),...(cue?{cue}:{})};

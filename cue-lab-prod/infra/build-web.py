@@ -19,15 +19,14 @@ from PIL import Image
 Image.open(INFRA / 'web-icons' / 'icon-192.png').convert('RGBA').save(OUT / 'favicon.ico', sizes=[(16, 16), (32, 32), (48, 48)])
 (play / 'manifest.webmanifest').write_text(json.dumps({
     'name': 'Cue Lab', 'short_name': 'Cue Lab', 'start_url': '/play/', 'scope': '/play/',
-    'display': 'fullscreen', 'orientation': 'landscape', 'background_color': '#0c1520', 'theme_color': '#0c1520',
+    'display': 'fullscreen', 'orientation': 'landscape', 'background_color': '#142522', 'theme_color': '#142522',
     'icons': [{'src': 'icon-192.png', 'sizes': '192x192', 'type': 'image/png'},
               {'src': 'icon-512.png', 'sizes': '512x512', 'type': 'image/png'},
               {'src': 'icon-maskable-512.png', 'sizes': '512x512', 'type': 'image/png', 'purpose': 'maskable'}]}, indent=1))
 html = (play / 'index.html').read_text()
 head = ('<link rel="icon" href="/favicon.ico" sizes="any"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="apple-touch-icon.png">'
         '<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">'
-        '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Cue Lab">'
-        '<meta name="theme-color" content="#0c1520">')
+        '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Cue Lab">')  # theme-color comes from the page itself
 html = html.replace('</head>', head + '</head>', 1)
 html = re.sub(r'<meta name="viewport" content="([^"]*)"', lambda m: m.group(0) if 'viewport-fit' in m.group(1) else f'<meta name="viewport" content="{m.group(1)}, viewport-fit=cover"', html, count=1)
 html = html.replace('<body>', '<body><div id="rotateHint" aria-live="polite"><b>Turn your phone sideways</b><span>Cue Lab plays in landscape.</span></div>', 1)

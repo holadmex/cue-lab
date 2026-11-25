@@ -32,6 +32,7 @@ import java.util.Collections;
 
 public final class MainActivity extends Activity {
     private WebView game;
+    private Store store;
     private ValueCallback<Uri[]> photoCallback;
     private static final String HOST = "appassets.androidplatform.net";
     // The only outside service the page may call over HTTPS (player accounts).
@@ -41,7 +42,8 @@ public final class MainActivity extends Activity {
     // against the strict 8-character format here, before it reaches the page.
     private static final java.util.regex.Pattern JOIN_CODE = java.util.regex.Pattern.compile("[A-HJ-NP-Z2-9]{8}");
     private String pendingJoin;
-    private boolean pageReady;
+    private volatile boolean pageReady;
+    private final long startedAt = android.os.SystemClock.uptimeMillis();
     private void readJoin(Intent intent) {
         if (intent == null || intent.getData() == null) return;
         Uri link = intent.getData();
@@ -69,9 +71,10 @@ public final class MainActivity extends Activity {
     }
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true); // debug builds only, never the Play release
         game = new WebView(this);
         game.setKeepScreenOn(true);
-        game.setBackgroundColor(0xff0c1520);
+        game.setBackgroundColor(0xff142522);
         game.getSettings().setJavaScriptEnabled(true);
         game.getSettings().setDomStorageEnabled(true);
         game.getSettings().setAllowFileAccess(false);
@@ -172,9 +175,31 @@ public final class MainActivity extends Activity {
                     try { startActivity(Intent.createChooser(send, "Invite a friend")); } catch (Exception ignored) { }
                 }});
             }
+            // Google Play Billing and AdMob (see Store). Product IDs are checked there.
+            @JavascriptInterface public boolean showAd(String kind) { return store != null && store.showAd(kind); }
+            @JavascriptInterface public boolean billingReady() { return store != null && store.billingReady(); }
+            @JavascriptInterface public void buy(final String id) { if (store != null && id != null && Store.PRODUCTS.contains(id)) store.buy(id); }
+            @JavascriptInterface public void loadProducts() { if (store != null) runOnUiThread(new Runnable() { public void run() { store.queryProducts(); } }); }
+            @JavascriptInterface public void restore() { if (store != null) runOnUiThread(new Runnable() { public void run() { store.restore(); } }); }
+            @JavascriptInterface public boolean privacyOptionsRequired() { return store != null && store.privacyOptionsRequired(); }
+            @JavascriptInterface public void showPrivacyOptions() { if (store != null) store.showPrivacyOptions(); }
+            // Install date (ms) for the first-week launch offer; 0 if unknown.
+            @JavascriptInterface public long firstInstallTime() { try { return getPackageManager().getPackageInfo(getPackageName(), 0).firstInstallTime; } catch (Exception e) { return 0; } }
         }, "CueLabNative");
         setContentView(game);
         hideBars();
+        // Keep the system splash up until the page (with its own splash) has loaded,
+        // so the player never sees a half-built screen. Never longer than 3 seconds.
+        final View content = findViewById(android.R.id.content);
+        content.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+            @Override public boolean onPreDraw() {
+                if (pageReady || android.os.SystemClock.uptimeMillis() - startedAt > 3000) { content.getViewTreeObserver().removeOnPreDrawListener(this); return true; }
+                return false;
+            }
+        });
+        store = new Store(this, game);
+        // Android 13+ back gesture (Android 16 no longer calls onBackPressed for this target).
+        if (android.os.Build.VERSION.SDK_INT >= 33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, new android.window.OnBackInvokedCallback() { public void onBackInvoked() { confirmExit(); } });
         game.loadUrl("https://" + HOST + "/assets/index.html");
         readJoin(getIntent());
     }
@@ -190,10 +215,11 @@ public final class MainActivity extends Activity {
         }
     }
     @Override public void onWindowFocusChanged(boolean focus) { super.onWindowFocusChanged(focus); if (focus) hideBars(); }
-    @Override public void onBackPressed() {
+    @Override public void onBackPressed() { confirmExit(); }
+    private void confirmExit() {
         new AlertDialog.Builder(this).setTitle("Leave practice?").setMessage("This table will reset when you reopen Cue Lab.").setNegativeButton("Keep playing", new android.content.DialogInterface.OnClickListener() { public void onClick(android.content.DialogInterface d, int w) { hideBars(); } }).setPositiveButton("Exit", new android.content.DialogInterface.OnClickListener() { public void onClick(android.content.DialogInterface d, int w) { finish(); } }).show();
     }
     @Override protected void onPause() { super.onPause(); game.onPause(); }
     @Override protected void onResume() { super.onResume(); if (game != null) game.onResume(); }
-    @Override protected void onDestroy() { if (game != null) game.destroy(); super.onDestroy(); }
+    @Override protected void onDestroy() { if (store != null) store.destroy(); if (game != null) game.destroy(); super.onDestroy(); }
 }

@@ -41,7 +41,8 @@ public final class MainActivity extends Activity {
     // against the strict 8-character format here, before it reaches the page.
     private static final java.util.regex.Pattern JOIN_CODE = java.util.regex.Pattern.compile("[A-HJ-NP-Z2-9]{8}");
     private String pendingJoin;
-    private boolean pageReady;
+    private volatile boolean pageReady;
+    private final long startedAt = android.os.SystemClock.uptimeMillis();
     private void readJoin(Intent intent) {
         if (intent == null || intent.getData() == null) return;
         Uri link = intent.getData();
@@ -74,7 +75,7 @@ public final class MainActivity extends Activity {
         WebView.setWebContentsDebuggingEnabled(true);
         game = new WebView(this);
         game.setKeepScreenOn(true);
-        game.setBackgroundColor(0xff0c1520);
+        game.setBackgroundColor(0xff142522);
         game.getSettings().setJavaScriptEnabled(true);
         game.getSettings().setDomStorageEnabled(true);
         game.getSettings().setAllowFileAccess(false);
@@ -178,6 +179,15 @@ public final class MainActivity extends Activity {
         }, "CueLabNative");
         setContentView(game);
         hideBars();
+        // Keep the system splash up until the page (with its own splash) has loaded,
+        // so the player never sees a half-built screen. Never longer than 3 seconds.
+        final View content = findViewById(android.R.id.content);
+        content.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+            @Override public boolean onPreDraw() {
+                if (pageReady || android.os.SystemClock.uptimeMillis() - startedAt > 3000) { content.getViewTreeObserver().removeOnPreDrawListener(this); return true; }
+                return false;
+            }
+        });
         game.loadUrl("https://" + HOST + "/assets/index.html");
         readJoin(getIntent());
     }
