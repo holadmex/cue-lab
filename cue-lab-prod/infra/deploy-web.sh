@@ -17,6 +17,7 @@ find . -type f | sed 's#^\./##' | while read -r f; do
     *.mjs|*.js) put "$f" "text/javascript; charset=utf-8" "no-cache" ;;
     *.css) put "$f" "text/css; charset=utf-8" "no-cache" ;;
     *.json) put "$f" "application/json" "public, max-age=300" ;;
+    *.txt) put "$f" "text/plain; charset=utf-8" "public, max-age=3600" ;;
     *.webmanifest) put "$f" "application/manifest+json" "public, max-age=300" ;;
     *.svg) put "$f" "image/svg+xml" "public, max-age=86400" ;;
     *.png) put "$f" "image/png" "public, max-age=86400" ;;

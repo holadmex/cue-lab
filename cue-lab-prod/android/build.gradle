@@ -13,12 +13,12 @@ android {
         applicationId 'com.holadmex.cuelab'
         minSdk 26
         targetSdk 36
-        versionCode 2
-        versionName '1.0.1'
-        // AdMob IDs. Google's public test IDs until the real ones are set.
-        manifestPlaceholders = [admobAppId: 'ca-app-pub-3940256099942544~3347511713']
-        buildConfigField 'String', 'AD_INTERSTITIAL', '"ca-app-pub-3940256099942544/1033173712"'
-        buildConfigField 'String', 'AD_REWARDED', '"ca-app-pub-3940256099942544/5224354917"'
+        versionCode 3
+        versionName '1.0.2'
+        // Cue Lab's AdMob IDs (app, between_games interstitial, try_feature rewarded).
+        manifestPlaceholders = [admobAppId: 'ca-app-pub-2818382823189788~3922353464']
+        buildConfigField 'String', 'AD_INTERSTITIAL', '"ca-app-pub-2818382823189788/4057637729"'
+        buildConfigField 'String', 'AD_REWARDED', '"ca-app-pub-2818382823189788/6053566472"'
     }
     signingConfigs {
         release {
@@ -30,7 +30,13 @@ android {
     }
     buildTypes {
         release { minifyEnabled false; signingConfig signingConfigs.release }
-        debug { signingConfig signingConfigs.release }
+        // Debug builds always use Google's public test IDs: never real ads while developing.
+        debug {
+            signingConfig signingConfigs.release
+            manifestPlaceholders = [admobAppId: 'ca-app-pub-3940256099942544~3347511713']
+            buildConfigField 'String', 'AD_INTERSTITIAL', '"ca-app-pub-3940256099942544/1033173712"'
+            buildConfigField 'String', 'AD_REWARDED', '"ca-app-pub-3940256099942544/5224354917"'
+        }
     }
     sourceSets {
         main {

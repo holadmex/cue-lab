@@ -22,6 +22,14 @@ for module in sorted((PROJECT / 'dist').glob('*.mjs')): run('node', '--check', m
 (HERE / 'local.properties').write_text(f'sdk.dir={TOOLS / "android-sdk"}\n')
 trust = [f'-Djavax.net.ssl.trustStore={TRUST}', '-Djavax.net.ssl.trustStorePassword=changeit', '-Djavax.net.ssl.trustStoreType=PKCS12']
 run(GRADLE, '--no-daemon', '-q', *trust, '-Dorg.gradle.jvmargs=-Xmx3g ' + ' '.join(trust), 'clean', 'assembleRelease', 'bundleRelease', cwd=HERE)
+# Never ship Google's public test ad IDs in a release: check what the release build really contains.
+TEST_PUB = '3940256099942544'
+bc = next((HERE / 'build/generated').rglob('release/**/BuildConfig.java'), None)
+merged = next((HERE / 'build/intermediates').rglob('merged_manifest/release/**/AndroidManifest.xml'), None)
+assert bc and merged, 'release BuildConfig/manifest not found'
+for f in (bc, merged):
+    if TEST_PUB in f.read_text(): raise SystemExit(f'REFUSING: test AdMob ID in release build ({f})')
+print('AdMob IDs in release build: real (no test IDs)')
 version = re.search(r"versionName '([^']+)'", (HERE / 'build.gradle').read_text()).group(1)
 apk, aab = OUT / f'Cue-Lab-{version}.apk', OUT / f'Cue-Lab-{version}.aab'
 shutil.copy(HERE / 'build/outputs/apk/release/cue-lab-release.apk', apk)
