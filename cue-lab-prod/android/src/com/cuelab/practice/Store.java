@@ -22,6 +22,7 @@ import com.google.android.gms.ads.AdRequest;
 import com.google.android.gms.ads.FullScreenContentCallback;
 import com.google.android.gms.ads.LoadAdError;
 import com.google.android.gms.ads.MobileAds;
+import com.google.android.gms.ads.RequestConfiguration;
 import com.google.android.gms.ads.interstitial.InterstitialAd;
 import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback;
 import com.google.android.gms.ads.rewarded.RewardedAd;
@@ -205,6 +206,10 @@ final class Store implements PurchasesUpdatedListener {
 
     private void startAds() {
         if (destroyed || !adsStarted.compareAndSet(false, true)) return;
+        // The developer's own phone always gets Google's labelled test ads (other players get real ads),
+        // so the developer can never click a live ad by mistake. ID from the SDK's log on that phone.
+        MobileAds.setRequestConfiguration(new RequestConfiguration.Builder()
+                .setTestDeviceIds(java.util.Arrays.asList("C25A25D1C40EFAB01AA8A9EF64E17AC2")).build());
         new Thread(() -> MobileAds.initialize(activity, status -> main.post(() -> { loadInterstitial(); loadRewarded(); }))).start();
     }
 
