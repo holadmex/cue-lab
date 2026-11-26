@@ -155,7 +155,22 @@ public final class MainActivity extends Activity {
         });
         // Android WebView ignores navigator.vibrate, so turn alerts use this bridge.
         game.addJavascriptInterface(new Object() {
-            @JavascriptInterface public void splashPainted() { splashPainted = true; }
+            @JavascriptInterface public void splashPainted() {
+                // The page has drawn its splash, but the WebView may not have handed that frame to
+                // Android yet. Release the system splash only once the WebView confirms its next
+                // draw contains it, so no blank frame shows between the two splashes.
+                runOnUiThread(new Runnable() { public void run() {
+                    if (splashPainted || game == null) return;
+                    Log.i("CueLab", "Page splash drawn after " + (android.os.SystemClock.uptimeMillis() - startedAt) + " ms");
+                    game.postVisualStateCallback(1, new WebView.VisualStateCallback() {
+                        @Override public void onComplete(long requestId) {
+                            splashPainted = true;
+                            View content = findViewById(android.R.id.content);
+                            if (content != null) content.invalidate();
+                        }
+                    });
+                }});
+            }
             @JavascriptInterface public void vibrate(String pattern) {
                 try {
                     Vibrator vibrator = (Vibrator) getSystemService(VIBRATOR_SERVICE);
@@ -187,7 +202,16 @@ public final class MainActivity extends Activity {
                 }});
             }
         }, "CueLabNative");
-        setContentView(game);
+        // A plain cover in the splash colour sits over the game when the system splash goes.
+        // Android does not draw the WebView while the system splash holds the screen, so its
+        // first frames afterwards can be blank; the cover hides them, then fades to show the
+        // page's own splash once the WebView has been drawing for a moment.
+        final android.widget.FrameLayout root = new android.widget.FrameLayout(this);
+        root.addView(game, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        final View cover = new View(this);
+        cover.setBackgroundColor(0xff142522);
+        root.addView(cover, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        setContentView(root);
         hideBars();
         // Keep the system splash up until the page (with its own splash) has loaded,
         // so the player never sees a half-built screen. Never longer than 3 seconds.
@@ -196,12 +220,20 @@ public final class MainActivity extends Activity {
             @Override public boolean onPreDraw() {
                 // Hand over only when the page's splash has been painted, so there is never a
                 // plain-colour frame between the two splashes. Never longer than 3 seconds.
-                if (splashPainted || android.os.SystemClock.uptimeMillis() - startedAt > 3000) { content.getViewTreeObserver().removeOnPreDrawListener(this); return true; }
+                if (splashPainted || android.os.SystemClock.uptimeMillis() - startedAt > 3000) { content.getViewTreeObserver().removeOnPreDrawListener(this); liftCover(root, cover); Log.i("CueLab", "System splash released after " + (android.os.SystemClock.uptimeMillis() - startedAt) + " ms" + (splashPainted ? "" : " (time limit)")); return true; }
                 return false;
             }
         });
         game.loadUrl("https://" + HOST + "/assets/index.html");
         readJoin(getIntent());
+    }
+    private void liftCover(final android.widget.FrameLayout root, final View cover) {
+        root.postDelayed(new Runnable() { public void run() {
+            cover.animate().alpha(0f).setDuration(220).withEndAction(new Runnable() { public void run() {
+                root.removeView(cover);
+                Log.i("CueLab", "Start cover lifted after " + (android.os.SystemClock.uptimeMillis() - startedAt) + " ms");
+            }}).start();
+        }}, 350);
     }
     private void hideBars() {
         if (android.os.Build.VERSION.SDK_INT >= 30) {

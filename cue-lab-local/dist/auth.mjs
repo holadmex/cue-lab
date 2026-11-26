@@ -67,8 +67,19 @@ export async function deleteAccount(){
 // Calls that overlap (e.g. Save then Create game) share one request, so a
 // device never ends up with two accounts.
 let pending=null;
+// Cognito's answers when the account itself is gone (not a network or service problem).
+const accountGone=e=>e.code==='UserNotFoundException'||(e.code==='NotAuthorizedException'&&/incorrect username or password|revoked|does not exist/i.test(e.message||''));
 export function ensureAccount(name){
  if(pending)return pending.catch(()=>{}).then(()=>ensureAccount(name));
- pending=(async()=>{const a=load();if(!a)return register(name);if(a.name!==name)return rename(name);if(!session)await signIn();})().finally(()=>{pending=null;});
+ pending=(async()=>{const a=load();if(!a)return register(name);
+  try{if(a.name!==name)return await rename(name);if(!session)await signIn();}
+  catch(e){
+   // The account was deleted on the server (e.g. after an emailed deletion request):
+   // forget it on this device and report AccountGone, so the app asks for a new
+   // username instead of failing to connect for ever.
+   if(!accountGone(e))throw e;
+   session=null;try{localStorage.removeItem(STORE);}catch{}
+   const gone=new Error('This online account no longer exists.');gone.code='AccountGone';throw gone;
+  }})().finally(()=>{pending=null;});
  return pending;
 }
