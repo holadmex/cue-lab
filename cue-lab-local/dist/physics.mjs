@@ -15,14 +15,15 @@ export const cushions=[];
 export const jawOutlines=[];
 export function setTableProfile(game='eight'){
  const snooker=game==='snooker';W=snooker?356.9:224;H=snooker?177.8:112;R=snooker?SNOOKER_R:POOL_R;
- // Pocket openings measured against 8 Ball Pool on the user's phone: corner
- // mouths set to 1.7 ball diameters, sides 1.6 (snooker a touch tighter).
+ // Pocket openings tuned for mobile play. 8-ball and 9-ball: corner 1.5
+ // ball diameters, side 1.4, a close fit around the ball (user, 2026-11-26;
+ // was 1.7/1.6). Snooker stays 1.6/1.5.
  const base=snooker?{cornerMouth:5.8,cornerBack:2.4,cornerDepth:4,sideHalf:4.8,sideBack:5.4,sideDepth:3.5}:{cornerMouth:7.1,cornerBack:2.4,cornerDepth:4.7,sideHalf:5.8,sideBack:7,sideDepth:4};
- const cornerBalls=snooker?1.6:1.7,sideBalls=snooker?1.5:1.6;
+ const cornerBalls=snooker?1.6:1.5,sideBalls=snooker?1.5:1.4;
  pocketScale=cornerBalls*2*R/Math.SQRT2/base.cornerMouth;const sideScale=sideBalls*R/base.sideHalf;
  for(const k of ['cornerMouth','cornerBack','cornerDepth'])pocketShape[k]=base[k]*pocketScale;
  for(const k of ['sideHalf','sideBack','sideDepth'])pocketShape[k]=base[k]*sideScale;
- // As in 8 Ball Pool, the cushion is cut back into the pocket: the straight rail
+ // The cushion is cut back into the pocket: the straight rail
  // ends a little before the hole and the facing angles in, so a ball that meets
  // the rail just short of the pocket is steered in instead of rebounding away.
  // The hole itself stays the size above.
@@ -165,9 +166,6 @@ export function simulate({cue,ball,angle=0,power=40,top=0,side=0,objects,record=
    b.rollX+=b.uy/R*h;b.rollY-=b.ux/R*h;b.twist+=b.side/R*h;
    spinQuat(b.q,b.uy/R,-b.ux/R,-b.side/R,h);
    const dx=b.vx*h,dy=b.vy*h;b.x+=dx;b.y+=dy;if(i===0)distance+=Math.hypot(dx,dy);
-   const rail=rebound(b);if(rail)events.push({type:'rail',ball:b.id,t:elapsed,...rail});
-   let pocket=capturedPocket(b);if(pocket===-1)pocket=escapedPocket(b);
-   if(pocket!==-1){b.active=false;b.potTime=elapsed;b.pocket=pocket;events.push({type:i===0?'scratch':'pot',ball:b.id,pocket,t:elapsed,speed:Math.hypot(b.vx,b.vy)});continue;}
   }
   // Resolve this sub-step's contacts in the order they actually happened
   // (earliest first). In a packed rack, out-of-order resolution reflects the
@@ -203,6 +201,17 @@ export function simulate({cue,ball,angle=0,power=40,top=0,side=0,objects,record=
     dx=b.x-c.x;dy=b.y-c.y;d=Math.hypot(dx,dy);
    }
    if(d<2*R&&d>0){const nx=dx/d,ny=dy/d,overlap=(2*R-d)/2;c.x-=nx*overlap;c.y-=ny*overlap;b.x+=nx*overlap;b.y+=ny*overlap;const rel=(c.vx-b.vx)*nx+(c.vy-b.vy)*ny;if(rel>0)collide(c,b,nx,ny,rel,events,elapsed);}
+  }
+  // Cushions and pockets after the ball contacts of this sub-step. A ball that
+  // reaches another ball and a cushion in the same sub-step (a contact close to
+  // the rail) must strike the ball from where it really met it: bouncing it off
+  // the cushion first moved it and bent the cut angle, so the guide and the
+  // shot disagreed with the ghost-ball aim near the rails.
+  for(let i=0;i<balls.length;i++){
+   const b=balls[i];if(!b.active)continue;
+   const rail=rebound(b);if(rail)events.push({type:'rail',ball:b.id,t:elapsed,...rail});
+   let pocket=capturedPocket(b);if(pocket===-1)pocket=escapedPocket(b);
+   if(pocket!==-1){b.active=false;b.potTime=elapsed;b.pocket=pocket;events.push({type:i===0?'scratch':'pot',ball:b.id,pocket,t:elapsed,speed:Math.hypot(b.vx,b.vy)});}
   }
   }
   if(step%4===0)capture(elapsed);

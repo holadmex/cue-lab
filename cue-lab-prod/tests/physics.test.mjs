@@ -25,3 +25,14 @@ test('a thin cut the aim line touches always makes contact',async()=>{
  }
  assert(checked>100);
 });
+test('a cut close to the cushion strikes the object ball from the ghost-ball position',async()=>{
+ const P=await import('../dist/physics.mjs');P.setTableProfile('eight');const R=P.R,W=P.W;
+ for(const [cue,ball,pk] of [[{x:170,y:70},{x:W-R-.05,y:40},[W,0]],[{x:60,y:40},{x:90,y:R+.3},[W/2,0]],[{x:120,y:60},{x:60,y:R+1.2},[0,0]]]){
+  const dx=pk[0]-ball.x,dy=pk[1]-ball.y,d=Math.hypot(dx,dy),g={x:ball.x-dx/d*2*R,y:ball.y-dy/d*2*R};
+  for(const power of [20,40,70]){
+   const r=P.simulate({cue:{...cue,id:0,active:true},objects:[{...ball,id:1,active:true}],angle:Math.atan2(g.y-cue.y,g.x-cue.x)*180/Math.PI,power,game:'eight',record:false});
+   const c=r.events.find(e=>e.type==='contact');assert.ok(c,'contact');const at={x:2*c.x-ball.x,y:2*c.y-ball.y};
+   assert.ok(Math.hypot(at.x-g.x,at.y-g.y)<.15,`cue ball met the ball ${Math.hypot(at.x-g.x,at.y-g.y).toFixed(2)} cm from the ghost (power ${power})`);
+  }
+ }
+});

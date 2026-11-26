@@ -73,8 +73,14 @@ let correctionAngle=null;
 // with the table in play, so a cue's guide looks the same on every table.
 const SNOOKER_LENGTH=356.9,guideScale=(len=W)=>len/SNOOKER_LENGTH,GUIDE_WORD=['short','medium','long'];
 function objectGuidePath(id,L){if(!prediction)return null;const ev=prediction.events,first=ev.find(e=>e.type==='contact'&&e.balls.includes(0));if(!first||!first.balls.includes(id))return null;
- const stop=Math.min(ev.find(e=>e.type==='rail'&&e.ball===id&&e.t>first.t)?.t??Infinity,ev.find(e=>e.type==='contact'&&e!==first&&e.balls.includes(id)&&e.t>first.t)?.t??Infinity);
- const i=prediction.frames[0].balls.findIndex(b=>b.id===id);if(i<0)return null;const pts=[];let len=0,prev=null;
+ const i=prediction.frames[0].balls.findIndex(b=>b.id===id);if(i<0)return null;
+ // The line stops at the first real bounce off a cushion (or another ball).
+ // A glancing touch, where a ball near the cushion brushes it and runs on along
+ // it, does not stop the line: it follows the ball, so a cut on a ball close to
+ // the rail shows where that ball really goes. Bank angles stay hidden.
+ const at=t=>{let f=prediction.frames[0];for(const g of prediction.frames){if(g.t>t)break;f=g;}return f.balls[i];};
+ const glancing=e=>{const a=at(e.t-.04),m=at(e.t),z=at(e.t+.04),ux=m.x-a.x,uy=m.y-a.y,vx=z.x-m.x,vy=z.y-m.y,nu=Math.hypot(ux,uy),nv=Math.hypot(vx,vy);if(nu<.05||nv<.05)return false;return (ux*vx+uy*vy)/(nu*nv)>Math.cos(14*Math.PI/180);};
+ const stop=Math.min(ev.find(e=>e.type==='rail'&&e.ball===id&&e.t>first.t&&!glancing(e))?.t??Infinity,ev.find(e=>e.type==='contact'&&e!==first&&e.balls.includes(id)&&e.t>first.t)?.t??Infinity);const pts=[];let len=0,prev=null;
  for(const f of prediction.frames){if(f.t<first.t)continue;const b=f.balls[i];if(!b.active){if(b.pocket!==undefined&&isFinite(L)===false)pts.push([...pockets[b.pocket]]);break;}const pt=[b.x,b.y];
   if(prev){const dl=Math.hypot(pt[0]-prev[0],pt[1]-prev[1]);if(len+dl>L){const r=(L-len)/(dl||1);pts.push([prev[0]+(pt[0]-prev[0])*r,prev[1]+(pt[1]-prev[1])*r]);break;}len+=dl;}
   pts.push(pt);prev=pt;if(f.t>=stop)break;}
@@ -162,7 +168,11 @@ function draw(){const q=renderQuality(),cw=Math.round(1040*q);if(canvas.width!==
  circle(...xy(end.hit.x,end.hit.y),R*S+5,null,'#ff3b3b');
  const contact={x:(end.x+end.hit.x)/2,y:(end.y+end.hit.y)/2};circle(...xy(contact.x,contact.y),5,'#ff3b3b','#fff');
  line(xy(end.x-2.6,end.y-2.6),xy(end.x+2.6,end.y+2.6),'#ff3b3b',3.6);line(xy(end.x-2.6,end.y+2.6),xy(end.x+2.6,end.y-2.6),'#ff3b3b',3.6);
- }else if(end.hit){const sim=predictedDirection(end.hit.id),dx=sim?sim[0]:end.hit.x-end.x,dy=sim?sim[1]:end.hit.y-end.y,d=Math.hypot(dx,dy);const ol=OBJECT_LINE[lvl]*guideScale()*(boardSize==='full'||!isFinite(OBJECT_LINE[lvl])?1:.65),path=objectGuidePath(end.hit.id,ol);{let L=isFinite(ol)?ol:60;if(path){let run=0;for(let i=1;i<path.length;i++)run+=Math.hypot(path[i][0]-path[i-1][0],path[i][1]-path[i-1][1]);L=Math.min(L,Math.max(run,2*R));}ctx.lineCap='round';line(xy(end.hit.x,end.hit.y),xy(end.hit.x+dx/d*L,end.hit.y+dy/d*L),'#fff0cf',3.1);}const nx=dx/d,ny=dy/d,ax=Math.cos(angle*Math.PI/180),ay=Math.sin(angle*Math.PI/180),dot=ax*nx+ay*ny,tx=ax-dot*nx,ty=ay-dot*ny,td=Math.hypot(tx,ty);if(td>.08)line(xy(end.x,end.y),xy(end.x+tx/td*DEFLECT_LINE[lvl]*guideScale(),end.y+ty/td*DEFLECT_LINE[lvl]*guideScale()),'#e3f2ffbb',2.6);}}
+ }else if(end.hit){const sim=predictedDirection(end.hit.id),dx=sim?sim[0]:end.hit.x-end.x,dy=sim?sim[1]:end.hit.y-end.y,d=Math.hypot(dx,dy);const ol=OBJECT_LINE[lvl]*guideScale()*(boardSize==='full'||!isFinite(OBJECT_LINE[lvl])?1:.65),path=objectGuidePath(end.hit.id,ol);{let L=isFinite(ol)?ol:60;if(path){let run=0;for(let i=1;i<path.length;i++)run+=Math.hypot(path[i][0]-path[i-1][0],path[i][1]-path[i-1][1]);L=Math.min(L,Math.max(run,2*R));}ctx.lineCap='round';
+ // When the ball runs along a cushion its path bends: draw the path itself.
+ const bends=path&&path.some(p=>Math.abs((p[0]-end.hit.x)*dy/d-(p[1]-end.hit.y)*dx/d)>.6);
+ if(bends){ctx.lineJoin='round';ctx.strokeStyle='#fff0cf';ctx.lineWidth=3.1;ctx.beginPath();ctx.moveTo(...xy(end.hit.x,end.hit.y));let run=0,px=end.hit.x,py=end.hit.y;for(const [qx,qy] of path){const dl=Math.hypot(qx-px,qy-py);if(run+dl>=L){const r=(L-run)/(dl||1);ctx.lineTo(...xy(px+(qx-px)*r,py+(qy-py)*r));break;}run+=dl;ctx.lineTo(...xy(qx,qy));px=qx;py=qy;}ctx.stroke();}
+ else line(xy(end.hit.x,end.hit.y),xy(end.hit.x+dx/d*L,end.hit.y+dy/d*L),'#fff0cf',3.1);}const nx=dx/d,ny=dy/d,ax=Math.cos(angle*Math.PI/180),ay=Math.sin(angle*Math.PI/180),dot=ax*nx+ay*ny,tx=ax-dot*nx,ty=ay-dot*ny,td=Math.hypot(tx,ty);if(td>.08)line(xy(end.x,end.y),xy(end.x+tx/td*DEFLECT_LINE[lvl]*guideScale(),end.y+ty/td*DEFLECT_LINE[lvl]*guideScale()),'#e3f2ffbb',2.6);}}
 
  if(guide&&prediction){const b=prediction.end[0];if(b.active&&Math.hypot(b.x-cue.x,b.y-cue.y)>2*R){ballDraw({...b,id:0},true);ctx.fillStyle='#d5e8f6';ctx.font='11px system-ui';ctx.textAlign='center';}else if(!b.active){ctx.fillStyle='#ffb7a6';ctx.font='12px system-ui';ctx.textAlign='center';ctx.fillText('Scratch',...xy(end.x,clamp(end.y+10,8,H-3)));}}
  }
@@ -300,6 +310,8 @@ function cpuLook(token){
  cpuAimRaf=requestAnimationFrame(step);
 }
 function cpuStroke(shot){
+ // A budgeted Professional chance is counted when it is played (see planning.mjs PRO_CHANCES).
+ if(shot.planMiss&&match&&!match.watch)match.cpuMisses=(match.cpuMisses||0)+1;
  cancelAnimationFrame(cpuAimRaf);const token=job,st={preview:0};
  top=shot.top||0;side=shot.side||0;power=shot.power;$('power').value=power;$('powerOut').value=Math.round(power)+'%';
  const from=angle,turn=wrapAngle(shot.angle-from),over=(Math.random()<.5?-1:1)*(.3+Math.random()*.5),turnMs=Math.min(1900,450+Math.abs(turn)*10),settleMs=260,waitMs=250+Math.random()*250,pullMs=650,holdMs=160;
@@ -319,7 +331,7 @@ function cpuStroke(shot){
 // shot's outcome is known when it is struck. The early plan is used only if
 // the table and match state then match it exactly (re-spots, scratches or any
 // change make it start fresh), so it can never act on a stale table.
-function planKey(st,m){const r=v=>Math.round(v*100);return JSON.stringify([r(st.cue.x),r(st.cue.y),st.objects.filter(b=>b.active!==false).map(b=>[b.id,r(b.x),r(b.y)]),m.game,m.difficulty,!!m.watch,m.turn,!!m.ballInHand,m.placement||'',m.groups||null,!!m.breaking,m.phase||'',m.nomination||null,m.freeBall||null,!!m.freeBallAvailable,m.respot||null,!!m.pushOutAvailable]);}
+function planKey(st,m){const r=v=>Math.round(v*100);return JSON.stringify([r(st.cue.x),r(st.cue.y),st.objects.filter(b=>b.active!==false).map(b=>[b.id,r(b.x),r(b.y)]),m.game,m.difficulty,!!m.watch,m.turn,!!m.ballInHand,m.placement||'',m.groups||null,!!m.breaking,m.phase||'',m.nomination||null,m.freeBall||null,!!m.freeBallAvailable,m.respot||null,!!m.pushOutAvailable,m.cpuMisses||0,m.cpuLost||0]);}
 function cancelPrePlan(){if(prePlan?.worker)prePlan.worker.terminate();prePlan=null;}
 function startPrePlan(st,m){
  cancelPrePlan();const plan={key:planKey(st,m),done:false,result:null,waiter:null,worker:null};
@@ -451,20 +463,34 @@ function syncPause(){
 }
 document.addEventListener('visibilitychange',()=>{syncPause();if(!document.hidden)draw();});
 for(const dlg of document.querySelectorAll('dialog'))new MutationObserver(syncPause).observe(dlg,{attributes:true,attributeFilter:['open']});
+// Settings: its own always-visible scrollbar (Android only shows one while you scroll),
+// so it is clear at a glance that there is more below.
+{const d=$('settingsDialog'),track=$('settingsTrack'),thumb=track.firstElementChild,upd=()=>{const over=d.scrollHeight-d.clientHeight;track.hidden=!d.open||over<4;if(track.hidden)return;const r=d.getBoundingClientRect(),h=r.height-36;Object.assign(track.style,{top:r.top+18+'px',left:r.right-11+'px',height:h+'px'});const th=Math.max(24,h*d.clientHeight/d.scrollHeight);thumb.style.height=th+'px';thumb.style.top=(h-th)*d.scrollTop/over+'px';};d.addEventListener('scroll',upd,{passive:true});new MutationObserver(()=>{if(d.open){d.scrollTop=0;requestAnimationFrame(upd);}else track.hidden=true;}).observe(d,{attributes:true,attributeFilter:['open']});addEventListener('resize',()=>d.open&&upd());}
 setInterval(()=>{const remaining=clockDeadline?Math.max(0,Math.ceil((clockDeadline-performance.now())/1000)):SHOT_TIME;$('shotClock').textContent=remaining;$('shotClock').style.setProperty('--left',clockDeadline?remaining/SHOT_TIME:1);$('shotClock').classList.toggle('urgent',remaining<=10&&!!clockDeadline);if(clockDeadline&&remaining<=10&&remaining>0&&remaining!==lastTick&&!playing&&personToPlay()&&!match.winner){lastTick=remaining;playClockTick(remaining);}if(!clockDeadline||remaining||playing||!match||match.winner)return;if(match.online&&match.turn==='cpu')return; // their phone calls their timeout
 applyTimeout(true);},150);
 function applyTimeout(local,claim=false){cancelPlanning();stopClock();if(charging){charging=false;$('power').classList.remove('charging');}if(local&&match.online)onlineSend({kind:'choice',call:'timeout'});match=resolveMatch({...match,missSequence:0,missWarning:false},objects,{events:[],end:[structuredClone(cue),...structuredClone(objects)]});match.miss=false;match.message='Time expired. '+match.message;if(match.online&&(local||claim))sendState();if(match.winner)showResult(gameNames[match.game]);move=match.ballInHand&&personToPlay();setLocked(false);preview();toast(match.message);handleRuleChoice();}
 let profile={name:'You',avatar:'p0'};try{profile=JSON.parse(localStorage.getItem('cue-lab-profile'))||profile;}catch{}
 if(!AVATAR_IDS.includes(profile.avatar))profile.avatar='p0';
-function showProfile(){ $('humanName').textContent=profile.name||'You';setAvatar($('humanAvatar'),profile);document.querySelectorAll('#avatarChoices button').forEach(b=>b.classList.toggle('on',!profile.photo&&b.dataset.avatar===profile.avatar));$('playerName').value=profile.name||'You';try{localStorage.setItem('cue-lab-profile',JSON.stringify(profile));}catch{$('profileStatus').textContent='Photo could not be saved. Choose a smaller image.';}}
+function showProfile(){ $('humanName').textContent=profile.name||'You';setAvatar($('humanAvatar'),profile);document.querySelectorAll('#avatarChoices button').forEach(b=>b.classList.toggle('on',!profile.photo&&b.dataset.avatar===profile.avatar));if($('profileEdit').hidden)$('playerName').value=profile.name||'';$('pvName').textContent=profile.name||'You';setAvatar($('pvAvatar'),profile);try{localStorage.setItem('cue-lab-profile',JSON.stringify(profile));}catch{$('profileStatus').textContent='Photo could not be saved. Choose a smaller image.';}}
 $('profileButton').onclick=()=>openProfile(false);function syncRemoveAds(){$('removeAds').textContent=wallet.adsRemoved?'Ads removed ✓':`Remove ads · ${priceOf('remove_ads')}`;}
 $('removeAds').onclick=()=>{if(wallet.adsRemoved){$('removeAdsNote').textContent='Thank you for supporting Cue Lab.';return;}buy('remove_ads',$('removeAdsNote'));};$('settingsProBuy').onclick=()=>buy(store.proProduct(firstSeen),$('removeAdsNote'));$('restorePurchases').onclick=()=>{if(typeof window.CueLabNative?.restore==='function'){$('removeAdsNote').textContent='Checking Google Play…';purchaseNote=$('removeAdsNote');try{window.CueLabNative.restore();}catch{}setTimeout(()=>{if($('removeAdsNote').textContent==='Checking Google Play…')$('removeAdsNote').textContent=purchases.length?'Your purchases are restored.':'No purchases found on this Google account.';},4000);}else $('removeAdsNote').textContent='Purchases are in the Cue Lab app on Google Play.';};$('privacyChoices').onclick=()=>{try{window.CueLabNative?.showPrivacyOptions?.();}catch{}};syncRemoveAds();
 $('settingsProfile').onclick=()=>{$('settingsDialog').close();openProfile(false);};$('closeProfile').onclick=()=>$('profileDialog').close();// Username: required before playing, editable any time from Profile.
 const validUsername=n=>/^[\p{L}\p{N}][\p{L}\p{N} ._-]{1,15}$/u.test(n)&&!/^(you|player( ?\d+)?|friend|opponent)$/i.test(n.trim());
-function openProfile(required=false){$('profileDialog').classList.toggle('required',required);$('profileTitle').textContent=required?'Create your username':'Your player profile';$('closeProfile').hidden=required;$('saveProfile').textContent=required?'Continue':'Save';$('playerName').value=validUsername(profile.name||'')?profile.name:'';$('profileStatus').textContent=required?'Create a username before you continue. Other players will see it, and you can change it later in Profile.':'';$('profileDialog').showModal();setTimeout(()=>$('playerName').focus(),50);}
+// Profile opens on the current profile (read only); Edit profile changes it.
+// A first-time player goes straight to creating a username.
+let profileBefore=null;
+function profileMode(edit){const required=$('profileDialog').classList.contains('required');$('profileView').hidden=edit;$('profileEdit').hidden=!edit;$('cancelEdit').hidden=required;$('profileTitle').textContent=required?'Create your username':edit?'Edit profile':'Your player profile';
+ if(edit){profileBefore=structuredClone(profile);$('playerName').value=validUsername(profile.name||'')?profile.name:'';$('saveProfile').disabled=!validUsername($('playerName').value.trim());setTimeout(()=>$('playerName').focus(),50);}
+ else{profileBefore=null;$('pvName').textContent=profile.name||'You';setAvatar($('pvAvatar'),profile);}}
+function undoProfileEdit(){if(!profileBefore)return;profile=profileBefore;profileBefore=null;showProfile();syncMenu();}
+function openProfile(required=false){$('profileDialog').classList.toggle('required',required);$('closeProfile').hidden=required;$('saveProfile').textContent=required?'Continue':'Save';$('profileStatus').textContent=required?'Create a username before you continue. Other players will see it, and you can change it later in Profile.':'';profileMode(required||!validUsername(profile.name||''));$('profileDialog').showModal();}
+$('editProfile').onclick=()=>{$('profileStatus').textContent='';profileMode(true);};
+$('cancelEdit').onclick=()=>{undoProfileEdit();$('profileStatus').textContent='';profileMode(false);};
+// Closing with × while editing keeps the profile as it was.
+$('profileDialog').addEventListener('close',()=>{if(!$('profileEdit').hidden&&!$('profileDialog').classList.contains('required'))undoProfileEdit();});
 $('profileDialog').addEventListener('cancel',e=>{if($('profileDialog').classList.contains('required'))e.preventDefault();});
 $('playerName').oninput=()=>{const n=$('playerName').value.trim();$('saveProfile').disabled=!validUsername(n);if(n&&!validUsername(n))$('profileStatus').textContent='Use 2–16 letters or numbers (spaces, dots, dashes allowed).';else if(validUsername(n))$('profileStatus').textContent='';};
-$('saveProfile').onclick=()=>{const n=$('playerName').value.trim();if(!validUsername(n)){$('profileStatus').textContent='Use 2–16 letters or numbers (spaces, dots, dashes allowed).';return;}profile.name=n;showProfile();syncMenu();$('profileDialog').classList.remove('required');$('profileDialog').close();syncAccount(true);};
+$('saveProfile').onclick=()=>{const n=$('playerName').value.trim();if(!validUsername(n)){$('profileStatus').textContent='Use 2–16 letters or numbers (spaces, dots, dashes allowed).';return;}profile.name=n;showProfile();syncMenu();syncAccount(true);if($('profileDialog').classList.contains('required')){$('profileDialog').classList.remove('required');profileBefore=null;$('profileDialog').close();return;}profileMode(false);$('profileStatus').textContent='Profile saved.';};
 // Keep the player's Cognito account in step with their username (silently; retried later when offline).
 // After "Delete online account" the app makes no new account on its own (not
 // at start-up, not on saving the profile); only going online again does.
@@ -545,7 +571,7 @@ function gameThumbURL(kind){
 function decorateGameTiles(){for(const b of document.querySelectorAll('[data-mm-game],[data-mm-setup],[data-mm-watch],[data-mm-friend]')){const kind=b.dataset.mmGame||b.dataset.mmSetup||b.dataset.mmWatch||b.dataset.mmFriend;b.style.backgroundImage=`url(${gameThumbURL(kind)})`;b.classList.add('has-thumb');const ico=b.querySelector('.mm-ico');if(ico)ico.remove();if(!b.querySelector('.mm-band')){const band=document.createElement('span');band.className='mm-band';band.append(...b.querySelectorAll('b,small'));b.append(band);}}}
 decorateGameTiles();
 
-document.querySelectorAll('[data-mm-game]').forEach(b=>b.onclick=()=>{mmGame=b.dataset.mmGame;syncPlayPage();$('mmLevelTitle').textContent=gameNames[mmGame]+' · choose your opponent';menuPage('Level');});
+document.querySelectorAll('[data-mm-game]').forEach(b=>b.onclick=()=>{mmGame=b.dataset.mmGame;syncPlayPage();$('mmLevelTitle').textContent=gameNames[mmGame]+" · Choose the computer's level";menuPage('Level');});
 $('mmLevelBack').onclick=()=>menuPage('Play');
 document.querySelectorAll('[data-mm-level]').forEach(b=>b.onclick=()=>{mmLevel=b.dataset.mmLevel;hideMenu();startMatch(mmLevel,mmGame);});
 $('mmStart').onclick=()=>{hideMenu();startMatch(mmLevel,mmGame);};

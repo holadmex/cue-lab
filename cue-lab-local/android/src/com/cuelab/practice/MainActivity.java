@@ -42,6 +42,8 @@ public final class MainActivity extends Activity {
     private static final java.util.regex.Pattern JOIN_CODE = java.util.regex.Pattern.compile("[A-HJ-NP-Z2-9]{8}");
     private String pendingJoin;
     private volatile boolean pageReady;
+    // Set by the page once its own splash is actually on screen (two animation frames after it is drawn).
+    private volatile boolean splashPainted;
     private final long startedAt = android.os.SystemClock.uptimeMillis();
     private void readJoin(Intent intent) {
         if (intent == null || intent.getData() == null) return;
@@ -153,6 +155,7 @@ public final class MainActivity extends Activity {
         });
         // Android WebView ignores navigator.vibrate, so turn alerts use this bridge.
         game.addJavascriptInterface(new Object() {
+            @JavascriptInterface public void splashPainted() { splashPainted = true; }
             @JavascriptInterface public void vibrate(String pattern) {
                 try {
                     Vibrator vibrator = (Vibrator) getSystemService(VIBRATOR_SERVICE);
@@ -191,7 +194,9 @@ public final class MainActivity extends Activity {
         final View content = findViewById(android.R.id.content);
         content.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
             @Override public boolean onPreDraw() {
-                if (pageReady || android.os.SystemClock.uptimeMillis() - startedAt > 3000) { content.getViewTreeObserver().removeOnPreDrawListener(this); return true; }
+                // Hand over only when the page's splash has been painted, so there is never a
+                // plain-colour frame between the two splashes. Never longer than 3 seconds.
+                if (splashPainted || android.os.SystemClock.uptimeMillis() - startedAt > 3000) { content.getViewTreeObserver().removeOnPreDrawListener(this); return true; }
                 return false;
             }
         });

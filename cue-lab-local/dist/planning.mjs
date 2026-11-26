@@ -41,6 +41,17 @@ export function contactSeeds(state,ids){
  return seeds.sort((a,b)=>a.distance-b.distance);
 }
 function positionScore(match,result){const cue=result.end[0];if(!cue.active)return -100;const objects=result.end.slice(1);const seeds=shotSeeds({cue,objects},legalTargets(match,objects,'cpu'));return seeds.length?Math.min(6,seeds.length)*3+25/(1+seeds[0].distance/60):0;}
+// Professional against a player: a fixed number of chances per frame, given
+// as real near misses (1 in 8-ball and 9-ball, 2 in snooker; user's choice).
+export const PRO_CHANCES={eight:1,nine:1,snooker:2};
+// About how many more pot attempts the computer needs to finish the frame, not
+// counting the final ball (a chance is never given on the frame ball).
+export function potsLeft(state,match){
+ const live=state.objects.filter(b=>b.active!==false&&b.id!==0);
+ if(match.game==='snooker'){const reds=live.filter(b=>b.id>=1&&b.id<=15).length;return Math.max(1,reds*2+live.filter(b=>b.id>15).length-1);}
+ if(match.game==='nine')return Math.max(1,live.length-1);
+ const g=match.groups?.cpu;return Math.max(1,g?live.filter(b=>g==='solids'?b.id>=1&&b.id<=7:b.id>=9&&b.id<=15).length:7);
+}
 export function chooseShot(state,match,{random=Math.random,onProgress=()=>{}}={}){
  setTableProfile(state.game||match.game);
  // Watch mode keeps Pro accuracy but a quicker search, so viewers aren't kept waiting.
@@ -105,33 +116,74 @@ export function chooseShot(state,match,{random=Math.random,onProgress=()=>{}}={}
  // Professional safety only when no pot is on (its object balls are blocked);
  // it plays for position so this stays rare.
  if(pro&&!match.breaking&&!chosen.pots){const safe=ranked.filter(c=>c.safety!=null&&c.score>-2000).sort((a,b)=>b.safety-a.safety)[0];if(safe&&safe.safety>=450)chosen={...safe,safetyReason:'no pot'};}
+ // Professional against a player: its chances are budgeted per frame
+ // (PRO_CHANCES) instead of a per-shot rate. Each chance is spread at random
+ // over the pots it still needs (never on the frame ball) and is played as a
+ // real near miss: the smallest aiming error that stops the pot, so the ball
+ // rattles in the jaws rather than missing badly. Once the budget is spent it
+ // pots what it aims at. Auto Play (Pro vs Pro) keeps the per-shot rates.
+ const budgeted=pro&&!match.watch;
+ // Every time it has already handed the table over (a dry break, a forced
+ // safety, an in-off or a planned miss: match.cpuLost, counted by the app)
+ // uses up the budget too.
+ const spare=budgeted?Math.max(0,(PRO_CHANCES[match.game]??1)-Math.max(match.cpuMisses||0,match.cpuLost||0)):0;
+ // Only a plain pot into a known pocket is used: its near miss can be placed in the jaws.
+ const plainPot=chosen.pots&&chosen.pocket!=null&&!chosen.contact&&!chosen.rail;
+ const giveChance=budgeted&&plainPot&&!chosen.wins&&spare>0&&random()<Math.min(1,spare/potsLeft(state,match));
  // Now and then the white follows the object ball in (a real in-off): about
- // 2.5 in 100 pot attempts for the professional, 4.5 intermediate, 5 beginner
- // (measured: Pro about one in-off every 6 frames).
+ // 2.5 in 100 pot attempts for the professional, 4.5 intermediate, 5 beginner.
+ // For the budgeted professional an in-off is one way of giving its chance.
  // Never on the frame-winning ball. Found by simulation, like a near-miss.
- if(chosen.pots&&!chosen.contact&&!chosen.wins&&random()<(pro?.025:medium?.045:.05)){for(const dp of [1.2,1.4,1.65])for(const da of [0,.2,-.2,.45,-.45])for(const tp of [chosen.top||0,.7,-.7]){const t={...chosen,angle:chosen.angle+da,power:Math.min(100,chosen.power*dp),top:tp},r=simulate({...state,...t,record:false});if(r.events.some(e=>e.type==='scratch'))return {...t,checked,inOff:true};}}
- // Execution. Straight pot attempts succeed about 8.5 in 10 for the
- // professional (measured: ~2 chances for the opponent per frame, cleared in
- // ~3 visits), 6.5 in 10 for intermediate and 3.5 in 10 for a beginner.
- // Nothing is missed on purpose: chances come only from these rates. A miss
- // is a real near-miss found by simulation.
- // Bank pots (off a cushion) are harder: 5 in 10 for the professional, 3.5
- // for intermediate, 2 for a beginner.
+ if(chosen.pots&&!chosen.contact&&!chosen.wins&&(budgeted?giveChance&&random()<.12:random()<(pro?.025:medium?.045:.05))){for(const dp of [1.2,1.4,1.65])for(const da of [0,.2,-.2,.45,-.45])for(const tp of [chosen.top||0,.7,-.7]){const t={...chosen,angle:chosen.angle+da,power:Math.min(100,chosen.power*dp),top:tp},r=simulate({...state,...t,record:false});if(r.events.some(e=>e.type==='scratch'))return {...t,checked,inOff:true,planMiss:budgeted};}}
+ // Execution. Intermediate pots about 6.5 in 10 and a beginner 3.5 in 10;
+ // the professional 8.5 in 10 only in Auto Play. Banks (off a cushion) are
+ // harder: 5 / 3.5 / 2 in 10.
  const bank=!!chosen.rail&&!chosen.contact;
  const accuracy=bank?(pro?.5:medium?.35:.2):(pro?.85:medium?.65:.35);
  // Success is set by accuracy alone: a clean shot is played exactly as planned
  // (good pots often have a tiny margin, so extra wobble would skew the rates).
- const clean=random()<accuracy;
+ const clean=budgeted?!giveChance:random()<accuracy;
  const shot={...chosen,checked};
  if(clean||!chosen.pots)return shot;
  const dir=random()<.5?-1:1;
- for(const off of [.45,.7,1,1.4,2,2.8,3.8,5])for(const sgn of [dir,-dir]){
-  const tryShot={...chosen,angle:chosen.angle+sgn*off*(pro?1:medium?1.3:1.6)},res=simulate({...state,...tryShot,record:false});
-  const potted=res.events.some(e=>e.type==='pot'),scratch=res.events.some(e=>e.type==='scratch'),first=res.events.find(e=>e.type==='contact'&&e.balls.includes(0));
-  // A missed pot still strikes the ball it was aimed at, as a real miss would.
-  if(!potted&&!scratch&&first?.balls.includes(chosen.ball))return {...tryShot,checked};
+ // Intermediate, Beginner (and the Professional in Auto Play): a real miss of varied size (the ball still hits
+ // the ball it was aimed at).
+ if(!budgeted){
+  for(const off of [.45,.7,1,1.4,2,2.8,3.8,5])for(const sgn of [dir,-dir]){
+   const tryShot={...chosen,angle:chosen.angle+sgn*off*(pro?1:medium?1.3:1.6)},res=simulate({...state,...tryShot,record:false});
+   const potted=res.events.some(e=>e.type==='pot'),scratch=res.events.some(e=>e.type==='scratch'),first=res.events.find(e=>e.type==='contact'&&e.balls.includes(0));
+   if(!potted&&!scratch&&first?.balls.includes(chosen.ball))return {...tryShot,checked};
+  }
+  return {...shot,angle:shot.angle+dir*3};
  }
- return {...shot,angle:shot.angle+dir*3};
+ // Professional: the smallest aiming error that stops the pot, and the ball
+ // must reach the jaws of the pocket it was aimed at (a near miss that
+ // rattles out, never an obvious wide miss).
+ const jaws=chosen.pocket!=null&&!bank?pockets[chosen.pocket]:null,scale=1;
+ const attempt=off=>{const t={...chosen,angle:chosen.angle+off*scale},res=simulate({...state,...t,record:false});
+  const first=res.events.find(e=>e.type==='contact'&&e.balls.includes(0));
+  // Rattled: the aimed ball strikes the cushion at the mouth of its pocket.
+  const rattled=!!jaws&&res.events.some(e=>e.type==='rail'&&e.ball===chosen.ball&&Math.hypot(e.x-jaws[0],e.y-jaws[1])<=3.5*R);
+  return {t,rattled,potted:res.events.some(e=>e.type==='pot'),ok:!res.events.some(e=>e.type==='scratch')&&!!first?.balls.includes(chosen.ball)};};
+ for(const sgn of [dir,-dir]){
+  // Step out until the pot is lost, then halve the gap to find the edge
+  // between pot and miss: a ball played there hits the jaw and stays out.
+  let lo=0,hi=null;
+  for(const off of [.1,.2,.35,.5,.7,1,1.4,2,2.8,3.8,5]){const a=attempt(sgn*off);if(a.potted&&a.ok){lo=off;continue;}hi=off;break;}
+  if(hi==null)continue;
+  for(let n=0;n<7;n++){const mid=(lo+hi)/2,a=attempt(sgn*mid);if(a.potted)lo=mid;else hi=mid;}
+  const a=attempt(sgn*hi);if(a.potted||!a.ok)continue;
+  // A missed pot still strikes the ball it was aimed at, as a real miss would.
+  const miss={...a.t,checked,planMiss:budgeted,missBy:hi};
+  if(!jaws)return miss;
+  if(a.rattled)return {...miss,nearPocket:0};
+  const path=simulate({...state,...a.t,record:true}).frames;let near=Infinity;
+  for(const f of path){const b=f.balls.find(o=>o.id===chosen.ball);if(b)near=Math.min(near,Math.hypot(b.x-jaws[0],b.y-jaws[1]));}
+  if(near<=3.2*R)return {...miss,nearPocket:near/R};
+ }
+ // No near miss exists for this shot: pot it and keep the chance for later
+ // rather than miss in an obvious way.
+ return shot;
 }
 export function solveBank(state,ballId,pocket,rail='any',onProgress=()=>{}){
  setTableProfile(state.game||'eight');

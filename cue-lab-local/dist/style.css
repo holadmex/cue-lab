@@ -479,8 +479,32 @@ body.in-match .header-status{max-width:calc(50% - 260px);flex:0 1 auto!important
 .pro-buy{background:linear-gradient(var(--brass-l),var(--brass))!important;color:#1e1404!important;font-weight:800;border:0!important}
 .pro-buy:disabled{opacity:.75}
 .store-row{display:flex;gap:8px;margin-top:6px}.store-row button{flex:1;padding:6px 8px;font-size:11px;border-radius:999px;border:1px solid #b39a6866;background:#eae6db14;color:var(--cream)}
-.no-store #removeAds,.no-store .pro-buy,.no-store .store-row,.no-store #bankBuy,.no-store #packBuy,.no-store #cueBuyPrice{display:none!important}
+.no-store #removeAds,.no-store .pro-buy,.no-store #restorePurchases,.no-store #privacyChoices,.no-store #bankBuy,.no-store #packBuy,.no-store #cueBuyPrice{display:none!important}
 #leaveGame{border:1px solid #b39a6888;background:#eae6db14;color:var(--cream)}
 .leave-choices{display:flex;gap:10px;justify-content:center}.leave-choices button{flex:1;padding:10px 14px;border-radius:999px;font-weight:800}#leaveYes{background:linear-gradient(var(--brass-l),var(--brass));color:#1e1404;border:0}#leaveNo{background:#eae6db14;color:var(--cream);border:1px solid #b39a6866}
 
 .acct-row{display:flex;gap:8px;margin-top:6px}.acct-row a,.acct-row button{flex:1;padding:6px 8px;font-size:11px;border-radius:999px;border:1px solid #b39a6866;background:#eae6db14;color:var(--cream);text-align:center;text-decoration:none;font-weight:600}#deleteYes{background:#9a2a32;color:#fff;border:0}#deleteNo{background:#eae6db14;color:var(--cream);border:1px solid #b39a6866}#deleteAccountText{max-width:420px}
+
+/* Back stays top left; Home sits bottom right on every menu page. */
+.mm-sub-head .mm-home{position:fixed;right:calc(18px + env(safe-area-inset-right,0px));bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:6;margin:0!important}
+/* Play with Friend: a heading and one line of help per column. */
+.friends-sub{display:block;max-width:330px;text-align:center;font-size:12px;line-height:1.35;color:#cfe0d8;margin:-2px 0 4px}.friends-sub b{color:#f3e3c0}
+.friends-col .mm-tile.has-thumb{background-size:118%;background-position:center 18%}.friends-col .mm-tile.has-thumb small{display:none}.friends-col .mm-tile.has-thumb .mm-band{padding:4px 6px 16%}
+/* Settings: privacy policy link styled like its neighbours; a "more below" hint. */
+.store-row a{flex:1;padding:6px 8px;font-size:11px;border-radius:999px;border:1px solid #b39a6866;background:#eae6db14;color:var(--cream);text-align:center;text-decoration:none;font-weight:600}
+/* Settings scrollbar: always visible while there is more to scroll (Android hides its own until you scroll). */
+#settingsDialog{scrollbar-width:none}#settingsDialog::-webkit-scrollbar{display:none}
+.scroll-track{position:fixed;width:5px;border-radius:3px;background:#eae6db1f;pointer-events:none;z-index:1}.scroll-track[hidden]{display:none}.scroll-track i{position:absolute;left:0;right:0;border-radius:3px;background:#c5a35a}
+/* Profile: shown first, edited on request. */
+.profile-view{display:flex;align-items:center;gap:16px;margin:8px 0 4px}#pvAvatar{width:72px;height:72px;box-shadow:0 0 0 3px var(--brass)}.pv-text{flex:1;display:flex;flex-direction:column;gap:4px}.pv-text b{font-size:22px}.pv-text small{color:#b9cdc4;font-size:12px}
+.pe-name{display:flex;align-items:center;gap:8px}.pe-hint{display:block;margin-top:6px;color:#b9cdc4;font-size:12px}
+.photo-pick{display:inline-flex;align-items:center;gap:6px;padding:8px 16px;border-radius:999px;border:1px solid #b39a6866;background:#eae6db14;color:var(--cream);font-weight:700;font-size:13px;cursor:pointer}
+.profile-actions{display:flex;gap:10px;margin-top:12px}.profile-actions button{flex:1;margin:0}.cancel-edit{border-radius:999px;border:1px solid #b39a6866;background:#eae6db14;color:var(--cream);padding:9px 18px;font-weight:800}
+#settingsDialog .bank-note:empty{display:none}
+.pe-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.pe-top .pe-name{flex:1;min-width:200px}.pe-top .profile-actions{margin:0;flex:none}.pe-top .profile-actions button{flex:none;padding:8px 16px}
+#profileDialog #playerName{flex:1;min-width:0;background:#10241d;color:var(--cream);border:1px solid #b39a6888;border-radius:10px;padding:8px 10px;font:inherit;font-weight:700;margin:0}
+#profileDialog #playerName:focus{outline:2px solid var(--brass);outline-offset:1px}
+.pe-hint{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:10px}.pe-hint .photo-pick{padding:5px 12px;font-size:12px}
+#profileEdit #avatarChoices{margin:8px 0 0;gap:6px}
+.mm-rules h3{margin:4px 0 4px;font-size:15px;color:#f3e3c0;letter-spacing:.03em}.mm-rules ul{margin:0 0 12px;padding-left:18px}.mm-rules li{margin:3px 0}.mm-rules li b{color:#f3e3c0}
+#mmPageRules .mm-rules{margin-bottom:calc(62px + env(safe-area-inset-bottom,0px))}
