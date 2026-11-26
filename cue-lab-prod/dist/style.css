@@ -485,3 +485,5 @@ body.in-match .header-status{max-width:calc(50% - 260px);flex:0 1 auto!important
 .no-store #removeAds,.no-store .pro-buy,.no-store .store-row,.no-store #bankBuy,.no-store #packBuy,.no-store #cueBuyPrice{display:none!important}
 #leaveGame{border:1px solid #b39a6888;background:#eae6db14;color:var(--cream)}
 .leave-choices{display:flex;gap:10px;justify-content:center}.leave-choices button{flex:1;padding:10px 14px;border-radius:999px;font-weight:800}#leaveYes{background:linear-gradient(var(--brass-l),var(--brass));color:#1e1404;border:0}#leaveNo{background:#eae6db14;color:var(--cream);border:1px solid #b39a6866}
+
+.acct-row{display:flex;gap:8px;margin-top:6px}.acct-row a,.acct-row button{flex:1;padding:6px 8px;font-size:11px;border-radius:999px;border:1px solid #b39a6866;background:#eae6db14;color:var(--cream);text-align:center;text-decoration:none;font-weight:600}#deleteYes{background:#9a2a32;color:#fff;border:0}#deleteNo{background:#eae6db14;color:var(--cream);border:1px solid #b39a6866}#deleteAccountText{max-width:420px}

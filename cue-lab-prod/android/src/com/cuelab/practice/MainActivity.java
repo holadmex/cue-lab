@@ -119,7 +119,14 @@ public final class MainActivity extends Activity {
                 return new WebResourceResponse("text/plain", "UTF-8", 404, "Not Found", Collections.emptyMap(), new ByteArrayInputStream(new byte[0]));
             }
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                return !HOST.equals(request.getUrl().getHost()) || !"https".equals(request.getUrl().getScheme());
+                Uri url = request.getUrl();
+                if (HOST.equals(url.getHost()) && "https".equals(url.getScheme())) return false;
+                // Only links the player taps (privacy policy, email) leave the app, and
+                // they open in the browser or email app, never inside the game view.
+                if (request.hasGesture() && (("https".equals(url.getScheme()) && "cuelab.holadmex.online".equals(url.getHost())) || "mailto".equals(url.getScheme()))) {
+                    try { startActivity(new Intent(Intent.ACTION_VIEW, url)); } catch (Exception ignored) { }
+                }
+                return true;
             }
             @Override public void onPageFinished(WebView view, String url) {
                 view.evaluateJavascript("document.getElementById('fullscreen').hidden=true;", null);

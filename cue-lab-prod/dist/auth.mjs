@@ -28,6 +28,8 @@ const save=a=>{try{localStorage.setItem(STORE,JSON.stringify(a));}catch{}};
 let session=null; // {id, access, exp}
 
 export const hasAccount=()=>!!load()?.u;
+// The account's full name (username plus 3 characters), for deletion requests.
+export const accountName=()=>load()?.u||'';
 
 // Create the account for this device (retries if the random suffix is taken).
 export async function register(name){
@@ -51,6 +53,15 @@ export async function rename(name){
  if(!session||Date.now()>session.exp-120e3)await signIn();
  await cognito('UpdateUserAttributes',{AccessToken:session.access,UserAttributes:[{Name:'name',Value:name}]});
  save({...a,name});await signIn(); // new token carries the new name
+}
+// Delete this device's account from the server (Google Play requires players
+// to be able to do this in the app). An account already gone counts as done.
+export async function deleteAccount(){
+ if(pending)await pending.catch(()=>{});
+ const a=load();if(!a)return;
+ try{if(!session||Date.now()>session.exp-120e3)await signIn();await cognito('DeleteUser',{AccessToken:session.access});}
+ catch(e){if(e.code!=='NotAuthorizedException'&&e.code!=='UserNotFoundException')throw e;}
+ session=null;try{localStorage.removeItem(STORE);}catch{}
 }
 // Make sure the account exists and matches the current name. Safe to call often.
 // Calls that overlap (e.g. Save then Create game) share one request, so a

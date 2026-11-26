@@ -5,3 +5,5 @@ img{width:84px;height:84px}h1{margin:12px 0 4px;font-size:26px}p{margin:8px 0;co
 .btn{display:inline-block;margin-top:10px;padding:12px 22px;border-radius:999px;background:linear-gradient(#ffe48a,#e0a93f);color:#2a1a02;font-weight:800;text-decoration:none}
 small{display:block;margin-top:16px;color:#8fa3b5}
 .steps{margin-top:18px;text-align:left;border-top:1px solid #ffffff1f;padding-top:12px}.steps h2{font-size:16px;margin:0 0 6px;color:#ffd982;text-align:center}.steps p{font-size:14px}
+.doc{width:min(760px,100%);text-align:left}.doc>img{display:block;margin:0 auto}.doc h1{text-align:center}.doc .meta{text-align:center;color:#8fa3b5;font-size:14px}.doc h2{font-size:18px;margin:22px 0 6px;color:#ffd982}.doc ul,.doc ol{margin:6px 0;padding-left:22px;color:#c9d8e4}.doc li{margin:4px 0}.doc a{color:#ffd982}
+footer.links{margin-top:14px;font-size:14px}footer.links a{color:#8fa3b5}

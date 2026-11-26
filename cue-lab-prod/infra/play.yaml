@@ -104,6 +104,9 @@ Resources:
   Logs:
     Type: AWS::Logs::LogGroup
     Properties: { LogGroupName: /aws/lambda/cuelab-play, RetentionInDays: 14 }
+  # /aws/lambda/cuelab-presignup was created by Lambda itself; its retention is
+  # set to 14 days by hand (aws logs put-retention-policy). The privacy policy
+  # promises 14 days for all server logs: keep both at 14.
 
   Api:
     Type: AWS::ApiGatewayV2::Api
