@@ -52,5 +52,5 @@ function resolveNine(match,objects,result){
  m.winner=m.fouls[player]>=3?opponent:nine&&!foul&&!push?player:null;
  m.pushChoice=push&&!foul;m.pushPlayer=push?player:null;m.pushOutAvailable=m.breaking&&!foul;m.pushOut=false;m.breaking=false;
  m.turn=!foul&&!push&&pots.length?player:opponent;m.ballInHand=!!foul;m.foul=foul;
- const who=m.turn==='human'?'Your turn':(m.opponentName||'Opponent')+"'s turn";m.message=m.winner?(m.winner==='human'?'You win!':(m.opponentName||'Opponent')+' wins.'):(foul?foul+'. ':'')+who+(foul?' · ball in hand':'')+(m.fouls[player]===2?' · on two fouls: one more loses':'');return m;
+ const who=m.turn==='human'?'Your turn':(m.opponentName||'Opponent')+"'s turn";m.message=m.winner?(m.winner==='human'?'You win!':(m.opponentName||'Opponent')+' wins.'):(foul?foul+'. ':'')+who+(foul?' · ball in hand':'')+(m.fouls[player]===2?(player==='human'?" · you're on 2 fouls":" · they're on 2 fouls"):'');return m;
 }

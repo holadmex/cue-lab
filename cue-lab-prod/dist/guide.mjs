@@ -37,8 +37,26 @@ export function aimHitAt(cue,angleDeg,objects,result=null){
  const wall=toCushion([cue.x,cue.y],[dx,dy],1000);if(wall<d){d=wall;hit=null;}
  if(result&&result.aim===angleDeg&&Array.isArray(result.events)){
   const first=result.events.find(e=>(e.type==='contact'&&e.balls.includes(0))||((e.type==='rail'||e.type==='scratch')&&e.ball===0));
-  if(first?.type==='contact'){const real=onLine.filter(([,b])=>first.balls.includes(b.id)).sort((p,q)=>p[0]-q[0])[0];if(real){const c=realCentre(result.events,first,0);d=c&&offFelt(first.pos[0])?Math.min(real[0],along(c)):real[0];hit=real[1];}}
-  else if(first?.type==='rail'){d=along([first.bx,first.by]);hit=null;}
+  // The white brushing a cushion it rests against (or runs along) still goes on to the ball: if its real
+  // track stays on the aim line (within 0.6) all the way to its first ball, that ball is what the shot hits.
+  const contact=result.events.find(e=>e.type==='contact'&&e.balls.includes(0)),T=result.tracks?.[0];
+  if(first?.type==='contact'){const real=onLine.filter(([,b])=>first.balls.includes(b.id)).sort((p,q)=>p[0]-q[0])[0];if(real){const c=realCentre(result.events,first,0);d=c&&offFelt(first.pos[0])?Math.min(real[0],along(c)):real[0];
+   // Never past the cushion line unless the white really gets there (into a pocket mouth): a ball meeting the
+   // white and the cushion in one instant is struck with the white at the cushion, not inside it.
+   if(c&&offFelt([cue.x+dx*d,cue.y+dy*d]))d=Math.min(d,Math.max(wall,along(c)));hit=real[1];}}
+  else if(first?.type==='rail'){
+   // The white brushing or running along a cushion can still go straight on to a ball (a ball and the white
+   // both on the rail). If its real track stays within 1.0 of the straight line from where it starts to where it
+   // meets that ball, the guide shows that route and that ball: the aim line runs to the real contact.
+   const to=contact&&T?realCentre(result.events,contact,0):null,ball=to&&objects.find(b=>contact.balls.includes(b.id)&&b.id!==0&&b.active!==false);
+   let ok=!!ball;if(ok){const vx=to[0]-cue.x,vy=to[1]-cue.y,L=Math.hypot(vx,vy)||1;for(let k=0;k+2<T.length&&T[k]<=contact.t;k+=3){if(Math.abs((T[k+1]-cue.x)*vy-(T[k+2]-cue.y)*vx)/L>1){ok=false;break;}}}
+   if(ok)return {x:to[0],y:to[1],hit:ball};
+   // A white resting on the rail that runs into the cushion and then straight on to a ball (a short kick along
+   // the rail): the aim line shows that route, white -> cushion point -> ghost ball.
+   const onRail=Math.min(cue.x-R,W-R-cue.x,cue.y-R,H-R-cue.y)<=1,rp=[first.bx,first.by];
+   if(ball&&onRail){const nextRail=result.events.find(e=>e.type==='rail'&&e.ball===0&&e.t>first.t);if(!nextRail||nextRail.t>=contact.t){const vx=to[0]-rp[0],vy=to[1]-rp[1],L=Math.hypot(vx,vy)||1;let ok2=true;for(let k=0;k+2<T.length&&T[k]<=contact.t;k+=3){if(T[k]<first.t)continue;if(Math.abs((T[k+1]-rp[0])*vy-(T[k+2]-rp[1])*vx)/L>1){ok2=false;break;}}
+    if(ok2)return {x:to[0],y:to[1],hit:ball,via:rp};}}
+   d=along([first.bx,first.by]);hit=null;}
  }
  return {x:cue.x+dx*d,y:cue.y+dy*d,hit};
 }
@@ -48,7 +66,9 @@ const nextEvent=(result,id,k)=>{for(let j=k;j<result.events.length;j++){const e=
 function intoPocket(e,from){const pk=pockets[e.pocket],vx=e.bx-from[0],vy=e.by-from[1],L2=vx*vx+vy*vy;if(!pk||L2<1e-9)return [e.bx,e.by];const t=Math.max(0,Math.min(1,((pk[0]-from[0])*vx+(pk[1]-from[1])*vy)/L2));return [from[0]+vx*t,from[1]+vy*t];}
 // The ball's next event that is a real turn: touches before it has moved half a unit (a double touch, a
 // ball or cushion it rests against) are passed over; the recorded path takes care of them.
-function nextStop(result,id,k,from){for(;;){const [e,j]=nextEvent(result,id,k);if(!e)return {e:null};const pot=e.type==='pot'||e.type==='scratch',q=pot?intoPocket(e,from):e.type==='contact'?realCentre(result.events,e,id):[e.bx,e.by];if(!q)return {e:null};if(pot||Math.hypot(q[0]-from[0],q[1]-from[1])>=.5)return {e,q,j};k=j+1;}}
+// Cushion touches don't end a line: the ball's own path decides (a real bounce turns it away at once; a ball
+// brushing along the rail keeps a straight line), so the line changes smoothly as the aim moves.
+function nextStop(result,id,k,from){for(;;){const [e,j]=nextEvent(result,id,k);if(!e)return {e:null};if(e.type==='rail'){k=j+1;continue;}const pot=e.type==='pot'||e.type==='scratch',q=pot?intoPocket(e,from):e.type==='contact'?realCentre(result.events,e,id):[e.bx,e.by];if(!q)return {e:null};if(pot||Math.hypot(q[0]-from[0],q[1]-from[1])>=.5)return {e,q,j};k=j+1;}}
 // The longest straight run of a ball's real path from start (time t0), through its recorded positions up to
 // time t1 (its next event, centre endPt): the furthest point such that every recorded point before it stays
 // within 0.4 of one straight line, carried on to where the path leaves that line, at most maxLen long.
@@ -61,22 +81,32 @@ function straightRun(result,id,start,t0,t1,endPt,maxLen){
  const T=result.tracks?.[i];if(T){for(let k=0;k+2<T.length;k+=3)if(!add(T[k],T[k+1],T[k+2]))break;}
  else for(const f of result.frames){const b=f.balls[i];if(!b.active&&f.t>t0)break;if(!add(f.t,b.x,b.y))break;}
  if(endPt&&arc<=maxLen+8)P.push(endPt);
- const off=(p,a,b)=>{const vx=b[0]-a[0],vy=b[1]-a[1],L2=vx*vx+vy*vy||1e-12,t=Math.max(0,Math.min(1,((p[0]-a[0])*vx+(p[1]-a[1])*vy)/L2));return Math.hypot(p[0]-a[0]-vx*t,p[1]-a[1]-vy*t);};
- let best=0;for(let m=1;m<P.length;m++){if(Math.hypot(P[m][0]-start[0],P[m][1]-start[1])<1e-9)continue;let ok=true;for(let n=1;n<m;n++)if(off(P[n],start,P[m])>.4){ok=false;break;}if(ok)best=m;}
- if(!best)return {to:start,whole:false};
- const b=P[best],db=Math.hypot(b[0]-start[0],b[1]-start[1]),u=[(b[0]-start[0])/db,(b[1]-start[1])/db];
- if(db>=maxLen)return {to:[start[0]+u[0]*maxLen,start[1]+u[1]*maxLen],whole:false};
- if(best===P.length-1)return {to:b,whole:!!endPt};
- // Carry the line on along the stretch to the next recorded point while that stays within 0.4 of it.
- // Not towards the event point: the physics moves a ball back out of a cushion there, so the step to it isn't straight motion.
- if(endPt&&best+1===P.length-1)return {to:b,whole:false};
- const dev=p=>(p[0]-start[0])*u[1]-(p[1]-start[1])*u[0],n=P[best+1],d0=dev(b),d1=dev(n);let t=1;if(Math.abs(d1)>.4)t=Math.abs(d1-d0)>1e-12?Math.max(0,Math.min(1,((d1>0?.4:-.4)-d0)/(d1-d0))):0;
- const q=[b[0]+(n[0]-b[0])*t,b[1]+(n[1]-b[1])*t],reach=Math.min(maxLen,(q[0]-start[0])*u[0]+(q[1]-start[1])*u[1]);
- return {to:reach>db?[start[0]+u[0]*reach,start[1]+u[1]*reach]:b,whole:false};
+ // The straight line from start that keeps every recorded point within 0.4, as long as one exists: each point
+ // allows only a narrow range of directions; the line runs on while some direction suits them all. Aiming at
+ // the whole path (not at one recorded point) keeps the line steady when a ball zig-zags along a cushion.
+ const TOL=.4;let lo=-Infinity,hi=Infinity,ref=null,best=0;
+ const wrap=a=>{while(a-ref>Math.PI)a-=2*Math.PI;while(a-ref<-Math.PI)a+=2*Math.PI;return a;};
+ const fits=(q,l,h)=>{const r=Math.hypot(q[0]-start[0],q[1]-start[1]);if(r<=TOL)return [l,h];const f=ref===null?Math.atan2(q[1]-start[1],q[0]-start[0]):wrap(Math.atan2(q[1]-start[1],q[0]-start[0])),d=Math.asin(TOL/r);return [Math.max(l,f-d),Math.min(h,f+d)];};
+ for(let m=1;m<P.length;m++){if(ref===null&&Math.hypot(P[m][0]-start[0],P[m][1]-start[1])>TOL)ref=Math.atan2(P[m][1]-start[1],P[m][0]-start[0]);const [l,h]=fits(P[m],lo,hi);if(l>h)break;lo=l;hi=h;best=m;}
+ if(!best||ref===null)return {to:start,whole:false};
+ const th=isFinite(lo)&&isFinite(hi)?(lo+hi)/2:ref,u=[Math.cos(th),Math.sin(th)],along=q=>(q[0]-start[0])*u[0]+(q[1]-start[1])*u[1];
+ let reach=0;for(let m=1;m<=best;m++)reach=Math.max(reach,along(P[m]));
+ // Carry on along the stretch to the next recorded point while it stays within 0.4 of the line (not towards
+ // an event point: the physics moves a ball back out of a cushion there).
+ if(best<P.length-1&&!(endPt&&best+1===P.length-1)){const a=P[best],b=P[best+1],dev=q=>Math.abs((q[0]-start[0])*u[1]-(q[1]-start[1])*u[0]);let t0=0,t1=1;
+  if(dev(b)>TOL){for(let k=0;k<24;k++){const t=(t0+t1)/2,q=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];if(dev(q)<=TOL)t0=t;else t1=t;}}else t0=1;
+  reach=Math.max(reach,along([a[0]+(b[0]-a[0])*t0,a[1]+(b[1]-a[1])*t0]));}
+ if(reach>=maxLen)return {to:[start[0]+u[0]*maxLen,start[1]+u[1]*maxLen],whole:false};
+ return {to:[start[0]+u[0]*reach,start[1]+u[1]*reach],whole:!!endPt&&best===P.length-1};
 }
 // A straight run that ends in a pocket (run on its real recorded path only: the pocket point is not a
 // position of the ball) stops at the pocket, not at the last position recorded inside it.
-function capAtPocket(run,start,e,q){if(!e||(e.type!=='pot'&&e.type!=='scratch'))return run;const d=Math.hypot(run.to[0]-start[0],run.to[1]-start[1]),dq=Math.hypot(q[0]-start[0],q[1]-start[1]);return d>dq&&d>1e-9?{to:[start[0]+(run.to[0]-start[0])/d*dq,start[1]+(run.to[1]-start[1])/d*dq],whole:run.whole}:run;}
+// A pot counts for this run only when the ball goes straight in: no cushion on the way except the pocket's
+// own jaws (a ball that passes a pocket and drops in it later, after other cushions, is not capped there).
+const directPot=(result,id,t0,e)=>!!e&&(e.type==='pot'||e.type==='scratch')&&result.events.every(f=>!(f.type==='rail'&&f.ball===id&&f.t>t0&&f.t<e.t&&Math.hypot(f.bx-e.bx,f.by-e.by)>3*R));
+function capAtPocket(run,start,e,q){if(!e||(e.type!=='pot'&&e.type!=='scratch'))return run;
+ // Only when this straight run really ends at that pocket (it may drop much later, after other cushions).
+ if(Math.hypot(run.to[0]-e.bx,run.to[1]-e.by)>3*R)return run;const d=Math.hypot(run.to[0]-start[0],run.to[1]-start[1]),dq=Math.hypot(q[0]-start[0],q[1]-start[1]);return d>dq&&d>1e-9?{to:[start[0]+(run.to[0]-start[0])/d*dq,start[1]+(run.to[1]-start[1])/d*dq],whole:run.whole}:run;}
 // The object-ball line as drawn: straight legs along the ball's real path. The first runs from the ball as
 // far as it goes straight: to where it meets a cushion, a ball or a pocket, or stops, or until its path bends.
 // A second leg only for a ball on the cushion (any bounce) or a brush that turns it by under 3 degrees.
@@ -89,7 +119,7 @@ export function objectGuideLine(result,hit,end,L,angleDeg=result?.aim){
  const pts=[[hit.x,hit.y]];let start=pts[0],t0=c.t,k=ev.indexOf(c)+1,left=limit,prevDir=null;
  for(let leg=0;leg<2&&left>.01;leg++){
   const {e,q,j}=nextStop(result,hit.id,k,start),rest=result.end.find(b=>b.id===hit.id),endPt=e?q:rest?.active?[rest.x,rest.y]:null;
-  const potted=e&&(e.type==='pot'||e.type==='scratch'),run=capAtPocket(straightRun(result,hit.id,start,t0,e?e.t:Infinity,potted?null:endPt,left),start,e,q),d=Math.hypot(run.to[0]-start[0],run.to[1]-start[1]);
+  const potted=e&&(e.type==='pot'||e.type==='scratch'),run=capAtPocket(straightRun(result,hit.id,start,t0,e?e.t:Infinity,potted?null:endPt,left),start,directPot(result,hit.id,t0,e)?e:null,q),d=Math.hypot(run.to[0]-start[0],run.to[1]-start[1]);
   if(d<1e-6)break;const u=[(run.to[0]-start[0])/d,(run.to[1]-start[1])/d];
   if(leg===1&&prevDir){const turn=Math.acos(Math.max(-1,Math.min(1,u[0]*prevDir[0]+u[1]*prevDir[1])))*180/Math.PI,onCushion=Math.hypot(start[0]-hit.x,start[1]-hit.y)<.5*R+.5;if(!(onCushion||turn<3))break;}
   pts.push(run.to);left-=d;prevDir=u;
@@ -102,8 +132,17 @@ export function objectGuideLine(result,hit,end,L,angleDeg=result?.aim){
 // Without a fresh simulation: the 90-degree tangent, stopped at the cushion.
 export function cueDeflectionLine(result,end,hit,angleDeg,len){
  if(fresh(result,angleDeg)){const ev=result.events,c=firstCueContact(result);if(!c||!c.balls.includes(hit.id)||!c.pos)return null;
-  const start=realCentre(ev,c,0),{e,q}=nextStop(result,0,ev.indexOf(c)+1,start),rest=result.end.find(b=>b.id===0),endPt=e?q:rest?.active?[rest.x,rest.y]:null;
-  const potted=e&&(e.type==='pot'||e.type==='scratch'),run=capAtPocket(straightRun(result,0,start,c.t,e?e.t:Infinity,potted?null:endPt,len),start,e,q);return Math.hypot(run.to[0]-start[0],run.to[1]-start[1])>.05?[[start[0],start[1]],run.to]:null;}
+  const start=realCentre(ev,c,0),k0=ev.indexOf(c)+1,rest=result.end.find(b=>b.id===0);
+  // A white struck off the cushion it rests against meets that cushion again at once: the line shows that
+  // short way into the cushion and then the way it really comes off (one straight stub would cut across both).
+  const [r0,j0]=nextEvent(result,0,k0),near=r0&&r0.type==='rail'&&Math.hypot(r0.bx-start[0],r0.by-start[1])<=R&&Math.hypot(r0.bx-start[0],r0.by-start[1])>.05;
+  // Only when it really goes straight into that cushion (a white curling in with spin is followed as usual).
+  const T=result.tracks?.[0],straightIn=near&&!!T&&(()=>{const vx=r0.bx-start[0],vy=r0.by-start[1],L2=vx*vx+vy*vy||1e-12;for(let k=0;k+2<T.length;k+=3){if(T[k]<=c.t||T[k]>=r0.t)continue;const t=Math.max(0,Math.min(1,((T[k+1]-start[0])*vx+(T[k+2]-start[1])*vy)/L2));if(Math.hypot(T[k+1]-start[0]-vx*t,T[k+2]-start[1]-vy*t)>.4)return false;}return true;})(),bounce=straightIn?[r0.bx,r0.by]:null;
+  if(bounce){const u=Math.hypot(bounce[0]-start[0],bounce[1]-start[1]);if(u>=len)return [[start[0],start[1]],[start[0]+(bounce[0]-start[0])*len/u,start[1]+(bounce[1]-start[1])*len/u]];} // the line ends on its way into the cushion
+  const from=bounce||start,used=bounce?Math.hypot(from[0]-start[0],from[1]-start[1]):0,{e,q}=nextStop(result,0,bounce?j0+1:k0,from),endPt=e?q:rest?.active?[rest.x,rest.y]:null;
+  const potted=e&&(e.type==='pot'||e.type==='scratch'),run=capAtPocket(straightRun(result,0,from,bounce?r0.t:c.t,e?e.t:Infinity,potted?null:endPt,len-used),from,directPot(result,0,bounce?r0.t:c.t,e)?e:null,q);
+  if(Math.hypot(run.to[0]-from[0],run.to[1]-from[1])<=.05)return bounce?[[start[0],start[1]],from]:null;
+  return bounce?[[start[0],start[1]],from,run.to]:[[start[0],start[1]],run.to];}
  const a=angleDeg*Math.PI/180,n=unit(hit.x-end.x,hit.y-end.y);if(!n)return null;const dot=Math.cos(a)*n[0]+Math.sin(a)*n[1],u=unit(Math.cos(a)-dot*n[0],Math.sin(a)-dot*n[1]);
  if(!u)return null;const s=toCushion([end.x,end.y],u,len);
  return s>.05?[[end.x,end.y],[end.x+u[0]*s,end.y+u[1]*s]]:null;

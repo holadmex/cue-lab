@@ -43,7 +43,7 @@ ok(await evaluate("localStorage.getItem('cue-lab-bank-passes')")==='1','No extra
 await shot('04-practice-bank');
 // Clear table: bank line drawn while still placing balls.
 await tap('#new');await tap('[data-setup="empty"]');await wait(500);
-await dragBall({x:51.52,y:56},{x:60,y:70});await set('addNumber',1);await tap('[data-ball="1"]');await dragBall({x:30,y:20},{x:130,y:62});await wait(300);
+await dragBall({x:51.52,y:56},{x:60,y:70});await set('addNumber',1);await tap('[data-ball="1"]');await dragBall({x:30,y:20},{x:130,y:70}); // on the aim line: the bank guide follows the aimed ballawait wait(300);
 ok(await evaluate("document.body.classList.contains('editing')||!!document.querySelector('#creatorTray:not([hidden])')"),'Still in Clear table placing mode');
 const before=await evaluate("document.getElementById('bank').classList.contains('active')");if(!before){await tap('#bank');await wait(300);}
 const tableCanvas=async()=>evaluate("(()=>{const c=document.getElementById('table'),x=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let n=0;for(let i=0;i<x.length;i+=4)if(x[i]>200&&x[i+1]>200&&x[i+2]>200&&Math.abs(x[i]-x[i+2])<12)n++;return n})()");

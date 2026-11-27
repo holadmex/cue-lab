@@ -537,3 +537,36 @@ body:not(.no-store) #mmPageMain .mm-tile{width:clamp(84px,11.8vw,140px)!importan
 
 /* App version, small, bottom left of Home. */
 .app-version{position:fixed;left:calc(env(safe-area-inset-left,0px) + 14px);bottom:calc(env(safe-area-inset-bottom,0px) + 8px);font-size:10px;font-weight:700;letter-spacing:.04em;color:#eae6dbb0;text-shadow:0 1px 2px #000;pointer-events:none;z-index:3}
+
+/* 1.0.7: the spin icon stays bright on the opponent's turn, so you can see where they strike the white. */
+#spinButton:disabled{opacity:1!important;filter:none!important}
+/* Header messages: plain wrapping to two lines (the -webkit-box clamp clipped the first letters in Android's WebView). */
+.status-pill .model,.status-pill #toast{display:block!important;-webkit-line-clamp:unset!important;max-height:2.7em;overflow:hidden!important;text-align:left;line-height:1.35;padding-left:1px!important}
+/* Change cue (Settings, any game). */
+#settingsCue{display:flex;justify-content:space-between;align-items:center}
+#settingsCue small{opacity:.8;font-weight:700}
+.cue-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
+.cue-pick{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 12px;border-radius:12px;text-align:left}
+.cue-pick b{font-size:14px}
+.cue-pick small{font-size:11px;opacity:.85}
+.cue-pick.on{outline:2px solid var(--brass-l,#dfcca2)}
+.cue-more{grid-column:1/-1;font-size:11px;opacity:.85;margin:2px 0 0}
+
+/* Header message box keeps room on small phones; the text shrinks to fit two lines (fitHeaderText). */
+.header-status .status-pill{min-width:150px!important}
+.header-status{min-width:150px!important}
+#humanName,#opponentName{line-height:1.3;padding-bottom:1px}
+
+/* Clear table: the ball tray stays open (no close button). */
+#exitCreator{display:none!important}
+/* Narrow phones: the message gets the room; the mode label (the table shows the game) is dropped. */
+@media (max-width:820px){.header-status .status-pill .mode{display:none}.header-status .status-pill{min-width:170px!important}}
+
+/* A toast in the header takes the message's place at full width (it was squeezed to 1px by an old 32% cap). */
+.status-pill #toast{flex:1 1 auto!important;max-width:none!important;min-width:0!important}
+/* Player names in the score bar: room for letters below the line (g, y, p). */
+#matchHUD .player b{line-height:1.35!important;padding-bottom:1px}
+/* One message at a time: a toast replaces the game message while it shows; empty messages take no room. */
+.status-pill:has(#toast:not(:empty)) .model,.status-pill .model:empty,.status-pill #toast:empty{display:none!important}
+
+#resultLine:empty{display:none}

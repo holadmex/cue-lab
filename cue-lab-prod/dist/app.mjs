@@ -30,8 +30,11 @@ let editing=false,selectedBall=null,charging=false,chargeStart=0,chargeOld=0,aim
 let cue,objects,angle=0,power=60,top=0,side=0,playing=false,prediction,display=null,shots=0,total=15,undo=null,drag=null,guide=true,measure=false,move=false,ring=40,raf=0,calcTimer=0;
 const xy=(x,y)=>[OX+x*S,OY+y*S];// The match status already shows referee messages; never repeat them as a toast.
 // Short wording for the status bar and pop-ups, so messages fit without "…".
-const SHORT=[[/Time expired\. /g,'Time up · '],[/Cue ball foul/g,'Scratch'],[/Wrong ball hit first/g,'Wrong ball first'],[/No object ball hit/g,'Missed'],[/Lowest ball must be hit first/g,'Hit the lowest ball first'],[/No rail reached after contact|No rail after contact/g,'No rail'],[/Illegal break: four object balls must reach cushions|Break must reach four rails or pot/g,'Illegal break'],[/Cue ball beyond the break line/g,'Behind the line'],[/'s turn — ball in hand/g,' · ball in hand'],[/Your turn — ball in hand/g,'Your shot · ball in hand'],[/ — ball in hand/g,' · ball in hand'],[/ · ball in hand · ball in hand/g,' · ball in hand'],[/\. (?=\S)/g,' · '],[/\.$/,'']];
-const shortText=s=>{let t=String(s??'');for(const [a,b] of SHORT)t=t.replace(a,b);return t;};
+const SHORT=[[/Time expired\. /g,'Time up · '],[/Cue ball foul/g,'Scratch'],[/Wrong ball hit first/g,'Wrong ball first'],[/No object ball hit/g,'Missed'],[/Lowest ball must be hit first/g,'Wrong ball first'],[/No rail reached after contact|No rail after contact/g,'No rail'],[/Illegal break: four object balls must reach cushions|Break must reach four rails or pot/g,'Illegal break'],[/Cue ball beyond the break line/g,'Past the break line'],[/'s turn — ball in hand/g,' · ball in hand'],[/Your turn — ball in hand/g,'Your shot · ball in hand'],[/ — ball in hand/g,' · ball in hand'],[/ · ball in hand · ball in hand/g,' · ball in hand'],[/\. (?=\S)/g,' · '],[/\.$/,''],[/'s turn · ball in hand/g,' · ball in hand'],[/Time up · (Missed|No ball on hit)/g,'Time up'],[/Your turn · ball in hand/g,'Your shot · ball in hand'],[/ · (?!Your shot)([^·]+) · ball in hand behind the line/g,' · $1 · ball in hand'],[/(\d+) points to (.+?) · \2's turn/g,'$1 points to $2 · their turn'],[/Snookered behind nominated free ball/g,'Snookered by the free ball'],[/Multiple colours potted/g,'Two colours potted'],[/Cue ball outside the D/g,'White outside the D']];
+// A long player name (over 10 letters) is shown by its first word in the header (the full name is on the player
+// card beside it), so foul messages stay readable in the narrow header.
+const headerName=n=>{const f=String(n).trim().split(/\s+/)[0];return f.length>10?f.slice(0,9)+'…':f;};
+const shortText=s=>{let t=String(s??'');for(const [a,b] of SHORT)t=t.replace(a,b);for(const n of [match?.opponentName,match?.playerAName])if(n&&n.length>10)t=t.split(n).join(headerName(n));return t;};
 const toast=s=>$('toast').textContent=(match&&s===match.message)||/^(Target: .*pull to)/.test(s)?'':shortText(s);
 function active(){return objects.filter(b=>b.active!==false);}
 function current(){return {cue:{...cue},objects:structuredClone(objects),angle,power,top,side,game:gameType};}
@@ -149,7 +152,9 @@ function draw(){const q=renderQuality(),cw=Math.round(1040*q);if(canvas.width!==
  // The cue's aim level limits how far the guide reaches; beyond it there is
  // no ghost ball or object/cue-ball lines.
  const lvl=aimLevel(),reach=AIM_REACH[lvl],dist=Math.hypot(end.x-cue.x,end.y-cue.y),short=dist>reach,tip=short?{x:cue.x+(end.x-cue.x)*reach/dist,y:cue.y+(end.y-cue.y)*reach/dist}:end;
- line(xy(cue.x,cue.y),xy(tip.x,tip.y),illegal&&!short?'#ff3b3b':'#f2f8fbbb',illegal&&!short?4.5:3.4);
+ {const col=illegal&&!short?'#ff3b3b':'#f2f8fbbb',lw=illegal&&!short?4.5:3.4;
+ // A white on the rail running into the cushion and on to the ball: the aim line shows that route.
+ if(end.via&&!short){line(xy(cue.x,cue.y),xy(...end.via),col,lw);line(xy(...end.via),xy(tip.x,tip.y),col,lw);}else line(xy(cue.x,cue.y),xy(tip.x,tip.y),col,lw);}
  if(!short){ctx.lineWidth=illegal?4.2:2.8;circle(...xy(end.x,end.y),R*S,null,illegal?'#ff3b3b':'#edf7ff99');}
  if(short){}else if(illegal){
  circle(...xy(end.hit.x,end.hit.y),R*S+5,null,'#ff3b3b');
@@ -158,9 +163,9 @@ function draw(){const q=renderQuality(),cw=Math.round(1040*q);if(canvas.width!==
  }else if(end.hit){const scale=guideScale()*(mediumBoard()?.65:1),g=objectGuideLine(prediction,end.hit,end,OBJECT_LINE[lvl]*scale,angle);
  if(g.points.length>1){ctx.lineCap=ctx.lineJoin='round';ctx.strokeStyle='#fff0cf';ctx.lineWidth=3.1;ctx.beginPath();g.points.forEach((q,k)=>k?ctx.lineTo(...xy(...q)):ctx.moveTo(...xy(...q)));ctx.stroke();}
  // The white's own line after the impact; hidden when it just follows on along the aim line.
- const w=cueDeflectionLine(prediction,end,end.hit,angle,DEFLECT_LINE[lvl]*scale);if(w){const ux=w[1][0]-w[0][0],uy=w[1][1]-w[0][1],ul=Math.hypot(ux,uy),a=angle*Math.PI/180;if((ux*Math.cos(a)+uy*Math.sin(a))/ul<Math.cos(5*Math.PI/180))line(xy(...w[0]),xy(...w[1]),'#e3f2ffbb',2.6);}}}
+ const w=cueDeflectionLine(prediction,end,end.hit,angle,DEFLECT_LINE[lvl]*scale);if(w){const ux=w.at(-1)[0]-w.at(-2)[0],uy=w.at(-1)[1]-w.at(-2)[1],ul=Math.hypot(ux,uy)||1,a=angle*Math.PI/180;if(w.length>2||(ux*Math.cos(a)+uy*Math.sin(a))/ul<Math.cos(5*Math.PI/180))for(let i=1;i<w.length;i++)line(xy(...w[i-1]),xy(...w[i]),'#e3f2ffbb',2.6);}}}
 
- if(guide&&prediction){const b=prediction.end[0];if(b.active&&Math.hypot(b.x-cue.x,b.y-cue.y)>2*R){ballDraw({...b,id:0},true);ctx.fillStyle='#d5e8f6';ctx.font='11px system-ui';ctx.textAlign='center';}else if(!b.active){ctx.fillStyle='#ffb7a6';ctx.font='12px system-ui';ctx.textAlign='center';ctx.fillText('Scratch',...xy(end.x,clamp(end.y+10,8,H-3)));}}
+ if(guide&&prediction){const b=prediction.end[0];if(b.active&&Math.hypot(b.x-cue.x,b.y-cue.y)>2*R){ballDraw({...b,id:0},true);ctx.fillStyle='#d5e8f6';ctx.font='11px system-ui';ctx.textAlign='center';}else if(!b.active){ctx.fillStyle='#ffb7a6';ctx.font='12px system-ui';ctx.textAlign='center';ctx.fillText('Scratch',...xy(clamp(end.x,12,W-12),end.y+10<=H-3?end.y+10:end.y-7));}}
  }
  
  {const r=R*S;for(const b of display??[cue,...objects])if(b.active!==false)paintShadow(ctx,...xy(b.x,b.y),r);}(display??[cue,...objects]).forEach(b=>{ballDraw(b);if(editing&&b.id===selectedBall){ctx.lineWidth=2;circle(...xy(b.x,b.y),R*S+5,null,'#f4d288');}});if(measure&&!bank)drawCoachMarkers();if(bank&&!playing&&!(editing&&drag&&drag!=='aim')&&prediction&&(!duel()||personToPlay()))drawBankPaths();ctx.restore();
@@ -169,13 +174,16 @@ function draw(){const q=renderQuality(),cw=Math.round(1040*q);if(canvas.width!==
  if(move&&!playing){ctx.save();if(match?.placement==='head'){ctx.fillStyle='#ffffff10';ctx.fillRect(OX,OY,W/4*S,H*S);}const [x,y]=xy(cue.x,cue.y);drawHandBadge(x,y);ctx.restore();}
 }
 // Ball in hand after a foul (matches): a hand badge on the white shows it can be dragged.
-function drawHandBadge(x,y){const r=R*S,k=Math.max(r*1.4,12)/10,ux=.74,uy=-.67,gap=r+1+10*k;
- // Local frame: the index finger points along -x, towards the ball; the fist sits behind it.
- ctx.save();ctx.translate(x+ux*gap,y+uy*gap);ctx.rotate(Math.atan2(uy,ux));ctx.scale(k,k);
- const shape=()=>{ctx.beginPath();ctx.roundRect(-10,-2.7,11.5,5.4,2.7);ctx.roundRect(0,-6.2,14,13.4,4.4);ctx.ellipse(5.2,-6.4,4.8,2.2,-.18,0,Math.PI*2);};
- shape();ctx.shadowColor='#000b';ctx.shadowBlur=6;ctx.fillStyle='#ffffff';ctx.fill();ctx.shadowBlur=0;ctx.lineWidth=1.2;ctx.strokeStyle='#22303a';ctx.stroke();
- ctx.beginPath();ctx.roundRect(-9.2,-1.9,10.2,3.8,1.9);ctx.roundRect(.8,-5.4,12.4,11.8,3.8);ctx.fillStyle='#ffffff';ctx.fill();
- ctx.lineWidth=.9;ctx.strokeStyle='#22303a99';for(const fy of [1.2,4.4])line([1.4,fy],[9,fy],'#22303a99',.9);ctx.restore();}
+function drawHandBadge(x,y){const r=R*S;ctx.save();ctx.translate(x,y);ctx.lineJoin=ctx.lineCap='round';
+ const skin='#ffffff',edge='#22303a',stroke=()=>{ctx.fillStyle=skin;ctx.fill();ctx.lineWidth=Math.max(1,r*.09);ctx.strokeStyle=edge;ctx.stroke();};
+ ctx.shadowColor='#0009';ctx.shadowBlur=r*.5;
+ // Wrist, then the cupped palm under the ball.
+ ctx.beginPath();ctx.moveTo(-r*.55,r*1.35);ctx.lineTo(-r*.35,r*2.35);ctx.lineTo(r*.75,r*2.35);ctx.lineTo(r*.7,r*1.3);ctx.closePath();stroke();
+ ctx.beginPath();ctx.ellipse(0,r*.55,r*1.32,r*1.05,0,.05*Math.PI,.95*Math.PI);ctx.ellipse(0,r*.42,r*.98,r*.62,0,.92*Math.PI,.08*Math.PI,true);ctx.closePath();ctx.shadowBlur=r*.3;stroke();ctx.shadowBlur=0;
+ // Four fingertips curled round the right side, the thumb up the left side.
+ for(const k of [0,1,2,3]){const a=(62-k*20)*Math.PI/180;ctx.beginPath();ctx.ellipse(Math.cos(a)*r*1.02,Math.sin(a)*r*1.02,r*.3,r*.21,a+Math.PI/2,0,Math.PI*2);stroke();}
+ ctx.beginPath();ctx.ellipse(-r*1.0,r*.18,r*.24,r*.48,-.35,0,Math.PI*2);stroke();
+ ctx.restore();}
 function drawCue(){
  const overlay=$('cueOverlay'),arena=document.querySelector('.arena'),area=document.querySelector('.table-area');
  const dpr=window.devicePixelRatio||1,ow=Math.round(arena.clientWidth*dpr),oh=Math.round(arena.clientHeight*dpr);if(overlay.width!==ow||overlay.height!==oh){overlay.width=ow;overlay.height=oh;}
@@ -188,7 +196,7 @@ function coordinates(e,el){const b=el.getBoundingClientRect(),rot=matchMedia('(o
 function tablePoint(e){const b=canvas.getBoundingClientRect(),rot=matchMedia('(orientation:portrait)').matches;const cw=rot?b.height:b.width,ch=rot?b.width:b.height,scale=Math.min(cw/1040,ch/550);const px=rot?e.clientY-b.top:e.clientX-b.left,py=rot?b.right-e.clientX:e.clientY-b.top;return{x:((px-(cw-1040*scale)/2)/scale-OX)/S,y:((py-(ch-550*scale)/2)/scale-OY)/S};}
 function setSpin(t,s){const length=Math.hypot(t,s),f=length>2?2/length:1;top=Math.round(t*f*100)/100;side=Math.round(s*f*100)/100;schedule();}
 let spinDrag=false;$('spin').onpointerdown=e=>{spinDrag=true;$('spin').setPointerCapture(e.pointerId);spinMove(e);};function spinMove(e){if(!spinDrag||inputBlocked())return;const p=coordinates(e,$('spin'));setSpin((130-p.y)/(260*.42)*R,(p.x-130)/(260*.42)*R);}$('spin').onpointermove=spinMove;$('spin').onpointerup=$('spin').onpointercancel=()=>spinDrag=false;
-canvas.onpointerdown=e=>{if(inputBlocked()||charging)return;const p=tablePoint(e);if(measure&&!editing&&!move&&(!duel()||!inputBlocked())){const chosen=active().find(b=>Math.hypot(p.x-b.x,p.y-b.y)<R*2);if(chosen){$('coachBall').value=chosen.id;toast('');pickingCoach=false;if(tcpReview?.id!==chosen.id)tcpDefault(chosen);$('measurePanel').hidden=false;refreshCoach();placeSpinPanel($('measurePanel'));draw();return;}}if(bank&&!move){const pocket=pockets.findIndex(([x,y])=>Math.hypot(p.x-x,p.y-y)<12);if(pocket!==-1){$('bankPocket').value=pocket;bankSelectionChanged();return;}}if(bank&&!editing&&!move){const chosen=active().find(b=>Math.hypot(p.x-b.x,p.y-b.y)<R*1.8);if(chosen){$('bankBall').value=chosen.id;bankSelectionChanged();return;}}if(p.x<0||p.x>W||p.y<0||p.y>H)return;
+canvas.onpointerdown=e=>{if(inputBlocked()||charging)return;const p=tablePoint(e);if(measure&&!editing&&!move&&(!duel()||!inputBlocked())){const chosen=active().find(b=>Math.hypot(p.x-b.x,p.y-b.y)<R*2);if(chosen){$('coachBall').value=chosen.id;toast('');pickingCoach=false;if(tcpReview?.id!==chosen.id)tcpDefault(chosen);$('measurePanel').hidden=false;refreshCoach();placeSpinPanel($('measurePanel'));draw();return;}}if(p.x<0||p.x>W||p.y<0||p.y>H)return;
  if(editing){drag=[cue,...active()].find(b=>Math.hypot(p.x-b.x,p.y-b.y)<Math.max(10,R*1.8));selectedBall=drag?.id??null;$('removeBall').disabled=!selectedBall;if(!drag){drag='aim';aimStart=p;aimInitial=angle;}}
  else if(move){drag=Math.hypot(p.x-cue.x,p.y-cue.y)<12?cue:'aim';if(drag==='aim'){aimStart=p;aimInitial=angle;}}
  else{drag=!duel()?[cue,...active()].find(b=>Math.hypot(p.x-b.x,p.y-b.y)<R*1.6):null;if(!drag){drag='aim';aimStart=p;aimInitial=angle;}}
@@ -237,7 +245,7 @@ function tcpVerdict(state,b,user,pocket){const c=tcpCorrect(state,b,pocket);if(!
 // Called at the strike and when the balls stop.
 function tcpShotStart(cpu){tcpPending=null;if(!cpu&&tcpAim&&Math.abs(wrapAngle(angle-tcpAim.aim))<.001)tcpPending={...tcpAim,state:current()};tcpAim=null;tcpReview=null;}
 function tcpShotDone(events){const p=tcpPending;tcpPending=null;if(!p)return;if(events.some(e=>e.type==='pot'&&e.ball===p.id))return;const b=p.state.objects.find(o=>o.id===p.id);if(!b)return;const v=tcpVerdict(p.state,b,p.userAngle,p.pocket);
- if(!duel()){tcpReview={id:p.id,user:p.userAngle,pocket:p.pocket,...v,useGreen:v.correct!=null};setTimeout(()=>toast('Missed. Tap ↶ to replay and see the contact that pots.'),1400);}
+ if(!duel()){tcpReview={id:p.id,user:p.userAngle,pocket:p.pocket,...v,useGreen:v.correct!=null};setTimeout(()=>toast('Missed · Tap ↶ to see the contact that pots.'),1400);}
  else setTimeout(()=>toast('TCP: '+(v.correct==null?v.text:v.text.split(' · ')[0])),1400);}
 function refreshCoach(){
  const b=coachBall(),c=$('contactBall').getContext('2d'),sig=$('coachResult');c.clearRect(0,0,260,260);
@@ -256,8 +264,8 @@ function refreshCoach(){
 function drawCoachMarkers(){const b=coachBall();if(!b)return;const rev=tcpReview&&tcpReview.id===b.id?tcpReview:null,dot=(a,col,ghost)=>{const ux=Math.cos(a),uy=Math.sin(a);if(ghost)circle(...xy(b.x+2*R*ux,b.y+2*R*uy),R*S,null,col+'aa');circle(...xy(b.x+R*ux,b.y+R*uy),6.5,col,'#ffffff');};ctx.lineWidth=2;if(rev&&rev.correct!=null){circle(...xy(...pockets[rev.pocket]),25,null,'#3ddc84');line(xy(b.x,b.y),xy(...pockets[rev.pocket]),'#3ddc8466');dot(rev.correct,'#3ddc84',rev.useGreen);}dot(coachAngle,rev?'#ff5a4f':'#e7c77d',!rev?.useGreen);}
 let contactDrag=false;$('contactBall').onpointerdown=e=>{contactDrag=true;$('contactBall').setPointerCapture(e.pointerId);contactMove(e);};function contactMove(e){if(!contactDrag||!coachBall())return;const p=coordinates(e,$('contactBall'));coachAngle=Math.atan2(p.y-130,p.x-130);if(tcpReview)tcpReview.useGreen=false;refreshCoach();draw();}$('contactBall').onpointermove=contactMove;$('contactBall').onpointerup=$('contactBall').onpointercancel=()=>{contactDrag=false;refreshCoach();draw();};
 $('useContact').onclick=()=>{const b=coachBall();if(!b){toast('Tap a ball on the table first.');return;}const rev=tcpReview&&tcpReview.id===b.id?tcpReview:null;let user=coachAngle,pocket=tcpPocket(b,coachAngle);if(rev?.useGreen){user=rev.correct;pocket=rev.pocket;angle=rev.aim;}else{const plan=contactPlan(cue,b,0,coachAngle);if(!plan?.reachable){toast("White can't reach that side.");return;}angle=plan.aim;}tcpAim={aim:angle,id:b.id,userAngle:user,pocket};$('measurePanel').hidden=true;preview();toast('Aimed at your contact point. Pull and shoot.');};
-function enterCreator(){editing=true;move=false;measure=false;setBank(false,false);$('measure').setAttribute('aria-pressed','false');$('measurePanel').hidden=$('spinPanel').hidden=true;$('measure').classList.remove('active');$('move').classList.remove('active');$('creatorTray').hidden=false;document.body.classList.add('editing');$('mode').textContent='CLEAR TABLE';$('shoot').disabled=false;$('addNumber').replaceChildren(...Array.from({length:gameType==='snooker'?21:15},(_,i)=>new Option('Ball '+(i+1),i+1)));refreshBallPalette();toast('Tap a ball to add it, drag to place. Shoot whenever you like.');draw();}
-function leaveCreator(){editing=false;selectedBall=null;$('creatorTray').hidden=true;document.body.classList.remove('editing');$('shoot').disabled=false;total=active().length;shots=0;undo=null;$('mode').textContent=gameNames[gameType].toUpperCase()+' PRACTICE';populateCoach();preview();}
+function enterCreator(){editing=true;move=false;measure=false;setBank(false,false);$('measure').setAttribute('aria-pressed','false');$('measurePanel').hidden=$('spinPanel').hidden=true;$('measure').classList.remove('active');$('move').classList.remove('active');$('creatorTray').hidden=false;document.body.classList.add('editing');$('mode').textContent='CLEAR TABLE';$('shoot').disabled=false;$('addNumber').replaceChildren(...Array.from({length:gameType==='snooker'?21:15},(_,i)=>new Option('Ball '+(i+1),i+1)));refreshBallPalette();toast('Tap a ball to add it, drag to place, then shoot.');draw();}
+function leaveCreator(){toast('');editing=false;selectedBall=null;$('creatorTray').hidden=true;document.body.classList.remove('editing');$('shoot').disabled=false;total=active().length;shots=0;undo=null;$('mode').textContent=gameNames[gameType].toUpperCase()+' PRACTICE';populateCoach();preview();}
 
 $('addBall').onclick=()=>{const id=+$('addNumber').value;if(active().some(b=>b.id===id)){toast('That ball is already on the table.');return;}let spot;for(let y=20;y<H-10&&!spot;y+=10)for(let x=30;x<W-10;x+=10)if([cue,...active()].every(b=>Math.hypot(b.x-x,b.y-y)>2*R+1)){spot={x,y};break;}if(!spot)return;objects=objects.filter(b=>b.id!==id);objects.push({...spot,id,active:true});selectedBall=id;$('removeBall').disabled=false;total=active().length;populateCoach();refreshBallPalette();preview();};
 $('removeBall').onclick=()=>{if(!selectedBall)return;objects=objects.filter(b=>b.id!==selectedBall);selectedBall=null;$('removeBall').disabled=true;total=active().length;populateCoach();refreshBallPalette();preview();};
@@ -270,7 +278,7 @@ function syncMatch(){
  syncPotRacks();
  document.body.classList.toggle('in-match',duel());
  // In matches the white becomes draggable by itself after a foul (hand badge), so no Ball in hand button.
- $('move').hidden=duel();
+ $('move').hidden=true;
  // One way out of the table: Leave while playing; Menu only once a match has a result.
  $('playMenu').hidden=!(duel()&&match.winner);$('leaveGame').hidden=duel()&&!!match.winner;$('shotClock').hidden=!!match?.watch;$('matchHUD').hidden=!duel();if(duel())for(const player of ['human','cpu']){const row=$(player+'Balls');row.replaceChildren();$(player+'HUD').classList.toggle('active',match.turn===player&&!match.winner);$('shotClock').classList.toggle(player==='human'?'to-left':'to-right',match.turn===player&&!match.winner);if(match.game==='snooker'){const text=document.createElement('small');text.textContent=match.scores[player]+' points';row.append(text);}else if(match.game==='nine'){const left=objects.filter(b=>b.active!==false).map(b=>b.id).sort((a,b)=>a-b);left.forEach((id,i)=>{const ball=document.createElement('span');ball.className='hud-ball ball3d'+(i===0?' on':'');ball.style.backgroundImage=`url(${ballIconURL(id,ballStyle(),16)})`;ball.title=i===0?'Ball on: '+id:'Ball '+id;row.append(ball);});}else if(!match.groups){const text=document.createElement('small');text.textContent='Open table';row.append(text);}else for(const id of legalTargets(match,objects,player)){const ball=document.createElement('span');ball.className='hud-ball ball3d';ball.style.backgroundImage=`url(${ballIconURL(id,ballStyle(),16)})`;ball.title='Ball '+id;row.append(ball);}}
  $('pushOut').hidden=!(duel()&&match?.game==='nine'&&match.pushOutAvailable&&personToPlay());$('pushOut').classList.toggle('active',!!match?.pushOut);$('nominate').hidden=!(match?.game==='snooker'&&personToPlay()&&(match.phase==='colour'||match.freeBallAvailable));document.querySelector('.logo small').textContent=duel()?'1 ON 1':'PRACTICE';
@@ -291,9 +299,9 @@ function safeSpot(x=55,y=H/2){if(active().every(b=>Math.hypot(b.x-x,b.y-y)>2*R+1
 function runPlanner(data,onDone){
  cancelPlanning();const token=job;thinking=true;setLocked(true);draw();if(data.kind==='cpu'&&match&&match.difficulty!=='hard'&&!match.watch)cpuLook(token); // a professional knows its next ball: no looking around
  try{planner=new Worker(new URL('./ai-worker.mjs',import.meta.url),{type:'module'});
- planner.onmessage=({data})=>{if(token!==job)return;if(data.progress){if(!match)$('bankResult').textContent=`Testing ${data.progress} shots…`;return;}planner.terminate();planner=null;thinking=false;setLocked(false);if(data.error){toast('Opponent could not plan a shot. Start a new game from Play.');$('bankResult').textContent='Planner unavailable. You can still inspect the live bank path.';return;}onDone(data.result);};
- planner.onerror=()=>{if(token!==job)return;cancelPlanning();setLocked(false);toast('Opponent unavailable. Start a new game from Play.');};planner.postMessage(data);
- }catch{cancelPlanning();setLocked(false);toast('Opponent unavailable on this device.');}
+ planner.onmessage=({data})=>{if(token!==job)return;if(data.progress){if(!match)$('bankResult').textContent=`Testing ${data.progress} shots…`;return;}planner.terminate();planner=null;thinking=false;setLocked(false);if(data.error){toast("The computer couldn't plan a shot. Start a new game.");$('bankResult').textContent='Planner unavailable. You can still inspect the live bank path.';return;}onDone(data.result);};
+ planner.onerror=()=>{if(token!==job)return;cancelPlanning();setLocked(false);toast('The computer could not start. Start a new game.');};planner.postMessage(data);
+ }catch{cancelPlanning();setLocked(false);toast('The computer could not start on this device.');}
 }
 // The computer's cue moves live, like a player's: while it plans it looks
 // over balls it could play; then it turns onto its line, makes a small
@@ -389,7 +397,7 @@ const bankAllowed=()=>featureAllowed('bank');
 $('closeBankUnlock').onclick=()=>$('bankUnlockDialog').close();
 
 $('bankAd').onclick=()=>rewardedAd(()=>{const k=unlockKind;feature[k].passes+=2;saveFeature(k);wallet.lastAdAt=Date.now();saveWallet();$('bankUnlockDialog').close();toast(`${FEATURES[k].title} unlocked for your next 2 games or practice sessions.`);setTimeout(()=>{const b=$(k==='bank'?'bank':'measure');if(!b.classList.contains('active'))b.click();},60);},$('bankUnlockNote'));
-$('bank').onclick=()=>{if(!bank&&!bankAllowed()&&!match?.watch){openUnlock('bank');return;}if(inputBlocked())return;if(!bank&&!$('bankBall').value){const hit=aimHit().hit;if(hit)$('bankBall').value=hit.id;}setBank(!bank);toast(bank?'Bank guide on. Tap a pocket to target it.':'Bank guide off.');};
+$('bank').onclick=()=>{if(!bank&&!bankAllowed()&&!match?.watch){openUnlock('bank');return;}if(inputBlocked())return;if(!bank&&!$('bankBall').value){const hit=aimHit().hit;if(hit)$('bankBall').value=hit.id;}setBank(!bank);toast(bank?'Bank guide on.':'Bank guide off.');};
 $('openBank').onclick=()=>{$('bankPanel').hidden=!$('bankPanel').hidden;$('spinPanel').hidden=$('measurePanel').hidden=true;populateCoach();};
 $('closeBank').onclick=()=>$('bankPanel').hidden=true;
 function syncBankTarget(){const ball=+$('bankBall').value,pocket=+$('bankPocket').value;const outcome=bankOutcome(prediction,ball,pocket,$('bankRail').value);$('bankTargetStatus').textContent=objects?.some(b=>b.id===ball&&b.active===false)?`Ball ${ball} potted · Select another ball`:ball?`Ball ${ball} → ${pocketNames[pocket]} · ${outcome.message}`:'Aim at a ball, then tap a pocket';$('bankTargetStatus').dataset.success=outcome.success;}
@@ -398,18 +406,70 @@ for(const id of ['bankBall','bankPocket','bankRail'])$(id).onchange=bankSelectio
 $('findBank').onclick=()=>{if(inputBlocked())return;const ball=+$('bankBall').value,pocket=+$('bankPocket').value;if(!ball){$('bankResult').textContent='Select any object ball first.';return;}runPlanner({kind:'bank',state:current(),ball,pocket,rail:$('bankRail').value},shot=>{if(ball!==+$('bankBall').value||pocket!==+$('bankPocket').value)return;if(!shot?.success){$('bankResult').textContent=`No bank found to ${pocketNames[pocket]}. Move a ball, choose a different rail, or adjust spin.`;return;}({angle,power,top,side}=shot);preview();$('bankResult').textContent=`Bank found to ${pocketNames[pocket]} via ${shot.rail} rail · ${power}% power. Close this panel to see the path, then pull and release at this percentage.`;toast(`Target: ${pocketNames[pocket]} · pull to ${power}% and release`);});};
 // The ball's predicted bank as straight lines: where it is struck, where it meets each cushion, where it ends.
 function straightBankPath(id){return bankLine(prediction,id);}
+// ---- Suggested bank, checked by the physics ----
+// The mirror method is ideal geometry; real cushions change the angle with speed and spin. So the suggestion is
+// tested: find the aim at which the simulated ball really comes off that cushion into that pocket (where the
+// line it leaves the cushion on misses the pocket by zero, then a full simulation must pot it). Runs a few
+// simulations per frame once the stick has stopped, cached until the table, power or spin change.
+let bankCheck={key:null,state:'idle',result:null,job:0};const bankCache=new Map();let bankTable='';
+function bankKey(id,pocket,rail){const r=v=>Math.round(v*20)/20;return [id,pocket,rail,r(cue.x),r(cue.y),...active().map(b=>b.id+':'+r(b.x)+','+r(b.y)),Math.round(power),r(top),r(side),gameType].join('|');}
+function bankVerdict(id,pocket,rail){const key=bankKey(id,pocket,rail),tbl=key.split('|').slice(3).join('|');if(tbl!==bankTable){bankTable=tbl;bankCache.clear();}
+ if(bankCache.has(key))return bankCache.get(key);if(bankCheck.key===key)return undefined;if(bankCheck.state==='waiting'||bankCheck.state==='running'){if(bankCheck.key&&bankCheck.key.split('|').slice(3).join('|')===tbl)return undefined;}
+ bankCheck={key,state:'waiting',result:null,job:bankCheck.job+1};const job=bankCheck.job;
+ setTimeout(()=>{if(bankCheck.job!==job)return;runBankCheck(id,pocket,rail,job,power,[45,65,85].filter(v=>v>power+4));},180);return undefined;}
+function runBankCheck(id,pocket,rail,job,pw=power,more=[]){ // tries the current power first, then harder ones
+ bankCheck.state='running';const ball=active().find(b=>b.id===id),q=pockets[pocket],done0=()=>{bankCheck.state='done';bankCheck.result=false;bankCache.set(bankCheck.key,false);draw();};if(!ball)return done0();
+ const g=mirrorBank(ball,{x:q[0],y:q[1]},rail,W,H,R);if(!g)return done0();
+ // Searched over the direction the object ball leaves in (near the ball, a hair of cue angle swings that a lot):
+ // for each direction, aim at its ghost ball.
+ const phi0=Math.atan2(g.hit.y-ball.y,g.hit.x-ball.x),st={...current(),power:pw},aimFor=f=>{const gx=ball.x-Math.cos(f)*2*R,gy=ball.y-Math.sin(f)*2*R;return Math.atan2(gy-cue.y,gx-cue.x)*180/Math.PI;};
+ const sideOf=e=>Math.abs(e.nx)>Math.abs(e.ny)?(e.nx>0?'left':'right'):(e.ny>0?'top':'bottom');
+ // Signed miss of the pocket by the line the ball leaves the cushion on (NaN: wrong ball, wrong cushion, no bank).
+ const miss=dphi=>{const r=simulate({...st,angle:aimFor(phi0+dphi*Math.PI/180),record:false}),c=r.events.find(e=>e.type==='contact'&&e.balls.includes(0));if(!c||!c.balls.includes(id))return NaN;
+  const e=r.events.find(e=>(e.type==='rail'&&e.ball===id||e.type==='contact'&&e.balls.includes(id)&&e!==c)&&e.t>c.t);if(!e||e.type!=='rail'||e.jaw||sideOf(e)!==rail)return NaN;const v=Math.hypot(e.vx,e.vy);if(v<1e-6)return NaN;
+  const ux=e.vx/v,uy=e.vy/v;if((q[0]-e.bx)*ux+(q[1]-e.by)*uy<=0)return NaN;return (q[0]-e.bx)*uy-(q[1]-e.by)*ux;};
+ const steps=[];for(let d=-8;d<=8.001;d+=1)steps.push(d);const vals=[];let phase='scan',lo=null,hi=null,flo=NaN,iter=0;
+ const finish=res=>{if(bankCheck.job!==job)return;if(!res&&more.length)return runBankCheck(id,pocket,rail,job,more[0],more.slice(1));bankCheck.state='done';bankCheck.result=res&&{...res,power:pw,now:pw===power};bankCache.set(bankCheck.key,bankCheck.result);draw();};
+ const tick=()=>{if(bankCheck.job!==job)return;
+  for(let n=0;n<4;n++){
+   if(phase==='scan'){const d=steps[vals.length];vals.push([d,miss(d)]);if(vals.length===steps.length){let best=null;for(let k=1;k<vals.length;k++){const [d0,f0]=vals[k-1],[d1,f1]=vals[k];if(isFinite(f0)&&isFinite(f1)&&Math.sign(f0)!==Math.sign(f1)){const m=Math.min(Math.abs(d0),Math.abs(d1));if(!best||m<best.m)best={m,d0,d1,f0};}}
+     if(!best)return finish(false);lo=best.d0;hi=best.d1;flo=best.f0;phase='bisect';}}
+   else if(phase==='bisect'){const mid=(lo+hi)/2,fm=miss(mid);if(!isFinite(fm))return finish(false);if(Math.sign(fm)===Math.sign(flo)){lo=mid;flo=fm;}else hi=mid;if(++iter>=14)phase='confirm';}
+   else{const angle=aimFor(phi0+(lo+hi)/2*Math.PI/180),r=simulate({...st,angle,record:false}),pot=r.events.find(e=>e.type==='pot'&&e.ball===id),first=r.events.find(e=>e.type==='rail'&&e.ball===id);
+    if(!pot||pot.pocket!==pocket||!first||first.t>pot.t)return finish(false);
+    const end=aimHitAt(cue,angle,active(),null);return finish({angle,ghost:[end.x,end.y],rail:[first.bx,first.by]});}}
+  setTimeout(tick,0);};
+ tick();}
+function bestBank(ball,ghost){const others=active().filter(b=>b!==ball),clear=(a,b,skip=[])=>others.every(o=>skip.includes(o)||segPointDist([o.x,o.y],a,b)>2*R-.05);
+ const cur=[ball.x-ghost.x,ball.y-ghost.y],cl=Math.hypot(...cur)||1;let best=null;
+ for(let k=0;k<pockets.length;k++)for(const rail of ['top','bottom','left','right']){const q=pockets[k],g=mirrorBank(ball,{x:q[0],y:q[1]},rail,W,H,R);if(!g)continue;
+  if(pockets.some(([x,y])=>Math.hypot(x-g.hit.x,y-g.hit.y)<3.2*R))continue;
+  const L=g.firstDistance,d=[(g.hit.x-ball.x)/L,(g.hit.y-ball.y)/L],gh=[ball.x-d[0]*2*R,ball.y-d[1]*2*R];
+  if(gh[0]<R||gh[0]>W-R||gh[1]<R||gh[1]>H-R)continue;const wv=[gh[0]-cue.x,gh[1]-cue.y],wl=Math.hypot(...wv);if(wl<1e-6)continue;
+  const cut=Math.acos(Math.max(-1,Math.min(1,(wv[0]*d[0]+wv[1]*d[1])/wl)))*180/Math.PI;if(cut>75)continue;
+  if(!clear([cue.x,cue.y],gh)||!clear([ball.x,ball.y],[g.hit.x,g.hit.y])||!clear([g.hit.x,g.hit.y],q))continue;
+  const off=Math.acos(Math.max(-1,Math.min(1,(cur[0]*d[0]+cur[1]*d[1])/cl)))*180/Math.PI,score=off+(g.firstDistance+g.secondDistance)/60;
+  (best??=[]).push({pocket:k,rail,score});}
+ return best?best.sort((p,q)=>p.score-q.score).slice(0,4):null;}
+const segPointDist=(p,a,b)=>{const vx=b[0]-a[0],vy=b[1]-a[1],L2=vx*vx+vy*vy||1e-12,t=Math.max(0,Math.min(1,((p[0]-a[0])*vx+(p[1]-a[1])*vy)/L2));return Math.hypot(p[0]-a[0]-vx*t,p[1]-a[1]-vy*t);};
 function drawBankPaths(){
- let target=+$('bankBall').value;const pocket=+$('bankPocket').value,p=pockets[pocket],hit=aimHit();
- const illegal=match&&!match.pushOut&&hit.hit&&!legalTargets(match,objects).includes(hit.hit.id);
- // No bank ball chosen yet (or it was potted/removed): use the aimed ball, or the only ball on the table.
- if(!active().some(b=>b.id===target)){const pick=hit.hit&&!illegal?hit.hit:active().length===1?active()[0]:null;if(pick){populateCoach();$('bankBall').value=pick.id;target=pick.id;}}
- const outcome=bankOutcome(prediction,target,pocket,$('bankRail').value);
- ctx.save();ctx.lineWidth=2.8;circle(...xy(...p),R*S*2.0,null,outcome.success?'#7af1ad':'#73dfff');
- if(hit.hit&&!illegal){
-  const path=straightBankPath(hit.hit.id);ctx.lineCap=ctx.lineJoin='round';ctx.strokeStyle=outcome.success?'#ffffffe6':'#ffffffb3';ctx.lineWidth=2.4;
-  if(path.length>1){ctx.beginPath();path.forEach((pt,i)=>i?ctx.lineTo(...xy(...pt)):ctx.moveTo(...xy(...pt)));ctx.stroke();}
- }
- drawBankMath(target,pocket);$('bankRouteHint').textContent=illegal?'Wrong ball first':outcome.success?'Bank is on target':'Adjust aim and power';ctx.restore();
+ const hit=aimHit(),illegal=match&&!match.pushOut&&hit.hit&&!legalTargets(match,objects).includes(hit.hit.id);
+ if(!hit.hit||illegal){$('bankRouteHint').textContent=illegal?'Wrong ball first':'';return;}
+ // No pocket to choose: the guide shows where the aimed ball really goes off the cushions.
+ const id=hit.hit.id;if(+$('bankBall').value!==id){populateCoach();$('bankBall').value=id;}
+ const path=straightBankPath(id),pot=prediction?.events.find(e=>e.type==='pot'&&e.ball===id),banked=!!pot&&prediction.events.some(e=>e.type==='rail'&&e.ball===id&&e.t<pot.t);
+ ctx.save();ctx.lineCap=ctx.lineJoin='round';ctx.strokeStyle=banked?'#ffffffe6':'#ffffffb3';ctx.lineWidth=2.4;
+ if(path.length>1){ctx.beginPath();path.forEach((pt,i)=>i?ctx.lineTo(...xy(...pt)):ctx.moveTo(...xy(...pt)));ctx.stroke();}
+ // The pocket a bank really drops in lights up.
+ if(banked){ctx.lineWidth=2.8;circle(...xy(...pockets[pot.pocket]),R*S*2.0,null,'#7af1ad');}
+ // Practice lesson: the pocket the bank drops in, else the pocket nearest where the bank line ends.
+ // Not going in: the bank the player is going for. Every one-cushion bank (each pocket off each cushion) that
+ // can really be played: a cut of at most 75 degrees, no ball in the way of the white or the bank route, a rail
+ // point clear of the pocket mouths. Of those, the one whose object-ball direction is closest to where the
+ // current aim sends the ball (shorter routes win ties), so the suggestion follows the stick.
+ let pocket=banked?pot.pocket:null,railSide=null;if(pocket===null){const list=bestBank(hit.hit,hit)||[];let pick=null;for(const c of list){const v=bankVerdict(id,c.pocket,c.rail);pick=c;if(v!==false)break;}if(pick){pocket=pick.pocket;railSide=pick.rail;}}
+ if(pocket!==null){$('bankPocket').value=pocket;drawBankMath(id,pocket,railSide);}
+ $('bankRouteHint').textContent=banked?'Bank goes in':'';ctx.restore();
 }
 
 $('settingsButton').onclick=()=>$('settingsDialog').showModal();$('closeSettings').onclick=()=>$('settingsDialog').close();
@@ -418,9 +478,9 @@ let tutorialUrl=null,tutorialLoad=0;
 for(const button of document.querySelectorAll('[data-video]'))button.onclick=async()=>{
  const token=++tutorialLoad;$('settingsDialog').close();$('videoTitle').textContent=button.querySelector('b').textContent;$('videoStatus').textContent='Loading tutorial…';$('videoDialog').showModal();
  try{const response=await fetch('tutorials/'+button.dataset.video+'.mp4');if(!response.ok)throw Error('Video unavailable');const blob=await response.blob();if(token!==tutorialLoad)return;tutorialUrl=URL.createObjectURL(blob);$('tutorialVideo').src=tutorialUrl;$('videoStatus').textContent='';$('tutorialVideo').play().catch(()=>{$('videoStatus').textContent='Tap play to watch.';});}
- catch{if(token===tutorialLoad)$('videoStatus').textContent='Tutorial unavailable. Please reinstall the complete app package.';}
+ catch{if(token===tutorialLoad)$('videoStatus').textContent='The guide video could not load. Reinstall Cue Lab and try again.';}
 };
-$('closeVideo').onclick=()=>$('videoDialog').close();$('videoDialog').addEventListener('close',()=>{tutorialLoad++;$('tutorialVideo').pause();$('tutorialVideo').removeAttribute('src');$('tutorialVideo').load();if(tutorialUrl){URL.revokeObjectURL(tutorialUrl);tutorialUrl=null;}});$('tutorialVideo').onerror=()=>{$('videoStatus').textContent='Tutorial unavailable. Please reinstall the complete app package.';};
+$('closeVideo').onclick=()=>$('videoDialog').close();$('videoDialog').addEventListener('close',()=>{tutorialLoad++;$('tutorialVideo').pause();$('tutorialVideo').removeAttribute('src');$('tutorialVideo').load();if(tutorialUrl){URL.revokeObjectURL(tutorialUrl);tutorialUrl=null;}});$('tutorialVideo').onerror=()=>{$('videoStatus').textContent='The guide video could not load. Reinstall Cue Lab and try again.';};
 initSound($('sound'),$('vibrateToggle'));
 
 
@@ -524,9 +584,11 @@ function bankLessonRail(ball,pocket,id){let rail=$('bankRail').value;if(rail!=='
 // Practice only: how the bank is worked out, drawn in soft white under the live guide.
 // Mirror the pocket behind the cushion, aim the object ball straight at that mirror
 // pocket, and the point where the line crosses the cushion is where to send it.
-function drawBankLesson(id,pocket){
- const ball=active().find(b=>b.id===id);if(!ball||playing)return;const rail=bankLessonRail(ball,pocket,id),p=pockets[pocket],g=mirrorBank(ball,{x:p[0],y:p[1]},rail,W,H,R);if(!g)return;
- const soft='#ffffffb3',faint='#ffffff66',horizontal=rail==='top'||rail==='bottom';
+function drawBankLesson(id,pocket,railSide=null){
+ const ball=active().find(b=>b.id===id);if(!ball||playing)return;const rail=railSide||bankLessonRail(ball,pocket,id),p=pockets[pocket],g=mirrorBank(ball,{x:p[0],y:p[1]},rail,W,H,R);if(!g)return;
+ // The physics check: true route (green), not possible at this power (faded), or still checking (white).
+ const verdict=bankVerdict(id,pocket,rail),ok=!!verdict,no=verdict===false,now=ok&&verdict.now,col=now?'#7af1ad':'#f2c46b';
+ const soft=ok?col+'cc':no?'#ffffff55':'#ffffffb3',faint=no?'#ffffff33':'#ffffff66',horizontal=rail==='top'||rail==='bottom';
  const label=(text,x,y,align='center')=>{ctx.save();ctx.font='600 11px system-ui,sans-serif';ctx.textAlign=align;ctx.textBaseline='middle';ctx.lineWidth=3;ctx.strokeStyle='#0b1a14cc';ctx.strokeText(text,x,y);ctx.fillStyle='#ffffffe6';ctx.fillText(text,x,y);ctx.restore();};
  ctx.save();ctx.lineCap='round';
  // 1. Mirror line: object ball -> mirror pocket behind the cushion.
@@ -539,16 +601,17 @@ function drawBankLesson(id,pocket){
  const footA=horizontal?{x:ball.x,y:g.hit.y}:{x:g.hit.x,y:ball.y},footB=horizontal?{x:p[0],y:g.hit.y}:{x:g.hit.x,y:p[1]};
  ctx.setLineDash([3,5]);line(xy(ball.x,ball.y),xy(footA.x,footA.y),faint,1.2);line(xy(...p),xy(footB.x,footB.y),faint,1.2);ctx.setLineDash([]);
  // 4. Rail point to aim at.
- const [hx,hy]=xy(g.hit.x,g.hit.y);circle(hx,hy,5,'#ffffff',null);circle(hx,hy,9,null,soft);
+ const rp=ok?{x:verdict.rail[0],y:verdict.rail[1]}:g.hit,[hx,hy]=xy(rp.x,rp.y);circle(hx,hy,5,ok?col:'#ffffff',null);circle(hx,hy,9,null,soft);
  const off=horizontal?(g.hit.y<H/2?16:-16):0,offx=horizontal?0:(g.hit.x<W/2?14:-14);
- label('aim at this rail point · '+g.angle.toFixed(0)+'° in = out',hx+offx,hy+off,horizontal?'center':(g.hit.x<W/2?'left':'right'));
+ label(ok?(now?'rail point · checked: goes in':'goes in at '+Math.round(verdict.power)+'% power'):no?"won't go in, even with more power":'aim at this rail point · '+g.angle.toFixed(0)+'° in = out',hx+offx,hy+off,horizontal?'center':(g.hit.x<W/2?'left':'right'));
  // 5. Ghost ball: where the white must touch the object ball to send it to the rail point.
- const d=Math.hypot(g.hit.x-ball.x,g.hit.y-ball.y),ux=(g.hit.x-ball.x)/d,uy=(g.hit.y-ball.y)/d,ghost={x:ball.x-ux*2*R,y:ball.y-uy*2*R};
+ const d=Math.hypot(g.hit.x-ball.x,g.hit.y-ball.y),ux=(g.hit.x-ball.x)/d,uy=(g.hit.y-ball.y)/d,ghost=ok?{x:verdict.ghost[0],y:verdict.ghost[1]}:{x:ball.x-ux*2*R,y:ball.y-uy*2*R};
  if(ghost.x>=R-.01&&ghost.x<=W-R+.01&&ghost.y>=R-.01&&ghost.y<=H-R+.01){ctx.setLineDash([4,4]);circle(...xy(ghost.x,ghost.y),R*S,null,soft);line(xy(cue.x,cue.y),xy(ghost.x,ghost.y),faint,1.3);ctx.setLineDash([]);
- const [gx,gy]=xy(ghost.x,ghost.y);label('hit here',gx-ux*R*S*2.6,gy-uy*R*S*2.6);}
+ const [gx,gy]=xy(ghost.x,ghost.y);label(ok?'hit here ✓':'hit here',gx-ux*R*S*2.6,gy-uy*R*S*2.6);}
  ctx.restore();
 }
-function drawBankMath(id,pocket){if(duel()){$('bankMathText').textContent='';return;}drawBankLesson(id,pocket);if(!$('bankMath').checked){$('bankMathText').textContent='';return;}const ball=active().find(b=>b.id===id);if(!ball)return;let rail=bankLessonRail(ball,pocket,id);const p=pockets[pocket],g=mirrorBank(ball,{x:p[0],y:p[1]},rail,W,H,R);if(!g){$('bankMathText').textContent='Choose another rail for this construction.';return;}ctx.save();ctx.setLineDash([5,7]);line(xy(ball.x,ball.y),xy(g.hit.x,g.hit.y),'#c5e3ef77',1.2);line(xy(g.hit.x,g.hit.y),xy(...p),'#c5e3ef77',1.2);const horizontal=rail==='top'||rail==='bottom';const footA=horizontal?{x:ball.x,y:g.hit.y}:{x:g.hit.x,y:ball.y},footB=horizontal?{x:p[0],y:g.hit.y}:{x:g.hit.x,y:p[1]};line(xy(ball.x,ball.y),xy(footA.x,footA.y),'#c5e3ef44',.8);line(xy(...p),xy(footB.x,footB.y),'#c5e3ef44',.8);line(xy(g.hit.x-(horizontal?0:10),g.hit.y-(horizontal?10:0)),xy(g.hit.x+(horizontal?0:10),g.hit.y+(horizontal?10:0)),'#c5e3ef77',1);ctx.setLineDash([]);ctx.fillStyle='#d5e7efbb';ctx.font='10px system-ui';ctx.fillText(g.angle.toFixed(1)+'° = '+g.angle.toFixed(1)+'°',...xy(g.hit.x,Math.max(8,Math.min(H-8,g.hit.y))));ctx.restore();$('bankMathText').textContent=`Mirror-pocket construction · ${rail} rail: ${g.angle.toFixed(1)}° in = out, measured from the cushion normal. Rail point ${g.hit.x.toFixed(1)}, ${g.hit.y.toFixed(1)} cm. A midpoint works only when both ends are equally far from the rail. Spin, speed and cushion loss change the actual bank.`;}
+function drawBankMath(id,pocket,railSide=null){drawBankLesson(id,pocket,railSide); // the bank lesson shows in every game with the Bank guide on (Practice, 1 on 1, friends)
+if(!$('bankMath').checked){$('bankMathText').textContent='';return;}const ball=active().find(b=>b.id===id);if(!ball)return;let rail=bankLessonRail(ball,pocket,id);const p=pockets[pocket],g=mirrorBank(ball,{x:p[0],y:p[1]},rail,W,H,R);if(!g){$('bankMathText').textContent='Choose another rail for this construction.';return;}ctx.save();ctx.setLineDash([5,7]);line(xy(ball.x,ball.y),xy(g.hit.x,g.hit.y),'#c5e3ef77',1.2);line(xy(g.hit.x,g.hit.y),xy(...p),'#c5e3ef77',1.2);const horizontal=rail==='top'||rail==='bottom';const footA=horizontal?{x:ball.x,y:g.hit.y}:{x:g.hit.x,y:ball.y},footB=horizontal?{x:p[0],y:g.hit.y}:{x:g.hit.x,y:p[1]};line(xy(ball.x,ball.y),xy(footA.x,footA.y),'#c5e3ef44',.8);line(xy(...p),xy(footB.x,footB.y),'#c5e3ef44',.8);line(xy(g.hit.x-(horizontal?0:10),g.hit.y-(horizontal?10:0)),xy(g.hit.x+(horizontal?0:10),g.hit.y+(horizontal?10:0)),'#c5e3ef77',1);ctx.setLineDash([]);ctx.fillStyle='#d5e7efbb';ctx.font='10px system-ui';ctx.fillText(g.angle.toFixed(1)+'° = '+g.angle.toFixed(1)+'°',...xy(g.hit.x,Math.max(8,Math.min(H-8,g.hit.y))));ctx.restore();$('bankMathText').textContent=`Mirror-pocket construction · ${rail} rail: ${g.angle.toFixed(1)}° in = out, measured from the cushion normal. Rail point ${g.hit.x.toFixed(1)}, ${g.hit.y.toFixed(1)} cm. A midpoint works only when both ends are equally far from the rail. Spin, speed and cushion loss change the actual bank.`;}
 // Cue catalogue: the free cue has the shortest guide; each price step ($1-$5)
 // lengthens it, and the $5 cue has the full guide.
 const cueSkins={oak:{name:'Oak',price:0,aim:0,shaft:['#7a5230','#c99a62','#7a5230'],butt:'#3b2414',ring:'#e6c27a',tip:'#4f9cc4'},carbon:{name:'Carbon',price:1,aim:1,shaft:['#22262b','#4b525a','#22262b'],butt:'#101317',ring:'#e04848',tip:'#5aa6c8'},diamond:{name:'Diamond',price:3,aim:2,shaft:['#9fc6e8','#f4fbff','#9fc6e8'],butt:'#1c2b4a',ring:'#bfe8ff',tip:'#8ad7ff'}};
@@ -571,7 +634,7 @@ function savePurchases(){try{localStorage.setItem('cue-lab-purchases',JSON.strin
 function applyPurchases(ui=true){ownedGrants=store.grantsOf(purchases);wallet.adsRemoved=ownedGrants.has('ads');saveWallet();for(const k of Object.keys(FEATURES)){feature[k].owned=ownedGrants.has(k);saveFeature(k);}if(ui)refreshStoreUI();}
 function proText(){const id=store.proProduct(firstSeen),days=store.launchDaysLeft(firstSeen);return id==='cue_lab_pro_launch'?`Cue Lab Pro · everything · ${priceOf(id)} · launch week, ${days} day${days===1?'':'s'} left`:`Cue Lab Pro · everything · ${priceOf(id)}`;}
 function refreshStoreUI(){syncRemoveAds();if(!cueUsable(cueChoice)){cueChoice='oak';try{localStorage.setItem('cue-lab-cue','oak');}catch{}}syncFeatured();const allPro=['ads','bank','tcp','carbon','diamond'].every(g=>ownedGrants.has(g));for(const b of document.querySelectorAll('.pro-buy')){b.textContent=allPro?'Cue Lab Pro ✓':proText();b.disabled=allPro;}if($('bankUnlockDialog').open)openUnlock(unlockKind);if(!$('mmPageCues').hidden)renderCueShop();syncMenu();$('privacyChoices').hidden=!(typeof window.CueLabNative?.privacyOptionsRequired==='function'&&window.CueLabNative.privacyOptionsRequired());}
-function buy(id,note){purchaseNote=note;if(!Object.hasOwn(store.PRODUCTS,id))return;if(purchases.includes(id)){note.textContent='Already yours. Thank you!';return;}
+function buy(id,note){purchaseNote=note;if(!Object.hasOwn(store.PRODUCTS,id))return;if(purchases.includes(id)){note.textContent='You already own this.';return;}
  if(billingNative()){note.textContent='Opening Google Play…';try{window.CueLabNative.buy(id);}catch{note.textContent='Google Play is not available right now.';}return;}
  if(TEST_BUILD){window.cueLabPurchase({id,state:'ok',message:''});return;}
  note.textContent='Purchases are in the Cue Lab app on Google Play.';}
@@ -674,7 +737,21 @@ $('cueBuyPrice').onclick=()=>{if(store.CUE_PRODUCT[previewCue])buy(store.CUE_PRO
 $('cueTrial').onclick=()=>{const id=previewCue;rewardedAd(()=>{const left=eco.rentCue(wallet,id);saveWallet();cueChoice=id;try{localStorage.setItem('cue-lab-cue',id);}catch{}$('cueBuyDialog').close();syncMenu();renderCueShop();draw();toast(`${cueSkins[id].name} is yours to try for ${left} matches.`);},$('cueBuyNote'));};
 
 $('closeCues').onclick=()=>$('cueDialog').close();
+// Header messages: never cut. When a message needs more than two lines, its text shrinks until it fits.
+function fitHeaderText(){for(const el of [$('matchStatus'),$('toast')]){if(!el)continue;el.style.removeProperty('font-size');if(!el.textContent||!el.clientWidth)continue;let fs=parseFloat(getComputedStyle(el).fontSize)||11;
+ // The room the header bar really shows (its own height less padding), not only the text's own box: two lines
+ // that fit the box but not the bar would lose the tops and bottoms of the letters.
+ const pill=el.closest('.status-pill'),ps=pill&&getComputedStyle(pill),room=pill?pill.clientHeight-parseFloat(ps.paddingTop)-parseFloat(ps.paddingBottom):Infinity;
+ while((el.scrollHeight>Math.min(el.clientHeight,room)+1||el.scrollWidth>el.clientWidth+1)&&fs>7){fs-=.5;el.style.setProperty('font-size',fs+'px','important');}}}
+{const watch=new MutationObserver(()=>requestAnimationFrame(fitHeaderText));for(const id of ['matchStatus','toast'])watch.observe($(id),{childList:true,characterData:true,subtree:true});addEventListener('resize',()=>requestAnimationFrame(fitHeaderText));}
+// Change cue from Settings during any game: the cues you own, have earned or are trying.
+function renderCuePicker(){const list=$('cueList');list.replaceChildren();for(const id of Object.keys(cueSkins)){if(!cueUsable(id))continue;const k=cueSkins[id],b=document.createElement('button');b.type='button';b.className='cue-pick'+(id===cueChoice?' on':'');const n=document.createElement('b');n.textContent=k.name;const s=document.createElement('small');s.textContent=GUIDE_WORD[k.aim]+' object-ball line'+(ownsCue(id)?'':' · trial');b.append(n,s);b.onclick=()=>{cueChoice=id;try{localStorage.setItem('cue-lab-cue',id);}catch{}syncMenu();syncCueSetting();$('cueDialog').close();draw();toast(k.name+' cue in use');};list.append(b);}
+ if(Object.keys(cueSkins).some(id=>!cueUsable(id))){const m=document.createElement('p');m.className='cue-more';m.textContent='More cues are in the Cue Shop on the Home screen.';list.append(m);}}
+function syncCueSetting(){$('settingsCueName').textContent=cueSkin().name;}
+$('settingsCue').onclick=()=>{$('settingsDialog').close();renderCuePicker();$('cueDialog').showModal();};
+$('settingsDialog').addEventListener('toggle',syncCueSetting);syncCueSetting();
 $('playMenu').onclick=showMenu;
+$('move').hidden=true;
 // Starting a game from the menu hides it.
 for(const id of ['playDialog','setups'])$(id).addEventListener('close',()=>{if(!$('mainMenu').hidden&&(document.activeElement?.dataset?.difficulty||document.activeElement?.dataset?.setup))hideMenu();});
 document.querySelectorAll('[data-difficulty],[data-setup]').forEach(b=>b.addEventListener('click',hideMenu));
@@ -709,7 +786,7 @@ function showFriendResult(detail){
  const winner=match.winner==='human'?match.playerAName:match.opponentName;
  eco.finishFriendGame(wallet);saveWallet();pendingAd='match';
  $('matchResult').classList.add('won');$('matchResult').classList.remove('lost');$('resultRibbon').textContent='CONGRATULATIONS';
- $('winnerText').textContent=`${winner} wins the frame!`;$('resultReward').textContent='';$('resultLine').textContent=pick(['What a frame between friends!','Bragging rights earned. Rematch?','Brilliant game, both of you.']);
+ $('winnerText').textContent=`${winner} wins the frame!`;$('resultReward').textContent='';$('resultLine').textContent='';
  $('resultDetail').textContent=detail+(match.game==='snooker'&&match.scores?` · ${match.scores.human} – ${match.scores.cpu}`:'');$('resultTrophy').innerHTML=TROPHY_SVG;
  $('resultAvatar').replaceChildren(($(match.winner==='human'?'humanAvatar':'cpuAvatar').firstElementChild)?.cloneNode(true)||'');
  $('matchResult').showModal();playCelebration();startConfetti();
@@ -719,7 +796,7 @@ function showOnlineResult(detail){
  eco.finishFriendGame(wallet);saveWallet();pendingAd='match';finishOnline();
  $('matchResult').classList.toggle('won',won);$('matchResult').classList.toggle('lost',!won);$('resultRibbon').textContent=won?'CONGRATULATIONS':'FRAME OVER';
  $('winnerText').textContent=won?(me==='You'?'You win the frame!':me+' wins the frame!'):them+' wins the frame';
- $('resultLine').textContent=match.message&&/left the game/.test(match.message)?match.message:won?pick(WIN_LINES):pick(LOSS_LINES);
+ $('resultLine').textContent=match.message&&/left the game/.test(match.message)?match.message:'';
  $('resultDetail').textContent=detail+' · online'+(match.game==='snooker'&&match.scores?` · ${match.scores.human} – ${match.scores.cpu}`:'');$('resultReward').textContent=headToHead(recordFriend(them,'online',won),me==='You'?'You':me,them);$('resultTrophy').innerHTML=won?TROPHY_SVG:'';
  $('resultAvatar').replaceChildren(($(won?'humanAvatar':'cpuAvatar').firstElementChild)?.cloneNode(true)||'');
  $('matchResult').showModal();if(won){playCelebration();startConfetti();}else playConsolation();
@@ -728,16 +805,13 @@ function showWatchResult(detail){
  const a=match.playerAName,b=match.opponentName||opponentName,winner=match.winner==='human'?a:b;
  eco.finishWatch(wallet);saveWallet();pendingAd='watch';
  $('matchResult').classList.remove('won');$('matchResult').classList.add('lost');$('resultRibbon').textContent='FRAME OVER';
- $('winnerText').textContent=`${winner} wins the frame`;$('resultLine').textContent='Enjoyed that? Run another Auto Play frame, or step up and play one yourself.';
+ $('winnerText').textContent=`${winner} wins the frame`;$('resultLine').textContent='';
  $('resultDetail').textContent=detail+(match.game==='snooker'&&match.scores?` · ${match.scores.human} – ${match.scores.cpu}`:'');$('resultReward').textContent='';$('resultTrophy').innerHTML='';
  $('resultAvatar').replaceChildren(($(match.winner==='human'?'humanAvatar':'cpuAvatar').firstElementChild)?.cloneNode(true)||'');
  $('matchResult').showModal();
 }
-// End of a frame. A win gets the full celebration: poppers and confetti, a
-// fanfare with applause, a trophy and a warm message. A loss gets a gentle card.
-const WIN_LINES=['What a frame! You played it beautifully.','Brilliant! That was class from start to finish.','You earned every ball of that one. Well played!','Champion stuff! Take a bow.'];
-const LOSS_LINES=['Hard luck. Every great player loses frames, the next one is yours.','So close! Shake it off and go again.','Good fight. A couple of shots either way and that was yours.'];
-const pick=a=>a[Math.floor(Math.random()*a.length)];
+// End of a frame. A win gets the celebration: poppers and confetti, a fanfare with applause and a trophy.
+// The card states the result plainly (no cheer or consolation lines).
 let pendingAd=null;
 function showResult(detail){
  if(match.watch)return showWatchResult(detail);
@@ -749,7 +823,7 @@ function showResult(detail){
  $('matchResult').classList.toggle('won',won);$('matchResult').classList.toggle('lost',!won);
  $('resultRibbon').textContent=won?'CONGRATULATIONS':match.solo?'FRAME OVER':'FRAME OVER';
  $('winnerText').textContent=won?(match.solo?(me==='You'?'You cleared the table!':me+' clears the table!'):(me==='You'?'You win the frame!':me+' wins the frame!')):(match.solo?'Frame over':them+' wins the frame');
- $('resultLine').textContent=won?pick(WIN_LINES):pick(LOSS_LINES);
+ $('resultLine').textContent='';
  const score=match.game==='snooker'&&match.scores?` · ${match.scores.human} – ${match.scores.cpu}`:'';
  $('resultDetail').textContent=detail+score;
  $('resultTrophy').innerHTML=won?TROPHY_SVG:'';
