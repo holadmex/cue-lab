@@ -37,6 +37,10 @@ export function contactSeeds(state,ids){
    if(horizontal?(hit.x<10||hit.x>W-10||Math.abs(hit.x-W/2)<8):(hit.y<10||hit.y>H-10))continue;
    if(clearPath(cue,hit,live,[])&&clearPath(hit,ball,live,[ball.id]))seeds.push({angle:Math.atan2(m.y-cue.y,m.x-cue.x)/rad,ball:ball.id,distance:dist(cue,hit)+dist(hit,ball),contact:'kick',rail});
   }
+  // Two-cushion kicks (cue -> rail A -> rail B -> ball): aim at the ball mirrored in B, then in A.
+  // Only a rough aim: the simulation decides whether it really reaches the ball.
+  const mirror=(pt,rail)=>rail==='top'?{x:pt.x,y:2*R-pt.y}:rail==='bottom'?{x:pt.x,y:2*(H-R)-pt.y}:rail==='left'?{x:2*R-pt.x,y:pt.y}:{x:2*(W-R)-pt.x,y:pt.y};
+  for(const a of ['top','bottom','left','right'])for(const b of ['top','bottom','left','right']){if(a===b)continue;const m=mirror(mirror(ball,b),a);seeds.push({angle:Math.atan2(m.y-cue.y,m.x-cue.x)/rad,ball:ball.id,distance:dist(cue,m)+400,contact:'kick2',rail:a+'+'+b});}
  }
  return seeds.sort((a,b)=>a.distance-b.distance);
 }
@@ -60,7 +64,7 @@ export function chooseShot(state,match,{random=Math.random,onProgress=()=>{}}={}
  if(match.breaking&&match.game!=='snooker')return {angle:Math.atan2(H/2-state.cue.y,Math.min(...state.objects.filter(b=>b.active!==false).map(b=>b.x))-state.cue.x)/rad+(random()-.5)*2.4,power:(pro?94:medium?86:76)+(random()-.5)*6,top:0,side:0,checked:1};
  // Safety / escape options are always weighed too, so the computer kicks off a
  // cushion to reach its own ball instead of fouling on purpose.
- const escapes=contactSeeds(state,ids).slice(0,hard?10:medium?8:5);
+ const allEscapes=contactSeeds(state,ids),escapes=[...allEscapes.filter(e=>e.contact!=='kick2').slice(0,hard?10:medium?8:5),...(allEscapes.some(e=>e.contact==='direct')?[]:allEscapes.filter(e=>e.contact==='kick2').slice(0,hard?6:4))];
  if(!pool.length&&!escapes.length){for(const ball of state.objects.filter(b=>ids.includes(b.id)&&b.active!==false))escapes.push({angle:Math.atan2(ball.y-state.cue.y,ball.x-state.cue.x)/rad,ball:ball.id,distance:dist(state.cue,ball),contact:'direct'});}
  if(!pool.length&&!escapes.length)return {angle:0,power:30,top:0,side:0,checked:0};
  function evaluate(candidate){
@@ -84,14 +88,14 @@ export function chooseShot(state,match,{random=Math.random,onProgress=()=>{}}={}
   // fewer direct pots left for the opponent is better.
   let safety=null;
   if(pro&&!pots&&!outcome.winner&&!outcome.ballInHand&&!outcome.foul&&outcome.turn!=='cpu'&&result.end[0].active){const end=result.end.slice(1),opp=shotSeeds({cue:result.end[0],objects:end},legalTargets(outcome,end,outcome.turn),false).length;safety=600-150*Math.min(4,opp);score+=safety*.6;}
-  return {...candidate,score,pots,aimed,safety,wins:outcome.winner==='cpu'};
+  return {...candidate,score,pots,aimed,safety,wins:outcome.winner==='cpu',foul:!!outcome.foul};
  }
  for(const seed of pool){
   for(const power of hard?[15,22,30,40,52,68]:medium?[22,36,52]:[32,48])ranked.push(evaluate({...seed,power,top:0,side:0}));
   if(checked%24===0)onProgress(checked);
   if(Date.now()-start>(hard?2600:4000))break;
  }
- for(const seed of escapes){if(Date.now()-start>(hard?3300:5200))break;for(const da of seed.contact==='kick'?[-.6,0,.6]:pro?[-1.2,-.5,0,.5,1.2]:[0])for(const power of pro?[14,22,30,40]:[26,40])ranked.push(evaluate({...seed,angle:seed.angle+da,power,top:0,side:0}));}
+ for(const seed of escapes){if(Date.now()-start>(hard?3300:5200))break;for(const da of seed.contact==='kick'||seed.contact==='kick2'?(pro?[-1.2,-.8,-.4,0,.4,.8,1.2]:[-.6,0,.6]):pro?[-1.2,-.5,0,.5,1.2]:[0])for(const power of pro?[14,22,30,40]:[26,40])ranked.push(evaluate({...seed,angle:seed.angle+da,power,top:0,side:0}));}
  ranked.sort((a,b)=>b.score-a.score);
  if(hard){
   const best=ranked.slice(0,5);
@@ -113,6 +117,11 @@ export function chooseShot(state,match,{random=Math.random,onProgress=()=>{}}={}
  // (Pro 2.5 in 10, Intermediate 2, Beginner 1.5); otherwise it plays the best
  // non-bank shot (usually a safe contact) instead.
  if(chosen.rail&&!chosen.contact&&chosen.pots&&random()>(pro?.25:medium?.2:.15)){const alt=ranked.find(c=>!(c.rail&&!c.contact)&&!c.pots&&c.score>-2000)||ranked.find(c=>!(c.rail&&!c.contact));if(alt)chosen=alt;}
+ // Its ball can't be reached directly: never foul on purpose by playing into the
+ // opponent's ball. Go off one or two cushions to find its own ball, like a real
+ // player; the physics (and its accuracy) decide whether it gets there.
+ if(chosen.foul){const kicks=ranked.filter(c=>c.contact==='kick'||c.contact==='kick2'||c.contact==='direct');const good=kicks.filter(c=>!c.foul).sort((a,b)=>b.score-a.score)[0];
+  if(good)chosen=good;else{const k=escapes.find(e=>e.contact==='kick')||escapes.find(e=>e.contact==='kick2');if(k)chosen={...k,power:pro?30:34,top:0,side:0,score:-3000,foul:true,attempt:true};}}
  // Professional safety only when no pot is on (its object balls are blocked);
  // it plays for position so this stays rare.
  if(pro&&!match.breaking&&!chosen.pots){const safe=ranked.filter(c=>c.safety!=null&&c.score>-2000).sort((a,b)=>b.safety-a.safety)[0];if(safe&&safe.safety>=450)chosen={...safe,safetyReason:'no pot'};}
@@ -129,7 +138,10 @@ export function chooseShot(state,match,{random=Math.random,onProgress=()=>{}}={}
  const spare=budgeted?Math.max(0,(PRO_CHANCES[match.game]??1)-Math.max(match.cpuMisses||0,match.cpuLost||0)):0;
  // Only a plain pot into a known pocket is used: its near miss can be placed in the jaws.
  const plainPot=chosen.pots&&chosen.pocket!=null&&!chosen.contact&&!chosen.rail;
- const giveChance=budgeted&&plainPot&&!chosen.wins&&spare>0&&random()<Math.min(1,spare/potsLeft(state,match));
+ // Snooker: its two chances come at set points in the frame, so it never runs away
+ // with a 90 break: the first once it has about 30-40 points, the second at 50-60.
+ const snookerWindow=(()=>{const used=match.cpuMisses||0,score=match.scores?.cpu||0,from=used===0?30:used===1?50:Infinity;return score<from?0:Math.min(1,(score-from+1)/11);})();
+ const giveChance=budgeted&&plainPot&&!chosen.wins&&(match.game==='snooker'?(match.cpuMisses||0)<PRO_CHANCES.snooker&&random()<snookerWindow:spare>0&&random()<Math.min(1,spare/potsLeft(state,match)));
  // Now and then the white follows the object ball in (a real in-off): about
  // 2.5 in 100 pot attempts for the professional, 4.5 intermediate, 5 beginner.
  // For the budgeted professional an in-off is one way of giving its chance.

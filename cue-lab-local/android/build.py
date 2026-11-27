@@ -29,7 +29,7 @@ if not KEY.exists():
  if not PASS.exists():PASS.write_text(secrets.token_urlsafe(32));PASS.chmod(0o600)
  run(JAVA/'keytool','-genkeypair','-keystore',KEY,'-storetype','JKS','-alias','cuelab','-keyalg','RSA','-keysize','3072','-validity','10000','-dname','CN=Cue Lab Development','-storepass:file',PASS,'-keypass:file',PASS)
  KEY.chmod(0o600)
-APK=OUT/'Cue-Lab-Local-1.0.4.apk'
+APK=OUT/'Cue-Lab-Local-1.0.6.apk'
 run(BUILD_TOOLS/'apksigner','sign','--ks',KEY,'--ks-key-alias','cuelab','--ks-pass','file:'+str(PASS),'--out',APK,BUILD/'aligned.apk')
 run(BUILD_TOOLS/'apksigner','verify','--verbose',APK)
 run(BUILD_TOOLS/'zipalign','-c','4',APK)

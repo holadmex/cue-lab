@@ -511,3 +511,7 @@ body.in-match .header-status{max-width:calc(50% - 260px);flex:0 1 auto!important
 #profileEdit #avatarChoices{margin:8px 0 0;gap:6px}
 .mm-rules h3{margin:4px 0 4px;font-size:15px;color:#f3e3c0;letter-spacing:.03em}.mm-rules ul{margin:0 0 12px;padding-left:18px}.mm-rules li{margin:3px 0}.mm-rules li b{color:#f3e3c0}
 #mmPageRules .mm-rules{margin-bottom:calc(62px + env(safe-area-inset-bottom,0px))}
+
+/* Dragging the cue or power bar must never select text or open the iPhone copy menu. */
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+input,textarea{-webkit-user-select:text;user-select:text}

@@ -250,7 +250,8 @@ public final class MainActivity extends Activity {
     @Override public void onBackPressed() {
         new AlertDialog.Builder(this).setTitle("Leave practice?").setMessage("This table will reset when you reopen Cue Lab.").setNegativeButton("Keep playing", new android.content.DialogInterface.OnClickListener() { public void onClick(android.content.DialogInterface d, int w) { hideBars(); } }).setPositiveButton("Exit", new android.content.DialogInterface.OnClickListener() { public void onClick(android.content.DialogInterface d, int w) { finish(); } }).show();
     }
-    @Override protected void onPause() { super.onPause(); game.onPause(); }
-    @Override protected void onResume() { super.onResume(); if (game != null) game.onResume(); }
+    // Tell the page first, so it stops every sound and pauses the shot clock straight away.
+    @Override protected void onPause() { super.onPause(); if (game != null) { game.evaluateJavascript("window.cueLabHidden&&window.cueLabHidden(true)", null); game.onPause(); } }
+    @Override protected void onResume() { super.onResume(); if (game != null) { game.onResume(); game.evaluateJavascript("window.cueLabHidden&&window.cueLabHidden(false)", null); } }
     @Override protected void onDestroy() { if (game != null) game.destroy(); super.onDestroy(); }
 }

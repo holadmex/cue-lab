@@ -66,8 +66,15 @@ function play(bank,gain,{rate=1,lowpass=0,minGap=0}={}){
 // Impact speeds (cm/s) below which a touch makes no audible sound.
 const RAIL_QUIET=40,BALL_QUIET=6;
 const loud=(speed,full)=>Math.pow(Math.min(1,Math.max(0,speed)/full),.75);
+// While the menu is open the table is silent: any sound still ringing stops at
+// once and nothing from a shot that was in progress can play.
+let silenced=false;
+export function silenceTable(on){silenced=on;if(on)for(const v of voices){try{v.stop();}catch{}}}
+// App in the background (another app, home screen, screen off): stop everything
+// and suspend audio output until the player comes back.
+export function setAppHidden(hidden){if(!context)return;if(hidden){for(const v of voices){try{v.stop();}catch{}}context.suspend().catch(()=>{});}else if(enabled)context.resume().catch(()=>{});}
 export function playShotEvent(e,game='eight'){
- if(!e)return;const jitter=()=>.95+Math.random()*.1,snooker=game==='snooker';
+ if(!e||silenced)return;const jitter=()=>.95+Math.random()*.1,snooker=game==='snooker';
  if(e.type==='cue')play('cue',.25+.75*loud(e.speed,600),{rate:jitter()});
  else if(e.type==='contact'){if(e.speed<BALL_QUIET)return;const v=loud(e.speed,500);
   // Soft touches sound duller; snooker balls are a touch smaller and higher.
@@ -85,7 +92,7 @@ function playPocket(){
  if(pocketBuffer){const source=context.createBufferSource(),g=context.createGain();source.buffer=pocketBuffer;g.gain.value=.65;source.connect(g);g.connect(master);voices.add(source);source.onended=()=>{voices.delete(source);source.disconnect();g.disconnect();};source.start();}
  else play('pocket',.8);
 }
-export function playClockTick(remaining){play('tick',remaining<=5?.75:.45,{rate:remaining<=5?1.35:1});}
+export function playClockTick(remaining){if(silenced)return;play('tick',remaining<=5?.75:.45,{rate:remaining<=5?1.35:1});}
 // Victory is silent (vibration only). Consolation: a
 // soft two-note phrase. Rendered on first use, all synthesised.
 function buildCelebration(){
@@ -97,7 +104,7 @@ export function playCelebration(){buzz([90,70,90,70,260]);}
 // Build the win/lose sounds ahead of time (called shortly after a game starts) so the result screen never stutters.
 export function prepareCelebration(){}
 export function playConsolation(){unlockAudio();if(!context)return;buildCelebration();play('sad',.4);}
-export function playTurnCue(){play('chime',.5);buzz([60,70,60]);}
+export function playTurnCue(){if(silenced)return;play('chime',.5);buzz([60,70,60]);}
 export function buzz(pattern){
  if(!vibrate)return;
  try{if(window.CueLabNative?.vibrate){window.CueLabNative.vibrate(JSON.stringify(pattern));return;}navigator.vibrate?.(pattern);}catch{}
