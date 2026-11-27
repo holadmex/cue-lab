@@ -546,8 +546,8 @@ body:not(.no-store) #mmPageMain .mm-tile{width:clamp(84px,11.8vw,140px)!importan
 /* Header messages: plain wrapping to two lines (the -webkit-box clamp clipped the first letters in Android's WebView). */
 .status-pill .model,.status-pill #toast{display:block!important;-webkit-line-clamp:unset!important;max-height:2.7em;overflow:hidden!important;text-align:left;line-height:1.35;padding-left:1px!important}
 /* Change cue (Settings, any game). */
-#settingsCue{display:flex;justify-content:space-between;align-items:center}
-#settingsCue small{opacity:.8;font-weight:700}
+
+
 .cue-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
 .cue-pick{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 12px;border-radius:12px;text-align:left}
 .cue-pick b{font-size:14px}
@@ -573,3 +573,5 @@ body:not(.no-store) #mmPageMain .mm-tile{width:clamp(84px,11.8vw,140px)!importan
 .status-pill:has(#toast:not(:empty)) .model,.status-pill .model:empty,.status-pill #toast:empty{display:none!important}
 
 #resultLine:empty{display:none}
+.settings-cue{display:inline-flex;flex-direction:column;align-items:center;gap:3px;vertical-align:top}
+.settings-cue #settingsCueName{font-size:11px;font-weight:600;color:var(--brass-l,#dfcca2);opacity:.85;letter-spacing:.02em}

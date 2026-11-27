@@ -8,7 +8,8 @@ const SIZES=process.env.SWEEP_REAL?[[0,0,0,'real device']]:[[891,411,2.625,'phon
 const report=[];
 await call('Network.enable');await call('Network.setCacheDisabled',{cacheDisabled:true});
 // Behave like the Play app (store and ads present), without real billing or ads.
-await call('Page.addScriptToEvaluateOnNewDocument',{source:`window.CueLabNative={loadProducts(){},restore(){},buy(){},showAd(){return false}};`});
+// SWEEP_URL: the installed app's own page (e.g. the Local app's WebView), which keeps its own native bridge.
+if(!process.env.SWEEP_URL)await call('Page.addScriptToEvaluateOnNewDocument',{source:`window.CueLabNative={loadProducts(){},restore(){},buy(){},showAd(){return false}};`});
 const SCAN=`(()=>{const out=[],seen=new Map();const vw=innerWidth,vh=innerHeight;
  const visible=e=>{for(let n=e;n&&n!==document.documentElement;n=n.parentElement){const s=getComputedStyle(n);if(s.display==='none'||s.visibility==='hidden'||+s.opacity===0)return false;if(n.tagName==='DIALOG'&&!n.open)return false;}return true;};
  const name=e=>(e.id?'#'+e.id:e.tagName.toLowerCase()+(e.className&&typeof e.className==='string'?'.'+e.className.trim().split(/\\s+/).join('.'):''));
@@ -66,7 +67,7 @@ async function headerTest(where){
  await evaluate("document.getElementById('toast').textContent=''");}
 for(const [w,h,dpr,label] of SIZES){
  if(w)await call('Emulation.setDeviceMetricsOverride',{width:w,height:h,deviceScaleFactor:dpr,mobile:true});
- await call('Page.navigate',{url:'http://127.0.0.1:8765/?v=sweep'+w});await wait(2500);await closeAll();
+ await call('Page.navigate',{url:(process.env.SWEEP_URL||'http://127.0.0.1:8765/')+'?v=sweep'+w});await wait(2500);await closeAll();
  const L=s=>`${label} ${w}x${h} · ${s}`;
  await scan(L('Home'));
  for(const [tile,page] of [['#mmPlay','1 on 1'],['#mmFriends','Play with Friend'],['#mmPractice','Practice'],['#mmWatch','Auto Play'],['#mmCues','Cue Shop'],['#mmStore','Store'],['#mmGuide','Guide'],['#mmRules','Rules']]){await home();await click(tile);await scan(L(page));}
