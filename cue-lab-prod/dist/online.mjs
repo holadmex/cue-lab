@@ -5,7 +5,7 @@
 export const SERVER='wss://play.cuelab.holadmex.online';
 export const INVITE_BASE='https://cuelab.holadmex.online/j/';
 const CODE=/^[A-HJ-NP-Z2-9]{8}$/;
-const GAMES=new Set(['eight','nine','snooker']);
+const GAMES=new Set(['eight','uk','nine','snooker']);
 const num=(v,lo,hi)=>typeof v==='number'&&Number.isFinite(v)&&v>=lo&&v<=hi;
 
 export const validCode=c=>typeof c==='string'&&CODE.test(c);

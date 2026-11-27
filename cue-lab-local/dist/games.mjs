@@ -1,6 +1,8 @@
 import {W,H,R,setTableProfile} from './physics.mjs';
 export const difficultyNames={easy:'Beginner',medium:'Intermediate',hard:'Professional'};
-export const gameNames={eight:'8-ball',nine:'9-ball',snooker:'Snooker'};
+export const gameNames={eight:'8-ball',uk:'Red & Yellow',nine:'9-ball',snooker:'Snooker'};
+// Red & Yellow (UK 8-ball) plays on the 8-ball rules: balls 1-7 are the reds, 9-15 the yellows, 8 the black.
+export const eightLike=g=>g==='eight'||g==='uk';
 export const colourNames={16:'Yellow',17:'Green',18:'Brown',19:'Blue',20:'Pink',21:'Black'};
 export const snookerValue=id=>id<=15?1:id-14;
 export function shuffle(values,random=Math.random){const a=[...values];for(let i=a.length-1;i>0;i--){const j=Math.floor(random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}

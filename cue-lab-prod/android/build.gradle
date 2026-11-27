@@ -13,8 +13,8 @@ android {
         applicationId 'com.holadmex.cuelab'
         minSdk 26
         targetSdk 36
-        versionCode 7
-        versionName '1.0.6'
+        versionCode 8
+        versionName '1.0.7'
         // Cue Lab's AdMob IDs (app, between_games interstitial, try_feature rewarded).
         manifestPlaceholders = [admobAppId: 'ca-app-pub-2818382823189788~3922353464']
         buildConfigField 'String', 'AD_INTERSTITIAL', '"ca-app-pub-2818382823189788/4057637729"'

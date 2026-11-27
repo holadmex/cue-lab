@@ -31,7 +31,7 @@ const MAX_MOVE = 3000;             // bytes of game data relayed per move
 const MAX_BAD_JOINS = 8;           // wrong codes before the connection is closed
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O/1/I
 const CODE = /^[A-HJ-NP-Z2-9]{8}$/;
-const GAMES = new Set(['eight', 'nine', 'snooker']);
+const GAMES = new Set(['eight', 'uk', 'nine', 'snooker']);
 const ALLOWED_ORIGINS = new Set(['https://appassets.androidplatform.net', 'https://cuelab.holadmex.online']);
 
 const now = () => Math.floor(Date.now() / 1000);

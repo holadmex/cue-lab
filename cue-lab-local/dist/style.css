@@ -479,7 +479,7 @@ body.in-match .header-status{max-width:calc(50% - 260px);flex:0 1 auto!important
 .pro-buy{background:linear-gradient(var(--brass-l),var(--brass))!important;color:#1e1404!important;font-weight:800;border:0!important}
 .pro-buy:disabled{opacity:.75}
 .store-row{display:flex;gap:8px;margin-top:6px}.store-row button{flex:1;padding:6px 8px;font-size:11px;border-radius:999px;border:1px solid #b39a6866;background:#eae6db14;color:var(--cream)}
-.no-store #removeAds,.no-store .pro-buy,.no-store #restorePurchases,.no-store #privacyChoices,.no-store #bankBuy,.no-store #packBuy,.no-store #cueBuyPrice{display:none!important}
+.no-store #mmStore,.no-store .store-hint,.no-store #removeAds,.no-store .pro-buy,.no-store #restorePurchases,.no-store #privacyChoices,.no-store #bankBuy,.no-store #packBuy,.no-store #cueBuyPrice{display:none!important}
 #leaveGame{border:1px solid #b39a6888;background:#eae6db14;color:var(--cream)}
 .leave-choices{display:flex;gap:10px;justify-content:center}.leave-choices button{flex:1;padding:10px 14px;border-radius:999px;font-weight:800}#leaveYes{background:linear-gradient(var(--brass-l),var(--brass));color:#1e1404;border:0}#leaveNo{background:#eae6db14;color:var(--cream);border:1px solid #b39a6866}
 
@@ -512,3 +512,28 @@ body.in-match .header-status{max-width:calc(50% - 260px);flex:0 1 auto!important
 /* Dragging the cue or power bar must never select text or open the iPhone copy menu. */
 body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 input,textarea{-webkit-user-select:text;user-select:text}
+
+/* 1.0.7 Store: its own Home tile and page (Pro, Remove ads, Training Pack, Bank guide, TCP). */
+body:not(.no-store) #mmPageMain .mm-tile{width:clamp(84px,11.8vw,140px)!important}
+#mmPageMain .mm-tile small{line-height:1.15}
+.store-grid{flex:1;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;align-content:center;max-width:860px;width:100%;margin:0 auto;padding:6px 16px;box-sizing:border-box;overflow:auto}
+.store-card{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;padding:12px 14px;border-radius:16px;background:linear-gradient(180deg,#2c5a49f0,#163128f0);border:1.5px solid var(--brass);color:var(--cream);box-shadow:0 8px 22px #0009;min-height:96px}
+.store-card b{font-size:15px;font-weight:900}
+.store-card small{font-size:11px;color:#cfc7b3;line-height:1.3}
+.store-card .store-price{margin-top:auto;padding:4px 12px;border-radius:999px;font-weight:900;font-size:12px;color:#1e1404;background:linear-gradient(var(--brass-l),var(--brass))}
+.store-card.store-pro{grid-column:1/-1;min-height:84px;background:linear-gradient(180deg,#deca9f,#b39a68 55%,#8d7446);color:#1d1608;border-color:#e7d9bb}
+.store-card.store-pro small{color:#3a2d12}
+.store-card.store-pro .store-price{background:#1d1608;color:#f4d288}
+.store-card .store-badge{font-size:10px;font-weight:900;letter-spacing:.04em;color:#7a1f0a}
+.store-card:disabled{opacity:.75}
+.store-card:disabled .store-price{background:#3ddc8433;color:#cfeedd}
+.store-foot{display:flex;align-items:center;justify-content:center;gap:12px;padding:4px 16px 12px}
+.store-foot small{margin:0}
+.store-hint{opacity:.85}
+@media(max-height:430px){.store-grid{grid-template-columns:repeat(4,1fr);gap:8px}.store-card{min-height:82px;padding:9px 11px}.store-card b{font-size:13px}.store-card small{font-size:10px}.store-card.store-pro{min-height:64px}}
+/* TCP panel: see-through so the table stays visible under it. */
+#measurePanel{background:rgba(12,25,37,.38)!important;backdrop-filter:none!important}
+#measurePanel .tcp-side small,#measurePanel #coachSelected{text-shadow:0 1px 2px #000}
+
+/* App version, small, bottom left of Home. */
+.app-version{position:fixed;left:calc(env(safe-area-inset-left,0px) + 14px);bottom:calc(env(safe-area-inset-bottom,0px) + 8px);font-size:10px;font-weight:700;letter-spacing:.04em;color:#eae6dbb0;text-shadow:0 1px 2px #000;pointer-events:none;z-index:3}

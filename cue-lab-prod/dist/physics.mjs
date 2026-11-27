@@ -1,7 +1,7 @@
 // Cue Lab table physics. Units: centimetres, seconds.
 // Ball radii are deliberately larger than regulation so balls read clearly on a
 // phone; pocket openings scale with the ball so playability matches a real table.
-export const POOL_R=3.35,SNOOKER_R=2.95;
+export const POOL_R=3.1,SNOOKER_R=2.95;
 const REAL_POOL_R=2.8575,REAL_SNOOKER_R=2.625;
 export let W=224,H=112,R=POOL_R;
 export const pockets=[[0,0],[W/2,0],[W,0],[0,H],[W/2,H],[W,H]];
@@ -127,14 +127,17 @@ function collide(c,b,nx,ny,rel,events,t){
   b.vx+=s*J*tx;b.vy+=s*J*ty;c.vx-=s*J*tx;c.vy-=s*J*ty;
   c.side=(c.side||0)-2.5*s*J;b.side=(b.side||0)-2.5*s*J;
  }
- events.push({type:'contact',t,balls:[c.id,b.id],speed:rel,x:c.x+nx*R,y:c.y+ny*R});
+ // Exact centres and velocities just after the impact (for the aim guide; doesn't change the motion).
+ events.push({type:'contact',t,balls:[c.id,b.id],speed:rel,x:c.x+nx*R,y:c.y+ny*R,pos:{[c.id]:[c.x,c.y],[b.id]:[b.x,b.y]},v:{[c.id]:[c.vx,c.vy],[b.id]:[b.vx,b.vy]}});
 }
 // Progressive cue: fine control for touch shots, ~9.5 m/s for a full break.
 export const powerToSpeed=p=>Math.max(0,p)*6+.035*Math.max(0,p)**2;
 // Time back from the end of a sub-step to when two separating balls first
 // touched, if that touch began during this sub-step; 0 otherwise.
 function grazed(d,pw,ww,h){if(pw<=0||ww<1e-9)return 0;const disc=pw*pw-ww*(d*d-4*R*R);if(disc<=0)return 0;const s=(pw+Math.sqrt(disc))/ww;return s<=h?s:0;}
-export function simulate({cue,ball,angle=0,power=40,top=0,side=0,objects,record=true,game='eight'}){
+export function simulate({cue,ball,angle=0,power=40,top=0,side=0,objects,record=true,game='eight',fine=false,track=false}){
+ // track (the aim guide): every moving ball's [t,x,y] at every physics sub-step, as flat number lists.
+ // fine (tests only): record every sub-step, an independent reference for checking the aim guide.
  setTableProfile(game);
  const a=angle*Math.PI/180,speed=powerToSpeed(power),offset=Math.hypot(top,side),factor=offset>2?2/offset:1;
  top*=factor;side*=factor;
@@ -147,6 +150,7 @@ export function simulate({cue,ball,angle=0,power=40,top=0,side=0,objects,record=
  packCheck=(c,b)=>c.id!==0&&b.id!==0&&balls.some(o=>o!==c&&o!==b&&o.active&&Math.abs(o.x-b.x)<2*R+.15&&Math.abs(o.y-b.y)<2*R+.15&&Math.hypot(o.x-b.x,o.y-b.y)<2*R+.15);
  function capture(t){if(!record)return;frames.push({t,balls:balls.map(b=>({x:b.x,y:b.y,active:b.active,id:b.id,rollX:b.rollX,rollY:b.rollY,twist:b.twist,q:[...b.q],potTime:b.potTime,pocket:b.pocket}))});balls.forEach((b,i)=>{if(b.active)paths[i].push([b.x,b.y]);});}
  capture(0);
+ const tracks=track?balls.map(b=>[0,b.x,b.y]):null;
  let elapsed=0;
  for(let step=1;step<=7200;step++){
   // Sub-step fast frames so no ball moves more than ~60% of its radius per
@@ -209,14 +213,16 @@ export function simulate({cue,ball,angle=0,power=40,top=0,side=0,objects,record=
   // shot disagreed with the ghost-ball aim near the rails.
   for(let i=0;i<balls.length;i++){
    const b=balls[i];if(!b.active)continue;
-   const rail=rebound(b);if(rail)events.push({type:'rail',ball:b.id,t:elapsed,...rail});
+   const rail=rebound(b);if(rail)events.push({type:'rail',ball:b.id,t:elapsed,...rail,bx:b.x,by:b.y,vx:b.vx,vy:b.vy});
    let pocket=capturedPocket(b);if(pocket===-1)pocket=escapedPocket(b);
-   if(pocket!==-1){b.active=false;b.potTime=elapsed;b.pocket=pocket;events.push({type:i===0?'scratch':'pot',ball:b.id,pocket,t:elapsed,speed:Math.hypot(b.vx,b.vy)});}
+   if(pocket!==-1){b.active=false;b.potTime=elapsed;b.pocket=pocket;events.push({type:i===0?'scratch':'pot',ball:b.id,pocket,t:elapsed,speed:Math.hypot(b.vx,b.vy),bx:b.x,by:b.y});}
   }
+  if(fine)capture(elapsed);
+  if(tracks)for(let i=0;i<balls.length;i++){const b=balls[i],T=tracks[i];if(!b.active&&b.potTime!==elapsed)continue;const n=T.length;if(n>=3&&T[n-2]===b.x&&T[n-1]===b.y)continue;T.push(elapsed,b.x,b.y);}
   }
-  if(step%4===0)capture(elapsed);
+  if(!fine&&step%4===0)capture(elapsed);
   if(balls.every(b=>!b.active||(Math.hypot(b.vx,b.vy)<.1&&Math.hypot(b.ux,b.uy)<.1))){for(const b of balls){b.vx=b.vy=b.ux=b.uy=0;b.side=0;}capture(elapsed);break;}
  }
  events.sort((p,q)=>p.t-q.t);
- return {startCue:{...cue},angle,power,frames,paths,events,distance,end:balls.map(b=>({...b,q:[...b.q]})),duration:elapsed,limited:elapsed>=30};
+ return {startCue:{...cue},angle,power,frames,paths,events,distance,tracks,end:balls.map(b=>({...b,q:[...b.q]})),duration:elapsed,limited:elapsed>=30};
 }

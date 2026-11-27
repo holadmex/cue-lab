@@ -1,7 +1,8 @@
 import {RACK_ORIENTATION} from './physics.mjs';
 export const poolColours=['#f5f3e6','#ffc400','#164cd9','#eb161d','#7027b6','#ff6908','#087d34','#731a0b','#08090c'];
 const snookerColours=['#e3121c','#ffd900','#0f7a33','#7a3b17','#1257d6','#f56aa6','#08090c'];
-export function ballColour(id,snooker=false){return snooker?(id===0?poolColours[0]:snookerColours[id<=15?0:id-15]):poolColours[id>8?id-8:id];}
+const UK_RED='#cf1720',UK_YELLOW='#ffcf14';
+export function ballColour(id,snooker=false){if(snooker==='uk')return id===0?poolColours[0]:id===8?poolColours[8]:id<8?UK_RED:UK_YELLOW;return snooker?(id===0?poolColours[0]:snookerColours[id<=15?0:id-15]):poolColours[id>8?id-8:id];}
 
 // Balls are ray-traced per pixel as real spheres: each visible pixel's surface
 // normal is rotated into the ball's own frame (from its physics quaternion),
@@ -13,16 +14,16 @@ const NUMBER_R=.43,NUMBER_Z=Math.sqrt(1-NUMBER_R*NUMBER_R),STRIPE=.52,GLYPH=64;
 const hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
 const skins=new Map();
 function skin(id,snooker){
- const key=(snooker?'s':'p')+id;let s=skins.get(key);if(s)return s;
+ const uk=snooker==='uk',key=(uk?'u':snooker?'s':'p')+id;let s=skins.get(key);if(s)return s;
  const stripe=!snooker&&id>8,base=id===0?IVORY:hex(ballColour(id,snooker));
  let glyph=null;
- if(!snooker&&id>0&&typeof document!=='undefined'){
+ if((!snooker||(uk&&id===8))&&id>0&&typeof document!=='undefined'){
   const c=document.createElement('canvas');c.width=c.height=GLYPH;const g=c.getContext('2d');
   g.fillStyle='#000';g.textAlign='center';g.textBaseline='middle';g.font=`bold ${id>9?34:42}px Arial, Helvetica, sans-serif`;
   if(id>9){g.save();g.translate(GLYPH/2,GLYPH/2+2);g.scale(.86,1);g.fillText(String(id),0,0);g.restore();}else g.fillText(String(id),GLYPH/2,GLYPH/2+2);
   const data=g.getImageData(0,0,GLYPH,GLYPH).data;glyph=new Float32Array(GLYPH*GLYPH);for(let i=0;i<glyph.length;i++)glyph[i]=data[i*4+3]/255;
  }
- s={base,stripe,glyph,cue:id===0,plain:snooker&&id>0};skins.set(key,s);return s;
+ s={base,stripe,glyph,cue:id===0,plain:!!snooker&&id>0&&!(uk&&id===8)};skins.set(key,s);return s;
 }
 // Per-size lighting tables. The lamp sits above the table, slightly toward the
 // top-left of the screen, so every ball shares one consistent highlight.
@@ -68,7 +69,7 @@ function albedo(s,bx,by,bz,aa,out){
 }
 const sprites=new Map();let scratch=null;
 function sprite(id,snooker,q,N,rp,prefix=''){
- const key=prefix+(snooker?'s':'p')+id,qk=N+':'+q.map(v=>v.toFixed(4)).join(',');
+ const key=prefix+(snooker==='uk'?'u':snooker?'s':'p')+id,qk=N+':'+q.map(v=>v.toFixed(4)).join(',');
  let sp=sprites.get(key);
  if(sp&&sp.key===qk)return sp.canvas;
  if(!sp){const canvas=document.createElement('canvas');sp={canvas,key:'',image:null};sprites.set(key,sp);}

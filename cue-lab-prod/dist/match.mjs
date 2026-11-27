@@ -1,6 +1,8 @@
 import {W} from './physics.mjs';
 import {resolveSnooker,snookerTargets} from './snooker.mjs';
 export const groupOf=id=>id>=1&&id<=7?'solids':id>=9&&id<=15?'stripes':null;
+// What players read: Red & Yellow calls the groups reds and yellows.
+export const groupLabel=(game,g)=>game==='uk'?({solids:'reds',stripes:'yellows'}[g]??g):g;
 export const other=p=>p==='human'?'cpu':'human';
 export function createMatch(difficulty='medium',game='eight',breaker='human'){return {difficulty,game,turn:breaker,breaker,groups:null,breaking:true,ballInHand:true,placement:game==='snooker'?'D':'head',winner:null,scores:{human:0,cpu:0},phase:'red',clearance:16,breakScore:0,fouls:{human:0,cpu:0},message:breaker==='human'?'Your break.':'Opponent breaks.'};}
 export function legalTargets(match,objects,player=match.turn){
@@ -35,7 +37,7 @@ export function resolveShot(match,objects,result){
  // as it lies; any other foul on the break gives cue ball in hand behind the
  // head string. Fouls after the break give cue ball in hand anywhere (4.9).
  m.ballInHand=!!foul&&!illegalBreak;m.placement=breakShot&&foul&&!illegalBreak?'head':null;
- const who=m.turn==='human'?'Your turn':(m.opponentName||'Opponent')+"'s turn";m.message=illegalBreak?`${foul}. ${who} · table as it lies.`:foul?`${foul}. ${who} — ball in hand${m.placement==='head'?' behind the line':''}.`:who+(m.groups?` · ${m.groups[m.turn]}`:' · open table');
+ const who=m.turn==='human'?'Your turn':(m.opponentName||'Opponent')+"'s turn";m.message=illegalBreak?`${foul}. ${who} · table as it lies.`:foul?`${foul}. ${who} — ball in hand${m.placement==='head'?' behind the line':''}.`:who+(m.groups?` · ${groupLabel(m.game,m.groups[m.turn])}`:' · open table');
  return m;
 }
 
