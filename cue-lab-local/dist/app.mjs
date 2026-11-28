@@ -811,7 +811,7 @@ function renderFriendHistory(){
  const rows=Object.values(friendRecords()).filter(r=>r&&typeof r.name==='string').sort((a,b)=>(+b.at||0)-(+a.at||0)).slice(0,4);
  box.hidden=!rows.length;if(!rows.length)return box.replaceChildren();
  const head=document.createElement('b');head.textContent='Score history';
- box.replaceChildren(head,...rows.map(r=>{const row=document.createElement('span');row.className='fh-row';const n=document.createElement('span');n.className='fh-name';n.textContent=r.name;const sc=document.createElement('span');sc.className='fh-score';sc.textContent=`${+r.me|0} – ${+r.them|0}`;const m=document.createElement('small');m.textContent=r.mode==='online'?'Online':'Take turns';row.append(n,m,sc);return row;}));
+ box.replaceChildren(head,...rows.map(r=>{const row=document.createElement('span');row.className='fh-row';const n=document.createElement('span');n.className='fh-name';n.textContent=r.name;const sc=document.createElement('span');sc.className='fh-score';sc.textContent=`${+r.me|0} – ${+r.them|0}`;const m=document.createElement('small');m.textContent=r.mode==='online'?'Online':'Same phone';row.append(n,m,sc);return row;}));
 }
 function headToHead(r,me,them){return r?`Head to head: ${me} ${r.me} – ${r.them} ${them}`:'';}
 function showFriendResult(detail){
