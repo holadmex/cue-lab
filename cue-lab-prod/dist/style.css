@@ -575,3 +575,31 @@ body:not(.no-store) #mmPageMain .mm-tile{width:clamp(84px,11.8vw,140px)!importan
 #resultLine:empty{display:none}
 .settings-cue{display:inline-flex;flex-direction:column;align-items:center;gap:3px;vertical-align:top}
 .settings-cue #settingsCueName{font-size:11px;font-weight:600;color:var(--brass-l,#dfcca2);opacity:.85;letter-spacing:.02em}
+
+/* Cue Shop: large Forest & Brass artwork with readable benefits and ownership. */
+#mmPageCues{gap:10px}
+#mmPageCues .mm-sub-head{order:0;flex:none}
+#mmPageCues #mmCueList{order:1;flex:1 1 0!important;min-height:0;width:100%;max-width:1000px;align-self:center;align-items:stretch;gap:18px!important;padding:3px}
+#mmPageCues .cue-card{width:min(28vw,290px);max-height:410px;min-height:0;padding:7px 7px 9px;gap:4px;border-radius:18px;text-align:left;align-items:stretch}
+#mmPageCues .cue-card .cue-art{flex:1 1 0;min-height:40px;height:0;aspect-ratio:auto;object-fit:cover;border-radius:11px;object-position:center top!important}
+#mmPageCues .cue-card b{font-size:clamp(14px,1.7vw,21px);margin:2px 7px 0}
+#mmPageCues .cue-benefit,#mmPageCues .cue-earn{font-size:clamp(10px,1.15vw,14px);line-height:1.25;margin:0 7px;color:#c7d5c9}
+#mmPageCues .cue-earn{color:#b6c6b9}
+#mmPageCues .cue-card .mm-price{margin:4px 5px 0;padding:5px 12px!important;font-size:clamp(11px,1.3vw,15px);text-align:center}
+#mmPageCues .cue-preview{order:2;flex:0 0 auto;margin:0;gap:20px;padding:9px 20px;border-radius:16px;background:#10251ee8;border:1px solid #b39a6844;align-self:center;max-width:950px;width:100%}
+#mmPageCues #cuePreview{width:min(23vw,190px)!important;flex:none;border-radius:9px}
+#mmPageCues .cue-preview-info{max-width:none;flex:1;gap:3px}
+#mmPageCues .cue-preview-info b{font-size:16px}
+#mmPageCues .cue-preview-info small{font-size:11px}
+#mmPageCues .cue-preview-info .mm-start{margin-top:3px;padding:7px 22px;font-size:13px}
+@media(max-height:430px){#mmPageCues{gap:5px}#mmPageCues #mmCueList{gap:12px!important}#mmPageCues .cue-card{gap:2px;padding:4px 4px 5px}#mmPageCues .cue-card b{font-size:14px}#mmPageCues .cue-benefit,#mmPageCues .cue-earn{font-size:10px}#mmPageCues .cue-card .mm-price{margin-top:2px;padding:3px 9px!important;font-size:11px}#mmPageCues .cue-preview{padding:5px 12px;gap:12px}#mmPageCues #cuePreview{width:132px!important}#mmPageCues .cue-preview-info b{font-size:13px}#mmPageCues .cue-preview-info small{font-size:10px}#mmPageCues .cue-preview-info .mm-start{padding:5px 16px;font-size:11px}#mmPageCues #cpNote{display:none}}
+
+/* Short landscape screens: place details beside the cards to preserve artwork height. */
+@media(max-height:430px){#mmPageCues{display:grid;grid-template-columns:minmax(0,1fr) 190px;grid-template-rows:auto minmax(0,1fr);gap:10px}#mmPageCues[hidden]{display:none!important}#mmPageCues .mm-sub-head{grid-column:1 / -1}#mmPageCues #mmCueList{grid-column:1;grid-row:2;height:100%;gap:8px!important}#mmPageCues .cue-card{width:calc((100% - 16px)/3);height:100%}#mmPageCues .cue-preview{grid-column:2;grid-row:2;flex-direction:column;align-items:stretch;align-self:stretch;justify-content:center;width:100%;gap:8px}#mmPageCues #cuePreview{width:100%!important}#mmPageCues .cue-preview-info{flex:0 0 auto}#mmPageCues .cue-earn{min-height:25px}}
+
+
+/* Video-only Guide: two playable lessons, no browsable help topics. */
+#mmPageGuide{gap:16px;min-height:0;overflow-y:auto}.guide-videos{display:grid;grid-template-columns:1fr 1fr;gap:18px;max-width:960px;width:100%;margin:auto;align-self:center;padding:12px}.guide-video{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-height:170px;padding:22px;background:linear-gradient(#294c3b,#142522);border:1px solid #b39a6899;border-radius:20px;text-align:center}.guide-video>span{color:#d9c498;font-size:32px}.guide-video b{font-size:19px}.guide-video small{font-size:13px;color:#c6d3c9}.guide-note{margin:0 16px 12px;color:#becfc2;font-size:12px;text-align:center}@media(max-height:430px){.guide-video{min-height:130px;padding:12px;gap:8px}.guide-video b{font-size:15px}.guide-video small{font-size:11px}#mmPageGuide{gap:8px}}
+
+/* Header messages: no rounded corners on the text box (an old toast radius clipped the first letter of each line). */
+.status-pill .model,.status-pill #toast{border-radius:0!important}

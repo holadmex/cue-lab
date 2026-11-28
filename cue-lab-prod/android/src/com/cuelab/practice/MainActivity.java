@@ -205,6 +205,10 @@ public final class MainActivity extends Activity {
             @JavascriptInterface public boolean billingReady() { return store != null && store.billingReady(); }
             @JavascriptInterface public void buy(final String id) { if (store != null && id != null && Store.PRODUCTS.contains(id)) store.buy(id); }
             @JavascriptInterface public void loadProducts() { if (store != null) runOnUiThread(new Runnable() { public void run() { store.queryProducts(); } }); }
+            @JavascriptInterface public void restorePurchases(String requestId) {
+                if (requestId == null || !requestId.matches("[0-9]{1,12}")) return;
+                runOnUiThread(() -> { if (store != null) store.restore(requestId); });
+            }
             @JavascriptInterface public void restore() { if (store != null) runOnUiThread(new Runnable() { public void run() { store.restore(); } }); }
             @JavascriptInterface public boolean privacyOptionsRequired() { return store != null && store.privacyOptionsRequired(); }
             @JavascriptInterface public void showPrivacyOptions() { if (store != null) store.showPrivacyOptions(); }

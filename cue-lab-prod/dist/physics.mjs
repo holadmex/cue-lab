@@ -1,7 +1,7 @@
 // Cue Lab table physics. Units: centimetres, seconds.
 // Ball radii are deliberately larger than regulation so balls read clearly on a
 // phone; pocket openings scale with the ball so playability matches a real table.
-export const POOL_R=3.1,SNOOKER_R=2.95;
+export const POOL_R=3.1,SNOOKER_R=3.35;
 const REAL_POOL_R=2.8575,REAL_SNOOKER_R=2.625;
 export let W=224,H=112,R=POOL_R;
 export const pockets=[[0,0],[W/2,0],[W,0],[0,H],[W/2,H],[W,H]];
@@ -135,7 +135,9 @@ export const powerToSpeed=p=>Math.max(0,p)*6+.035*Math.max(0,p)**2;
 // Time back from the end of a sub-step to when two separating balls first
 // touched, if that touch began during this sub-step; 0 otherwise.
 function grazed(d,pw,ww,h){if(pw<=0||ww<1e-9)return 0;const disc=pw*pw-ww*(d*d-4*R*R);if(disc<=0)return 0;const s=(pw+Math.sqrt(disc))/ww;return s<=h?s:0;}
-export function simulate({cue,ball,angle=0,power=40,top=0,side=0,objects,record=true,game='eight',fine=false,track=false}){
+// until (the live aim guide only): checked after every step with (balls,events,t); returning true stops the run
+// there, and the result is marked partial (end holds where the balls are at that moment, not where they stop).
+export function simulate({cue,ball,angle=0,power=40,top=0,side=0,objects,record=true,game='eight',fine=false,track=false,until=null}){
  // track (the aim guide): every moving ball's [t,x,y] at every physics sub-step, as flat number lists.
  // fine (tests only): record every sub-step, an independent reference for checking the aim guide.
  setTableProfile(game);
@@ -151,7 +153,7 @@ export function simulate({cue,ball,angle=0,power=40,top=0,side=0,objects,record=
  function capture(t){if(!record)return;frames.push({t,balls:balls.map(b=>({x:b.x,y:b.y,active:b.active,id:b.id,rollX:b.rollX,rollY:b.rollY,twist:b.twist,q:[...b.q],potTime:b.potTime,pocket:b.pocket}))});balls.forEach((b,i)=>{if(b.active)paths[i].push([b.x,b.y]);});}
  capture(0);
  const tracks=track?balls.map(b=>[0,b.x,b.y]):null;
- let elapsed=0;
+ let elapsed=0,partial=false;
  for(let step=1;step<=7200;step++){
   // Sub-step fast frames so no ball moves more than ~60% of its radius per
   // sub-step: prevents tunnelling through cushions or past another ball.
@@ -222,7 +224,8 @@ export function simulate({cue,ball,angle=0,power=40,top=0,side=0,objects,record=
   }
   if(!fine&&step%4===0)capture(elapsed);
   if(balls.every(b=>!b.active||(Math.hypot(b.vx,b.vy)<.1&&Math.hypot(b.ux,b.uy)<.1))){for(const b of balls){b.vx=b.vy=b.ux=b.uy=0;b.side=0;}capture(elapsed);break;}
+  if(until&&until(balls,events,elapsed)){partial=true;capture(elapsed);break;}
  }
  events.sort((p,q)=>p.t-q.t);
- return {startCue:{...cue},angle,power,frames,paths,events,distance,tracks,end:balls.map(b=>({...b,q:[...b.q]})),duration:elapsed,limited:elapsed>=30};
+ return {startCue:{...cue},angle,power,frames,paths,events,distance,tracks,end:balls.map(b=>({...b,q:[...b.q]})),duration:elapsed,limited:elapsed>=30,partial};
 }

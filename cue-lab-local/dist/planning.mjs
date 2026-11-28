@@ -138,15 +138,16 @@ export function chooseShot(state,match,{random=Math.random,onProgress=()=>{}}={}
  const spare=budgeted?Math.max(0,(PRO_CHANCES[match.game]??1)-Math.max(match.cpuMisses||0,match.cpuLost||0)):0;
  // Only a plain pot into a known pocket is used: its near miss can be placed in the jaws.
  const plainPot=chosen.pots&&chosen.pocket!=null&&!chosen.contact&&!chosen.rail;
- // Snooker: its two chances come at set points in the frame, so it never runs away
- // with a 90 break: the first once it has about 30-40 points, the second at 50-60.
- const snookerWindow=(()=>{const used=match.cpuMisses||0,score=match.scores?.cpu||0,from=used===0?30:used===1?50:Infinity;return score<from?0:Math.min(1,(score-from+1)/11);})();
- const giveChance=budgeted&&plainPot&&!chosen.wins&&(match.game==='snooker'?(match.cpuMisses||0)<PRO_CHANCES.snooker&&random()<snookerWindow:spare>0&&random()<Math.min(1,spare/potsLeft(state,match)));
+ // Snooker: its two chances come at points drawn at random for each frame (match.proChanceAt, set when the
+ // match is created), so it never runs away with a 90 break and never misses at the same score every frame.
+ const chanceAt=Array.isArray(match.proChanceAt)?match.proChanceAt:[30,50],used=match.cpuMisses||0;
+ const snookerDue=used<PRO_CHANCES.snooker&&(match.scores?.cpu||0)>=(chanceAt[used]??Infinity);
+ const giveChance=budgeted&&plainPot&&!chosen.wins&&(match.game==='snooker'?snookerDue:spare>0&&random()<Math.min(1,spare/potsLeft(state,match)));
  // Now and then the white follows the object ball in (a real in-off): about
  // 2.5 in 100 pot attempts for the professional, 4.5 intermediate, 5 beginner.
- // For the budgeted professional an in-off is one way of giving its chance.
+ // The budgeted professional never pots the white on purpose: its chances are near misses only.
  // Never on the frame-winning ball. Found by simulation, like a near-miss.
- if(chosen.pots&&!chosen.contact&&!chosen.wins&&(budgeted?giveChance&&random()<.12:random()<(pro?.025:medium?.045:.05))){for(const dp of [1.2,1.4,1.65])for(const da of [0,.2,-.2,.45,-.45])for(const tp of [chosen.top||0,.7,-.7]){const t={...chosen,angle:chosen.angle+da,power:Math.min(100,chosen.power*dp),top:tp},r=simulate({...state,...t,record:false});if(r.events.some(e=>e.type==='scratch'))return {...t,checked,inOff:true,planMiss:budgeted};}}
+ if(chosen.pots&&!chosen.contact&&!chosen.wins&&!budgeted&&random()<(pro?.025:medium?.045:.05)){for(const dp of [1.2,1.4,1.65])for(const da of [0,.2,-.2,.45,-.45])for(const tp of [chosen.top||0,.7,-.7]){const t={...chosen,angle:chosen.angle+da,power:Math.min(100,chosen.power*dp),top:tp},r=simulate({...state,...t,record:false});if(r.events.some(e=>e.type==='scratch'))return {...t,checked,inOff:true,planMiss:budgeted};}}
  // Execution. Intermediate pots about 6.5 in 10 and a beginner 3.5 in 10;
  // the professional 8.5 in 10 only in Auto Play. Banks (off a cushion) are
  // harder: 5 / 3.5 / 2 in 10.

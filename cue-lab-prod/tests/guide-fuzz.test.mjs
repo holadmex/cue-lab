@@ -94,11 +94,11 @@ test('smooth while aiming: near-rail cuts only jump where the real outcome chang
  // A snap stays one big jump however finely the aim is sampled; a slide splits into small steps.
  let endAt=null;const snaps=(a1,a2,k)=>{const pts=[];for(let i=0;i<=8;i++)pts.push(endAt(a1+(a2-a1)*i/8,k));let big=0;for(let i=1;i<pts.length;i++)if(pts[i]&&pts[i-1])big=Math.max(big,Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));const whole=Math.hypot(pts[8][0]-pts[0][0],pts[8][1]-pts[0][1]);return big>.6*whole;};
  for(const [ox,oy,cx,cy,pk] of setups){const o={x:ox<0?W-R+ox:ox,y:oy<0?H-R+oy:oy<5?R+oy:oy},cue={x:cx,y:cy,id:0},p=pockets[pk],base=Math.atan2(p[1]-o.y,p[0]-o.x),a0=Math.atan2(o.y-Math.sin(base)*2*R-cue.y,o.x-Math.cos(base)*2*R-cue.x)*180/Math.PI;
-  endAt=(angle,k)=>{const objects=[{id:1,...o,active:true}];setTableProfile('eight');const r=simulate({cue:{...cue},objects:structuredClone(objects),angle,power:35,top:0,side:0,game:'eight',track:true});r.aim=angle;const ah=aimHitAt(cue,angle,objects,r);return ah.hit?objectGuideLine(r,ah.hit,ah,[10,32.5,65][k]*scale,angle).points.at(-1):null;};
+  endAt=(angle,k)=>{const objects=[{id:1,...o,active:true}];setTableProfile('eight');const r=simulate({cue:{...cue},objects:structuredClone(objects),angle,power:35,top:0,side:0,game:'eight',track:true});r.aim=angle;const ah=aimHitAt(cue,angle,objects,r);return ah.hit?objectGuideLine(r,ah.hit,ah,[14,32.5,65][k]*scale,angle).points.at(-1):null;};
   let prev=null;for(let d=-1.5;d<=1.5001;d+=.02){const angle=a0+d,objects=[{id:1,...o,active:true}];setTableProfile('eight');const r=simulate({cue:{...cue},objects:structuredClone(objects),angle,power:35,top:0,side:0,game:'eight',track:true});r.aim=angle;const ah=aimHitAt(cue,angle,objects,r);if(!ah.hit){prev=null;continue;}
    // The ball's outcome: its next events (which cushion side, which ball, which pocket).
    const sig=r.events.filter(e=>e.t>0&&(e.ball===1||(e.type==='contact'&&e.balls.includes(1)))).slice(1,4).map(e=>e.type+(e.type==='rail'?(e.jaw?'J':'')+(Math.abs(e.nx)>Math.abs(e.ny)?(e.nx>0?'L':'R'):(e.ny>0?'T':'B')):e.type==='pot'?e.pocket:e.balls.join())).join(' ');
-   const ends=[10,32.5,65].map(v=>objectGuideLine(r,ah.hit,ah,v*scale,angle).points.at(-1));
+   const ends=[14,32.5,65].map(v=>objectGuideLine(r,ah.hit,ah,v*scale,angle).points.at(-1));
    // Where the ball first touches a cushion: on a shallow cut it slides along the rail quickly as the aim moves,
    // and the line rightly slides with it. A snap is the line moving much more than that real point.
    const touch=r.events.find(e=>e.type==='rail'&&e.ball===1),tp=touch?[touch.bx,touch.by]:null;
@@ -106,7 +106,7 @@ test('smooth while aiming: near-rail cuts only jump where the real outcome chang
    prev={ends,sig,tp,angle};}}
  assert.deepEqual(bad.slice(0,4),[],bad.length+' jumps');
 });
-test('white and object ball on the same cushion: the aim shows the ball the white really reaches',()=>{
+test('white and object ball on the same cushion: no guide when aimed into its own cushion, else the ball the white really reaches',()=>{
  const bad=[];
  for(const game of ['eight','snooker'])for(const side of ['top','bottom','left','right'])for(const [wGap,oGap] of [[0,0],[.5,0],[0,.5],[1,.3]])for(const d of [-2,-1,-.5,-.2,-.1,0,.1,.5,1]){
   setTableProfile(game);const along=(t,g)=>side==='top'?{x:t,y:R+g}:side==='bottom'?{x:t,y:H-R-g}:side==='left'?{x:R+g,y:t}:{x:W-R-g,y:t};
@@ -114,8 +114,13 @@ test('white and object ball on the same cushion: the aim shows the ball the whit
   const angle=Math.atan2(obj.y-cue.y,obj.x-cue.x)*180/Math.PI+d;
   const r=simulate({cue:{...cue},objects:[{...obj}],angle,power:40,top:0,side:0,game,track:true});r.aim=angle;
   const ah=aimHitAt(cue,angle,[obj],r),c=r.events.find(e=>e.type==='contact'&&e.balls.includes(0)),railsBefore=r.events.filter(e=>e.type==='rail'&&e.ball===0&&(!c||e.t<c.t)).length;
-  // The white reaches the ball along the rail with at most one cushion touch: the guide must show that ball.
-  if(c&&railsBefore<=1&&!ah.hit)bad.push(`${game} ${side} gaps ${wGap}/${oGap} aim ${d}°: shows the cushion, white reaches the ball`);
+  // The white touching the cushion and aimed into it: no guide at all (8 Ball Pool behaviour).
+  const n=side==='top'?[0,-1]:side==='bottom'?[0,1]:side==='left'?[-1,0]:[1,0],a=angle*Math.PI/180,into=wGap<=.2&&Math.cos(a)*n[0]+Math.sin(a)*n[1]>1e-3;
+  if(into){if(!ah.none)bad.push(`${game} ${side} gaps ${wGap}/${oGap} aim ${d}°: aimed into its own cushion but a guide shows`);continue;}
+  if(ah.none){bad.push(`${game} ${side} gaps ${wGap}/${oGap} aim ${d}°: guide hidden though not aimed into its own cushion`);continue;}
+  // The white reaches the ball without touching a cushion first: the guide must show that ball. (Off a cushion
+  // first it is a cushion shot: the aim line may stop at the cushion; cushion shots are the bank guide's job.)
+  if(c&&railsBefore===0&&!ah.hit)bad.push(`${game} ${side} gaps ${wGap}/${oGap} aim ${d}°: shows the cushion, white reaches the ball`);
   if(ah.hit&&c){const w=c.pos[0];if(Math.hypot(ah.x-w[0],ah.y-w[1])>1)bad.push(`${game} ${side} gaps ${wGap}/${oGap} aim ${d}°: ghost ${Math.hypot(ah.x-w[0],ah.y-w[1]).toFixed(2)} from the real contact`);}
   if(ah.hit&&!c)bad.push(`${game} ${side} aim ${d}°: shows a ball the white never reaches`);}
  assert.deepEqual(bad.slice(0,5),[],bad.length+' problems');

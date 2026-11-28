@@ -2,7 +2,7 @@
 // is the independent reference; checkShot judges one shot. Used by tests/guide-fuzz.test.mjs and qa/rail-sweep.mjs.
 import {simulate,setTableProfile,R,W,H,pockets,cornerHole,sideHole} from '../dist/physics.mjs';
 import {aimHitAt,objectGuideLine,cueDeflectionLine} from '../dist/guide.mjs';
-export const SNOOKER_LENGTH=356.9,LINES=[10,32.5,65],CUES=['oak','carbon','diamond'];
+export const SNOOKER_LENGTH=356.9,LINES=[14,32.5,65],CUES=['oak','carbon','diamond'];
 export const sim=(c,fine)=>{setTableProfile(c.game);const r=simulate({cue:{...c.cue},objects:structuredClone(c.objects),angle:c.angle,power:c.power,top:c.top,side:c.side,game:c.game,fine,track:!fine});r.aim=c.angle;return r;};
 export const describe=c=>JSON.stringify({game:c.game,cue:c.cue,objects:c.objects,angle:c.angle,power:c.power,top:c.top,side:c.side}); // full precision: an exact replay
 export const len=p=>{let s=0;for(let i=1;i<p.length;i++)s+=Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]);return s;};

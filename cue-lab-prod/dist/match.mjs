@@ -4,7 +4,10 @@ export const groupOf=id=>id>=1&&id<=7?'solids':id>=9&&id<=15?'stripes':null;
 // What players read: Red & Yellow calls the groups reds and yellows.
 export const groupLabel=(game,g)=>game==='uk'?({solids:'reds',stripes:'yellows'}[g]??g):g;
 export const other=p=>p==='human'?'cpu':'human';
-export function createMatch(difficulty='medium',game='eight',breaker='human'){return {difficulty,game,turn:breaker,breaker,groups:null,breaking:true,ballInHand:true,placement:game==='snooker'?'D':'head',winner:null,scores:{human:0,cpu:0},phase:'red',clearance:16,breakScore:0,fouls:{human:0,cpu:0},message:breaker==='human'?'Your break.':'Opponent breaks.'};}
+// Snooker Professional: the frame scores at which it gives its two chances, drawn at random for every frame
+// (first at 15-60 points, second 12-42 points after that), so the miss never comes at the same score.
+export function proChancePoints(random=Math.random){const a=15+Math.floor(random()*46);return [a,a+12+Math.floor(random()*31)];}
+export function createMatch(difficulty='medium',game='eight',breaker='human'){return {difficulty,game,...(game==='snooker'&&difficulty==='hard'?{proChanceAt:proChancePoints()}:{}),turn:breaker,breaker,groups:null,breaking:true,ballInHand:true,placement:game==='snooker'?'D':'head',winner:null,scores:{human:0,cpu:0},phase:'red',clearance:16,breakScore:0,fouls:{human:0,cpu:0},message:breaker==='human'?'Your break.':'Opponent breaks.'};}
 export function legalTargets(match,objects,player=match.turn){
  if(match.game==='snooker')return snookerTargets(match,objects);
  if(match.game==='nine'){const ids=objects.filter(b=>b.active!==false).map(b=>b.id);return ids.length?[Math.min(...ids)]:[];}

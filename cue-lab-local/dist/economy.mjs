@@ -1,12 +1,11 @@
-// Cue unlocks by wins, cue trials and ad pacing (purchases: store.mjs). No in-game currency.
+// Purchased cues, one-session rewarded cue passes and ad pacing (purchases: store.mjs). No in-game currency.
 // Everything is stored on the device. The rules are deliberately gentle: no
 // ads during play, none in practice, none for a new player's first matches,
 // and long gaps between them. Rewarded ads are always the player's choice.
 
-// Cues can be bought, or earned by winning 1-on-1 matches against Intermediate
-// or Professional (Beginner wins don't count, so they can't be farmed).
-export const CUE_WINS={carbon:10,diamond:30};
-export const TRIAL_MATCHES=3;             // "try a cue" from one rewarded ad
+// Buying grants permanent ownership. Rewarded ads grant temporary use only.
+export const CUE_WINS={}; // Wins never grant cue ownership.
+export const TRIAL_MATCHES=1;             // one match or practice session per rewarded ad
 export const AD_POLICY={
  firstFreeMatches:3,   // no full-screen ad during a new player's first 3 games
  everyMatches:2,       // then at most one after every 2 finished games
@@ -15,16 +14,16 @@ export const AD_POLICY={
 };
 
 export function newWallet(){return {wins:0,rentals:{},adsRemoved:false,matchesPlayed:0,matchesSinceAd:0,watchSinceAd:0,lastAdAt:0};}
-export function loadWallet(storage){try{const w={...newWallet(),...JSON.parse(storage.getItem('cue-lab-wallet')||'{}')};delete w.coins;delete w.coinAds;return w;}catch{return newWallet();}}
+export function loadWallet(storage){try{const raw=JSON.parse(storage.getItem('cue-lab-wallet')||'{}')||{},w=newWallet();for(const k of ['wins','matchesPlayed','matchesSinceAd','watchSinceAd','lastAdAt'])w[k]=Number.isFinite(raw[k])&&raw[k]>=0?Math.floor(raw[k]):0;w.adsRemoved=raw.adsRemoved===true;for(const id of ['carbon','diamond'])if(Number(raw.rentals?.[id])>0)w.rentals[id]=1;return w;}catch{return newWallet();}}
 export function saveWallet(storage,w){try{storage.setItem('cue-lab-wallet',JSON.stringify(w));}catch{}}
 
-// A finished 1-on-1 match. Returns the cue ids this win has just earned.
+// Record a finished 1-on-1 match; never grant cue ownership.
 export function finishMatch(w,{won,difficulty}){
  w.matchesPlayed++;w.matchesSinceAd++;
  if(!won||difficulty==='easy')return [];
- w.wins++;return Object.entries(CUE_WINS).filter(([,n])=>w.wins===n).map(([id])=>id);
+ w.wins++;return [];
 }
-export function earnedCue(w,id){return id in CUE_WINS&&w.wins>=CUE_WINS[id];}
+export function earnedCue(w,id){return false;}
 export function finishWatch(w){w.watchSinceAd++;}
 // Pass & Play between friends on one phone: counts towards ad pacing, not towards earning cues.
 export function finishFriendGame(w){w.matchesPlayed++;w.matchesSinceAd++;}
@@ -38,8 +37,8 @@ export function interstitialDue(w,kind,now=Date.now()){
 }
 export function adShown(w,now=Date.now()){w.lastAdAt=now;w.matchesSinceAd=0;w.watchSinceAd=0;}
 
-// Rewarded: try a cue for a few matches. Counts as an ad for pacing, so a
+// Rewarded: one cue session. A second ad does not stack passes. Counts as an ad, so a
 // full-screen ad never follows straight after one the player chose to watch.
-export function rentCue(w,id,now=Date.now()){w.rentals[id]=(w.rentals[id]||0)+TRIAL_MATCHES;w.lastAdAt=now;return w.rentals[id];}
-// A trial is used up one match at a time, counted when a 1-on-1 match starts.
+export function rentCue(w,id,now=Date.now()){w.rentals[id]=1;w.lastAdAt=now;return w.rentals[id];}
+// Legacy helper; the app consumes passes through CueSession.
 export function useTrial(w,id){if(!(w.rentals[id]>0))return null;w.rentals[id]--;return w.rentals[id];}

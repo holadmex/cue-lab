@@ -31,7 +31,32 @@ function realCentre(events,e,id){const p=e.pos?.[id];if(!p)return null;if(!offFe
 // With a fresh simulation for this aim the guide follows what really happens first: near a cushion or
 // from a pocket mouth, whether the white meets a ball, a cushion or a jaw first depends on speed and on
 // the jaws, which plain geometry can't see.
+// The live aim guide (while the stick turns) needs only the start of the shot: the white's first ball or
+// cushion, then the object ball and the white each followed past the end of the line drawn for them. This stop
+// rule ends the simulation there (simulate({until})), several times sooner than playing the shot out. A ball
+// that stops, drops or meets its next ball before that has its whole drawn line anyway.
+export function guideUntil(objLen,whiteLen){
+ const pad=6*R;let start=null,dir=null,hit=null,o0=null,w0=null;
+ const settled=b=>!b.active||(Math.hypot(b.vx,b.vy)<.1&&Math.hypot(b.ux,b.uy)<.1);
+ return (balls,events,t)=>{
+  const w=balls[0];
+  if(!start){start=[w.x,w.y];const v=Math.hypot(w.vx,w.vy);dir=v>1e-9?[w.vx/v,w.vy/v]:[1,0];}
+  if(!hit){const c=events.find(e=>e.type==='contact'&&e.balls.includes(0));
+   if(!c){
+    // No ball yet: the white can still reach one only while it is (nearly) on its aim line.
+    if(settled(w))return true;
+    const off=Math.abs((w.x-start[0])*dir[1]-(w.y-start[1])*dir[0]);return off>2.5;}
+   hit=balls.find(b=>b.id===c.balls.find(id=>id!==0));if(!hit)return false;o0=[hit.x,hit.y];w0=[w.x,w.y];}
+  const done=(b,p0,len)=>settled(b)||Math.hypot(b.x-p0[0],b.y-p0[1])>len+pad;
+  return done(hit,o0,objLen)&&done(w,w0,whiteLen);
+ };}
+// The white touching a cushion (within 0.2) and aimed into that same cushion: no guide at all (no aim line,
+// ghost ball or white marker), as in 8 Ball Pool. Along the cushion or away from it the guide shows as usual.
+export function intoOwnCushion(cue,angleDeg){const a=angleDeg*Math.PI/180,dx=Math.cos(a),dy=Math.sin(a);
+ return (cue.y-R<=.2&&dy<-1e-3)||(H-R-cue.y<=.2&&dy>1e-3)||(cue.x-R<=.2&&dx<-1e-3)||(W-R-cue.x<=.2&&dx>1e-3);}
 export function aimHitAt(cue,angleDeg,objects,result=null){
+ // (Not when the white really meets a ball first: a ball touching it on the cushion is still hit.)
+ if(intoOwnCushion(cue,angleDeg)&&!(result&&result.aim===angleDeg&&Array.isArray(result.events)&&result.events.find(e=>(e.type==='contact'&&e.balls.includes(0))||((e.type==='rail'||e.type==='scratch')&&e.ball===0))?.type==='contact'))return {x:cue.x,y:cue.y,hit:null,none:true};
  const a=angleDeg*Math.PI/180,dx=Math.cos(a),dy=Math.sin(a),along=p=>Math.max(0,(p[0]-cue.x)*dx+(p[1]-cue.y)*dy);let d=1000,hit=null;const onLine=[];
  for(const b of objects){if(b.active===false)continue;const vx=b.x-cue.x,vy=b.y-cue.y,t=vx*dx+vy*dy,cross=vx*dy-vy*dx;if(t>0&&Math.abs(cross)<2*R){const near=t-Math.sqrt(4*R*R-cross*cross);if(near>0){onLine.push([near,b]);if(near<d){d=near;hit=b;}}}}
  const wall=toCushion([cue.x,cue.y],[dx,dy],1000);if(wall<d){d=wall;hit=null;}
@@ -45,17 +70,13 @@ export function aimHitAt(cue,angleDeg,objects,result=null){
    // white and the cushion in one instant is struck with the white at the cushion, not inside it.
    if(c&&offFelt([cue.x+dx*d,cue.y+dy*d]))d=Math.min(d,Math.max(wall,along(c)));hit=real[1];}}
   else if(first?.type==='rail'){
-   // The white brushing or running along a cushion can still go straight on to a ball (a ball and the white
-   // both on the rail). If its real track stays within 1.0 of the straight line from where it starts to where it
-   // meets that ball, the guide shows that route and that ball: the aim line runs to the real contact.
-   const to=contact&&T?realCentre(result.events,contact,0):null,ball=to&&objects.find(b=>contact.balls.includes(b.id)&&b.id!==0&&b.active!==false);
-   let ok=!!ball;if(ok){const vx=to[0]-cue.x,vy=to[1]-cue.y,L=Math.hypot(vx,vy)||1;for(let k=0;k+2<T.length&&T[k]<=contact.t;k+=3){if(Math.abs((T[k+1]-cue.x)*vy-(T[k+2]-cue.y)*vx)/L>1){ok=false;break;}}}
+   // A cushion first: the aim line ends at the cushion. Shots off a cushion are the bank guide's job, never the
+   // aim guide's. Only a white brushing a cushion but running straight on (its real track stays within 1.0 of the
+   // aim line all the way to a ball on the aim line) still shows that ball: that is no bank.
+   const to=contact&&T?realCentre(result.events,contact,0):null,ball=to&&onLine.some(([,b])=>contact.balls.includes(b.id))&&objects.find(b=>contact.balls.includes(b.id)&&b.id!==0&&b.active!==false);
+   let ok=!!ball;if(ok){for(let k=0;k+2<T.length&&T[k]<=contact.t;k+=3){if(Math.abs((T[k+1]-cue.x)*dy-(T[k+2]-cue.y)*dx)>1){ok=false;break;}}}
+   if(ok&&Math.abs((to[0]-cue.x)*dy-(to[1]-cue.y)*dx)>1)ok=false;
    if(ok)return {x:to[0],y:to[1],hit:ball};
-   // A white resting on the rail that runs into the cushion and then straight on to a ball (a short kick along
-   // the rail): the aim line shows that route, white -> cushion point -> ghost ball.
-   const onRail=Math.min(cue.x-R,W-R-cue.x,cue.y-R,H-R-cue.y)<=1,rp=[first.bx,first.by];
-   if(ball&&onRail){const nextRail=result.events.find(e=>e.type==='rail'&&e.ball===0&&e.t>first.t);if(!nextRail||nextRail.t>=contact.t){const vx=to[0]-rp[0],vy=to[1]-rp[1],L=Math.hypot(vx,vy)||1;let ok2=true;for(let k=0;k+2<T.length&&T[k]<=contact.t;k+=3){if(T[k]<first.t)continue;if(Math.abs((T[k+1]-rp[0])*vy-(T[k+2]-rp[1])*vx)/L>1){ok2=false;break;}}
-    if(ok2)return {x:to[0],y:to[1],hit:ball,via:rp};}}
    d=along([first.bx,first.by]);hit=null;}
  }
  return {x:cue.x+dx*d,y:cue.y+dy*d,hit};

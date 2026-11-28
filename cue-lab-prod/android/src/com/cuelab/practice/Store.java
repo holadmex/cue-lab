@@ -168,11 +168,16 @@ final class Store implements PurchasesUpdatedListener {
                 r -> Log.i(TAG, "Acknowledge: " + r.getResponseCode()));
     }
 
-    /** Tells the page exactly which products this Google account owns. */
-    void restore() {
-        if (!billingReady) return;
+    /** Startup sync and explicit restores have separate result channels. */
+    void restore() { restore(null); }
+
+    void restore(String requestId) {
+        if (!billingReady) { restoreResult(requestId, "error", null); return; }
         billing.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.INAPP).build(), (result, purchases) -> {
-            if (result.getResponseCode() != BillingClient.BillingResponseCode.OK || purchases == null) { Log.w(TAG, "Restore: " + result.getResponseCode()); return; }
+            if (result.getResponseCode() != BillingClient.BillingResponseCode.OK || purchases == null) {
+                Log.w(TAG, "Restore: " + result.getResponseCode());
+                restoreResult(requestId, "error", null); return;
+            }
             JSONArray owned = new JSONArray();
             Set<String> seen = new HashSet<>();
             for (Purchase p : purchases) {
@@ -180,8 +185,18 @@ final class Store implements PurchasesUpdatedListener {
                 if (!p.isAcknowledged()) acknowledge(p);
                 for (String id : p.getProducts()) if (PRODUCTS.contains(id) && seen.add(id)) owned.put(id);
             }
-            call("cueLabOwned", owned.toString());
+            if (requestId == null) call("cueLabOwned", owned.toString());
+            else restoreResult(requestId, "ok", owned);
         });
+    }
+
+    private void restoreResult(String requestId, String state, JSONArray owned) {
+        if (requestId == null) return;
+        try {
+            JSONObject value = new JSONObject().put("requestId", requestId).put("state", state);
+            if (owned != null) value.put("owned", owned);
+            call("cueLabRestore", value.toString());
+        } catch (Exception error) { Log.w(TAG, "Restore response", error); }
     }
 
     private void purchaseResult(String id, String state, String message) {
