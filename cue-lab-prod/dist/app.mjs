@@ -176,8 +176,9 @@ function draw(){const q=renderQuality(),cw=Math.round(1040*q);if(canvas.width!==
  // The white's own line after the impact; hidden when it just follows on along the aim line.
  const w=cueDeflectionLine(prediction,end,end.hit,angle,DEFLECT_LINE[lvl]*scale);if(w){const ux=w.at(-1)[0]-w.at(-2)[0],uy=w.at(-1)[1]-w.at(-2)[1],ul=Math.hypot(ux,uy)||1,a=angle*Math.PI/180;if(w.length>2||(ux*Math.cos(a)+uy*Math.sin(a))/ul<Math.cos(5*Math.PI/180))for(let i=1;i<w.length;i++)line(xy(...w[i-1]),xy(...w[i]),'#e3f2ffbb',2.6);}}}
 
- // Only a white going in is marked (Scratch); where it comes to rest is not drawn (it jumps about near cushions).
- if(guide&&prediction){const b=prediction.end[0];if(!b.active){ctx.fillStyle='#ffb7a6';ctx.font='12px system-ui';ctx.textAlign='center';ctx.fillText('Scratch',...xy(clamp(end.x,12,W-12),end.y+10<=H-3?end.y+10:end.y-7));}}
+ // Where the white finishes (a faint white ball), or Scratch if it goes in. Drawn from the full shot only, so it
+ // appears when the stick stops turning instead of jumping about while it moves (the live guide stops early).
+ if(guide&&prediction&&!prediction.partial){const b=prediction.end[0];if(b.active&&Math.hypot(b.x-cue.x,b.y-cue.y)>2*R){ballDraw({...b,id:0},true);}else if(!b.active){ctx.fillStyle='#ffb7a6';ctx.font='12px system-ui';ctx.textAlign='center';ctx.fillText('Scratch',...xy(clamp(end.x,12,W-12),end.y+10<=H-3?end.y+10:end.y-7));}}
  }
  
  {const r=R*S;for(const b of display??[cue,...objects])if(b.active!==false)paintShadow(ctx,...xy(b.x,b.y),r);}(display??[cue,...objects]).forEach(b=>{ballDraw(b);if(editing&&b.id===selectedBall){ctx.lineWidth=2;circle(...xy(b.x,b.y),R*S+5,null,'#f4d288');}});if(measure&&!bank)drawCoachMarkers();if(bank&&!playing&&!(editing&&drag&&drag!=='aim')&&prediction&&(!duel()||personToPlay()))drawBankPaths();ctx.restore();
