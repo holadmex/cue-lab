@@ -1,2 +1,29 @@
-[{"relation":["delegate_permission/common.handle_all_urls"],"target":{"namespace":"android_app","package_name":"com.holadmex.cuelab","sha256_cert_fingerprints":["CC:39:5A:8F:BA:A3:69:4A:75:C7:9E:96:17:BF:3B:48:22:1F:FD:D9:18:0D:1E:1E:27:84:F2:7C:C5:E9:6A:D9"]}},
- {"relation":["delegate_permission/common.handle_all_urls"],"target":{"namespace":"android_app","package_name":"com.holadmex.cuelab.local","sha256_cert_fingerprints":["CC:39:5A:8F:BA:A3:69:4A:75:C7:9E:96:17:BF:3B:48:22:1F:FD:D9:18:0D:1E:1E:27:84:F2:7C:C5:E9:6A:D9"]}}]
+[
+ {
+  "relation": [
+   "delegate_permission/common.handle_all_urls"
+  ],
+  "target": {
+   "namespace": "android_app",
+   "package_name": "com.holadmex.cuelab",
+   "sha256_cert_fingerprints": [
+    "CC:39:5A:8F:BA:A3:69:4A:75:C7:9E:96:17:BF:3B:48:22:1F:FD:D9:18:0D:1E:1E:27:84:F2:7C:C5:E9:6A:D9",
+    "31:CC:63:2E:C1:DB:00:69:07:1C:CF:6C:3F:4C:86:BC:52:67:65:07:3C:3C:8B:E2:16:17:53:31:0F:CE:E4:8D",
+    "C6:C9:FC:30:5F:90:FA:8A:17:ED:99:2F:6C:AB:84:E3:4B:45:4A:86:6A:FD:80:D3:BD:16:2E:15:1F:F9:4A:AB",
+    "62:70:3D:F7:AB:74:B5:72:19:2C:58:8A:BF:CC:6A:94:75:B0:E9:1C:DE:36:19:D1:62:57:95:45:BF:99:F5:B9"
+   ]
+  }
+ },
+ {
+  "relation": [
+   "delegate_permission/common.handle_all_urls"
+  ],
+  "target": {
+   "namespace": "android_app",
+   "package_name": "com.holadmex.cuelab.local",
+   "sha256_cert_fingerprints": [
+    "CC:39:5A:8F:BA:A3:69:4A:75:C7:9E:96:17:BF:3B:48:22:1F:FD:D9:18:0D:1E:1E:27:84:F2:7C:C5:E9:6A:D9"
+   ]
+  }
+ }
+]
