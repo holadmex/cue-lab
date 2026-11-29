@@ -12,7 +12,7 @@ export function liveObjectPath(result,id){
 
 // ---- Aim guide geometry, shared by the app and the tests ----
 // The app draws exactly what these return, so tests can check the drawn lines against the physics.
-import {R,W,H,pockets} from './physics.mjs';
+import {R,W,H,pockets,cornerHole,sideHole} from './physics.mjs';
 
 const unit=(x,y)=>{const d=Math.hypot(x,y);return d>1e-9?[x/d,y/d]:null;};
 const SUBSTEP=1/240+1e-6; // the longest physics step: events in one step happen "at the same instant"
@@ -35,8 +35,10 @@ function realCentre(events,e,id){const p=e.pos?.[id];if(!p)return null;if(!offFe
 // cushion, then the object ball and the white each followed past the end of the line drawn for them. This stop
 // rule ends the simulation there (simulate({until})), several times sooner than playing the shot out. A ball
 // that stops, drops or meets its next ball before that has its whole drawn line anyway.
-export function guideUntil(objLen,whiteLen){
- const pad=6*R;let start=null,dir=null,hit=null,o0=null,w0=null;
+// bank: the Bank guide is on, which draws the struck ball's whole bank route: it also runs until that ball has
+// dropped, stopped, or met its second cushion or another ball after the contact.
+export function guideUntil(objLen,whiteLen,bank=false){
+ const pad=6*R;let start=null,dir=null,hit=null,o0=null,w0=null,tc=0;
  const settled=b=>!b.active||(Math.hypot(b.vx,b.vy)<.1&&Math.hypot(b.ux,b.uy)<.1);
  return (balls,events,t)=>{
   const w=balls[0];
@@ -46,9 +48,11 @@ export function guideUntil(objLen,whiteLen){
     // No ball yet: the white can still reach one only while it is (nearly) on its aim line.
     if(settled(w))return true;
     const off=Math.abs((w.x-start[0])*dir[1]-(w.y-start[1])*dir[0]);return off>2.5;}
-   hit=balls.find(b=>b.id===c.balls.find(id=>id!==0));if(!hit)return false;o0=[hit.x,hit.y];w0=[w.x,w.y];}
+   hit=balls.find(b=>b.id===c.balls.find(id=>id!==0));if(!hit)return false;o0=[hit.x,hit.y];w0=[w.x,w.y];tc=c.t;}
   const done=(b,p0,len)=>settled(b)||Math.hypot(b.x-p0[0],b.y-p0[1])>len+pad;
-  return done(hit,o0,objLen)&&done(w,w0,whiteLen);
+  // (Run on 0.15 s past that moment: the drawn route samples the ball a little beyond it.)
+  const bankDone=()=>{if(!bank)return true;if(!hit.active)return t>(hit.potTime??t)+.05;if(settled(hit))return true;const r2=events.filter(e=>e.type==='rail'&&e.ball===hit.id&&e.t>tc)[1],hb=events.find(e=>e.type==='contact'&&e.t>tc+.02&&e.balls.includes(hit.id)),te=Math.min(r2?.t??Infinity,hb?.t??Infinity);return t>te+.15;};
+  return done(hit,o0,objLen)&&done(w,w0,whiteLen)&&bankDone();
  };}
 // The white touching a cushion (within 0.2) and aimed into that same cushion: no guide at all (no aim line,
 // ghost ball or white marker), as in 8 Ball Pool. Along the cushion or away from it the guide shows as usual.
@@ -172,5 +176,12 @@ export function cueDeflectionLine(result,end,hit,angleDeg,len){
 export function straightBankPath(result,id){
  const path=liveObjectPath(result,id);if(path.length<2)return path;const ev=result.events,c=ev.find(e=>e.type==='contact'&&e.balls.includes(0)&&e.balls.includes(id));if(!c)return path;
  const rails=ev.filter(e=>e.type==='rail'&&e.ball===id&&e.t>c.t),hit=ev.find(e=>e.type==='contact'&&e.t>c.t+.02&&e.balls.includes(id)),pot=ev.find(e=>e.type==='pot'&&e.ball===id),end=Math.min(rails[1]?.t??Infinity,hit?.t??Infinity,pot?.t??Infinity);
- const pts=[path[0]],last=path.at(-1);for(const r of rails){if(r.t>end+1e-6)break;const q=[r.x+r.nx*R,r.y+r.ny*R];if(Math.hypot(q[0]-last[0],q[1]-last[1])>.5&&Math.hypot(q[0]-pts.at(-1)[0],q[1]-pts.at(-1)[1])>.5)pts.push(q);}pts.push(last);return pts;
+ const pts=[path[0]],last=path.at(-1);for(const r of rails){if(r.t>end+1e-6)break;const q=[r.x+r.nx*R,r.y+r.ny*R];if(Math.hypot(q[0]-last[0],q[1]-last[1])>.5&&Math.hypot(q[0]-pts.at(-1)[0],q[1]-pts.at(-1)[1])>.5)pts.push(q);}if(pot&&pot.t<=end+1e-6&&pts.length){const a=pts.at(-1),vx=pot.bx-a[0],vy=pot.by-a[1],L=Math.hypot(vx,vy),h=holeCentreOf(pot.pocket);
+  // Potted: the last leg runs straight from the last cushion point in the direction the ball drops, on into the
+  // middle of the hole (no hook where the ball turns into the jaws).
+  if(L>1e-6&&h){const t=Math.max(L,((h[0]-a[0])*vx+(h[1]-a[1])*vy)/L);pts.push([a[0]+vx/L*t,a[1]+vy/L*t]);return pts;}}
+ // Ending at its second cushion: the line ends on that cushion point (not with a hook of the way back off it).
+ if(rails[1]&&rails[1].t<=end+1e-6&&!(pot&&pot.t<=end+1e-6))return pts;
+ pts.push(last);return pts;
 }
+function holeCentreOf(i){const pk=pockets[i];if(!pk)return null;if(pk[0]===W/2)return [pk[0],pk[1]===0?-sideHole().depth:H+sideHole().depth];const o=cornerHole().offset;return [pk[0]===0?-o:W+o,pk[1]===0?-o:H+o];}

@@ -224,7 +224,7 @@ export function simulate({cue,ball,angle=0,power=40,top=0,side=0,objects,record=
   }
   if(!fine&&step%4===0)capture(elapsed);
   if(balls.every(b=>!b.active||(Math.hypot(b.vx,b.vy)<.1&&Math.hypot(b.ux,b.uy)<.1))){for(const b of balls){b.vx=b.vy=b.ux=b.uy=0;b.side=0;}capture(elapsed);break;}
-  if(until&&until(balls,events,elapsed)){partial=true;capture(elapsed);break;}
+  if(until&&until(balls,events,elapsed)){partial=true;break;} // no extra off-grid sample: the same frames as the full run
  }
  events.sort((p,q)=>p.t-q.t);
  return {startCue:{...cue},angle,power,frames,paths,events,distance,tracks,end:balls.map(b=>({...b,q:[...b.q]})),duration:elapsed,limited:elapsed>=30,partial};

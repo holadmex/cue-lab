@@ -45,7 +45,7 @@ function sync(){canvas.setAttribute('aria-label',`Pool table. Cue ball at ${cue.
 // live (the stick or a ball moving): simulate only as far as the drawn guide needs (guideUntil), about five
 // times less work, so aiming stays smooth; the full shot (Scratch label, bank guide, TCP) follows a moment
 // after the movement stops. The bank guide and TCP always get the full shot.
-function preview(live=false){clearTimeout(calcTimer);if(playing)return;const lite=live&&!bank&&!measure,until=lite?(()=>{const scale=guideScale()*(mediumBoard()?.65:1),lvl=aimLevel();return guideUntil(OBJECT_LINE[lvl]*scale,DEFLECT_LINE[lvl]*scale);})():null;
+function preview(live=false){clearTimeout(calcTimer);if(playing)return;const lite=live&&!measure,until=lite?(()=>{const scale=guideScale()*(mediumBoard()?.65:1),lvl=aimLevel();return guideUntil(OBJECT_LINE[lvl]*scale,DEFLECT_LINE[lvl]*scale,bank);})():null;
  prediction=simulate({...current(),track:true,until});prediction.aim=angle;
  if(lite&&prediction.partial)calcTimer=setTimeout(()=>preview(),150);syncBankTarget();sync();if(measure)refreshCoach();draw();}
 // Coalesce drag/aim updates: at most one shot simulation per animation frame.
@@ -448,7 +448,7 @@ function bankKey(id,pocket,rail){const r=v=>Math.round(v*20)/20;return [id,pocke
 function bankVerdict(id,pocket,rail){const key=bankKey(id,pocket,rail),tbl=key.split('|').slice(3).join('|');if(tbl!==bankTable){bankTable=tbl;bankCache.clear();}
  if(bankCache.has(key))return bankCache.get(key);if(bankCheck.key===key)return undefined;if(bankCheck.state==='waiting'||bankCheck.state==='running'){if(bankCheck.key&&bankCheck.key.split('|').slice(3).join('|')===tbl)return undefined;}
  bankCheck={key,state:'waiting',result:null,job:bankCheck.job+1};const job=bankCheck.job;
- setTimeout(()=>{if(bankCheck.job!==job)return;runBankCheck(id,pocket,rail,job,power,[45,65,85].filter(v=>v>power+4));},180);return undefined;}
+ setTimeout(()=>{if(bankCheck.job!==job)return;runBankCheck(id,pocket,rail,job,power,[45,65,85].filter(v=>v>power+4));},400);return undefined;}
 function runBankCheck(id,pocket,rail,job,pw=power,more=[]){ // tries the current power first, then harder ones
  bankCheck.state='running';const ball=active().find(b=>b.id===id),q=pockets[pocket],done0=()=>{bankCheck.state='done';bankCheck.result=false;bankCache.set(bankCheck.key,false);draw();};if(!ball)return done0();
  const g=mirrorBank(ball,{x:q[0],y:q[1]},rail,W,H,R);if(!g)return done0();
@@ -462,8 +462,9 @@ function runBankCheck(id,pocket,rail,job,pw=power,more=[]){ // tries the current
   const ux=e.vx/v,uy=e.vy/v;if((q[0]-e.bx)*ux+(q[1]-e.by)*uy<=0)return NaN;return (q[0]-e.bx)*uy-(q[1]-e.by)*ux;};
  const steps=[];for(let d=-8;d<=8.001;d+=1)steps.push(d);const vals=[];let phase='scan',lo=null,hi=null,flo=NaN,iter=0;
  const finish=res=>{if(bankCheck.job!==job)return;if(!res&&more.length)return runBankCheck(id,pocket,rail,job,more[0],more.slice(1));bankCheck.state='done';bankCheck.result=res&&{...res,power:pw,now:pw===power};bankCache.set(bankCheck.key,bankCheck.result);draw();};
- const tick=()=>{if(bankCheck.job!==job)return;
-  for(let n=0;n<4;n++){
+ // One shot per step, and waiting while the stick is being turned, so aiming never stutters.
+ const tick=()=>{if(bankCheck.job!==job)return;if(drag==='aim'){setTimeout(tick,120);return;}
+  for(let n=0;n<1;n++){
    if(phase==='scan'){const d=steps[vals.length];vals.push([d,miss(d)]);if(vals.length===steps.length){let best=null;for(let k=1;k<vals.length;k++){const [d0,f0]=vals[k-1],[d1,f1]=vals[k];if(isFinite(f0)&&isFinite(f1)&&Math.sign(f0)!==Math.sign(f1)){const m=Math.min(Math.abs(d0),Math.abs(d1));if(!best||m<best.m)best={m,d0,d1,f0};}}
      if(!best)return finish(false);lo=best.d0;hi=best.d1;flo=best.f0;phase='bisect';}}
    else if(phase==='bisect'){const mid=(lo+hi)/2,fm=miss(mid);if(!isFinite(fm))return finish(false);if(Math.sign(fm)===Math.sign(flo)){lo=mid;flo=fm;}else hi=mid;if(++iter>=14)phase='confirm';}
@@ -587,6 +588,7 @@ function renderStore(){const has=g=>ownedGrants.has(g),allPro=['ads','bank','tcp
 function syncRemoveAds(){renderStore();}
 $('storePro').onclick=()=>buy(store.proProduct(firstSeen),$('storeNote'));$('storeAds').onclick=()=>buy('remove_ads',$('storeNote'));$('storePack').onclick=()=>buy('training_pack',$('storeNote'));$('storeBank').onclick=()=>buy('bank_guide',$('storeNote'));$('storeTcp').onclick=()=>buy('tcp',$('storeNote'));const restoreFlow=createRestore({send:id=>{if(typeof window.CueLabNative?.restorePurchases!=='function')throw Error('Unavailable');window.CueLabNative.restorePurchases(id);},apply:list=>window.cueLabOwned(list),show:(state,message)=>{$('storeNote').textContent=message;$('restorePurchases').disabled=state==='checking';$('restorePurchases').textContent=state==='error'?'Retry restore':'Restore purchases';}});
 window.cueLabRestore=r=>restoreFlow.result(r);
+
 $('restorePurchases').onclick=()=>{if(typeof window.CueLabNative?.restorePurchases==='function')restoreFlow.start();else $('storeNote').textContent='Restore purchases in the latest Cue Lab app from Google Play.';};$('privacyChoices').onclick=()=>{try{window.CueLabNative?.showPrivacyOptions?.();}catch{}};syncRemoveAds();
 $('settingsProfile').onclick=()=>{$('settingsDialog').close();openProfile(false);};$('closeProfile').onclick=()=>$('profileDialog').close();// Username: required before playing, editable any time from Profile.
 const validUsername=n=>/^[\p{L}\p{N}][\p{L}\p{N} ._-]{1,15}$/u.test(n)&&!/^(you|player( ?\d+)?|friend|opponent)$/i.test(n.trim());

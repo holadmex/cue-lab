@@ -44,7 +44,7 @@ export function contactSeeds(state,ids){
  }
  return seeds.sort((a,b)=>a.distance-b.distance);
 }
-function positionScore(match,result){const cue=result.end[0];if(!cue.active)return -100;const objects=result.end.slice(1);const seeds=shotSeeds({cue,objects},legalTargets(match,objects,'cpu'));return seeds.length?Math.min(6,seeds.length)*3+25/(1+seeds[0].distance/60):0;}
+function positionScore(match,result,me='cpu'){const cue=result.end[0];if(!cue.active)return -100;const objects=result.end.slice(1);const seeds=shotSeeds({cue,objects},legalTargets(match,objects,me));return seeds.length?Math.min(6,seeds.length)*3+25/(1+seeds[0].distance/60):0;}
 // Professional against a player: a fixed number of chances per frame, given
 // as real near misses (1 in 8-ball and 9-ball, 2 in snooker; user's choice).
 export const PRO_CHANCES={eight:1,nine:1,snooker:2};
@@ -56,17 +56,45 @@ export function potsLeft(state,match){
  if(match.game==='nine')return Math.max(1,live.length-1);
  const g=match.groups?.cpu;return Math.max(1,g?live.filter(b=>g==='solids'?b.id>=1&&b.id<=7:b.id>=9&&b.id<=15).length:7);
 }
+function snookerBreak(state,match,random){
+ const reds=state.objects.filter(b=>b.active!==false&&b.id>=1&&b.id<=15);if(!reds.length)return null;
+ const back=Math.max(...reds.map(b=>b.x)),row=reds.filter(b=>b.x>back-1),ends=[row.reduce((a,b)=>b.y<a.y?b:a),row.reduce((a,b)=>b.y>a.y?b:a)];
+ const cue=state.cue;let best=null;
+ // Each level aims with its own small wobble; a break-off counts only if it is still legal (and the white stays
+ // out of the pockets) with the aim nudged by that wobble either way, and is judged by its worst result.
+ const wobble=match.difficulty==='hard'?.06:match.difficulty==='medium'?.14:.28;
+ const judge=c=>{const r=simulate({...state,...c,record:false}),o=resolveShot(match,state.objects,r),first=r.events.find(e=>e.type==='contact'&&e.balls.includes(0));
+  if(o.foul||!first||!r.end[0].active)return null;const hit=first.balls.find(i=>i!==0);if(!(hit>=1&&hit<=15))return null;
+  const w=r.end[0];if(pockets.some(([x,y])=>Math.hypot(w.x-x,w.y-y)<6*R))return null;
+  const moved=r.end.slice(1).filter(b=>{const s0=state.objects.find(o2=>o2.id===b.id);return s0&&Math.hypot(b.x-s0.x,b.y-s0.y)>1.5;}).length;
+  // Back in baulk near the cushion is best; every red knocked loose is a chance for the opponent.
+  return -(w.x)-(w.x>73.7?120:0)-moved*14;};
+ // A few proven break-offs (thin contact on the outer side of an end red, gentle power, some side), tried on
+ // the end red nearer the white; checked at the middle aim first and only then at the wobbled aims.
+ const near=ends.reduce((a,b)=>Math.abs(b.y-cue.y)<Math.abs(a.y-cue.y)?b:a),out=Math.sign(near.y-H/2)||1,tries=[[.95,35,1.2],[.9,35,1.2],[.85,35,0],[.9,32,1.2],[.95,32,0],[.9,35,0],[.85,40,1.2],[.95,38,1.2]];
+ for(const red of [near])for(const [f,power,sd] of tries){const dx=red.x-cue.x,dy=red.y-cue.y,L=Math.hypot(dx,dy),px=-dy/L,py=dx/L,sgn=Math.sign(py*out)||1,side=sd*out;
+   const tx=red.x+px*sgn*f*2*R,ty=red.y+py*sgn*f*2*R,angle=Math.atan2(ty-cue.y,tx-cue.x)*180/Math.PI,c={angle,power,top:0,side,ball:red.id,contact:'break'};
+   const mid=judge(c);if(mid==null||(best&&mid<=best.score))continue;const lo=judge({...c,angle:angle-wobble/2});if(lo==null)continue;const hi=judge({...c,angle:angle+wobble/2});if(hi==null)continue;
+   const score=Math.min(mid,lo,hi);if(!best||score>best.score)best={...c,score};}
+ if(!best)return null;
+ return {...best,angle:best.angle+(random()-.5)*wobble,checked:24};
+}
 export function chooseShot(state,match,{random=Math.random,onProgress=()=>{}}={}){
  setTableProfile(state.game||match.game);
  // Watch mode keeps Pro accuracy but a quicker search, so viewers aren't kept waiting.
  const difficulty=match.difficulty,pro=difficulty==='hard',hard=pro&&!match.watch,medium=difficulty==='medium'||(pro&&!!match.watch),ids=legalTargets(match,state.objects),start=Date.now();let checked=0;
  const seeds=shotSeeds(state,ids,true),pool=seeds.slice(0,hard?55:medium?24:12),ranked=[];
+ // Snooker break-off: a thin contact on an end red of the pack's back row, bringing the white back up to baulk
+ // (user: no long kicks or safety battles from the first shot). Found by simulation; the lower levels aim less
+ // precisely, so their break-offs leave more chances.
+ if(match.breaking&&match.game==='snooker'){const b=snookerBreak(state,match,random);if(b)return b;}
  if(match.breaking&&match.game!=='snooker')return {angle:Math.atan2(H/2-state.cue.y,Math.min(...state.objects.filter(b=>b.active!==false).map(b=>b.x))-state.cue.x)/rad+(random()-.5)*2.4,power:(pro?94:medium?86:76)+(random()-.5)*6,top:0,side:0,checked:1};
  // Safety / escape options are always weighed too, so the computer kicks off a
  // cushion to reach its own ball instead of fouling on purpose.
  const allEscapes=contactSeeds(state,ids),escapes=[...allEscapes.filter(e=>e.contact!=='kick2').slice(0,hard?10:medium?8:5),...(allEscapes.some(e=>e.contact==='direct')?[]:allEscapes.filter(e=>e.contact==='kick2').slice(0,hard?6:4))];
  if(!pool.length&&!escapes.length){for(const ball of state.objects.filter(b=>ids.includes(b.id)&&b.active!==false))escapes.push({angle:Math.atan2(ball.y-state.cue.y,ball.x-state.cue.x)/rad,ball:ball.id,distance:dist(state.cue,ball),contact:'direct'});}
  if(!pool.length&&!escapes.length)return {angle:0,power:30,top:0,side:0,checked:0};
+ const me=match.turn==='human'?'human':'cpu',them=me==='cpu'?'human':'cpu';
  function evaluate(candidate){
   const result=simulate({...state,...candidate,record:false}),outcome=resolveShot(match,state.objects,result);checked++;
   // A human-like plan: the ball it aimed at, into the pocket. A clean single
@@ -75,20 +103,21 @@ export function chooseShot(state,match,{random=Math.random,onProgress=()=>{}}={}
   // then by chance rather than being sought out.
   const potted=result.events.filter(e=>e.type==='pot'&&(match.game==='nine'||match.game==='snooker'||ids.includes(e.ball))).map(e=>e.ball);
   const aimed=candidate.ball!=null&&!candidate.contact&&potted.includes(candidate.ball);
-  let score=outcome.winner==='cpu'?(aimed||match.game==='snooker'?100000:300):outcome.winner==='human'?-100000:0;
-  score+=match.game==='snooker'?((outcome.scores?.cpu||0)-(match.scores?.cpu||0))*(aimed?250:60):(aimed?1000:potted.length?150:0)-Math.max(0,potted.length-1)*120;if(match.game==='snooker'&&outcome.foul)score-=2500;
+  // Scored for whoever is playing (in Watch a Game both sides are the computer; one plays as 'human').
+  let score=outcome.winner===me?(aimed||match.game==='snooker'?100000:300):outcome.winner===them?-100000:0;
+  score+=match.game==='snooker'?((outcome.scores?.[me]||0)-(match.scores?.[me]||0))*(aimed?250:60):(aimed?1000:potted.length?150:0)-Math.max(0,potted.length-1)*120;if(match.game==='snooker'&&outcome.foul)score-=2500;
   // Banks only when nothing straightforward is on.
   if(candidate.rail&&!candidate.contact)score-=450;
   if(outcome.ballInHand)score-=2500;
-  if(outcome.turn==='cpu')score+=100;
-  if(hard)score+=positionScore(outcome,result);
+  if(outcome.turn===me)score+=100;
+  if(hard)score+=positionScore(outcome,result,me);
   score-=candidate.power*.02;
-  const pots=match.game==='snooker'?(outcome.scores?.cpu||0)>(match.scores?.cpu||0):potted.length>0;
+  const pots=match.game==='snooker'?(outcome.scores?.[me]||0)>(match.scores?.[me]||0):potted.length>0;
   // Professional safety value of a shot that hands the table over legally:
   // fewer direct pots left for the opponent is better.
   let safety=null;
-  if(pro&&!pots&&!outcome.winner&&!outcome.ballInHand&&!outcome.foul&&outcome.turn!=='cpu'&&result.end[0].active){const end=result.end.slice(1),opp=shotSeeds({cue:result.end[0],objects:end},legalTargets(outcome,end,outcome.turn),false).length;safety=600-150*Math.min(4,opp);score+=safety*.6;}
-  return {...candidate,score,pots,aimed,safety,wins:outcome.winner==='cpu',foul:!!outcome.foul};
+  if(pro&&!pots&&!outcome.winner&&!outcome.ballInHand&&!outcome.foul&&outcome.turn!==me&&result.end[0].active){const end=result.end.slice(1),opp=shotSeeds({cue:result.end[0],objects:end},legalTargets(outcome,end,outcome.turn),false).length;safety=600-150*Math.min(4,opp);score+=safety*.6;}
+  return {...candidate,score,pots,aimed,safety,wins:outcome.winner===me,foul:!!outcome.foul};
  }
  for(const seed of pool){
   for(const power of hard?[15,22,30,40,52,68]:medium?[22,36,52]:[32,48])ranked.push(evaluate({...seed,power,top:0,side:0}));
@@ -216,6 +245,9 @@ export function solveBank(state,ballId,pocket,rail='any',onProgress=()=>{}){
 export function computerShot(state,match,options={}){
  setTableProfile(state.game||match.game);
  let cue;
+ // Snooker break-off: the white goes near the yellow end of the D, where a thin contact on the end red brings it
+ // back to baulk.
+ if(match.game==='snooker'&&match.breaking&&match.ballInHand){const spot={x:62,y:110,id:0};if(inD(spot)&&state.objects.every(b=>b.active===false||dist(spot,b)>2*R+1))return {...chooseShot({...state,cue:spot},match,options),cue:spot};}
  if(match.ballInHand){
   // Best legal spot for a pot; if no spot has one, the legal spot nearest a
   // sensible place (never outside the D or behind-the-line area).

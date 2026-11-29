@@ -35,3 +35,20 @@ test('live guide draws exactly what the full simulation draws, and runs far shor
  console.log(`live guide: ${shots} shots, ${(100*liveT/fullT).toFixed(0)}% of the full simulated time`);assert.ok(liveT<fullT*.6,`live runs ${(100*liveT/fullT).toFixed(0)}% of the full simulated time`);
  console.log(`live guide: ${shots} shots, ${(100*liveT/fullT).toFixed(0)}% of the full simulated time`);
 });
+// With the Bank guide on, the early stop also waits for the struck ball's bank route: the drawn bank line
+// (straightBankPath) must match the full simulation's.
+import {straightBankPath} from '../dist/guide.mjs';
+test('live bank guide draws the same bank line as the full simulation',()=>{
+ const bad=[];let n=0;
+ for(const game of ['eight','snooker']){setTableProfile(game);const {R,W,H}=P;let seed=game==='eight'?21:33;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+  for(let k=0;k<120;k++){
+   const b={id:1,x:R+5+rnd()*(W-2*R-10),y:R+5+rnd()*(H-2*R-10),active:true};let cue;do cue={x:R+rnd()*(W-2*R),y:R+rnd()*(H-2*R)};while(Math.hypot(cue.x-b.x,cue.y-b.y)<3*R);
+   const angle=Math.atan2(b.y-cue.y,b.x-cue.x)*180/Math.PI+(rnd()-.5)*12,power=30+rnd()*60;
+   const base={cue:{...cue},objects:[{...b}],angle,power,top:0,side:0,game,track:true};
+   const full=simulate(base);full.aim=angle;const live=simulate({...base,cue:{...cue},objects:[{...b}],until:guideUntil(14,6,true)});live.aim=angle;
+   // The app draws the bank route only for the ball the aim guide shows being hit.
+   if(aimHitAt(cue,angle,[b],full).hit?.id!==1)continue;
+   const p1=straightBankPath(full,1),p2=straightBankPath(live,1);n++;
+   if(!same(p1,p2))bad.push(`${game} #${k}: ${JSON.stringify(p1).slice(0,120)} vs ${JSON.stringify(p2).slice(0,120)}`);}}
+ assert.deepEqual(bad.slice(0,4),[],bad.length+' of '+n+' bank lines differ');
+});
