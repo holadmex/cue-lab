@@ -69,7 +69,7 @@ test('bank line: straight legs that only turn at a cushion or a pocket jaw',()=>
  const bad=[];let checked=0;
  for(const c of cases){const r=sim(c,false),ah=aimHitAt(c.cue,c.angle,c.objects,r);if(!ah.hit)continue;const p=straightBankPath(r,ah.hit.id);if(p.length<2)continue;checked++;
   const jaws=r.events.filter(e=>e.type==='rail'&&e.ball===ah.hit.id&&e.jaw).map(e=>[e.x+e.nx*R,e.y+e.ny*R]);
-  if(p.some(q=>!q.every(Number.isFinite)))bad.push(['NaN',describe(c)]);if(p.length>4)bad.push([p.length+' points',describe(c)]);
+  if(p.some(q=>!q.every(Number.isFinite)))bad.push(['NaN',describe(c)]);if(p.length>5)bad.push([p.length+' points',describe(c)]); // start, up to 3 cushions (a 3-cushion pot), end
   for(let k=1;k<p.length-1;k++){const q=p[k],d=Math.min(q[0]-R,W-R-q[0],q[1]-R,H-R-q[1]);if(Math.abs(d)>.8&&!jaws.some(j=>Math.hypot(j[0]-q[0],j[1]-q[1])<.01))bad.push([`turns ${d.toFixed(2)} away from a cushion`,describe(c)]);}}
  assert.ok(checked>150,'too few: '+checked);assert.deepEqual(bad.slice(0,3),[],`${bad.length} problems in ${checked} paths`);
 });

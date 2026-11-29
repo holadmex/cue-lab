@@ -249,8 +249,9 @@ $('spinButton').onclick=()=>{$('bankPanel').hidden=true;$('spinPanel').hidden=!$
 const EMOTES=['👍','😀','😢','❤️','😂','😮','👏','😡'];let emoteAt=0;
 function showEmote(i,who=''){const e=EMOTES[i];if(!e)return;const fx=$('emoteFx');
  // A short stream from one spot near the bottom (yours on the right, your friend's on the left), like a meeting reaction.
- const x=who?28:72;
- for(let k=0;k<4;k++){const b=document.createElement('span');b.className='emote-bit'+(k===0?' main':'');b.textContent=e;b.style.left=(x+(Math.random()-.5)*8)+'%';b.style.animationDelay=(k*260)+'ms';b.style.setProperty('--drift',((Math.random()-.5)*60)+'px');fx.append(b);setTimeout(()=>b.remove(),3800);}
+ // Along the side edge beside the table (yours on the right, your friend's on the left), drifting only a little.
+ const tb=document.querySelector('.table-area').getBoundingClientRect(),ar=document.querySelector('.arena').getBoundingClientRect(),edge=who?(tb.left-ar.left)/ar.width*100:(tb.right-ar.left)/ar.width*100,x=Math.max(4,Math.min(96,edge+(who?-2.5:2.5)));
+ for(let k=0;k<4;k++){const b=document.createElement('span');b.className='emote-bit'+(k===0?' main':'');b.textContent=e;b.style.left=(x+(Math.random()-.5)*2)+'%';b.style.animationDelay=(k*260)+'ms';b.style.setProperty('--drift',((Math.random()-.5)*14)+'px');fx.append(b);setTimeout(()=>b.remove(),3800);}
  if(who){const t=document.createElement('span');t.className='emote-who';t.textContent=who;t.style.left=x+'%';fx.append(t);setTimeout(()=>t.remove(),2500);}}
 $('emote').onclick=()=>{$('emotePanel').hidden=!$('emotePanel').hidden;};
 document.querySelectorAll('#emotePanel button').forEach(b=>b.onclick=()=>{$('emotePanel').hidden=true;const i=+b.dataset.emote,now=Date.now();if(now-emoteAt<1200)return;emoteAt=now;showEmote(i);if(match?.online&&onlineRoom)onlineSend({kind:'choice',call:'emo:'+i});});
@@ -504,7 +505,8 @@ function drawBankPaths(){
  if(!hit.hit||illegal){$('bankRouteHint').textContent=illegal?'Wrong ball first':'';return;}
  // No pocket to choose: the guide shows where the aimed ball really goes off the cushions.
  const id=hit.hit.id;if(+$('bankBall').value!==id){populateCoach();$('bankBall').value=id;}
- const path=straightBankPath(id),pot=prediction?.events.find(e=>e.type==='pot'&&e.ball===id),banked=!!pot&&prediction.events.some(e=>e.type==='rail'&&e.ball===id&&e.t<pot.t);
+ // A bank 'goes in' (green pocket) only when the drawn route itself reaches that pocket: 1 to 3 cushions first.
+ const path=straightBankPath(id),pot=prediction?.events.find(e=>e.type==='pot'&&e.ball===id),hitT=prediction?.events.find(e=>e.type==='contact'&&e.balls.includes(0)&&e.balls.includes(id))?.t??0,railsIn=pot?prediction.events.filter(e=>e.type==='rail'&&e.ball===id&&e.t>hitT&&e.t<pot.t).length:0,banked=!!pot&&railsIn>=1&&railsIn<=3;
  ctx.save();ctx.lineCap=ctx.lineJoin='round';ctx.strokeStyle=banked?'#ffffffe6':'#ffffffb3';ctx.lineWidth=2.4;
  if(path.length>1){ctx.beginPath();path.forEach((pt,i)=>i?ctx.lineTo(...xy(...pt)):ctx.moveTo(...xy(...pt)));ctx.stroke();}
  // The pocket a bank really drops in lights up.
@@ -514,8 +516,10 @@ function drawBankPaths(){
  // can really be played: a cut of at most 75 degrees, no ball in the way of the white or the bank route, a rail
  // point clear of the pocket mouths. Of those, the one whose object-ball direction is closest to where the
  // current aim sends the ball (shorter routes win ties), so the suggestion follows the stick.
- let pocket=banked?pot.pocket:null,railSide=null;if(pocket===null){const list=bestBank(hit.hit,hit)||[];let pick=null;for(const c of list){const v=bankVerdict(id,c.pocket,c.rail);pick=c;if(v!==false)break;}if(pick){pocket=pick.pocket;railSide=pick.rail;}}
- if(pocket!==null){$('bankPocket').value=pocket;drawBankMath(id,pocket,railSide);}
+ let pocket=banked?pot.pocket:null,railSide=null;if(pocket===null&&drag!=='aim'){const list=bestBank(hit.hit,hit)||[];let pick=null;for(const c of list){const v=bankVerdict(id,c.pocket,c.rail);pick=c;if(v!==false)break;}if(pick){pocket=pick.pocket;railSide=pick.rail;}}
+ // While the stick is turning only the route itself is drawn (steady); the rail-point lesson, the angle
+ // construction and the goes-in check appear once the aim stops.
+ if(pocket!==null&&drag!=='aim'){$('bankPocket').value=pocket;drawBankMath(id,pocket,railSide);}
  $('bankRouteHint').textContent=banked?'Predicted bank pot':'';ctx.restore();
 }
 
@@ -585,6 +589,9 @@ for(const dlg of document.querySelectorAll('dialog'))new MutationObserver(syncPa
 // Settings: its own always-visible scrollbar (Android only shows one while you scroll),
 // so it is clear at a glance that there is more below.
 {const d=$('settingsDialog'),track=$('settingsTrack'),thumb=track.firstElementChild,upd=()=>{const over=d.scrollHeight-d.clientHeight;track.hidden=!d.open||over<4;if(track.hidden)return;const r=d.getBoundingClientRect(),h=r.height-36;Object.assign(track.style,{top:r.top+18+'px',left:r.right-11+'px',height:h+'px'});const th=Math.max(24,h*d.clientHeight/d.scrollHeight);thumb.style.height=th+'px';thumb.style.top=(h-th)*d.scrollTop/over+'px';};d.addEventListener('scroll',upd,{passive:true});new MutationObserver(()=>{if(d.open){d.scrollTop=0;requestAnimationFrame(upd);}else track.hidden=true;}).observe(d,{attributes:true,attributeFilter:['open']});addEventListener('resize',()=>d.open&&upd());}
+// Rules: the same always-visible scrollbar as Settings, along the right edge of the rules box.
+{const box=document.querySelector('#mmPageRules .mm-rules'),page=$('mmPageRules'),track=$('rulesTrack'),thumb=track.firstElementChild,upd=()=>{const over=box.scrollHeight-box.clientHeight;track.hidden=page.hidden||!box.offsetParent||over<4;if(track.hidden)return;const r=box.getBoundingClientRect(),h=r.height-24;Object.assign(track.style,{top:r.top+12+'px',left:r.right-9+'px',height:h+'px'});const th=Math.max(24,h*box.clientHeight/box.scrollHeight);thumb.style.height=th+'px';thumb.style.top=(h-th)*box.scrollTop/over+'px';};
+ box.addEventListener('scroll',upd,{passive:true});new MutationObserver(()=>{if(!page.hidden){box.scrollTop=0;requestAnimationFrame(upd);}else track.hidden=true;}).observe(page,{attributes:true,attributeFilter:['hidden']});addEventListener('resize',upd);}
 setInterval(()=>{const remaining=clockDeadline?Math.max(0,Math.ceil((clockDeadline-performance.now())/1000)):SHOT_TIME;$('shotClock').textContent=remaining;$('shotClock').style.setProperty('--left',clockDeadline?remaining/SHOT_TIME:1);$('shotClock').classList.toggle('urgent',remaining<=10&&!!clockDeadline);if(clockDeadline&&remaining<=10&&remaining>0&&remaining!==lastTick&&!playing&&personToPlay()&&!match.winner){lastTick=remaining;playClockTick(remaining);}if(!clockDeadline||remaining||playing||!match||match.winner)return;if(match.online&&match.turn==='cpu')return; // their phone calls their timeout
 applyTimeout(true);},150);
 function applyTimeout(local,claim=false){cancelPlanning();stopClock();if(charging){charging=false;$('power').classList.remove('charging');}if(local&&match.online)onlineSend({kind:'choice',call:'timeout'});match=resolveMatch({...match,missSequence:0,missWarning:false},objects,{events:[],end:[structuredClone(cue),...structuredClone(objects)]});match.miss=false;match.message='Time expired. '+match.message;if(match.online&&(local||claim))sendState();if(match.winner)showResult(gameNames[match.game]);move=match.ballInHand&&personToPlay();setLocked(false);preview();toast(match.message);handleRuleChoice();}

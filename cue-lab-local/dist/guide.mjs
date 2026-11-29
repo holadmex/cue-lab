@@ -5,7 +5,10 @@ export function liveObjectPath(result,id){
  const rails=result.events.filter(e=>e.type==='rail'&&e.ball===id&&e.t>contact.t);
  const collision=result.events.find(e=>e.type==='contact'&&e.t>contact.t+.02&&e.balls.includes(id));
  const pot=result.events.find(e=>e.type==='pot'&&e.ball===id);
- const end=Math.min(rails[1]?.t??Infinity,collision?.t??Infinity,pot?.t??Infinity);
+ // A bank that drops within 3 cushions is followed all the way into the pocket; otherwise the route ends at its
+ // second cushion (no longer lines than the shot needs).
+ const potIn3=!!pot&&rails.filter(r=>r.t<pot.t).length<=3&&(!collision||collision.t>pot.t);
+ const end=potIn3?pot.t:Math.min(rails[1]?.t??Infinity,collision?.t??Infinity,pot?.t??Infinity);
  const points=[];for(const f of result.frames){if(f.t<contact.t-.02||f.t>end+.018)continue;const b=f.balls.find(b=>b.id===id);if(!b)continue;if(!points.length||Math.hypot(b.x-points.at(-1)[0],b.y-points.at(-1)[1])>.35)points.push([b.x,b.y]);}
  return points;
 }
@@ -51,7 +54,7 @@ export function guideUntil(objLen,whiteLen,bank=false){
    hit=balls.find(b=>b.id===c.balls.find(id=>id!==0));if(!hit)return false;o0=[hit.x,hit.y];w0=[w.x,w.y];tc=c.t;}
   const done=(b,p0,len)=>settled(b)||Math.hypot(b.x-p0[0],b.y-p0[1])>len+pad;
   // (Run on 0.15 s past that moment: the drawn route samples the ball a little beyond it.)
-  const bankDone=()=>{if(!bank)return true;if(!hit.active)return t>(hit.potTime??t)+.05;if(settled(hit))return true;const r2=events.filter(e=>e.type==='rail'&&e.ball===hit.id&&e.t>tc)[1],hb=events.find(e=>e.type==='contact'&&e.t>tc+.02&&e.balls.includes(hit.id)),te=Math.min(r2?.t??Infinity,hb?.t??Infinity);return t>te+.15;};
+  const bankDone=()=>{if(!bank)return true;if(!hit.active)return t>(hit.potTime??t)+.05;if(settled(hit))return true;const r4=events.filter(e=>e.type==='rail'&&e.ball===hit.id&&e.t>tc)[3],hb=events.find(e=>e.type==='contact'&&e.t>tc+.02&&e.balls.includes(hit.id)),te=Math.min(r4?.t??Infinity,hb?.t??Infinity);return t>te+.15;};
   return done(hit,o0,objLen)&&done(w,w0,whiteLen)&&bankDone();
  };}
 // The white touching a cushion (within 0.2) and aimed into that same cushion: no guide at all (no aim line,
@@ -175,7 +178,7 @@ export function cueDeflectionLine(result,end,hit,angleDeg,len){
 // The bank guide as straight lines: where the ball is struck, where it meets each cushion, where it ends.
 export function straightBankPath(result,id){
  const path=liveObjectPath(result,id);if(path.length<2)return path;const ev=result.events,c=ev.find(e=>e.type==='contact'&&e.balls.includes(0)&&e.balls.includes(id));if(!c)return path;
- const rails=ev.filter(e=>e.type==='rail'&&e.ball===id&&e.t>c.t),hit=ev.find(e=>e.type==='contact'&&e.t>c.t+.02&&e.balls.includes(id)),pot=ev.find(e=>e.type==='pot'&&e.ball===id),end=Math.min(rails[1]?.t??Infinity,hit?.t??Infinity,pot?.t??Infinity);
+ const rails=ev.filter(e=>e.type==='rail'&&e.ball===id&&e.t>c.t),hit=ev.find(e=>e.type==='contact'&&e.t>c.t+.02&&e.balls.includes(id)),pot=ev.find(e=>e.type==='pot'&&e.ball===id),potIn3=!!pot&&rails.filter(r=>r.t<pot.t).length<=3&&(!hit||hit.t>pot.t),end=potIn3?pot.t:Math.min(rails[1]?.t??Infinity,hit?.t??Infinity,pot?.t??Infinity);
  const pts=[path[0]],last=path.at(-1);for(const r of rails){if(r.t>end+1e-6)break;const q=[r.x+r.nx*R,r.y+r.ny*R];if(Math.hypot(q[0]-last[0],q[1]-last[1])>.5&&Math.hypot(q[0]-pts.at(-1)[0],q[1]-pts.at(-1)[1])>.5)pts.push(q);}if(pot&&pot.t<=end+1e-6&&pts.length){const a=pts.at(-1),vx=pot.bx-a[0],vy=pot.by-a[1],L=Math.hypot(vx,vy),h=holeCentreOf(pot.pocket);
   // Potted: the last leg runs straight from the last cushion point in the direction the ball drops, on into the
   // middle of the hole (no hook where the ball turns into the jaws).
