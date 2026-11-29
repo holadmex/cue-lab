@@ -603,3 +603,16 @@ body:not(.no-store) #mmPageMain .mm-tile{width:clamp(84px,11.8vw,140px)!importan
 
 /* Header messages: no rounded corners on the text box (an old toast radius clipped the first letter of each line). */
 .status-pill .model,.status-pill #toast{border-radius:0!important}
+
+/* Reactions: REACT button panel and the emoji flare over the table. */
+.emote-panel{position:absolute;right:84px;top:50%;transform:translateY(-50%);z-index:6;display:grid;grid-template-columns:repeat(4,44px);gap:6px;padding:8px;border-radius:16px;background:#10251ef2;border:1px solid #b39a6866;box-shadow:0 6px 20px #0008}
+.emote-panel[hidden]{display:none!important}
+.emote-panel button{width:44px;height:44px;padding:0;font-size:26px;line-height:44px;border-radius:12px;background:#1e392f;border:1px solid #3b5e51}
+#emoteFx{position:absolute;inset:0;pointer-events:none;z-index:5;overflow:hidden}
+.emote-bit{position:absolute;bottom:-8%;font-size:40px;opacity:0;transform:translateX(-50%);animation:emoteFloat 2.8s ease-out forwards;filter:drop-shadow(0 2px 4px #0006)}
+.emote-bit.main{font-size:52px}
+.emote-who{position:absolute;bottom:4%;transform:translateX(-50%);font:700 12px system-ui;color:#fff;background:#000a;padding:3px 10px;border-radius:999px;white-space:nowrap;animation:emoteFade 2.4s ease-out forwards}
+/* Like a meeting reaction: floats up from the bottom edge, swaying a little, and fades out near the top. */
+@keyframes emoteFloat{0%{opacity:0;transform:translate(-50%,0) scale(.7)}10%{opacity:1;transform:translate(-50%,-8vh) scale(1)}35%{transform:translate(calc(-50% + var(--drift)*.5),-30vh)}60%{transform:translate(calc(-50% - var(--drift)*.3),-50vh)}80%{opacity:.85}100%{opacity:0;transform:translate(calc(-50% + var(--drift)),-72vh)}}
+@keyframes emoteFade{0%,75%{opacity:1}100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.emote-bit{animation:emoteFade 1.6s forwards;bottom:20%}}

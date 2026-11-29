@@ -117,7 +117,9 @@ export function chooseShot(state,match,{random=Math.random,onProgress=()=>{}}={}
   // fewer direct pots left for the opponent is better.
   let safety=null;
   if(pro&&!pots&&!outcome.winner&&!outcome.ballInHand&&!outcome.foul&&outcome.turn!==me&&result.end[0].active){const end=result.end.slice(1),opp=shotSeeds({cue:result.end[0],objects:end},legalTargets(outcome,end,outcome.turn),false).length;safety=600-150*Math.min(4,opp);score+=safety*.6;}
-  return {...candidate,score,pots,aimed,safety,wins:outcome.winner===me,foul:!!outcome.foul};
+  // Snooker: how many reds this shot knocks loose (for breaking a safety battle open).
+  const opened=match.game==='snooker'?result.end.filter(b=>b.id>=1&&b.id<=15&&b.active!==false&&(o=>o&&Math.hypot(b.x-o.x,b.y-o.y)>1.5)(state.objects.find(o=>o.id===b.id))).length:0;
+  return {...candidate,score,pots,aimed,safety,opened,wins:outcome.winner===me,foul:!!outcome.foul};
  }
  for(const seed of pool){
   for(const power of hard?[15,22,30,40,52,68]:medium?[22,36,52]:[32,48])ranked.push(evaluate({...seed,power,top:0,side:0}));
@@ -153,7 +155,13 @@ export function chooseShot(state,match,{random=Math.random,onProgress=()=>{}}={}
   if(good)chosen=good;else{const k=escapes.find(e=>e.contact==='kick')||escapes.find(e=>e.contact==='kick2');if(k)chosen={...k,power:pro?30:34,top:0,side:0,score:-3000,foul:true,attempt:true};}}
  // Professional safety only when no pot is on (its object balls are blocked);
  // it plays for position so this stays rare.
- if(pro&&!match.breaking&&!chosen.pots){const safe=ranked.filter(c=>c.safety!=null&&c.score>-2000).sort((a,b)=>b.safety-a.safety)[0];if(safe&&safe.safety>=450)chosen={...safe,safetyReason:'no pot'};}
+ // Snooker: after 5 shots in a row with no score (a safety battle), the computer opens the reds: a legal shot that
+ // knocks 2-3 reds loose (user: endless safety exchanges make the game boring; same between two computers).
+ let opener=false;
+ if(match.game==='snooker'&&!match.breaking&&!chosen.pots&&(match.dryRun||0)>=5){const ok=ranked.filter(c=>!c.foul&&c.score>-2000&&c.opened>=2),pick=ok.filter(c=>c.opened<=4).sort((a,b)=>b.score-a.score)[0]||ok.sort((a,b)=>a.opened-b.opened)[0];if(pick){chosen={...pick,opener:true};opener=true;}}
+ // No reds left to open (the colours), or no opening shot found: it takes on its best pot instead of another safety.
+ if(match.game==='snooker'&&!match.breaking&&!chosen.pots&&!opener&&(match.dryRun||0)>=5){const go=ranked.filter(c=>c.pocket!=null&&!c.contact&&!c.foul&&c.score>-2000).sort((a,b)=>b.score-a.score)[0];if(go){chosen={...go,opener:true};opener=true;}}
+ if(pro&&!match.breaking&&!chosen.pots&&!opener){const safe=ranked.filter(c=>c.safety!=null&&c.score>-2000).sort((a,b)=>b.safety-a.safety)[0];if(safe&&safe.safety>=450)chosen={...safe,safetyReason:'no pot'};}
  // Professional against a player: its chances are budgeted per frame
  // (PRO_CHANCES) instead of a per-shot rate. Each chance is spread at random
  // over the pots it still needs (never on the frame ball) and is played as a

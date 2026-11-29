@@ -17,7 +17,8 @@ export function legalTargets(match,objects,player=match.turn){
  const own=live.filter(b=>groupOf(b.id)===group);return own.length?own.map(b=>b.id):[8];
 }
 export function resolveShot(match,objects,result){
- if(match.game==='snooker')return resolveSnooker(match,objects,result);
+ // Snooker: shots in a row in which nobody scored (safety exchanges); the computer breaks the deadlock at 5.
+ if(match.game==='snooker'){const out=resolveSnooker(match,objects,result),me=match.turn,scored=(out.scores?.[me]||0)>(match.scores?.[me]||0);out.dryRun=scored?0:(match.dryRun||0)+1;return out;}
  if(match.game==='nine')return resolveNine(match,objects,result);
  const m=structuredClone(match),player=m.turn,opponent=other(player),legal=legalTargets(m,objects),events=result.events;
  const first=events.find(e=>e.type==='contact'&&e.balls.includes(0));
