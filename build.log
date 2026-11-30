@@ -20,7 +20,7 @@ Resolved source packages:
   capacitor-swift-pm: https://github.com/ionic-team/capacitor-swift-pm.git @ 8.6.3
   CapApp-SPM: /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App/CapApp-SPM @ local
 
-2026-11-30 20:58:33.516 xcodebuild[1338:6935] [MT] IDERunDestination: Supported platforms for the buildables in the current scheme is empty.
+2026-11-30 21:01:05.767 xcodebuild[2236:10394] [MT] IDERunDestination: Supported platforms for the buildables in the current scheme is empty.
 ComputePackagePrebuildTargetDependencyGraph
 
 Prepare packages
@@ -54,16 +54,16 @@ ExecuteExternalTool /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/X
 
 ExecuteExternalTool /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc --version
 
-ExecuteExternalTool /Applications/Xcode_26.3.app/Contents/Developer/usr/bin/ibtool --version --output-format xml1
-
 ExecuteExternalTool /Applications/Xcode_26.3.app/Contents/Developer/usr/bin/actool --print-asset-tag-combinations --output-format xml1 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App/App/Assets.xcassets
+
+ExecuteExternalTool /Applications/Xcode_26.3.app/Contents/Developer/usr/bin/ibtool --version --output-format xml1
 
 ExecuteExternalTool /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/ld -version_details
 
 ExecuteExternalTool /Applications/Xcode_26.3.app/Contents/Developer/usr/bin/actool --version --output-format xml1
 
-Build description signature: 6fbe7211ca2bfdff6a949c4094b8d1ab
-Build description path: /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/XCBuildData/6fbe7211ca2bfdff6a949c4094b8d1ab.xcbuilddata
+Build description signature: 2ea2c7141699ab68cfbb71ecc7eb5ffc
+Build description path: /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/XCBuildData/2ea2c7141699ab68cfbb71ecc7eb5ffc.xcbuilddata
 CreateBuildDirectory /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products
     cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App/App.xcodeproj
     builtin-create-build-directory /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products
@@ -75,10 +75,6 @@ CreateBuildDirectory /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/
 ClangStatCache /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang-stat-cache /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.2.sdk /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/SDKStatCaches.noindex/iphonesimulator26.2-23C57-dc75598d0054f22ec865fa860f139d72e244bd9a5feaf902f95f61bf06266e52.sdkstatcache
     cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App/App.xcodeproj
     /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang-stat-cache /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.2.sdk -o /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/SDKStatCaches.noindex/iphonesimulator26.2-23C57-dc75598d0054f22ec865fa860f139d72e244bd9a5feaf902f95f61bf06266e52.sdkstatcache
-
-WriteAuxiliaryFile /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App-0ca3007d900a678c2b4d53418799ee3d-VFS-iphonesimulator/all-product-headers.yaml
-    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App/App.xcodeproj
-    write-file /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App-0ca3007d900a678c2b4d53418799ee3d-VFS-iphonesimulator/all-product-headers.yaml
 
 CreateBuildDirectory /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator
     cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App/App.xcodeproj
@@ -92,47 +88,51 @@ CreateBuildDirectory /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/
     cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App/App.xcodeproj
     builtin-create-build-directory /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/ExplicitPrecompiledModules
 
+WriteAuxiliaryFile /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App-0ca3007d900a678c2b4d53418799ee3d-VFS-iphonesimulator/all-product-headers.yaml
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App/App.xcodeproj
+    write-file /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App-0ca3007d900a678c2b4d53418799ee3d-VFS-iphonesimulator/all-product-headers.yaml
+
 CreateBuildDirectory /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-iphonesimulator
     cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App/App.xcodeproj
     builtin-create-build-directory /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-iphonesimulator
+
+CreateBuildDirectory /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/PackageFrameworks
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App/App.xcodeproj
+    builtin-create-build-directory /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/PackageFrameworks
 
 ProcessXCFramework /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/SourcePackages/artifacts/capacitor-swift-pm/Cordova/Cordova.xcframework /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/Cordova.framework ios simulator
     cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App/App.xcodeproj
     builtin-process-xcframework --xcframework /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/SourcePackages/artifacts/capacitor-swift-pm/Cordova/Cordova.xcframework --platform ios --environment simulator --target-path /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator
 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/SourcePackages/artifacts/capacitor-swift-pm/Cordova/Cordova.xcframework:1:1: note: The identity of “Cordova.xcframework” is not recorded in your project.
 
-CreateBuildDirectory /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/PackageFrameworks
-    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App/App.xcodeproj
-    builtin-create-build-directory /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/PackageFrameworks
-
 ProcessXCFramework /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/SourcePackages/artifacts/capacitor-swift-pm/Capacitor/Capacitor.xcframework /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/Capacitor.framework ios simulator
     cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App/App.xcodeproj
     builtin-process-xcframework --xcframework /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/SourcePackages/artifacts/capacitor-swift-pm/Capacitor/Capacitor.xcframework --platform ios --environment simulator --target-path /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator
 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/SourcePackages/artifacts/capacitor-swift-pm/Capacitor/Capacitor.xcframework:1:1: note: The identity of “Capacitor.xcframework” is not recorded in your project.
 
-WriteAuxiliaryFile /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/CapApp-SPM.build/Debug-iphonesimulator/CapApp-SPM.build/CapApp-SPM.modulemap (in target 'CapApp-SPM' from project 'CapApp-SPM')
+WriteAuxiliaryFile /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/CapApp-SPM.build/Debug-iphonesimulator/CapApp-SPM.build/Objects-normal/arm64/CapApp-SPM.SwiftFileList (in target 'CapApp-SPM' from project 'CapApp-SPM')
     cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App/CapApp-SPM
-    write-file /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/CapApp-SPM.build/Debug-iphonesimulator/CapApp-SPM.build/CapApp-SPM.modulemap
+    write-file /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/CapApp-SPM.build/Debug-iphonesimulator/CapApp-SPM.build/Objects-normal/arm64/CapApp-SPM.SwiftFileList
 
 WriteAuxiliaryFile /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/CapApp-SPM.build/Debug-iphonesimulator/CapApp-SPM.build/Objects-normal/arm64/CapApp-SPM_const_extract_protocols.json (in target 'CapApp-SPM' from project 'CapApp-SPM')
     cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App/CapApp-SPM
     write-file /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/CapApp-SPM.build/Debug-iphonesimulator/CapApp-SPM.build/Objects-normal/arm64/CapApp-SPM_const_extract_protocols.json
 
-WriteAuxiliaryFile /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/CapApp-SPM.build/Debug-iphonesimulator/CapApp-SPM.build/Objects-normal/arm64/CapApp-SPM-OutputFileMap.json (in target 'CapApp-SPM' from project 'CapApp-SPM')
+WriteAuxiliaryFile /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/CapApp-SPM.build/Debug-iphonesimulator/CapApp-SPM.build/Objects-normal/arm64/CapApp-SPM.SwiftConstValuesFileList (in target 'CapApp-SPM' from project 'CapApp-SPM')
     cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App/CapApp-SPM
-    write-file /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/CapApp-SPM.build/Debug-iphonesimulator/CapApp-SPM.build/Objects-normal/arm64/CapApp-SPM-OutputFileMap.json
+    write-file /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/CapApp-SPM.build/Debug-iphonesimulator/CapApp-SPM.build/Objects-normal/arm64/CapApp-SPM.SwiftConstValuesFileList
 
 WriteAuxiliaryFile /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/CapApp-SPM.build/Debug-iphonesimulator/CapApp-SPM.build/Objects-normal/arm64/CapApp-SPM.LinkFileList (in target 'CapApp-SPM' from project 'CapApp-SPM')
     cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App/CapApp-SPM
     write-file /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/CapApp-SPM.build/Debug-iphonesimulator/CapApp-SPM.build/Objects-normal/arm64/CapApp-SPM.LinkFileList
 
-WriteAuxiliaryFile /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/CapApp-SPM.build/Debug-iphonesimulator/CapApp-SPM.build/Objects-normal/arm64/CapApp-SPM.SwiftFileList (in target 'CapApp-SPM' from project 'CapApp-SPM')
+WriteAuxiliaryFile /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/CapApp-SPM.build/Debug-iphonesimulator/CapApp-SPM.build/Objects-normal/arm64/CapApp-SPM-OutputFileMap.json (in target 'CapApp-SPM' from project 'CapApp-SPM')
     cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App/CapApp-SPM
-    write-file /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/CapApp-SPM.build/Debug-iphonesimulator/CapApp-SPM.build/Objects-normal/arm64/CapApp-SPM.SwiftFileList
+    write-file /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/CapApp-SPM.build/Debug-iphonesimulator/CapApp-SPM.build/Objects-normal/arm64/CapApp-SPM-OutputFileMap.json
 
-WriteAuxiliaryFile /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/CapApp-SPM.build/Debug-iphonesimulator/CapApp-SPM.build/Objects-normal/arm64/CapApp-SPM.SwiftConstValuesFileList (in target 'CapApp-SPM' from project 'CapApp-SPM')
+WriteAuxiliaryFile /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/CapApp-SPM.build/Debug-iphonesimulator/CapApp-SPM.build/CapApp-SPM.modulemap (in target 'CapApp-SPM' from project 'CapApp-SPM')
     cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App/CapApp-SPM
-    write-file /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/CapApp-SPM.build/Debug-iphonesimulator/CapApp-SPM.build/Objects-normal/arm64/CapApp-SPM.SwiftConstValuesFileList
+    write-file /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/CapApp-SPM.build/Debug-iphonesimulator/CapApp-SPM.build/CapApp-SPM.modulemap
 
 WriteAuxiliaryFile /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/CapApp-SPM.build/Debug-iphonesimulator/CapApp-SPM.build/CapApp-SPM.DependencyStaticMetadataFileList (in target 'CapApp-SPM' from project 'CapApp-SPM')
     cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App/CapApp-SPM
@@ -142,17 +142,17 @@ WriteAuxiliaryFile /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/In
     cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App/CapApp-SPM
     write-file /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/CapApp-SPM.build/Debug-iphonesimulator/CapApp-SPM.build/CapApp-SPM.DependencyMetadataFileList
 
-Copy /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/GeneratedModuleMaps-iphonesimulator/CapApp-SPM.modulemap /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/CapApp-SPM.build/Debug-iphonesimulator/CapApp-SPM.build/CapApp-SPM.modulemap (in target 'CapApp-SPM' from project 'CapApp-SPM')
-    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App/CapApp-SPM
-    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/CapApp-SPM.build/Debug-iphonesimulator/CapApp-SPM.build/CapApp-SPM.modulemap /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/GeneratedModuleMaps-iphonesimulator
+WriteAuxiliaryFile /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/Objects-normal/arm64/App_const_extract_protocols.json (in target 'App' from project 'App')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App
+    write-file /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/Objects-normal/arm64/App_const_extract_protocols.json
 
 WriteAuxiliaryFile /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/Objects-normal/arm64/App.SwiftFileList (in target 'App' from project 'App')
     cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App
     write-file /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/Objects-normal/arm64/App.SwiftFileList
 
-WriteAuxiliaryFile /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/Objects-normal/arm64/App_const_extract_protocols.json (in target 'App' from project 'App')
-    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App
-    write-file /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/Objects-normal/arm64/App_const_extract_protocols.json
+Copy /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/GeneratedModuleMaps-iphonesimulator/CapApp-SPM.modulemap /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/CapApp-SPM.build/Debug-iphonesimulator/CapApp-SPM.build/CapApp-SPM.modulemap (in target 'CapApp-SPM' from project 'CapApp-SPM')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App/CapApp-SPM
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/CapApp-SPM.build/Debug-iphonesimulator/CapApp-SPM.build/CapApp-SPM.modulemap /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/GeneratedModuleMaps-iphonesimulator
 
 WriteAuxiliaryFile /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/Objects-normal/arm64/App.SwiftConstValuesFileList (in target 'App' from project 'App')
     cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App
@@ -243,10 +243,6 @@ SwiftMergeGeneratedHeaders /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/
     cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App/CapApp-SPM
     builtin-swiftHeaderTool -arch arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/CapApp-SPM.build/Debug-iphonesimulator/CapApp-SPM.build/Objects-normal/arm64/CapApp-SPM-Swift.h -o /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/GeneratedModuleMaps-iphonesimulator/CapApp-SPM-Swift.h
 
-Copy /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/CapApp_SPM.swiftmodule/arm64-apple-ios-simulator.swiftmodule /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/CapApp-SPM.build/Debug-iphonesimulator/CapApp-SPM.build/Objects-normal/arm64/CapApp_SPM.swiftmodule (in target 'CapApp-SPM' from project 'CapApp-SPM')
-    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App/CapApp-SPM
-    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/CapApp-SPM.build/Debug-iphonesimulator/CapApp-SPM.build/Objects-normal/arm64/CapApp_SPM.swiftmodule /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/CapApp_SPM.swiftmodule/arm64-apple-ios-simulator.swiftmodule
-
 Copy /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/CapApp_SPM.swiftmodule/arm64-apple-ios-simulator.swiftdoc /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/CapApp-SPM.build/Debug-iphonesimulator/CapApp-SPM.build/Objects-normal/arm64/CapApp_SPM.swiftdoc (in target 'CapApp-SPM' from project 'CapApp-SPM')
     cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App/CapApp-SPM
     builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/CapApp-SPM.build/Debug-iphonesimulator/CapApp-SPM.build/Objects-normal/arm64/CapApp_SPM.swiftdoc /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/CapApp_SPM.swiftmodule/arm64-apple-ios-simulator.swiftdoc
@@ -255,17 +251,21 @@ Copy /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-i
     cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App/CapApp-SPM
     builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/CapApp-SPM.build/Debug-iphonesimulator/CapApp-SPM.build/Objects-normal/arm64/CapApp_SPM.abi.json /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/CapApp_SPM.swiftmodule/arm64-apple-ios-simulator.abi.json
 
+Copy /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/CapApp_SPM.swiftmodule/arm64-apple-ios-simulator.swiftmodule /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/CapApp-SPM.build/Debug-iphonesimulator/CapApp-SPM.build/Objects-normal/arm64/CapApp_SPM.swiftmodule (in target 'CapApp-SPM' from project 'CapApp-SPM')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App/CapApp-SPM
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/CapApp-SPM.build/Debug-iphonesimulator/CapApp-SPM.build/Objects-normal/arm64/CapApp_SPM.swiftmodule /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/CapApp_SPM.swiftmodule/arm64-apple-ios-simulator.swiftmodule
+
 Copy /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/CapApp_SPM.swiftmodule/Project/arm64-apple-ios-simulator.swiftsourceinfo /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/CapApp-SPM.build/Debug-iphonesimulator/CapApp-SPM.build/Objects-normal/arm64/CapApp_SPM.swiftsourceinfo (in target 'CapApp-SPM' from project 'CapApp-SPM')
     cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App/CapApp-SPM
     builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/CapApp-SPM.build/Debug-iphonesimulator/CapApp-SPM.build/Objects-normal/arm64/CapApp_SPM.swiftsourceinfo /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/CapApp_SPM.swiftmodule/Project/arm64-apple-ios-simulator.swiftsourceinfo
 
-MkDir /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/assetcatalog_output/unthinned (in target 'App' from project 'App')
-    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App
-    /bin/mkdir -p /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/assetcatalog_output/unthinned
-
 MkDir /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/assetcatalog_output/thinned (in target 'App' from project 'App')
     cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App
     /bin/mkdir -p /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/assetcatalog_output/thinned
+
+MkDir /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/assetcatalog_output/unthinned (in target 'App' from project 'App')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App
+    /bin/mkdir -p /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/assetcatalog_output/unthinned
 
 GenerateAssetSymbols /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App/App/Assets.xcassets (in target 'App' from project 'App')
     cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App
@@ -279,6 +279,12 @@ GenerateAssetSymbols /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App/App/
 CompileAssetCatalogVariant thinned /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/App.app /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App/App/Assets.xcassets (in target 'App' from project 'App')
     cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App
     /Applications/Xcode_26.3.app/Contents/Developer/usr/bin/actool /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App/App/Assets.xcassets --compile /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/assetcatalog_output/thinned --output-format human-readable-text --notices --warnings --export-dependency-info /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/assetcatalog_dependencies_thinned --output-partial-info-plist /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/assetcatalog_generated_info.plist_thinned --app-icon AppIcon --compress-pngs --enable-on-demand-resources YES --development-region en --target-device iphone --target-device ipad --minimum-deployment-target 15.0 --platform iphonesimulator
+/* com.apple.actool.compilation-results */
+/Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/assetcatalog_generated_info.plist_thinned
+/Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/assetcatalog_output/thinned/AppIcon60x60@2x.png
+/Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/assetcatalog_output/thinned/AppIcon76x76@2x~ipad.png
+/Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/assetcatalog_output/thinned/Assets.car
+
 
 SwiftDriver App normal arm64 com.apple.xcode.tools.swift.compiler (in target 'App' from project 'App')
     cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App
@@ -296,13 +302,17 @@ Ld /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iph
 
 ExtractAppIntentsMetadata (in target 'CapApp-SPM' from project 'CapApp-SPM')
     cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App/CapApp-SPM
-    /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/appintentsmetadataprocessor --toolchain-dir /var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v17.3.7003.10.ApHOTN/Metal.xctoolchain --module-name CapApp_SPM --sdk-root /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.2.sdk --xcode-version 17C529 --platform-family iOS --deployment-target 15.0 --bundle-identifier capapp-spm.CapApp-SPM --output /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/CapApp_SPM.appintents --target-triple arm64-apple-ios15.0-simulator --binary-file /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/CapApp-SPM.o --dependency-file /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/CapApp-SPM.build/Debug-iphonesimulator/CapApp-SPM.build/Objects-normal/arm64/CapApp-SPM_dependency_info.dat --stringsdata-file /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/CapApp-SPM.build/Debug-iphonesimulator/CapApp-SPM.build/Objects-normal/arm64/ExtractedAppShortcutsMetadata.stringsdata --source-file-list /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/CapApp-SPM.build/Debug-iphonesimulator/CapApp-SPM.build/Objects-normal/arm64/CapApp-SPM.SwiftFileList --metadata-file-list /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/CapApp-SPM.build/Debug-iphonesimulator/CapApp-SPM.build/CapApp-SPM.DependencyMetadataFileList --static-metadata-file-list /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/CapApp-SPM.build/Debug-iphonesimulator/CapApp-SPM.build/CapApp-SPM.DependencyStaticMetadataFileList --swift-const-vals-list /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/CapApp-SPM.build/Debug-iphonesimulator/CapApp-SPM.build/Objects-normal/arm64/CapApp-SPM.SwiftConstValuesFileList --force --compile-time-extraction --deployment-aware-processing --validate-assistant-intents --no-app-shortcuts-localization
-2026-11-30 20:58:37.953 appintentsmetadataprocessor[2211:10027] Starting appintentsmetadataprocessor export
-2026-11-30 20:58:38.117 appintentsmetadataprocessor[2211:10027] Extracted no relevant App Intents symbols, skipping writing output
+    /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/appintentsmetadataprocessor --toolchain-dir /var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v17.3.7003.10.7EDxTP/Metal.xctoolchain --module-name CapApp_SPM --sdk-root /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.2.sdk --xcode-version 17C529 --platform-family iOS --deployment-target 15.0 --bundle-identifier capapp-spm.CapApp-SPM --output /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/CapApp_SPM.appintents --target-triple arm64-apple-ios15.0-simulator --binary-file /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/CapApp-SPM.o --dependency-file /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/CapApp-SPM.build/Debug-iphonesimulator/CapApp-SPM.build/Objects-normal/arm64/CapApp-SPM_dependency_info.dat --stringsdata-file /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/CapApp-SPM.build/Debug-iphonesimulator/CapApp-SPM.build/Objects-normal/arm64/ExtractedAppShortcutsMetadata.stringsdata --source-file-list /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/CapApp-SPM.build/Debug-iphonesimulator/CapApp-SPM.build/Objects-normal/arm64/CapApp-SPM.SwiftFileList --metadata-file-list /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/CapApp-SPM.build/Debug-iphonesimulator/CapApp-SPM.build/CapApp-SPM.DependencyMetadataFileList --static-metadata-file-list /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/CapApp-SPM.build/Debug-iphonesimulator/CapApp-SPM.build/CapApp-SPM.DependencyStaticMetadataFileList --swift-const-vals-list /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/CapApp-SPM.build/Debug-iphonesimulator/CapApp-SPM.build/Objects-normal/arm64/CapApp-SPM.SwiftConstValuesFileList --force --compile-time-extraction --deployment-aware-processing --validate-assistant-intents --no-app-shortcuts-localization
+2026-11-30 21:01:10.397 appintentsmetadataprocessor[2789:12888] Starting appintentsmetadataprocessor export
+2026-11-30 21:01:10.510 appintentsmetadataprocessor[2789:12888] Extracted no relevant App Intents symbols, skipping writing output
 
 RegisterExecutionPolicyException /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/CapApp-SPM.o (in target 'CapApp-SPM' from project 'CapApp-SPM')
     cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App/CapApp-SPM
     builtin-RegisterExecutionPolicyException /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/CapApp-SPM.o
+
+Ld /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/App.app/__preview.dylib normal (in target 'App' from project 'App')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App
+    /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -Xlinker -reproducible -target arm64-apple-ios15.0-simulator -dynamiclib -isysroot /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.2.sdk -O0 -L/Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator -F/Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/PackageFrameworks -F/Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator -install_name @rpath/App.debug.dylib -dead_strip -rdynamic -Xlinker -no_deduplicate -Xlinker -objc_abi_version -Xlinker 2 -Xlinker -dependency_info -Xlinker /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/Objects-normal/arm64/App_dependency_info.dat -o /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/App.app/__preview.dylib
 
 CpResource /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/App.app/public /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App/App/public (in target 'App' from project 'App')
     cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App
@@ -315,10 +325,6 @@ CpResource /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/D
 CpResource /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/App.app/capacitor.config.json /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App/App/capacitor.config.json (in target 'App' from project 'App')
     cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App
     builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App/App/capacitor.config.json /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/App.app
-
-Ld /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/App.app/__preview.dylib normal (in target 'App' from project 'App')
-    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App
-    /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -Xlinker -reproducible -target arm64-apple-ios15.0-simulator -dynamiclib -isysroot /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.2.sdk -O0 -L/Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator -F/Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/PackageFrameworks -F/Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator -install_name @rpath/App.debug.dylib -dead_strip -rdynamic -Xlinker -no_deduplicate -Xlinker -objc_abi_version -Xlinker 2 -Xlinker -dependency_info -Xlinker /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/Objects-normal/arm64/App_dependency_info.dat -o /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/App.app/__preview.dylib
 
 Copy /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/App.app/Frameworks/Cordova.framework /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/SourcePackages/artifacts/capacitor-swift-pm/Cordova/Cordova.xcframework/ios-arm64_x86_64-simulator/Cordova.framework (in target 'App' from project 'App')
     cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App
@@ -336,31 +342,31 @@ CompileStoryboard /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App/App/Bas
     cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App
     /Applications/Xcode_26.3.app/Contents/Developer/usr/bin/ibtool --errors --warnings --notices --module App --output-partial-info-plist /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/Base.lproj/LaunchScreen-SBPartialInfo.plist --auto-activate-custom-fonts --target-device iphone --target-device ipad --minimum-deployment-target 15.0 --output-format human-readable-text /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App/App/Base.lproj/LaunchScreen.storyboard --compilation-directory /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/Base.lproj
 
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/_Builtin_stdarg-5EL1IUBF73VOLOO5CIG3AHDBG.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/_SwiftConcurrencyShims-1UHATWEM36JJQS12UP8D7NGLG.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/ptrcheck-3FH2KVLFSNHFOND3U61LXI80K.pcm
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/_Builtin_float-4XJ5QL68K8RKYAG35Y0H0KSRA.pcm
 
 SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/_AvailabilityInternal-CFB5WSPR37GHGQKC3BUPW7LSY.pcm
 
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/_Builtin_float-4XJ5QL68K8RKYAG35Y0H0KSRA.pcm
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/_SwiftConcurrencyShims-1UHATWEM36JJQS12UP8D7NGLG.pcm
 
 SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/_Builtin_stdbool-9HUDOJ08JMCZQR8K1NZ0INOV9.pcm
 
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/SwiftShims-5P0A5NEGWQQF5N0N4CCTTQPBF.pcm
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/ptrauth-CY2OOQK8HB7TGXDR58SFEUOZ6.pcm
 
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/DeveloperToolsSupport-C9XV3B1F37VPQ0ZDXRHZWSHRX.pcm
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/_Builtin_stdarg-5EL1IUBF73VOLOO5CIG3AHDBG.pcm
 
 SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/_Builtin_stddef-1VFKICBL8ZT1BFTWR4U0NE5OV.pcm
 
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/ptrauth-CY2OOQK8HB7TGXDR58SFEUOZ6.pcm
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/ptrcheck-3FH2KVLFSNHFOND3U61LXI80K.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/DeveloperToolsSupport-C9XV3B1F37VPQ0ZDXRHZWSHRX.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/SwiftShims-5P0A5NEGWQQF5N0N4CCTTQPBF.pcm
 
 SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/_DarwinFoundation1-MYRC1OKEY4D4PN8UU2134ZQW.pcm
 
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/_Builtin_limits-E5DY5MXV1JYZHMHGX5QXET0CS.pcm
-
 SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/_DarwinFoundation2-5LVUDSXDUFRUNO3LCGDO2HOEJ.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/_Builtin_limits-E5DY5MXV1JYZHMHGX5QXET0CS.pcm
 
 SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/_Builtin_stdint-AUN2MS802S0C5XI7MNCU3QJ6D.pcm
 
@@ -370,35 +376,35 @@ SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-
 
 SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/_Builtin_stdatomic-CWJTPXSWQWIBDK759VHBQ6MG3.pcm
 
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/_Builtin_intrinsics-ENUWP7K7RO0B6VS5QUHSJ2V8I.pcm
-
 SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/_DarwinFoundation3-8PSZ7FAEKCWYJYW17Z95NDTWG.pcm
 
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/CommonCrypto-1CRISWJEKBKYDYC2AJWQ97PIH.pcm
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/_Builtin_intrinsics-ENUWP7K7RO0B6VS5QUHSJ2V8I.pcm
 
 SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/_Builtin_inttypes-6NSXBTLPEHOE0MIV618DX9SAV.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/CommonCrypto-1CRISWJEKBKYDYC2AJWQ97PIH.pcm
 
 SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/Darwin-XZLEA9KA15IU8ACTCROIN11M.pcm
 
 SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/simd-DC5WV93B1YVZI46N90OK83J9C.pcm
 
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/MachO-A3WPDQDZOIRNE1MFSJH9YY2AX.pcm
-
 SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/ObjectiveC-AAXBO26U5Z52FDBB7EL1FX17Y.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/MachO-A3WPDQDZOIRNE1MFSJH9YY2AX.pcm
 
 SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/os_object-2CNVETCRVEPXKVA6CQ3GKPVBX.pcm
 
 SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/os_workgroup-9IAXP96DHINHC0NULR1M2EIG1.pcm
 
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/Dispatch-1BR9K96NDEI3HL6T9903U3SGG.pcm
-
 SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/Spatial-347J5NEQF4275C6NYZL2V18IF.pcm
 
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/dnssd-8ZBCCV4CQ4PPTWAE9M5V6Q3B7.pcm
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/Dispatch-1BR9K96NDEI3HL6T9903U3SGG.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/CoreFoundation-CR0UCQ65D81YZC514QON1VPGU.pcm
 
 SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/XPC-1N0YYVD34D5FOQU6SH44MH17T.pcm
 
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/CoreFoundation-CR0UCQ65D81YZC514QON1VPGU.pcm
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/dnssd-8ZBCCV4CQ4PPTWAE9M5V6Q3B7.pcm
 
 SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/os-3Q6KNVKE4O5O4CA0MT8141BJO.pcm
 
@@ -408,21 +414,15 @@ SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-
 
 SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/Security-7S5NLBQ2PLRIANVXCG1UOXJ9S.pcm
 
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/ImageIO-P86AEQ7KU118PZ7PG27OJLQW.pcm
-
 SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/CoreText-1ZP4ZCRPTJ6856U7D6VZJA4M5.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/ImageIO-P86AEQ7KU118PZ7PG27OJLQW.pcm
 
 SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/Foundation-8VYPLEWZUAE3GP8SZPLUQA0MP.pcm
 
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/OpenGLES-F454GZ420I0TW5YHEJS2TIS5B.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/FileProvider-58QKFGO49JVXTKB923O6MPETZ.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/Accessibility-AHZONO3JM8EY3MBLJ8XQWCJA4.pcm
-
 SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/IOSurface-AKMG1FF7A3V1PJ0V4MC8YNPW6.pcm
 
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/CoreData-6CP2HR7L8LHQ84SGIGEFXORBL.pcm
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/OpenGLES-F454GZ420I0TW5YHEJS2TIS5B.pcm
 
 SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/Symbols-3WBX2MAHJTKW9UFR34BO1CNW5.pcm
 
@@ -430,19 +430,25 @@ SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-
 
 SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/Metal-9RVBZUZNL8LTYV0CA3DVAM3HL.pcm
 
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/UIUtilities-6IEBVLZZK1W7Q1ZU2RN2ZYK6I.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/Network-NC8OHLIQ3CU7F1VMRTV5YYH3.pcm
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/UserNotifications-4EKAZ5Q8P0PH9UYC87XFQAOWE.pcm
 
 SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/CoreTransferable-8FUXC7S6QGYTPQPDM2VWJHXAE.pcm
 
 SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/DataDetection-6EU2TJ8HIPC3SLFXZMRDTR233.pcm
 
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/Accessibility-AHZONO3JM8EY3MBLJ8XQWCJA4.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/CoreData-6CP2HR7L8LHQ84SGIGEFXORBL.pcm
+
 SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/OSLog-76ERTQHY6C5Z9V7TO3RIUZFUV.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/FileProvider-58QKFGO49JVXTKB923O6MPETZ.pcm
 
 SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/CoreVideo-56DH42Q2OF15MU19RVRPTBJDN.pcm
 
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/UserNotifications-4EKAZ5Q8P0PH9UYC87XFQAOWE.pcm
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/Network-NC8OHLIQ3CU7F1VMRTV5YYH3.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/UIUtilities-6IEBVLZZK1W7Q1ZU2RN2ZYK6I.pcm
 
 SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/QuartzCore-6D2F61E5N5ULJBN5GRQCWX07O.pcm
 
@@ -452,9 +458,9 @@ SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-
 
 SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/UIKit-YT0T0U9XAK8BULBDK8VDB5DQ.pcm
 
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/WebKit-BCGIGVNPTFUJA87J4ITA0IMSQ.pcm
-
 SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/SwiftUI-9CZA00ZCB0T08CK95IFMEUYWF.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/WebKit-BCGIGVNPTFUJA87J4ITA0IMSQ.pcm
 
 SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules/Cordova-CWIY82LDH4LPNWISW8KCZ5GR6.pcm
 
@@ -462,34 +468,122 @@ SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/cue-lab/cue-lab/cue-
 
 SwiftExplicitDependencyCompileModuleFromInterface arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules/Capacitor-2VTD1UXARLS1A.swiftmodule
 
-SwiftEmitModule normal arm64 Emitting\ module\ for\ App (in target 'App' from project 'App')
-Failed frontend command:
-/Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swift-frontend -frontend -emit-module -experimental-skip-non-inlinable-function-bodies-without-types /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App/App/AppDelegate.swift /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App/App/SceneDelegate.swift /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/DerivedSources/GeneratedAssetSymbols.swift -target arm64-apple-ios15.0-simulator -module-can-import-version DeveloperToolsSupport 23.0.4 23.0.4 -module-can-import-version SwiftUI 7.2.5.1 7.2.5 -module-can-import-version UIKit 9126.2.4.1 9126.2.4 -load-resolved-plugin /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/usr/lib/swift/host/plugins/libFoundationMacros.dylib\#/Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/usr/bin/swift-plugin-server\#FoundationMacros -load-resolved-plugin /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/usr/lib/swift/host/plugins/libObservationMacros.dylib\#/Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/usr/bin/swift-plugin-server\#ObservationMacros -load-resolved-plugin /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/usr/lib/swift/host/plugins/libPreviewsMacros.dylib\#/Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/usr/bin/swift-plugin-server\#PreviewsMacros -load-resolved-plugin /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/usr/lib/swift/host/plugins/libSwiftMacros.dylib\#/Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/usr/bin/swift-plugin-server\#SwiftMacros -load-resolved-plugin /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/usr/lib/swift/host/plugins/libSwiftUIMacros.dylib\#/Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/usr/bin/swift-plugin-server\#SwiftUIMacros -disable-implicit-swift-modules -Xcc -fno-implicit-modules -Xcc -fno-implicit-module-maps -explicit-swift-module-map-file /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/Objects-normal/arm64/App-dependencies-1.json -Xllvm -aarch64-use-tbi -enable-objc-interop -sdk /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.2.sdk -I /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator -F /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/PackageFrameworks -F /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator -no-color-diagnostics -Xcc -fno-color-diagnostics -enable-testing -g -debug-info-format\=dwarf -dwarf-version\=4 -module-cache-path /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -swift-version 5 -enforce-exclusivity\=checked -Onone -D DEBUG -D COCOAPODS -D DEBUG -serialize-debugging-options -const-gather-protocols-file /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/Objects-normal/arm64/App_const_extract_protocols.json -enable-experimental-feature DebugDescriptionMacro -enable-bare-slash-regex -empty-abi-descriptor -validate-clang-modules-once -clang-build-session-file /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/Session.modulevalidation -Xcc -working-directory -Xcc /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App -enable-anonymous-context-mangled-names -file-compilation-dir /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -Xcc -ivfsstatcache -Xcc /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/SDKStatCaches.noindex/iphonesimulator26.2-23C57-dc75598d0054f22ec865fa860f139d72e244bd9a5feaf902f95f61bf06266e52.sdkstatcache -Xcc -I/Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/swift-overrides.hmap -Xcc -iquote -Xcc /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/App-generated-files.hmap -Xcc -I/Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/App-own-target-headers.hmap -Xcc -I/Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/App-all-non-framework-target-headers.hmap -Xcc -ivfsoverlay -Xcc /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App-0ca3007d900a678c2b4d53418799ee3d-VFS-iphonesimulator/all-product-headers.yaml -Xcc -iquote -Xcc /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/App-project-headers.hmap -Xcc -I/Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/include -Xcc -I/Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/DerivedSources-normal/arm64 -Xcc -I/Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/DerivedSources/arm64 -Xcc -I/Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/DerivedSources -Xcc -DDEBUG\=1 -no-auto-bridging-header-chaining -module-name App -frontend-parseable-output -disable-clang-spi -target-sdk-version 26.2 -target-sdk-name iphonesimulator26.2 -clang-target arm64-apple-ios26.2-simulator -in-process-plugin-server-path /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/libSwiftInProcPluginServer.dylib -emit-module-doc-path /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/Objects-normal/arm64/App.swiftdoc -emit-module-source-info-path /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/Objects-normal/arm64/App.swiftsourceinfo -emit-objc-header-path /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/Objects-normal/arm64/App-Swift.h -serialize-diagnostics-path /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/Objects-normal/arm64/App-primary-emit-module.dia -emit-dependencies-path /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/Objects-normal/arm64/App-primary-emit-module.d -o /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/Objects-normal/arm64/App.swiftmodule -emit-abi-descriptor-path /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/Objects-normal/arm64/App.abi.json
-
-EmitSwiftModule normal arm64 (in target 'App' from project 'App')
-    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App
-    
-/Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App/App/SceneDelegate.swift:29:18: error: overriding non-open property outside of its defining module
-    override var prefersHomeIndicatorAutoHidden: Bool { true }
-                 ^
-
 SwiftCompile normal arm64 Compiling\ GeneratedAssetSymbols.swift /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/DerivedSources/GeneratedAssetSymbols.swift (in target 'App' from project 'App')
+
 SwiftCompile normal arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/DerivedSources/GeneratedAssetSymbols.swift (in target 'App' from project 'App')
     cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App
     
 
+SwiftEmitModule normal arm64 Emitting\ module\ for\ App (in target 'App' from project 'App')
+
+EmitSwiftModule normal arm64 (in target 'App' from project 'App')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App
+    
+
 SwiftCompile normal arm64 Compiling\ AppDelegate.swift /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App/App/AppDelegate.swift (in target 'App' from project 'App')
+
 SwiftCompile normal arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App/App/AppDelegate.swift (in target 'App' from project 'App')
     cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App
     
 
 SwiftCompile normal arm64 Compiling\ SceneDelegate.swift /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App/App/SceneDelegate.swift (in target 'App' from project 'App')
 
-** BUILD FAILED **
+SwiftCompile normal arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App/App/SceneDelegate.swift (in target 'App' from project 'App')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App
+    
 
+LinkStoryboards (in target 'App' from project 'App')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App
+    /Applications/Xcode_26.3.app/Contents/Developer/usr/bin/ibtool --errors --warnings --notices --module App --target-device iphone --target-device ipad --minimum-deployment-target 15.0 --output-format human-readable-text --link /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/App.app /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/Base.lproj/LaunchScreen.storyboardc /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/Base.lproj/Main.storyboardc
 
-The following build commands failed:
-	SwiftEmitModule normal arm64 Emitting\ module\ for\ App (in target 'App' from project 'App')
-	EmitSwiftModule normal arm64 (in target 'App' from project 'App')
-	Building project App with scheme App and configuration Debug
-(3 failures)
+SwiftDriverJobDiscovery normal arm64 Emitting module for App (in target 'App' from project 'App')
+
+SwiftDriver\ Compilation\ Requirements App normal arm64 com.apple.xcode.tools.swift.compiler (in target 'App' from project 'App')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App
+    builtin-Swift-Compilation-Requirements -- /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name App -Onone -enforce-exclusivity\=checked @/Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/Objects-normal/arm64/App.SwiftFileList -DDEBUG -D COCOAPODS -DDEBUG -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.2.sdk -target arm64-apple-ios15.0-simulator -g -module-cache-path /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex -Xfrontend -serialize-debugging-options -enable-testing -index-store-path /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Index.noindex/DataStore -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -swift-version 5 -I /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator -F /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/PackageFrameworks -F /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator -c -j5 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/SDKStatCaches.noindex/iphonesimulator26.2-23C57-dc75598d0054f22ec865fa860f139d72e244bd9a5feaf902f95f61bf06266e52.sdkstatcache -output-file-map /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/Objects-normal/arm64/App-OutputFileMap.json -use-frontend-parseable-output -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex -sdk-module-cache-path /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex -serialize-diagnostics -emit-dependencies -emit-module -emit-module-path /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/Objects-normal/arm64/App.swiftmodule -validate-clang-modules-once -clang-build-session-file /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/Session.modulevalidation -Xcc -I/Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/swift-overrides.hmap -emit-const-values -Xfrontend -const-gather-protocols-file -Xfrontend /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/Objects-normal/arm64/App_const_extract_protocols.json -Xcc -iquote -Xcc /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/App-generated-files.hmap -Xcc -I/Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/App-own-target-headers.hmap -Xcc -I/Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/App-all-non-framework-target-headers.hmap -Xcc -ivfsoverlay -Xcc /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App-0ca3007d900a678c2b4d53418799ee3d-VFS-iphonesimulator/all-product-headers.yaml -Xcc -iquote -Xcc /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/App-project-headers.hmap -Xcc -I/Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/include -Xcc -I/Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/DerivedSources-normal/arm64 -Xcc -I/Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/DerivedSources/arm64 -Xcc -I/Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/DerivedSources -Xcc -DDEBUG\=1 -emit-objc-header -emit-objc-header-path /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/Objects-normal/arm64/App-Swift.h -working-directory /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App -experimental-emit-module-separately -disable-cmo
+
+SwiftMergeGeneratedHeaders /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/DerivedSources/App-Swift.h /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/Objects-normal/arm64/App-Swift.h (in target 'App' from project 'App')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App
+    builtin-swiftHeaderTool -arch arm64 /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/Objects-normal/arm64/App-Swift.h -o /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/DerivedSources/App-Swift.h
+
+Copy /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/App.swiftmodule/arm64-apple-ios-simulator.swiftmodule /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/Objects-normal/arm64/App.swiftmodule (in target 'App' from project 'App')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/Objects-normal/arm64/App.swiftmodule /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/App.swiftmodule/arm64-apple-ios-simulator.swiftmodule
+
+Copy /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/App.swiftmodule/arm64-apple-ios-simulator.swiftdoc /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/Objects-normal/arm64/App.swiftdoc (in target 'App' from project 'App')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/Objects-normal/arm64/App.swiftdoc /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/App.swiftmodule/arm64-apple-ios-simulator.swiftdoc
+
+Copy /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/App.swiftmodule/arm64-apple-ios-simulator.abi.json /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/Objects-normal/arm64/App.abi.json (in target 'App' from project 'App')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/Objects-normal/arm64/App.abi.json /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/App.swiftmodule/arm64-apple-ios-simulator.abi.json
+
+Copy /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/App.swiftmodule/Project/arm64-apple-ios-simulator.swiftsourceinfo /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/Objects-normal/arm64/App.swiftsourceinfo (in target 'App' from project 'App')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/Objects-normal/arm64/App.swiftsourceinfo /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/App.swiftmodule/Project/arm64-apple-ios-simulator.swiftsourceinfo
+
+SwiftDriverJobDiscovery normal arm64 Compiling AppDelegate.swift (in target 'App' from project 'App')
+
+SwiftDriverJobDiscovery normal arm64 Compiling SceneDelegate.swift (in target 'App' from project 'App')
+
+SwiftDriverJobDiscovery normal arm64 Compiling GeneratedAssetSymbols.swift (in target 'App' from project 'App')
+
+SwiftDriver\ Compilation App normal arm64 com.apple.xcode.tools.swift.compiler (in target 'App' from project 'App')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App
+    builtin-Swift-Compilation -- /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name App -Onone -enforce-exclusivity\=checked @/Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/Objects-normal/arm64/App.SwiftFileList -DDEBUG -D COCOAPODS -DDEBUG -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.2.sdk -target arm64-apple-ios15.0-simulator -g -module-cache-path /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex -Xfrontend -serialize-debugging-options -enable-testing -index-store-path /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Index.noindex/DataStore -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -swift-version 5 -I /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator -F /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/PackageFrameworks -F /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator -c -j5 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/SDKStatCaches.noindex/iphonesimulator26.2-23C57-dc75598d0054f22ec865fa860f139d72e244bd9a5feaf902f95f61bf06266e52.sdkstatcache -output-file-map /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/Objects-normal/arm64/App-OutputFileMap.json -use-frontend-parseable-output -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex -sdk-module-cache-path /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex -serialize-diagnostics -emit-dependencies -emit-module -emit-module-path /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/Objects-normal/arm64/App.swiftmodule -validate-clang-modules-once -clang-build-session-file /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/ModuleCache.noindex/Session.modulevalidation -Xcc -I/Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/swift-overrides.hmap -emit-const-values -Xfrontend -const-gather-protocols-file -Xfrontend /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/Objects-normal/arm64/App_const_extract_protocols.json -Xcc -iquote -Xcc /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/App-generated-files.hmap -Xcc -I/Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/App-own-target-headers.hmap -Xcc -I/Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/App-all-non-framework-target-headers.hmap -Xcc -ivfsoverlay -Xcc /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App-0ca3007d900a678c2b4d53418799ee3d-VFS-iphonesimulator/all-product-headers.yaml -Xcc -iquote -Xcc /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/App-project-headers.hmap -Xcc -I/Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/include -Xcc -I/Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/DerivedSources-normal/arm64 -Xcc -I/Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/DerivedSources/arm64 -Xcc -I/Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/DerivedSources -Xcc -DDEBUG\=1 -emit-objc-header -emit-objc-header-path /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/Objects-normal/arm64/App-Swift.h -working-directory /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App -experimental-emit-module-separately -disable-cmo
+
+Ld /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/App.app/App.debug.dylib normal (in target 'App' from project 'App')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App
+    /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -Xlinker -reproducible -target arm64-apple-ios15.0-simulator -dynamiclib -isysroot /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.2.sdk -O0 -L/Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-iphonesimulator -L/Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator -F/Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-iphonesimulator -F/Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/PackageFrameworks -F/Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator -filelist /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/Objects-normal/arm64/App.LinkFileList -install_name @rpath/App.debug.dylib -Xlinker -rpath -Xlinker /usr/lib/swift -Xlinker -rpath -Xlinker /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/PackageFrameworks -Xlinker -rpath -Xlinker @executable_path/Frameworks -dead_strip -Xlinker -object_path_lto -Xlinker /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/Objects-normal/arm64/App_lto.o -rdynamic -Xlinker -no_deduplicate -Xlinker -objc_abi_version -Xlinker 2 -Xlinker -dependency_info -Xlinker /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/Objects-normal/arm64/App_dependency_info.dat -fobjc-link-runtime -L/Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphonesimulator -L/usr/lib/swift -Xlinker -add_ast_path -Xlinker /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/Objects-normal/arm64/App.swiftmodule @/Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/Objects-normal/arm64/App-linker-args.resp -Wl,-no_warn_duplicate_libraries -Xlinker -alias -Xlinker _main -Xlinker ___debug_main_executable_dylib_entry_point -framework Capacitor -framework Capacitor -framework Cordova -framework Cordova -o /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/App.app/App.debug.dylib -Xlinker -add_ast_path -Xlinker /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/CapApp-SPM.build/Debug-iphonesimulator/CapApp-SPM.build/Objects-normal/arm64/CapApp_SPM.swiftmodule @/Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/CapApp-SPM.build/Debug-iphonesimulator/CapApp-SPM.build/Objects-normal/arm64/CapApp_SPM-linker-args.resp
+
+ConstructStubExecutorLinkFileList /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/App-ExecutorLinkFileList-normal-arm64.txt (in target 'App' from project 'App')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App
+    construct-stub-executor-link-file-list /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/App.app/App.debug.dylib /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib/libPreviewsJITStubExecutor_no_swift_entry_point.a /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib/libPreviewsJITStubExecutor.a --output /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/App-ExecutorLinkFileList-normal-arm64.txt
+note: Using stub executor library with Swift entry point. (in target 'App' from project 'App')
+
+Ld /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/App.app/App normal (in target 'App' from project 'App')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App
+    /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -Xlinker -reproducible -target arm64-apple-ios15.0-simulator -isysroot /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.2.sdk -O0 -L/Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator -F/Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/PackageFrameworks -F/Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator -Xlinker -rpath -Xlinker @executable_path -Xlinker -rpath -Xlinker /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/PackageFrameworks -Xlinker -rpath -Xlinker @executable_path/Frameworks -rdynamic -Xlinker -no_deduplicate -Xlinker -objc_abi_version -Xlinker 2 -e ___debug_blank_executor_main -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __debug_dylib -Xlinker /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/App-DebugDylibPath-normal-arm64.txt -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __debug_instlnm -Xlinker /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/App-DebugDylibInstallName-normal-arm64.txt -Xlinker -filelist -Xlinker /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/App-ExecutorLinkFileList-normal-arm64.txt /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/App.app/App.debug.dylib -o /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/App.app/App
+
+LinkAssetCatalog /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App/App/Assets.xcassets (in target 'App' from project 'App')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App
+    builtin-linkAssetCatalog --thinned /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/assetcatalog_output/thinned --thinned-dependencies /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/assetcatalog_dependencies_thinned --thinned-info-plist-content /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/assetcatalog_generated_info.plist_thinned --unthinned /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/assetcatalog_output/unthinned --unthinned-dependencies /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/assetcatalog_dependencies_unthinned --unthinned-info-plist-content /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/assetcatalog_generated_info.plist_unthinned --output /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/App.app --plist-output /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/assetcatalog_generated_info.plist
+note: Emplaced /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/App.app/Assets.car (in target 'App' from project 'App')
+note: Emplaced /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/App.app/AppIcon76x76@2x~ipad.png (in target 'App' from project 'App')
+note: Emplaced /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/App.app/AppIcon60x60@2x.png (in target 'App' from project 'App')
+
+ProcessInfoPlistFile /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/App.app/Info.plist /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App/App/Info.plist (in target 'App' from project 'App')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App
+    builtin-infoPlistUtility /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App/App/Info.plist -producttype com.apple.product-type.application -genpkginfo /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/App.app/PkgInfo -expandbuildsettings -format binary -platform iphonesimulator -additionalcontentfile /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/Base.lproj/LaunchScreen-SBPartialInfo.plist -additionalcontentfile /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/Base.lproj/Main-SBPartialInfo.plist -additionalcontentfile /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/assetcatalog_generated_info.plist -scanforprivacyfile /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/App.app/Frameworks/Capacitor.framework -scanforprivacyfile /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/App.app/Frameworks/Cordova.framework -o /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/App.app/Info.plist
+
+CopySwiftLibs /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/App.app (in target 'App' from project 'App')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App
+    builtin-swiftStdLibTool --copy --verbose --scan-executable /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/App.app/App.debug.dylib --scan-folder /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/App.app/Frameworks --scan-folder /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/App.app/PlugIns --scan-folder /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/App.app/SystemExtensions --scan-folder /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/App.app/Extensions --platform iphonesimulator --toolchain /var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v17.3.7003.10.7EDxTP/Metal.xctoolchain --toolchain /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain --destination /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/App.app/Frameworks --strip-bitcode --strip-bitcode-tool /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/bitcode_strip --emit-dependency-info /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/SwiftStdLibToolInputDependencies.dep --filter-for-swift-os --back-deploy-swift-span
+Ignoring --strip-bitcode because --sign was not passed
+
+ExtractAppIntentsMetadata (in target 'App' from project 'App')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App
+    /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/appintentsmetadataprocessor --toolchain-dir /var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v17.3.7003.10.7EDxTP/Metal.xctoolchain --module-name App --sdk-root /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.2.sdk --xcode-version 17C529 --platform-family iOS --deployment-target 15.0 --bundle-identifier com.holadmex.cuelab --output /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/App.app --target-triple arm64-apple-ios15.0-simulator --binary-file /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/App.app/App --dependency-file /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/Objects-normal/arm64/App_dependency_info.dat --stringsdata-file /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/Objects-normal/arm64/ExtractedAppShortcutsMetadata.stringsdata --source-file-list /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/Objects-normal/arm64/App.SwiftFileList --metadata-file-list /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/App.DependencyMetadataFileList --static-metadata-file-list /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/App.DependencyStaticMetadataFileList --swift-const-vals-list /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/Objects-normal/arm64/App.SwiftConstValuesFileList --compile-time-extraction --deployment-aware-processing --validate-assistant-intents --no-app-shortcuts-localization
+2026-11-30 21:01:16.570 appintentsmetadataprocessor[2876:13168] Starting appintentsmetadataprocessor export
+2026-11-30 21:01:16.571 appintentsmetadataprocessor[2876:13168] warning: Metadata extraction skipped. No AppIntents.framework dependency found.
+
+AppIntentsSSUTraining (in target 'App' from project 'App')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App
+    /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/appintentsnltrainingprocessor --infoplist-path /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/App.app/Info.plist --temp-dir-path /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/ssu --bundle-id com.holadmex.cuelab --product-path /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/App.app --extracted-metadata-path /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/App.app/Metadata.appintents --metadata-file-list /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Intermediates.noindex/App.build/Debug-iphonesimulator/App.build/App.DependencyMetadataFileList --archive-ssu-assets
+2026-11-30 21:01:16.593 appintentsnltrainingprocessor[2877:13169] Parsing options for appintentsnltrainingprocessor
+2026-11-30 21:01:16.594 appintentsnltrainingprocessor[2877:13169] No AppShortcuts found - Skipping.
+
+RegisterExecutionPolicyException /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/App.app (in target 'App' from project 'App')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App
+    builtin-RegisterExecutionPolicyException /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/App.app
+
+Validate /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/App.app (in target 'App' from project 'App')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App
+    builtin-validationUtility /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/App.app -shallow-bundle -infoplist-subpath Info.plist
+
+Touch /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/App.app (in target 'App' from project 'App')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/ios/App
+    /usr/bin/touch -c /Users/runner/work/cue-lab/cue-lab/cue-lab-ios/build/Build/Products/Debug-iphonesimulator/App.app
+
+** BUILD SUCCEEDED **
+
