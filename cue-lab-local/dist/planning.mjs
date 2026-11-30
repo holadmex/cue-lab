@@ -151,16 +151,26 @@ export function chooseShot(state,match,{random=Math.random,onProgress=()=>{}}={}
  // Its ball can't be reached directly: never foul on purpose by playing into the
  // opponent's ball. Go off one or two cushions to find its own ball, like a real
  // player; the physics (and its accuracy) decide whether it gets there.
- if(chosen.foul){const kicks=ranked.filter(c=>c.contact==='kick'||c.contact==='kick2'||c.contact==='direct');const good=kicks.filter(c=>!c.foul).sort((a,b)=>b.score-a.score)[0];
-  if(good)chosen=good;else{const k=escapes.find(e=>e.contact==='kick')||escapes.find(e=>e.contact==='kick2');if(k)chosen={...k,power:pro?30:34,top:0,side:0,score:-3000,foul:true,attempt:true};}}
+ if(chosen.foul){const kicks=ranked.filter(c=>c.contact==='kick'||c.contact==='kick2'||c.contact==='direct');let good=kicks.filter(c=>!c.foul).sort((a,b)=>b.score-a.score)[0];
+  // Nothing legal yet: search the escapes much more finely (angle, power, side) for a legal one, as a player
+  // would take more care (user: it looked like fouling on purpose). Up to 3 s.
+  if(!good){const t1=Date.now();let best=null,near=null;
+   outer:for(const seed of allEscapes.length?allEscapes:escapes)for(const da of [0,-.3,.3,-.6,.6,-1,1,-1.5,1.5,-2.2,2.2,-3,3])for(const power of [24,32,42,56])for(const sd of [0,-1,1]){
+    if(Date.now()-t1>3000)break outer;const c={...seed,angle:seed.angle+da,power,top:0,side:sd},r=simulate({...state,...c,record:true}),o=resolveShot(match,state.objects,r);checked++;
+    if(!o.foul){best={...c,score:-1500,foul:false};break outer;}
+    // Closest miss: the white stays on the table and passes nearest one of its own balls.
+    if(r.end[0].active&&!r.events.some(e=>e.type==='scratch')){const own=state.objects.filter(b=>ids.includes(b.id)&&b.active!==false);let d=Infinity;for(const f of r.frames||[])for(const b of own){const w=f.balls[0];d=Math.min(d,Math.hypot(w.x-b.x,w.y-b.y));}
+     if(!near||d<near.d)near={c,d};}}
+   if(best)good=best;else if(near)chosen={...near.c,score:-3000,foul:true,attempt:true};}
+  if(good)chosen=good;else if(!chosen.attempt){const k=escapes.find(e=>e.contact==='kick')||escapes.find(e=>e.contact==='kick2');if(k)chosen={...k,power:pro?30:34,top:0,side:0,score:-3000,foul:true,attempt:true};}}
  // Professional safety only when no pot is on (its object balls are blocked);
  // it plays for position so this stays rare.
- // Snooker: after 5 shots in a row with no score (a safety battle), the computer opens the reds: a legal shot that
+ // Snooker: after 3 shots in a row with no score (a safety battle), the computer opens the reds: a legal shot that
  // knocks 2-3 reds loose (user: endless safety exchanges make the game boring; same between two computers).
  let opener=false;
- if(match.game==='snooker'&&!match.breaking&&!chosen.pots&&(match.dryRun||0)>=5){const ok=ranked.filter(c=>!c.foul&&c.score>-2000&&c.opened>=2),pick=ok.filter(c=>c.opened<=4).sort((a,b)=>b.score-a.score)[0]||ok.sort((a,b)=>a.opened-b.opened)[0];if(pick){chosen={...pick,opener:true};opener=true;}}
+ if(match.game==='snooker'&&!match.breaking&&!chosen.pots&&(match.dryRun||0)>=3){const ok=ranked.filter(c=>!c.foul&&c.score>-2000&&c.opened>=2),pick=ok.filter(c=>c.opened<=4).sort((a,b)=>b.score-a.score)[0]||ok.sort((a,b)=>a.opened-b.opened)[0];if(pick){chosen={...pick,opener:true};opener=true;}}
  // No reds left to open (the colours), or no opening shot found: it takes on its best pot instead of another safety.
- if(match.game==='snooker'&&!match.breaking&&!chosen.pots&&!opener&&(match.dryRun||0)>=5){const go=ranked.filter(c=>c.pocket!=null&&!c.contact&&!c.foul&&c.score>-2000).sort((a,b)=>b.score-a.score)[0];if(go){chosen={...go,opener:true};opener=true;}}
+ if(match.game==='snooker'&&!match.breaking&&!chosen.pots&&!opener&&(match.dryRun||0)>=3){const go=ranked.filter(c=>c.pocket!=null&&!c.contact&&!c.foul&&c.score>-2000).sort((a,b)=>b.score-a.score)[0];if(go){chosen={...go,opener:true};opener=true;}}
  if(pro&&!match.breaking&&!chosen.pots&&!opener){const safe=ranked.filter(c=>c.safety!=null&&c.score>-2000).sort((a,b)=>b.safety-a.safety)[0];if(safe&&safe.safety>=450)chosen={...safe,safetyReason:'no pot'};}
  // Professional against a player: its chances are budgeted per frame
  // (PRO_CHANCES) instead of a per-shot rate. Each chance is spread at random

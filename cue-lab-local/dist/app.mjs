@@ -27,7 +27,7 @@ import {W,H,R,POOL_R,pockets,cushions,jawOutlines,pocketShape,pocketScale,corner
 const $=id=>document.getElementById(id),canvas=$('table');let ctx=canvas.getContext('2d');let S=3.8,OX=(1040-W*S)/2,OY=(550-H*S)/2;const colors=poolColours;let gameType='eight',boardSize='full',nextBreaker='human',beforeShotState=null,shotTime=0;try{boardSize=localStorage.getItem('cue-lab-size')||'full';nextBreaker=localStorage.getItem('cue-lab-next-breaker')||'human';}catch{}
 let opponentName="Alex",pickingCoach=false,bankRouteCache=null;
 let cloth="baize";try{cloth=localStorage.getItem("cue-lab-cloth")||"baize";}catch{}
-const cloths={teal:["#217582","#246e7b","#1a5a69"],grass:["#398c42","#327c38","#25632d"],baize:["#21613f","#1b5637","#12452a"],blue:["#277eaf","#236e9c","#195780"],red:["#9a2a32","#87232b","#6c1a21"]};
+const cloths={ivory:["#f1f7fb","#e6f0f7","#d2e3ef"],baize:["#398c42","#327c38","#25632d"],blue:["#277eaf","#236e9c","#195780"],red:["#9a2a32","#87232b","#6c1a21"]};
 let match=null,thinking=false,planner=null,job=0,cpuTimer=0,bank=false;
 let editing=false,selectedBall=null,charging=false,chargeStart=0,chargeOld=0,aimStart=null,aimInitial=0,strikeUntil=0,coachAngle=-2.6,showCorrection=false;
 let cue,objects,angle=0,power=60,top=0,side=0,playing=false,prediction,display=null,shots=0,total=15,undo=null,drag=null,guide=true,measure=false,move=false,ring=40,raf=0,calcTimer=0;
@@ -49,6 +49,7 @@ function preview(live=false){clearTimeout(calcTimer);if(playing)return;const lit
  prediction=simulate({...current(),track:true,until});prediction.aim=angle;
  if(lite&&prediction.partial)calcTimer=setTimeout(()=>preview(),150);syncBankTarget();sync();if(measure)refreshCoach();draw();}
 // Coalesce drag/aim updates: at most one shot simulation per animation frame.
+let lastFull=null; // the most recent full shot result (for the finish spot)
 let previewFrame=0;function schedule(){if(previewFrame)return;previewFrame=requestAnimationFrame(()=>{previewFrame=0;preview(true);});}
 function snapshot(){return {cue:{...cue},objects:structuredClone(objects),angle,power,top,side,shots,total,match:match?.solo?structuredClone(match):undefined};}
 function newTable(kind){stopClock();toast('');gameType=kind==='empty'?'eight':kind==='snooker'?'snooker':kind==='nine'?'nine':kind==='uk'?'uk':'eight';setTableProfile(gameType);S=965.2/W;OX=(1040-W*S)/2;OY=(550-H*S)/2;applyBoardSize();measure=false;pickingCoach=false;showCorrection=false;tcpReview=tcpAim=tcpPending=null;$('spinPanel').hidden=$('measurePanel').hidden=true;$('measure').classList.remove('active');$('measure').setAttribute('aria-pressed','false');$('matchResult').close();cancelPlanning();match=null;document.body.classList.remove('in-match');setBank(false,false);cancelAnimationFrame(raf);playing=false;setLocked(false);undo=null;shots=0;top=side=0;cue={x:W*.23,y:H/2,id:0};objects=[];power=60;angle=0;editing=false;document.body.classList.remove('editing');$('creatorTray').hidden=true;move=false;$('move').classList.remove('active');$('move').setAttribute('aria-pressed','false');
@@ -90,9 +91,10 @@ function ballDraw(b,ghost=false){const [x,y]=xy(b.x,b.y),r=R*S;if(b.active===fal
  const h=holeCentre(b.pocket),dx=b.x-h.x,dy=b.y-h.y,d=Math.hypot(dx,dy)||1,ux=dx/d,uy=dy/d,room=Math.max(.3,h.r-R*.95);
  const entry=clamp(age/.07,0,1),reach=d+(room-d)*entry,swing=Math.exp(-4.5*age)*Math.cos(13*age),wob=Math.exp(-5*age)*Math.sin(17*age)*.35*room;
  const px=h.x+ux*reach*swing-uy*wob,py=h.y+uy*reach*swing+ux*wob,sink=clamp((age-.38)/(POT_ANIM-.38),0,1),[qx,qy]=xy(px,py),rr=r*(1-.3*sink);
- ctx.save();ctx.globalAlpha=1-sink;paintBall(ctx,b,qx,qy,rr,ballStyle());ctx.globalAlpha=(1-sink)*(.25+.5*sink);circle(qx,qy,rr,'#000');ctx.restore();}}return;}if(ghost){ctx.save();ctx.lineWidth=1.8;circle(x,y,r*.62,'#e7f4fa18','#f4fbffbb');circle(x,y,1.7,'#ffffffbb');ctx.restore();return;}paintBall(ctx,b,x,y,r,ballStyle());}
+ ctx.save();ctx.globalAlpha=1-sink;paintBall(ctx,b,qx,qy,rr,ballStyle());ctx.globalAlpha=(1-sink)*(.25+.5*sink);circle(qx,qy,rr,'#000');ctx.restore();}}return;}if(ghost){ctx.save();ctx.lineWidth=1.8;circle(x,y,r*.62,cloth==='ivory'?'#34494118':'#e7f4fa18',clothInk('#f4fbffbb'));circle(x,y,1.7,clothInk('#ffffffbb'));ctx.restore();return;}paintBall(ctx,b,x,y,r,ballStyle());if(cloth==='ivory'&&b.id===0){ctx.save();ctx.lineWidth=1;circle(x,y,r,null,'#655f5399');ctx.restore();}}
 function ballStyle(g=gameType){return g==='snooker'?true:g==='uk'?'uk':false;}
-function line(a,b,color,width=3){ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle=color;ctx.lineWidth=width;ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.stroke();}
+function clothInk(color){if(cloth!=='ivory'||!/^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(color))return color;const c=[1,3,5].map(i=>parseInt(color.slice(i,i+2),16));return (.2126*c[0]+.7152*c[1]+.0722*c[2])>160?'#344941'+color.slice(7):color;}
+function line(a,b,color,width=3){ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle=clothInk(color);ctx.lineWidth=width;ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.stroke();}
 function aimHit(){return aimHitAt(cue,angle,active(),prediction);}
 // Render at the phone's real pixel density; the 1040×550 layout is logical.
 function renderQuality(){const b=canvas.getBoundingClientRect(),rot=matchMedia('(orientation:portrait)').matches,cw=rot?b.height:b.width,ch=rot?b.width:b.height,scale=Math.min(cw/1040,ch/550)||1;return clamp(Math.round(scale*(window.devicePixelRatio||1)*4)/4,1,3.5);}
@@ -104,7 +106,7 @@ function noisePattern(){if(clothNoise)return clothNoise;const c=document.createE
 // contrast between cushion and bed is the same at every pocket and corner.
 const shade=(hex,f)=>'#'+[1,3,5].map(i=>Math.round(parseInt(hex.slice(i,i+2),16)*f).toString(16).padStart(2,'0')).join('');
 function paintTable(){
- const palette=cloths[cloth]||cloths.teal,TW=W*S,TH=H*S,k=pocketScale;
+ const palette=cloths[cloth]||cloths.baize,TW=W*S,TH=H*S,k=pocketScale;
  const rail=ctx.createLinearGradient(OX,OY,OX+TW,OY+TH);rail.addColorStop(0,shade(palette[0],.8));rail.addColorStop(.5,shade(palette[1],.8));rail.addColorStop(1,shade(palette[2],.8));
  ctx.lineWidth=1;ctx.setLineDash([]);
  // Walnut frame with a soft drop shadow and a polished bevel.
@@ -127,7 +129,7 @@ function paintTable(){
  const sight=(x,y)=>{const g=ctx.createRadialGradient(x-.6,y-.6,0,x,y,3);g.addColorStop(0,'#fffaf0');g.addColorStop(.6,'#e2d6bd');g.addColorStop(1,'#9c8b6c');ctx.fillStyle=g;ctx.beginPath();ctx.ellipse(x,y,3.2,2.2,0,0,Math.PI*2);ctx.fill();};
  for(let n=1;n<8;n++){if(n===4)continue;for(const y of [OY-24,OY+TH+24])sight(OX+n*TW/8,y);}for(let n=1;n<4;n++)for(const x of [OX-24,OX+TW+24])sight(x,OY+n*TH/4);
  // Head string, one quarter of the table length from the left cushion.
- line(xy(gameType==='snooker'?73.7:W/4,0),xy(gameType==='snooker'?73.7:W/4,H),'#d0e6df55',1.1);if(gameType==='snooker'){ctx.beginPath();ctx.arc(...xy(73.7,H/2),29.2*S,Math.PI/2,Math.PI*1.5);ctx.strokeStyle='#d0e6df88';ctx.lineWidth=1.1;ctx.stroke();for(const p of Object.values(snookerSpots()))circle(...xy(p.x,p.y),1.6,'#dde8ddcc');}
+ line(xy(gameType==='snooker'?73.7:W/4,0),xy(gameType==='snooker'?73.7:W/4,H),'#d0e6df55',1.1);if(gameType==='snooker'){ctx.beginPath();ctx.arc(...xy(73.7,H/2),29.2*S,Math.PI/2,Math.PI*1.5);ctx.strokeStyle=clothInk('#d0e6df88');ctx.lineWidth=1.1;ctx.stroke();for(const p of Object.values(snookerSpots()))circle(...xy(p.x,p.y),1.6,clothInk('#dde8ddcc'));}
  const {cornerMouth:C,cornerBack:B,cornerDepth:D,sideHalf:M,sideBack:T,sideDepth:Q}=pocketShape;
  // Raised cushion strips sit behind the noses, leaving short cut facings.
  for(let [ax,ay,bx,by] of cushions){
@@ -178,13 +180,16 @@ function draw(){const q=renderQuality(),cw=Math.round(1040*q);if(canvas.width!==
   // Straight on in the line's own direction (no bend), as far as level with the hole's centre.
   if(pot&&Math.hypot(last[0]-pot.bx,last[1]-pot.by)<3*R){const h=holeCentre(pot.pocket),a=g.points.at(-2),ux=last[0]-a[0],uy=last[1]-a[1],ul=Math.hypot(ux,uy);
    if(ul>1e-6){const t=((h.x-last[0])*ux+(h.y-last[1])*uy)/ul;if(t>0)g.points=[...g.points.slice(0,-1),[last[0]+ux/ul*t,last[1]+uy/ul*t]];}}}
- if(g.points.length>1){ctx.lineCap=ctx.lineJoin='round';ctx.strokeStyle='#fff0cf';ctx.lineWidth=3.1;ctx.beginPath();g.points.forEach((q,k)=>k?ctx.lineTo(...xy(...q)):ctx.moveTo(...xy(...q)));ctx.stroke();}
+ if(g.points.length>1){ctx.lineCap=ctx.lineJoin='round';ctx.strokeStyle=clothInk('#fff0cf');ctx.lineWidth=3.1;ctx.beginPath();g.points.forEach((q,k)=>k?ctx.lineTo(...xy(...q)):ctx.moveTo(...xy(...q)));ctx.stroke();}
  // The white's own line after the impact; hidden when it just follows on along the aim line.
  const w=cueDeflectionLine(prediction,end,end.hit,angle,DEFLECT_LINE[lvl]*scale);if(w){const ux=w.at(-1)[0]-w.at(-2)[0],uy=w.at(-1)[1]-w.at(-2)[1],ul=Math.hypot(ux,uy)||1,a=angle*Math.PI/180;if(w.length>2||(ux*Math.cos(a)+uy*Math.sin(a))/ul<Math.cos(5*Math.PI/180))for(let i=1;i<w.length;i++)line(xy(...w[i-1]),xy(...w[i]),'#e3f2ffbb',2.6);}}}
 
  // Where the white finishes (a faint white ball), or Scratch if it goes in. Drawn from the full shot only, so it
  // appears when the stick stops turning instead of jumping about while it moves (the live guide stops early).
- if(guide&&prediction&&!prediction.partial){const b=prediction.end[0];if(b.active&&Math.hypot(b.x-cue.x,b.y-cue.y)>2*R){ballDraw({...b,id:0},true);}else if(!b.active){ctx.fillStyle='#ffb7a6';ctx.font='12px system-ui';ctx.textAlign='center';ctx.fillText('Scratch',...xy(clamp(end.x,12,W-12),end.y+10<=H-3?end.y+10:end.y-7));}}
+ // While the stick turns (short live calculation) the last full result's finish spot stays on screen until the new
+ // one arrives (user: it flashed on and off), then moves there.
+ if(prediction&&!prediction.partial)lastFull=prediction;
+ if(guide&&lastFull&&!playing&&Math.hypot(lastFull.startCue.x-cue.x,lastFull.startCue.y-cue.y)<.01){const b=lastFull.end[0];if(b.active&&Math.hypot(b.x-cue.x,b.y-cue.y)>2*R){ballDraw({...b,id:0},true);}else if(!b.active){ctx.fillStyle='#ffb7a6';ctx.font='12px system-ui';ctx.textAlign='center';ctx.fillText('Scratch',...xy(clamp(end.x,12,W-12),end.y+10<=H-3?end.y+10:end.y-7));}}
  }
  
  {const r=R*S;for(const b of display??[cue,...objects])if(b.active!==false)paintShadow(ctx,...xy(b.x,b.y),r);}(display??[cue,...objects]).forEach(b=>{ballDraw(b);if(editing&&b.id===selectedBall){ctx.lineWidth=2;circle(...xy(b.x,b.y),R*S+5,null,'#f4d288');}});if(measure&&!bank)drawCoachMarkers();if(bank&&!playing&&!(editing&&drag&&drag!=='aim')&&prediction&&(!duel()||personToPlay()))drawBankPaths();ctx.restore();
@@ -507,7 +512,7 @@ function drawBankPaths(){
  const id=hit.hit.id;if(+$('bankBall').value!==id){populateCoach();$('bankBall').value=id;}
  // A bank 'goes in' (green pocket) only when the drawn route itself reaches that pocket: 1 to 3 cushions first.
  const path=straightBankPath(id),pot=prediction?.events.find(e=>e.type==='pot'&&e.ball===id),hitT=prediction?.events.find(e=>e.type==='contact'&&e.balls.includes(0)&&e.balls.includes(id))?.t??0,railsIn=pot?prediction.events.filter(e=>e.type==='rail'&&e.ball===id&&e.t>hitT&&e.t<pot.t).length:0,banked=!!pot&&railsIn>=1&&railsIn<=3;
- ctx.save();ctx.lineCap=ctx.lineJoin='round';ctx.strokeStyle=banked?'#ffffffe6':'#ffffffb3';ctx.lineWidth=2.4;
+ ctx.save();ctx.lineCap=ctx.lineJoin='round';ctx.strokeStyle=clothInk(banked?'#ffffffe6':'#ffffffb3');ctx.lineWidth=2.4;
  if(path.length>1){ctx.beginPath();path.forEach((pt,i)=>i?ctx.lineTo(...xy(...pt)):ctx.moveTo(...xy(...pt)));ctx.stroke();}
  // The pocket a bank really drops in lights up.
  if(banked){ctx.lineWidth=2.8;circle(...xy(...pockets[pot.pocket]),R*S*2.0,null,'#7af1ad');}
