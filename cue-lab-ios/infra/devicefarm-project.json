@@ -1,0 +1,8 @@
+{
+    "project": {
+        "arn": "arn:aws:devicefarm:us-west-2:977076458340:project:6d6a19de-2ec0-4cbc-a054-93897a2103c4",
+        "name": "Cue Lab iOS Preview",
+        "defaultJobTimeoutMinutes": 10,
+        "created": "2026-11-30T14:51:45.727000-06:00"
+    }
+}

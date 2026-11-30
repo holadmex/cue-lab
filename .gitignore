@@ -5,6 +5,8 @@
 !/README.md
 !/cue-lab-prod/
 !/cue-lab-local/
+!/cue-lab-ios/
+!/.github/
 !/.githooks/
 
 # Build outputs and releases (rebuilt by android/build.py)
@@ -53,3 +55,8 @@ node_modules/
 **/android/.kotlin/
 __pycache__/
 *.pyc
+
+# Embedded tutorials are needed by reproducible iOS cloud builds.
+!cue-lab-prod/dist/tutorials/features.mp4
+!cue-lab-prod/dist/tutorials/guide.mp4
+!cue-lab-prod/dist/tutorials/updates.mp4

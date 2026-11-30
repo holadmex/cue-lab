@@ -1,0 +1,62 @@
+name: Cue Lab iPhone preview
+on:
+  push:
+    branches: [codex/ios-preview]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: cue-lab-ios-preview
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Select Xcode 26
+        run: |
+          APP=$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' | sort -V | tail -1)
+          test -n "$APP"
+          sudo xcode-select -s "$APP/Contents/Developer"
+      - name: Build and run iPhone simulator
+        id: preview
+        run: bash cue-lab-ios/scripts/build_simulator.sh
+      - name: Save preview artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cue-lab-iphone-preview
+          path: cue-lab-ios/artifacts/
+          retention-days: 7
+      - name: Publish latest results to private results branch
+        if: always()
+        env:
+          BUILD_OUTCOME: ${{ steps.preview.outcome }}
+        run: |
+          mkdir -p cue-lab-ios/artifacts
+          python3 - <<'PY'
+          import json,os,pathlib
+          pathlib.Path('cue-lab-ios/artifacts/status.json').write_text(json.dumps({
+            'outcome':os.environ['BUILD_OUTCOME'],
+            'sourceCommit':os.environ['GITHUB_SHA'],
+            'runUrl':os.environ['GITHUB_SERVER_URL']+'/'+os.environ['GITHUB_REPOSITORY']+'/actions/runs/'+os.environ['GITHUB_RUN_ID']
+          },indent=2))
+          PY
+          git config user.name 'Cue Lab build'
+          git config user.email 'build@users.noreply.github.com'
+          RESULT_DIR="$RUNNER_TEMP/cuelab-ios-results"
+          if git fetch origin codex/ios-preview-results; then
+            git worktree add -B ios-results "$RESULT_DIR" FETCH_HEAD
+          else
+            git worktree add --detach "$RESULT_DIR" HEAD
+            git -C "$RESULT_DIR" switch --orphan ios-results
+          fi
+          find "$RESULT_DIR" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -R cue-lab-ios/artifacts/. "$RESULT_DIR/"
+          git -C "$RESULT_DIR" add -A
+          git -C "$RESULT_DIR" commit -m 'Latest iPhone simulator preview'
+          git -C "$RESULT_DIR" push origin HEAD:refs/heads/codex/ios-preview-results

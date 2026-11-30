@@ -1,0 +1,109 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "DiscoverAvailableDevices",
+      "Effect": "Allow",
+      "Action": [
+        "devicefarm:ListDevices",
+        "devicefarm:ListProjects",
+        "devicefarm:GetAccountSettings"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-west-2"
+        }
+      }
+    },
+    {
+      "Sid": "InspectPublicDevices",
+      "Effect": "Allow",
+      "Action": [
+        "devicefarm:GetDevice"
+      ],
+      "Resource": "arn:aws:devicefarm:us-west-2::device:*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-west-2"
+        }
+      }
+    },
+    {
+      "Sid": "CueLabProject",
+      "Effect": "Allow",
+      "Action": [
+        "devicefarm:GetProject",
+        "devicefarm:ListUploads",
+        "devicefarm:ListRuns",
+        "devicefarm:ListRemoteAccessSessions",
+        "devicefarm:ListDevicePools",
+        "devicefarm:CreateUpload",
+        "devicefarm:CreateDevicePool",
+        "devicefarm:ScheduleRun"
+      ],
+      "Resource": "arn:aws:devicefarm:us-west-2:977076458340:project:6d6a19de-2ec0-4cbc-a054-93897a2103c4",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-west-2"
+        }
+      }
+    },
+    {
+      "Sid": "StartCueLabRemoteSession",
+      "Effect": "Allow",
+      "Action": [
+        "devicefarm:CreateRemoteAccessSession"
+      ],
+      "Resource": [
+        "arn:aws:devicefarm:us-west-2:977076458340:project:6d6a19de-2ec0-4cbc-a054-93897a2103c4",
+        "arn:aws:devicefarm:us-west-2::device:*",
+        "arn:aws:devicefarm:us-west-2:977076458340:upload:6d6a19de-2ec0-4cbc-a054-93897a2103c4/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-west-2"
+        }
+      }
+    },
+    {
+      "Sid": "CueLabTestResources",
+      "Effect": "Allow",
+      "Action": [
+        "devicefarm:GetUpload",
+        "devicefarm:DeleteUpload",
+        "devicefarm:GetDevicePool",
+        "devicefarm:ScheduleRun",
+        "devicefarm:GetDevicePoolCompatibility",
+        "devicefarm:InstallToRemoteAccessSession",
+        "devicefarm:GetRemoteAccessSession",
+        "devicefarm:StopRemoteAccessSession",
+        "devicefarm:GetRun",
+        "devicefarm:StopRun",
+        "devicefarm:GetJob",
+        "devicefarm:StopJob",
+        "devicefarm:GetSuite",
+        "devicefarm:GetTest",
+        "devicefarm:ListArtifacts",
+        "devicefarm:ListJobs",
+        "devicefarm:ListSuites",
+        "devicefarm:ListTests",
+        "devicefarm:ListUniqueProblems"
+      ],
+      "Resource": [
+        "arn:aws:devicefarm:us-west-2:977076458340:upload:6d6a19de-2ec0-4cbc-a054-93897a2103c4/*",
+        "arn:aws:devicefarm:us-west-2:977076458340:devicepool:6d6a19de-2ec0-4cbc-a054-93897a2103c4/*",
+        "arn:aws:devicefarm:us-west-2:977076458340:session:6d6a19de-2ec0-4cbc-a054-93897a2103c4/*",
+        "arn:aws:devicefarm:us-west-2:977076458340:run:6d6a19de-2ec0-4cbc-a054-93897a2103c4/*",
+        "arn:aws:devicefarm:us-west-2:977076458340:job:6d6a19de-2ec0-4cbc-a054-93897a2103c4/*",
+        "arn:aws:devicefarm:us-west-2:977076458340:suite:6d6a19de-2ec0-4cbc-a054-93897a2103c4/*",
+        "arn:aws:devicefarm:us-west-2:977076458340:test:6d6a19de-2ec0-4cbc-a054-93897a2103c4/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-west-2"
+        }
+      }
+    }
+  ]
+}

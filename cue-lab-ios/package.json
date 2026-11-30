@@ -1,0 +1,17 @@
+{
+  "name": "cue-lab-ios-preview",
+  "version": "1.0.11",
+  "private": true,
+  "scripts": {
+    "prepare:web": "python3 scripts/prepare_web.py",
+    "sync": "npm run prepare:web && cap sync ios"
+  },
+  "dependencies": {
+    "@capacitor/core": "8.6.3",
+    "@capacitor/ios": "8.6.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.3",
+    "esbuild": "0.28.2"
+  }
+}

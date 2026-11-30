@@ -1,0 +1,11 @@
+node_modules/
+www/
+build/
+artifacts/
+ios/App/App/public/
+ios/App/App/capacitor.config.json
+ios/App/App/config.xml
+ios/App/App.xcodeproj/xcuserdata/
+ios/App/App.xcworkspace/xcuserdata/
+.DS_Store
+infra/simulators.json
