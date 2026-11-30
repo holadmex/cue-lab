@@ -22,7 +22,7 @@
   await pause(1800);report('spin',{readout:document.getElementById('topOut').textContent});
   await pause(1200);document.getElementById('closeSpin').click();document.getElementById('bank').click();
   await pause(1500);report('bank');await pause(1200);
-  const {createMatch}=await import('/match.mjs');const match=createMatch('easy','eight','cpu');match.breaking=false;match.ballInHand=false;
+  const {createMatch}=await import(location.origin+'/match.mjs');const match=createMatch('easy','eight','cpu');match.breaking=false;match.ballInHand=false;
   const planned=await new Promise((resolve,reject)=>{
    const w=new Worker(window.cueLabPlannerURL);const timer=setTimeout(()=>{w.terminate();reject(Error('Planner timed out'));},45000);
    w.onerror=()=>{clearTimeout(timer);w.terminate();reject(Error('iOS planner worker failed'));};
@@ -31,5 +31,5 @@
   });
   assert(planned && Number.isFinite(planned.angle),'Planner returned no usable shot');
   report('complete',{plannerAngle:planned.angle,checks:['landscape','module loading','practice canvas','spin controls','bank toggle','background shot planner']});
- }catch(e){report('failed',{error:String(e.stack||e)});}
+ }catch(e){report('failed',{error:String(e.message||e),stack:String(e.stack||'')});}
 })();
