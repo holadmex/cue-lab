@@ -1,4 +1,5 @@
 {
-  "error" : "@user-script:9:25:35",
-  "name" : "failed"
+  "error" : "The operation is insecure.",
+  "name" : "failed",
+  "stack" : "Worker@[native code]\n@user-script:9:27:22\nPromise@[native code]\n@user-script:9:26:34"
 }
