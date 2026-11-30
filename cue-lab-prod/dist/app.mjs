@@ -189,7 +189,7 @@ function draw(){const q=renderQuality(),cw=Math.round(1040*q);if(canvas.width!==
  // While the stick turns (short live calculation) the last full result's finish spot stays on screen until the new
  // one arrives (user: it flashed on and off), then moves there.
  if(prediction&&!prediction.partial)lastFull=prediction;
- if(guide&&lastFull&&!playing&&Math.hypot(lastFull.startCue.x-cue.x,lastFull.startCue.y-cue.y)<.01){const b=lastFull.end[0];if(b.active&&Math.hypot(b.x-cue.x,b.y-cue.y)>2*R){ballDraw({...b,id:0},true);}else if(!b.active){ctx.fillStyle='#ffb7a6';ctx.font='12px system-ui';ctx.textAlign='center';ctx.fillText('Scratch',...xy(clamp(end.x,12,W-12),end.y+10<=H-3?end.y+10:end.y-7));}}
+ if(guide&&lastFull&&!playing&&Math.hypot(lastFull.startCue.x-cue.x,lastFull.startCue.y-cue.y)<.01){const b=lastFull.end[0];if(b.active&&Math.hypot(b.x-cue.x,b.y-cue.y)>2*R){ballDraw({...b,id:0},true);}else if(!b.active){ctx.fillStyle='#ffb7a6';ctx.font='12px system-ui';ctx.textAlign='center';ctx.fillText('Cue ball foul',...xy(clamp(end.x,12,W-12),end.y+10<=H-3?end.y+10:end.y-7));}}
  }
  
  {const r=R*S;for(const b of display??[cue,...objects])if(b.active!==false)paintShadow(ctx,...xy(b.x,b.y),r);}(display??[cue,...objects]).forEach(b=>{ballDraw(b);if(editing&&b.id===selectedBall){ctx.lineWidth=2;circle(...xy(b.x,b.y),R*S+5,null,'#f4d288');}});if(measure&&!bank)drawCoachMarkers();if(bank&&!playing&&!(editing&&drag&&drag!=='aim')&&prediction&&(!duel()||personToPlay()))drawBankPaths();ctx.restore();
