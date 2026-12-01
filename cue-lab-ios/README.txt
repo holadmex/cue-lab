@@ -1,6 +1,6 @@
 Cue Lab — iOS simulator preview
 
-This reuses cue-lab-prod/dist in a Capacitor 8 WKWebView shell. Android assets are unchanged. iOS supports landscape, the existing logo/loading screen, offline bundled gameplay and tutorials, and pauses the game when the scene loses focus. The background shot planner is bundled as a classic Blob worker for WebKit custom-scheme compatibility.
+This reuses cue-lab-prod/dist in a Capacitor 8 WKWebView shell. Android assets are unchanged. iOS supports landscape, the existing logo/loading screen, offline bundled gameplay and tutorials, and pauses the game when the scene loses focus. The shared shot planner runs in JavaScriptCore on a native background queue because WebKit blocks workers from the bundled custom-scheme origin.
 
 Preview limitations: Apple purchases/restore, iOS rewarded ads, haptics, native invitations and universal-link registration are not integrated. Store buttons remain hidden when no purchase bridge exists. Unavailable purchase/ad messages say so. No paid rewards or successful restores are simulated. This is not an App Store release.
 

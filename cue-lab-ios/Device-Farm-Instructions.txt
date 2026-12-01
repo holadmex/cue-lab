@@ -1,0 +1,30 @@
+Cue Lab 1.0.11 — iPhone simulator preview
+
+FILE TO UPLOAD
+Cue-Lab-iOS-Simulator-1.0.11.ipa
+This is an unsigned ARM64 iOS SIMULATOR build. Select an iPhone Simulator,
+not a physical iPhone. It is not an App Store/TestFlight or physical-phone IPA.
+No Apple developer membership is needed for this simulator preview.
+
+START A SESSION
+1. Sign in to AWS using the limited Cue Lab IAM account.
+2. Open Device Farm in US West (Oregon), us-west-2.
+3. Open Mobile Device Testing > Projects > Cue Lab iOS Preview.
+4. Open Remote access > Create remote access session.
+5. Select an available Apple iPhone Simulator (Virtual), e.g. iPhone 16.
+6. Under Select applications, upload the IPA beside this file.
+   You can also select a recent upload of this same version.
+7. Name the session, then choose Confirm and start session.
+8. Open Cue Lab, enter a username, and use the landscape game controls.
+9. Stop/end the session when finished. Closing the browser tab is not enough.
+
+The local IPA remains reusable. AWS-hosted uploads expire after 30 days;
+re-upload this file when necessary. Simulator sessions use metered billing.
+
+PREVIEW LIMITS
+Apple purchases/restoration, rewarded ads and native invitations are not yet
+integrated. Simulator behavior is not proof of physical-iPhone performance.
+
+Source instructions:
+https://docs.aws.amazon.com/devicefarm/latest/developerguide/how-to-create-session.html
+https://docs.aws.amazon.com/devicefarm/latest/developerguide/virtual-devices.html
