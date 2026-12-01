@@ -1,5 +1,0 @@
-{
-  "error" : "Can't find variable: structuredClone",
-  "name" : "failed",
-  "stack" : "@user-script:9:29:108\n@capacitor:\/\/localhost\/ios-runtime.js:3:70\nglobal code@capacitor:\/\/localhost:1:27"
-}
