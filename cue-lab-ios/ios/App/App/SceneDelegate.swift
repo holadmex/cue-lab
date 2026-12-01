@@ -1,6 +1,7 @@
 import UIKit
 import WebKit
 import Capacitor
+import JavaScriptCore
 
 class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
@@ -28,6 +29,7 @@ class CueLabViewController: CAPBridgeViewController {
     override var prefersStatusBarHidden: Bool { true }
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
+        webView!.configuration.userContentController.add(PlannerBridge(owner: self), name: "planner")
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("-CueLabSmoke") {
             let content = webView!.configuration.userContentController
@@ -59,3 +61,40 @@ private class PreviewReporter: NSObject, WKScriptMessageHandler {
     }
 }
 #endif
+
+// Run the shared planner off the UI thread without custom-scheme Web Workers.
+private class PlannerBridge: NSObject, WKScriptMessageHandler {
+    weak var owner: CueLabViewController?
+    private var active = Set<Int>()
+    private let queue = DispatchQueue(label: "com.holadmex.cuelab.planner", qos: .userInitiated)
+    init(owner: CueLabViewController) { self.owner = owner }
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame,
+              message.frameInfo.securityOrigin.host == "localhost",
+              let body = message.body as? [String: Any], let id = body["id"] as? Int else { return }
+        if body["terminate"] as? Bool == true { active.remove(id); return }
+        guard let data = body["data"], JSONSerialization.isValidJSONObject(data),
+              let encoded = try? JSONSerialization.data(withJSONObject: data),
+              let payload = String(data: encoded, encoding: .utf8),
+              let url = Bundle.main.url(forResource: "planner-native", withExtension: "js", subdirectory: "public"),
+              let source = try? String(contentsOf: url, encoding: .utf8) else { return }
+        active.insert(id)
+        queue.async { [weak self] in
+            guard let self = self else { return }
+            var live = false
+            DispatchQueue.main.sync { live = self.active.contains(id) }
+            guard live, let context = JSContext() else { return }
+            let send: @convention(block) (String) -> Void = { [weak self] json in
+                DispatchQueue.main.async {
+                    guard let self = self, self.active.contains(id) else { return }
+                    self.owner?.webView?.evaluateJavaScript("window.cueLabPlannerResult(\(id),\(json))", completionHandler: nil)
+                }
+            }
+            context.setObject(send, forKeyedSubscript: "nativeSend" as NSString)
+            context.exceptionHandler = { _, _ in send("{\"error\":\"Shot planner failed\"}") }
+            context.evaluateScript("var self = this; self.postMessage = function(data) { nativeSend(JSON.stringify(data)); };")
+            context.evaluateScript(source)
+            context.evaluateScript("self.onmessage({data:" + payload + "});")
+        }
+    }
+}

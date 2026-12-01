@@ -97,7 +97,8 @@
         "arn:aws:devicefarm:us-west-2:977076458340:run:6d6a19de-2ec0-4cbc-a054-93897a2103c4/*",
         "arn:aws:devicefarm:us-west-2:977076458340:job:6d6a19de-2ec0-4cbc-a054-93897a2103c4/*",
         "arn:aws:devicefarm:us-west-2:977076458340:suite:6d6a19de-2ec0-4cbc-a054-93897a2103c4/*",
-        "arn:aws:devicefarm:us-west-2:977076458340:test:6d6a19de-2ec0-4cbc-a054-93897a2103c4/*"
+        "arn:aws:devicefarm:us-west-2:977076458340:test:6d6a19de-2ec0-4cbc-a054-93897a2103c4/*",
+        "arn:aws:devicefarm:us-west-2:977076458340:project:6d6a19de-2ec0-4cbc-a054-93897a2103c4"
       ],
       "Condition": {
         "StringEquals": {

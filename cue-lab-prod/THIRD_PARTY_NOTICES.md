@@ -4,7 +4,7 @@ Everything shipped inside the app (code, graphics, ball and table art, avatars, 
 
 | Asset | Where | Licence |
 |---|---|---|
-| Menu background, Cue Shop player cards and app icon (`infra/art-src/`, built into `dist/art/`, `dist/logo.png` and the app icon) | Generated with ChatGPT image generation for the app's author | Owned by the app's author under OpenAI's terms (outputs belong to the user) |
+| Menu background, Cue Shop player cards and app icon (`infra/art-src/`, built into `dist/art/`, `dist/logo.png` and the app icon) | AI-generated artwork for the app's author | Owned by the app's author under OpenAI's terms (outputs belong to the user) |
 
 The tutorial videos bundled in `dist/tutorials/` were produced with:
 

@@ -19,8 +19,8 @@ for old, new in replacements.items():
     s = s.replace(old, new)
 p.write_text(s)
 print('Prepared bundled iOS preview assets; shared Android/web code unchanged.')
-# Bundle the planner into a classic Blob worker. WebKit custom-scheme origins
-# cannot reliably load the original module-worker URL and its relative imports.
+# Bundle the planner for JavaScriptCore on a native background queue.
+# WebKit blocks workers from the local custom-scheme origin.
 import subprocess, json
 bundled = subprocess.check_output([
  str(root/'cue-lab-ios/node_modules/.bin/esbuild'), str(source/'ai-worker.mjs'),
@@ -29,8 +29,9 @@ bundled = subprocess.check_output([
 worker = "new Worker(new URL('./ai-worker.mjs',import.meta.url),{type:'module'})"
 s = p.read_text()
 assert s.count(worker) == 2, 'Review planner call sites before changing the iOS build'
-p.write_text(s.replace(worker, 'new Worker(window.cueLabPlannerURL)'))
-(target/'ios-runtime.js').write_text('window.cueLabPlannerURL = URL.createObjectURL(new Blob([' + json.dumps(bundled) + '], {type:"text/javascript"}));\n')
+p.write_text(s.replace(worker, 'new window.CueLabPlanner()'))
+(target/'planner-native.js').write_text(bundled)
+shutil.copy2(root/'cue-lab-ios/qa/ios-runtime.js', target/'ios-runtime.js')
 p = target/'index.html';s = p.read_text();p.write_text(s.replace('<script src="splash.js"></script>', '<script src="splash.js"></script><script src="ios-runtime.js"></script>'))
 # Only invoked by the native DEBUG controller with an explicit simulator launch argument.
 shutil.copy2(root/'cue-lab-ios/qa/ios-smoke.js', target/'ios-smoke.js')

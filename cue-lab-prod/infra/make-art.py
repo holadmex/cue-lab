@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Build the app's artwork from the source images in infra/art-src/ (ChatGPT
-artwork owned by the app's author):
+"""Build the app's artwork from the source images in infra/art-src/ (artwork owned by the app's author):
   menu-room.png   -> dist/art/menu.jpg            main menu background
   cue-*.png       -> dist/art/cue-{oak,carbon,diamond}.jpg   Cue Shop cards
   app-icon.png    -> dist/logo.png (header/menu logo), Android icon, web icons

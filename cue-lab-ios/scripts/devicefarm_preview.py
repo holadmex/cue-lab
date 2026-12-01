@@ -11,8 +11,11 @@ def aws(action,**params):
 project=json.loads((root/'infra/devicefarm-project.json').read_text())['project']['arn']
 ipa=root/'artifacts/Cue-Lab-iOS-Simulator.ipa'
 if not ipa.exists():raise SystemExit('Build the iOS simulator IPA first')
-upload=aws('create-upload',projectArn=project,name=ipa.name,type='IOS_APP')['upload']
-with urllib.request.urlopen(urllib.request.Request(upload['url'],data=ipa.read_bytes(),method='PUT'),timeout=90) as response:assert response.status==200
+if len(sys.argv)==3 and sys.argv[1]=='--upload-arn':
+ upload={'arn':sys.argv[2]}
+else:
+ upload=aws('create-upload',projectArn=project,name=ipa.name,type='IOS_APP')['upload']
+ with urllib.request.urlopen(urllib.request.Request(upload['url'],data=ipa.read_bytes(),method='PUT'),timeout=90) as response:assert response.status==200
 for _ in range(60):
  state=aws('get-upload',arn=upload['arn'])['upload']
  if state['status']=='SUCCEEDED':break

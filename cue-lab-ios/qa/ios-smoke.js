@@ -24,7 +24,7 @@
   await pause(1500);report('bank');await pause(1200);
   const {createMatch}=await import(location.origin+'/match.mjs');const match=createMatch('easy','eight','cpu');match.breaking=false;match.ballInHand=false;
   const planned=await new Promise((resolve,reject)=>{
-   const w=new Worker(window.cueLabPlannerURL);const timer=setTimeout(()=>{w.terminate();reject(Error('Planner timed out'));},45000);
+   const w=new window.CueLabPlanner();const timer=setTimeout(()=>{w.terminate();reject(Error('Planner timed out'));},45000);
    w.onerror=()=>{clearTimeout(timer);w.terminate();reject(Error('iOS planner worker failed'));};
    w.onmessage=({data})=>{if(data.progress)return;clearTimeout(timer);w.terminate();data.error?reject(Error(data.error)):resolve(data.result);};
    w.postMessage({kind:'cpu',state:{game:'eight',cue:{id:0,x:55,y:56,active:true},objects:[{id:1,x:112,y:56,active:true}],top:0,side:0,angle:0,power:40},match});
