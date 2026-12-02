@@ -20,7 +20,7 @@ test('chance still due: it is a near miss at the pocket, not a wide miss',()=>{
  assert.ok(shot.planMiss,'plans the chance');
  const r=simulate({...st,...shot,record:true});
  assert.ok(!r.events.some(e=>e.type==='pot'&&e.ball===1),'misses');
- if(!shot.inOff){const p=pockets[shot.pocket];let near=Infinity;for(const f of r.frames){const b=f.balls.find(o=>o.id===1);near=Math.min(near,Math.hypot(b.x-p[0],b.y-p[1]));}assert.ok(near<=3.2*R,`ball passes the jaws (${(near/R).toFixed(2)} R)`);}
+ if(!shot.inOff){const p=pockets[shot.pocket];let near=Infinity;for(const f of r.frames){const b=f.balls.find(o=>o.id===1);near=Math.min(near,Math.hypot(b.x-p[0],b.y-p[1]));}/* the corner mouth is 1.6 balls since 2 Dec 2026: a rattle on the jaw passes about 3.3 R from the corner point */assert.ok(near<=3.4*R,`ball passes the jaws (${(near/R).toFixed(2)} R)`);}
 });
 test('auto play keeps the old per-shot rates (no budget)',()=>{const shot=chooseShot(state(),proMatch({watch:true}),{random:()=>.5});assert.ok(!shot.planMiss);});
 // Snooker: the professional's two chances come at frame scores drawn at random for each frame

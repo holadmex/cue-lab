@@ -27,7 +27,9 @@ export function setTableProfile(game='eight'){
  // ends a little before the hole and the facing angles in, so a ball that meets
  // the rail just short of the pocket is steered in instead of rebounding away.
  // The hole itself stays the size above.
- pocketShape.cornerMouth+=.3*R;pocketShape.cornerBack+=.3*R;pocketShape.sideHalf+=.2*R;pocketShape.sideBack+=.2*R;
+ // Corners (user, 2 Dec 2026: the corner mouth looked wide open; in 8 Ball Pool the hole fills the mouth): the hole sits
+ // forward in the mouth (cornerHole offset) and the cushion tips close in on it, mouth 1.43 balls for a 1.5-ball hole.
+ pocketShape.cornerMouth-=.1*R;pocketShape.cornerBack-=.1*R;pocketShape.sideHalf+=.2*R;pocketShape.sideBack+=.2*R;
  // Middle pockets are cut like 8 Ball Pool's: the cushion end leans in a little toward the hole (a V that opens to the
  // table), so a ball that clips the cut is steered in (user, 2 Dec 2026).
  pocketShape.sideBack=pocketShape.sideHalf-.25*pocketShape.sideDepth;
@@ -61,7 +63,7 @@ setTableProfile();
 // fast balls can rattle out.
 // offset: hole centre behind the corner point; draw: visible hole radius;
 // radius: where a ball centre falls (a little inside the visible edge).
-export function cornerHole(){const k=pocketScale;return {offset:1.3*k,draw:holeSize.corner,radius:holeSize.corner-.35*R};}
+export function cornerHole(){const k=pocketScale;return {offset:.2*k,draw:holeSize.corner,radius:holeSize.corner-.35*R};}
 export function sideHole(){return {depth:pocketShape.sideDepth*.9,draw:holeSize.side};}
 export function capturedPocket(b){
  const {cornerMouth:C,sideBack:T,sideDepth:Q}=pocketShape,k=pocketScale,{offset,radius}=cornerHole();
@@ -154,12 +156,12 @@ export function simulate({cue,ball,angle=0,power=40,top=0,side=0,objects,record=
  top*=factor;side*=factor;
  // Tip offset b gives ωR = 2.5·v·b/R; 0.85 allows for tip/cue efficiency.
  const roll=speed*2.5*.85/R;
- // Draw and follow measured against 8 Ball Pool (2 Dec 2026, full backspin into a corner pot): 25 units at a 30% pull
- // comes back about one ball width, 60 units at 51% about five, at 30% it stops and creeps forward. Top and bottom
- // spin therefore carry 0.3 of the tip's spin (side spin is unchanged).
- const drawRoll=speed*2.5*.3/R;
+ // Draw and follow carry 0.5 of the tip's spin (user, 2 Dec 2026: at 0.3, measured from one 8 Ball Pool cue, a 30-50%
+ // shot gave no reverse). The panel setting is curved (|top|/2)^0.6 so a half setting keeps about two thirds of the
+ // effect instead of being eaten by the cloth: the draw grows steadily with how low you strike. Side spin unchanged.
+ const drawRoll=speed*2.5*.5/R,topEffect=Math.sign(top)*2*Math.pow(Math.min(2,Math.abs(top))/2,.6);
  const orient=b=>Array.isArray(b.q)&&b.q.length===4?[...b.q]:[...RACK_ORIENTATION];
- const balls=[{...cue,vx:Math.cos(a)*speed,vy:Math.sin(a)*speed,ux:Math.cos(a)*drawRoll*top,uy:Math.sin(a)*drawRoll*top,side:roll*side,active:true,id:0,potTime:undefined,pocket:undefined,rollX:cue.rollX||0,rollY:cue.rollY||0,twist:cue.twist||0,q:orient(cue)},...(objects??[ball]).map((b,i)=>({...b,id:b.id??i+1,vx:0,vy:0,ux:0,uy:0,side:0,potTime:undefined,pocket:undefined,rollX:b.rollX||0,rollY:b.rollY||0,twist:b.twist||0,q:orient(b),active:b.active!==false}))];
+ const balls=[{...cue,vx:Math.cos(a)*speed,vy:Math.sin(a)*speed,ux:Math.cos(a)*drawRoll*topEffect,uy:Math.sin(a)*drawRoll*topEffect,side:roll*side,active:true,id:0,potTime:undefined,pocket:undefined,rollX:cue.rollX||0,rollY:cue.rollY||0,twist:cue.twist||0,q:orient(cue)},...(objects??[ball]).map((b,i)=>({...b,id:b.id??i+1,vx:0,vy:0,ux:0,uy:0,side:0,potTime:undefined,pocket:undefined,rollX:b.rollX||0,rollY:b.rollY||0,twist:b.twist||0,q:orient(b),active:b.active!==false}))];
  const frames=[],paths=balls.map(()=>[]),events=[];let distance=0;const dt=1/240;
  if(speed>0)events.push({type:'cue',t:0,ball:0,speed});
  packCheck=(c,b)=>c.id!==0&&b.id!==0&&balls.some(o=>o!==c&&o!==b&&o.active&&Math.abs(o.x-b.x)<2*R+.15&&Math.abs(o.y-b.y)<2*R+.15&&Math.hypot(o.x-b.x,o.y-b.y)<2*R+.15);

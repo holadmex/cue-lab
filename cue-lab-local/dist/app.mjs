@@ -194,10 +194,14 @@ function draw(){const q=renderQuality(),cw=Math.round(1040*q);if(canvas.width!==
  }else if(end.hit){const scale=guideScale()*(mediumBoard()?.65:1),g=objectGuideLine(prediction,end.hit,end,OBJECT_LINE[lvl]*scale,angle);
  // A pot: the line carries on from where it reaches the pocket into the middle of that pocket's hole, so it is
  // seen going in (user: it must not stop at the rim). Only when the line really ends where the ball drops.
- {const pot=g.points.length>1&&!prediction?.partial?prediction.events.find(e=>e.type==='pot'&&e.ball===end.hit.id):null,last=g.points.at(-1);
-  // Straight on in the line's own direction (no bend), as far as level with the hole's centre.
-  if(pot&&Math.hypot(last[0]-pot.bx,last[1]-pot.by)<3*R){const h=holeCentre(pot.pocket),a=g.points.at(-2),ux=last[0]-a[0],uy=last[1]-a[1],ul=Math.hypot(ux,uy);
-   if(ul>1e-6){const t=((h.x-last[0])*ux+(h.y-last[1])*uy)/ul;if(t>0)g.points=[...g.points.slice(0,-1),[last[0]+ux/ul*t,last[1]+uy/ul*t]];}}}
+ // Also while the stick is moving (the live preview already holds the pot): otherwise a ball sitting in the mouth
+ // showed a 0-2 unit line that grew into the hole only once aiming stopped, so the line blinked (user, 2 Dec 2026).
+ {const pot=g.points.length>=1&&prediction?prediction.events.find(e=>e.type==='pot'&&e.ball===end.hit.id):null,last=g.points.at(-1);
+  // Straight on in the line's own direction (no bend), as far as level with the hole's centre; a line with no
+  // length of its own (ball already at the drop point) goes on in the direction the ball is struck.
+  if(pot&&Math.hypot(last[0]-pot.bx,last[1]-pot.by)<3*R){const h=holeCentre(pot.pocket),a=g.points.length>1?g.points.at(-2):last;let ux=last[0]-a[0],uy=last[1]-a[1],ul=Math.hypot(ux,uy);
+   if(ul<.5){ux=end.hit.x-end.x;uy=end.hit.y-end.y;ul=Math.hypot(ux,uy);}
+   if(ul>1e-6){const t=((h.x-last[0])*ux+(h.y-last[1])*uy)/ul;if(t>0)g.points=[...g.points.slice(0,-1),...(g.points.length>1?[]:[last]),[last[0]+ux/ul*t,last[1]+uy/ul*t]];}}}
  if(g.points.length>1){ctx.lineCap=ctx.lineJoin='round';ctx.strokeStyle=clothInk('#fff0cf');ctx.lineWidth=3.1;ctx.beginPath();g.points.forEach((q,k)=>k?ctx.lineTo(...xy(...q)):ctx.moveTo(...xy(...q)));ctx.stroke();}
  // The white's own line after the impact; hidden when it just follows on along the aim line.
  const w=cueDeflectionLine(prediction,end,end.hit,angle,DEFLECT_LINE[lvl]*scale);if(w){const ux=w.at(-1)[0]-w.at(-2)[0],uy=w.at(-1)[1]-w.at(-2)[1],ul=Math.hypot(ux,uy)||1,a=angle*Math.PI/180;if(w.length>2||(ux*Math.cos(a)+uy*Math.sin(a))/ul<Math.cos(5*Math.PI/180))for(let i=1;i<w.length;i++)line(xy(...w[i-1]),xy(...w[i]),'#e3f2ffbb',2.6);}}}
