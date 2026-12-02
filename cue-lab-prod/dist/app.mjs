@@ -158,6 +158,15 @@ function paintTable(){
   ctx.save();ctx.translate(...xy(px,py));ctx.scale(px===W?-1:1,py===H?-1:1);
   const well=ctx.createRadialGradient(hx-hr*.25,hy-hr*.25,1,hx,hy,hr);well.addColorStop(0,'#000');well.addColorStop(.72,'#050404');well.addColorStop(1,'#2b1a12');
   ctx.beginPath();ctx.arc(hx,hy,hr,0,Math.PI*2);ctx.fillStyle=well;ctx.fill();
+  // Back rubber (snooker-table style): the cushion rubber carries on round the back of the hole, from one jaw cut to
+  // the other, cloth-covered in the cushion colour, lit on its inner edge.
+  {const w=1.15*S,r0=hr+w*.5,from=middle?Math.PI*.93:Math.PI*.6,to=middle?Math.PI*2.07:Math.PI*1.9;
+   const band=ctx.createRadialGradient(hx,hy,hr,hx,hy,hr+w);band.addColorStop(0,shade(palette[1],.95));band.addColorStop(.55,shade(palette[1],.78));band.addColorStop(1,shade(palette[2],.55));
+   ctx.save();ctx.lineCap='round';ctx.beginPath();ctx.arc(hx,hy,r0,from,to);ctx.strokeStyle=band;ctx.lineWidth=w;ctx.stroke();
+   ctx.beginPath();ctx.arc(hx,hy,hr+.4,from,to);ctx.strokeStyle='#ffffff55';ctx.lineWidth=1;ctx.stroke();
+   ctx.beginPath();ctx.arc(hx,hy,hr+w,from,to);ctx.strokeStyle='#0000004d';ctx.lineWidth=1;ctx.stroke();
+   // the rubber's shadow falling into the hole
+   const sh=ctx.createRadialGradient(hx,hy,hr*.55,hx,hy,hr);sh.addColorStop(0,'#0000');sh.addColorStop(1,'#000a');ctx.beginPath();ctx.arc(hx,hy,hr,from,to);ctx.arc(hx,hy,hr*.55,to,from,true);ctx.closePath();ctx.fillStyle=sh;ctx.fill();ctx.restore();}
   ctx.restore();
  }
  // Cushion noses: a dark crease with a fine highlight; the pocket cuts (angled jaw segments) get a soft lit edge instead.
