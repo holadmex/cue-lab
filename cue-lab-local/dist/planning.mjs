@@ -79,6 +79,13 @@ function snookerBreak(state,match,random){
  if(!best)return null;
  return {...best,angle:best.angle+(random()-.5)*wobble,checked:24};
 }
+// How hard a pot is for a human, 0 (short and straight) to 1 (a long, very thin cut): the cut angle at the object
+// ball and the total distance (cue ball to object ball to pocket, as a share of the table length). Banks and
+// contact shots are rated elsewhere.
+function shotDifficulty(state,c){if(c.pocket==null||c.contact||c.rail)return 0;const b=state.objects.find(o=>o.id===c.ball&&o.active!==false);if(!b)return 0;
+ const [px,py]=pockets[c.pocket],bp=Math.hypot(px-b.x,py-b.y)||1,nx=(px-b.x)/bp,ny=(py-b.y)/bp,gx=b.x-2*R*nx,gy=b.y-2*R*ny,cg=Math.hypot(gx-state.cue.x,gy-state.cue.y);if(cg<1e-6)return 0;
+ const lim=v=>Math.max(0,Math.min(1,v)),cut=Math.acos(lim(((gx-state.cue.x)*nx+(gy-state.cue.y)*ny)/cg))*180/Math.PI,dist=(cg+bp)/W;
+ const c1=lim((cut-35)/45),d1=lim((dist-.45)/.9);return lim(.7*c1+.45*d1+.35*c1*d1);}
 export function chooseShot(state,match,{random=Math.random,onProgress=()=>{}}={}){
  setTableProfile(state.game||match.game);
  // Watch mode keeps Pro accuracy but a quicker search, so viewers aren't kept waiting.
@@ -110,6 +117,7 @@ export function chooseShot(state,match,{random=Math.random,onProgress=()=>{}}={}
   if(candidate.rail&&!candidate.contact)score-=450;
   if(outcome.ballInHand)score-=2500;
   if(outcome.turn===me)score+=100;
+  const diff=shotDifficulty(state,candidate);if(aimed||potted.length)score-=(pro?700:medium?500:300)*diff*diff;
   if(hard)score+=positionScore(outcome,result,me);
   score-=candidate.power*.02;
   const pots=match.game==='snooker'?(outcome.scores?.[me]||0)>(match.scores?.[me]||0):potted.length>0;
@@ -119,7 +127,7 @@ export function chooseShot(state,match,{random=Math.random,onProgress=()=>{}}={}
   if(pro&&!pots&&!outcome.winner&&!outcome.ballInHand&&!outcome.foul&&outcome.turn!==me&&result.end[0].active){const end=result.end.slice(1),opp=shotSeeds({cue:result.end[0],objects:end},legalTargets(outcome,end,outcome.turn),false).length;safety=600-150*Math.min(4,opp);score+=safety*.6;}
   // Snooker: how many reds this shot knocks loose (for breaking a safety battle open).
   const opened=match.game==='snooker'?result.end.filter(b=>b.id>=1&&b.id<=15&&b.active!==false&&(o=>o&&Math.hypot(b.x-o.x,b.y-o.y)>1.5)(state.objects.find(o=>o.id===b.id))).length:0;
-  return {...candidate,score,pots,aimed,safety,opened,wins:outcome.winner===me,foul:!!outcome.foul};
+  return {...candidate,score,pots,aimed,safety,opened,diff,wins:outcome.winner===me,foul:!!outcome.foul};
  }
  for(const seed of pool){
   for(const power of hard?[15,22,30,40,52,68]:medium?[22,36,52]:[32,48])ranked.push(evaluate({...seed,power,top:0,side:0}));
@@ -202,7 +210,10 @@ export function chooseShot(state,match,{random=Math.random,onProgress=()=>{}}={}
  const accuracy=bank?(pro?.5:medium?.35:.2):(pro?.85:medium?.65:.35);
  // Success is set by accuracy alone: a clean shot is played exactly as planned
  // (good pots often have a tiny margin, so extra wobble would skew the rates).
- const clean=budgeted?!giveChance:random()<accuracy;
+ // Hard pots also miss naturally (user: the computer made far too many 'impossible' cuts). For the budgeted professional
+ // these natural misses come on top of its planned chances and do not use them up.
+ const d=chosen.diff||0,natural=budgeted&&!giveChance&&plainPot&&random()<.55*Math.pow(d,1.6);
+ const clean=budgeted?!(giveChance||natural):random()<accuracy*(1-(pro?.55:medium?.6:.7)*Math.pow(d,1.4));
  const shot={...chosen,checked};
  if(clean||!chosen.pots)return shot;
  const dir=random()<.5?-1:1;
@@ -229,12 +240,15 @@ export function chooseShot(state,match,{random=Math.random,onProgress=()=>{}}={}
   // Step out until the pot is lost, then halve the gap to find the edge
   // between pot and miss: a ball played there hits the jaw and stays out.
   let lo=0,hi=null;
-  for(const off of [.1,.2,.35,.5,.7,1,1.4,2,2.8,3.8,5]){const a=attempt(sgn*off);if(a.potted&&a.ok){lo=off;continue;}hi=off;break;}
+  // (an aim that still pots but sends the white in too counts as potting: keep stepping out past it)
+  for(const off of [.1,.2,.35,.5,.7,1,1.4,2,2.8,3.8,5]){const a=attempt(sgn*off);if(a.potted){lo=off;continue;}hi=off;break;}
   if(hi==null)continue;
   for(let n=0;n<7;n++){const mid=(lo+hi)/2,a=attempt(sgn*mid);if(a.potted)lo=mid;else hi=mid;}
-  const a=attempt(sgn*hi);if(a.potted||!a.ok)continue;
+  // Just past the edge the white may still follow in: step a little further out for a clean miss.
+  let a=attempt(sgn*hi);for(const k of [1.15,1.3,1.5,1.75,2]){if(!a.potted&&a.ok)break;a=attempt(sgn*hi*k);}
+  if(a.potted||!a.ok)continue;
   // A missed pot still strikes the ball it was aimed at, as a real miss would.
-  const miss={...a.t,checked,planMiss:budgeted,missBy:hi};
+  const miss={...a.t,checked,planMiss:budgeted&&!natural,missBy:hi};
   if(!jaws)return miss;
   if(a.rattled)return {...miss,nearPocket:0};
   const path=simulate({...state,...a.t,record:true}).frames;let near=Infinity;

@@ -25,7 +25,7 @@ test('pool balls a little smaller, still bigger than snooker balls on screen (sn
 test('Red & Yellow: no pot and no cushion after contact is a foul (ball in hand)',()=>{
  setTableProfile('uk');const m={...createMatch('medium','uk'),breaking:false,ballInHand:false};
  const after=resolveShot(m,all(),{events:[{type:'contact',balls:[0,3],t:.1}]});
- assert.equal(after.foul,'No rail reached after contact');assert.equal(after.turn,'cpu');assert.equal(after.ballInHand,true);
+ assert.equal(after.foul,'No ball reached a cushion after first contact');assert.equal(after.turn,'cpu');assert.equal(after.ballInHand,true);
  assert.equal(resolveShot(m,all(),{events:[{type:'contact',balls:[0,3],t:.1},{type:'rail',ball:3,t:.3}]}).foul,null);
  assert.equal(resolveShot(m,all(),{events:[{type:'contact',balls:[0,3],t:.1},{type:'rail',ball:0,t:.3}]}).foul,null);
 });

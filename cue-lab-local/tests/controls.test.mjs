@@ -11,7 +11,9 @@ test('top-right and top-left English remain symmetric',()=>{const a=simulate({cu
 test('angled corner jaw deflects a grazing ball',()=>{const b={x:5.6,y:.3,vx:0,vy:-100,ux:0,uy:0,side:0};rebound(b);assert(b.vx<-20);assert(b.vy>-100);assert(Math.hypot(b.vx,b.vy)<=100);});
 test('side pocket mouth remains open for a centered ball',()=>{const b={x:W/2,y:1,vx:0,vy:-100,ux:0,uy:0,side:0};rebound(b);assert.equal(b.vy,-100);});
 
-test('balls are not swallowed before clearing the pocket mouth',()=>{assert.equal(capturedPocket({x:W/2,y:3}),-1);assert.equal(capturedPocket({x:4,y:4}),-1);assert.equal(capturedPocket({x:W/2,y:-pocketShape.sideDepth-.1}),1);assert.equal(capturedPocket({x:W/2+3,y:-2}),-1);});
+test('balls are not swallowed before clearing the pocket mouth',()=>{assert.equal(capturedPocket({x:W/2,y:3}),-1);assert.equal(capturedPocket({x:4,y:4}),-1);assert.equal(capturedPocket({x:W/2,y:-pocketShape.sideDepth-.1}),1);assert.equal(capturedPocket({x:W/2+5,y:1}),-1);
+ // A ball whose centre sits inside the drawn middle hole is taken (it must never rest in the black of the hole).
+ assert.equal(capturedPocket({x:W/2+3,y:-2}),1);});
 
 test('side pocket accepts clean approaches from several angles without jaw rebound',()=>{for(const x of [W/2-15,W/2-8,W/2,W/2+8,W/2+15]){const cue={x,y:35};const angle=Math.atan2(-35,W/2-x)*180/Math.PI;const r=simulate({cue,objects:[],angle,power:25});assert(r.events.some(e=>e.type==='scratch'&&e.pocket===1),`approach ${x}`);assert(!r.events.some(e=>e.type==='rail'));}});
 test('slow ball running down the rail drops into the corner instead of bouncing off the far jaw',()=>{for(const p of [9,12,18]){const r=simulate({cue:{x:60,y:R+.05},objects:[],angle:180,power:p});assert(r.events.some(e=>e.type==='scratch'&&e.pocket===0),'power '+p);}});

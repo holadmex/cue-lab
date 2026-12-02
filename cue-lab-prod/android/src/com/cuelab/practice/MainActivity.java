@@ -32,6 +32,7 @@ import java.util.Collections;
 
 public final class MainActivity extends Activity {
     private WebView game;
+
     private Store store;
     private ValueCallback<Uri[]> photoCallback;
     private static final String HOST = "appassets.androidplatform.net";

@@ -2,7 +2,8 @@ import test from 'node:test';import assert from 'node:assert/strict';import {sim
 const base={cue:{x:60,y:63.5},ball:{x:95,y:63.5},angle:0,power:35,top:0,side:0};
 test('zero power is stationary',()=>{const s=simulate({...base,power:0});assert.equal(s.distance,0);assert.equal(s.events.length,0);});
 test('head-on contact transfers motion',()=>{const s=simulate({...base,power:20});assert(s.events.some(e=>e.type==='contact'));assert(s.end[1].x>base.ball.x);});
-test('backspin draws cue back farther than topspin',()=>{const at=r=>{const t=r.events.find(e=>e.type==='contact').t;return r.frames.find(f=>f.t>t+.6).balls[0].x;};const back=simulate({...base,top:-1.5}),top=simulate({...base,top:1.5});assert(at(back)<base.ball.x-10);assert(at(top)>base.ball.x);});
+// Draw builds up as in 8 Ball Pool (spin carries 0.3 of the tip's strength), so look 1.2 s after contact.
+test('backspin draws cue back farther than topspin',()=>{const at=r=>{const t=r.events.find(e=>e.type==='contact').t;return r.frames.find(f=>f.t>t+1.2).balls[0].x;};const back=simulate({...base,top:-1.5}),top=simulate({...base,top:1.5});assert(at(back)<base.ball.x-5);assert(at(top)>base.ball.x);});
 test('additional power increases travel on unobstructed shot',()=>{const s={...base,ball:{x:200,y:110}};assert(simulate({...s,power:30}).distance>simulate({...s,power:15}).distance);});
 test('ghost-ball aim pots aligned object ball',()=>{const cue={x:65,y:93},ball={x:167,y:43};const s=simulate({...base,cue,ball,angle:aimAtPocket(cue,ball,2),power:40});assert(s.events.some(e=>e.type==='pot'));});
 test('side spin changes rebound path',()=>{const s={...base,angle:-90,ball:{x:220,y:110},power:35};assert(Math.abs(simulate({...s,side:1.5}).end[0].x-simulate({...s,side:-1.5}).end[0].x)>1);});

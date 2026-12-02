@@ -32,6 +32,7 @@ import java.util.Collections;
 
 public final class MainActivity extends Activity {
     private WebView game;
+
     private ValueCallback<Uri[]> photoCallback;
     private static final String HOST = "appassets.androidplatform.net";
     // The only outside service the page may call over HTTPS (player accounts).

@@ -28,6 +28,9 @@ export function setTableProfile(game='eight'){
  // the rail just short of the pocket is steered in instead of rebounding away.
  // The hole itself stays the size above.
  pocketShape.cornerMouth+=.3*R;pocketShape.cornerBack+=.3*R;pocketShape.sideHalf+=.2*R;pocketShape.sideBack+=.2*R;
+ // Middle pockets are cut like 8 Ball Pool's: the cushion end leans in a little toward the hole (a V that opens to the
+ // table), so a ball that clips the cut is steered in (user, 2 Dec 2026).
+ pocketShape.sideBack=pocketShape.sideHalf-.25*pocketShape.sideDepth;
  holeSize={corner:cornerBalls*R,side:sideBalls*R};
  pockets.splice(0,pockets.length,[0,0],[W/2,0],[W,0],[0,H],[W/2,H],[W,H]);
  const {cornerMouth:C,cornerBack:B,cornerDepth:D,sideHalf:M,sideBack:T,sideDepth:Q}=pocketShape;
@@ -65,7 +68,12 @@ export function capturedPocket(b){
  const speed=Math.hypot(b.vx||0,b.vy||0),hole=radius*(1-.1*clamp((speed-220)/400,0,1));
  return pockets.findIndex(([x,y])=>{
   const v=y===0?b.y:H-b.y;
-  if(x===W/2)return v<-Q&&Math.abs(b.x-x)<T-R+.15;
+  // Middle pocket: through the throat, or with its centre inside the drawn hole (a ball rolling along the cushion
+  // stays well outside that circle):
+  // a ball must never sit in the black of the hole and stay on the table (user's screenshots).
+  // A ball that clips a middle jaw and is more than about half over the hole drops (user: angle hits should go in);
+  // a slow ball rolling along the cushion stays well outside this and passes over the pocket, as in 8 Ball Pool.
+  if(x===W/2){const sh=sideHole();return (v<-Q&&Math.abs(b.x-x)<T-R+.15)||Math.hypot(b.x-x,v+sh.depth)<sh.draw+.38*R;}
   const u=x===0?b.x:W-b.x;
   return (u+v<2.5*k&&Math.abs(u-v)<6*k&&u<C&&v<C)||Math.hypot(u+offset,v+offset)<hole;
  });
@@ -90,7 +98,8 @@ export function rebound(b){
   if(vn>=0)continue;
   const speed=-vn,jaw=ax!==bx&&ay!==by;
   impact={x:b.x-nx*R,y:b.y-ny*R,nx,ny,speed,jaw};
-  const restitution=jaw?.3:clamp(.9-.16*speed/500,.72,.9);
+  // Pocket jaws are dead (8 Ball Pool-like): a ball that clips the cut loses its bounce and slides in.
+  const restitution=jaw?.08:clamp(.9-.16*speed/500,.72,.9);
   // Tangent tr=(-ny,nx); contact-point slip includes the english surface speed.
   const tx=-ny,ty=nx,vt=b.vx*tx+b.vy*ty,slip=vt+(b.side||0);
   const maxJ=.14*(1+restitution)*speed,J=Math.min(maxJ,Math.abs(slip)/3.5)*Math.sign(slip);
@@ -145,8 +154,12 @@ export function simulate({cue,ball,angle=0,power=40,top=0,side=0,objects,record=
  top*=factor;side*=factor;
  // Tip offset b gives ωR = 2.5·v·b/R; 0.85 allows for tip/cue efficiency.
  const roll=speed*2.5*.85/R;
+ // Draw and follow measured against 8 Ball Pool (2 Dec 2026, full backspin into a corner pot): 25 units at a 30% pull
+ // comes back about one ball width, 60 units at 51% about five, at 30% it stops and creeps forward. Top and bottom
+ // spin therefore carry 0.3 of the tip's spin (side spin is unchanged).
+ const drawRoll=speed*2.5*.3/R;
  const orient=b=>Array.isArray(b.q)&&b.q.length===4?[...b.q]:[...RACK_ORIENTATION];
- const balls=[{...cue,vx:Math.cos(a)*speed,vy:Math.sin(a)*speed,ux:Math.cos(a)*roll*top,uy:Math.sin(a)*roll*top,side:roll*side,active:true,id:0,potTime:undefined,pocket:undefined,rollX:cue.rollX||0,rollY:cue.rollY||0,twist:cue.twist||0,q:orient(cue)},...(objects??[ball]).map((b,i)=>({...b,id:b.id??i+1,vx:0,vy:0,ux:0,uy:0,side:0,potTime:undefined,pocket:undefined,rollX:b.rollX||0,rollY:b.rollY||0,twist:b.twist||0,q:orient(b),active:b.active!==false}))];
+ const balls=[{...cue,vx:Math.cos(a)*speed,vy:Math.sin(a)*speed,ux:Math.cos(a)*drawRoll*top,uy:Math.sin(a)*drawRoll*top,side:roll*side,active:true,id:0,potTime:undefined,pocket:undefined,rollX:cue.rollX||0,rollY:cue.rollY||0,twist:cue.twist||0,q:orient(cue)},...(objects??[ball]).map((b,i)=>({...b,id:b.id??i+1,vx:0,vy:0,ux:0,uy:0,side:0,potTime:undefined,pocket:undefined,rollX:b.rollX||0,rollY:b.rollY||0,twist:b.twist||0,q:orient(b),active:b.active!==false}))];
  const frames=[],paths=balls.map(()=>[]),events=[];let distance=0;const dt=1/240;
  if(speed>0)events.push({type:'cue',t:0,ball:0,speed});
  packCheck=(c,b)=>c.id!==0&&b.id!==0&&balls.some(o=>o!==c&&o!==b&&o.active&&Math.abs(o.x-b.x)<2*R+.15&&Math.abs(o.y-b.y)<2*R+.15&&Math.hypot(o.x-b.x,o.y-b.y)<2*R+.15);
