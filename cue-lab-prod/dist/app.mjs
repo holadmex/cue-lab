@@ -154,7 +154,7 @@ function paintTable(){
    ctx.shadowColor='#0009';ctx.shadowBlur=6;ctx.beginPath();if(middle){ctx.arc(hx,hy,m,Math.PI,0);ctx.lineTo(hx+m,0);ctx.lineTo(hx-m,0);}else{const L=hx-m,rad=m*.9;ctx.moveTo(hx+m,0);ctx.lineTo(hx+m,L+rad*.3);ctx.arcTo(hx+m,L,hx+m-rad*.3,L,rad*.3);ctx.lineTo(L+rad,L);ctx.arcTo(L,L,L,L+rad,rad);ctx.lineTo(L,hy+m-rad*.3);ctx.arcTo(L,hy+m,L+rad*.3,hy+m,rad*.3);ctx.lineTo(0,hy+m);ctx.lineTo(0,0);}ctx.closePath();ctx.fillStyle=plate;ctx.fill();ctx.restore();}
   ctx.restore();
   // Throat: the same jaw outline the balls hit, in the cloth colour.
-  {const outline=jawOutlines.find(o=>o.pocket===pockets.findIndex(p=>p[0]===px&&p[1]===py));ctx.beginPath();(outline?.points||[]).forEach(([x,y],i)=>{const [X,Y]=xy(x,y);i?ctx.lineTo(X,Y):ctx.moveTo(X,Y);});ctx.closePath();ctx.fillStyle=felt;ctx.fill();}
+  {const outline=jawOutlines.find(o=>o.pocket===pockets.findIndex(p=>p[0]===px&&p[1]===py));ctx.beginPath();(outline?.points||[]).forEach(([x,y],i)=>{const [X,Y]=xy(x,y);i?ctx.lineTo(X,Y):ctx.moveTo(X,Y);});ctx.closePath();ctx.fillStyle=felt;ctx.fill();ctx.fillStyle=lamp;ctx.fill();ctx.fillStyle=ctx.createPattern(noisePattern(),'repeat');ctx.fill();} // same lamp light and cloth texture as the bed, so the mouth matches
   ctx.save();ctx.translate(...xy(px,py));ctx.scale(px===W?-1:1,py===H?-1:1);
   const well=ctx.createRadialGradient(hx-hr*.25,hy-hr*.25,1,hx,hy,hr);well.addColorStop(0,'#000');well.addColorStop(.72,'#050404');well.addColorStop(1,'#2b1a12');
   ctx.beginPath();ctx.arc(hx,hy,hr,0,Math.PI*2);ctx.fillStyle=well;ctx.fill();
