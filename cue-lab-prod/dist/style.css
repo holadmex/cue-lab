@@ -676,3 +676,10 @@ body #mmPageMain .mm-tile{flex:1 1 0;min-width:0;width:auto!important;max-width:
 
 /* Tournament title: the level sits on the same line as 'Tournament' */
 #tournamentLevelTag{display:inline;white-space:nowrap}
+
+/* Bank guide: the powers that bank the aimed ball in, marked on the power bar */
+.power-win{position:absolute;left:5px;right:5px;top:calc(5px + var(--win-lo,0)*(100% - 10px));height:calc((var(--win-hi,0) - var(--win-lo,0))*(100% - 10px));min-height:4px;background:rgba(122,241,173,.3);border-top:2px solid #7af1ad;border-bottom:2px solid #7af1ad;display:none;pointer-events:none;z-index:1}
+.power-track.has-win .power-win{display:block}
+
+/* Choosing the game and level: a normal-sized box, not full screen (user, 3 Dec 2026); the bracket keeps its size */
+#tournamentDialog.cup-setup{width:min(460px,92vw);height:fit-content;max-height:92dvh}

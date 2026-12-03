@@ -144,6 +144,11 @@ export function objectGuideLine(result,hit,end,L,angleDeg=result?.aim){
  const limit=isFinite(L)?L:60,geo=unit(hit.x-end.x,hit.y-end.y)||[1,0],s0=toCushion([hit.x,hit.y],geo,limit),plain={points:[[hit.x,hit.y],[hit.x+geo[0]*s0,hit.y+geo[1]*s0]]};
  if(!fresh(result,angleDeg))return plain;
  const ev=result.events,c=firstCueContact(result);if(!c||!c.balls.includes(hit.id)||!c.pos)return plain;
+ // A ball that clips a pocket jaw and rattles out (no pot): the line ends where it meets the jaw. Real jaws are rubber
+ // and a rattle is unpredictable (a cue tip's width decides it), so no line is drawn off it (user chose real jaws, 3 Dec).
+ {const jw=ev.find(e=>e.type==='rail'&&e.jaw&&e.ball===hit.id&&e.t>c.t),potted=ev.some(e=>e.type==='pot'&&e.ball===hit.id),
+  before=jw&&ev.some(e=>e.t>c.t&&e.t<jw.t&&((e.type==='rail'&&!e.jaw&&e.ball===hit.id)||(e.type==='contact'&&e.t>c.t+.02&&e.balls.includes(hit.id))));
+  if(jw&&!potted&&!before){const d=Math.hypot(jw.bx-hit.x,jw.by-hit.y);if(d<=limit)return {points:[[hit.x,hit.y],[jw.bx,jw.by]]};}}
  const pts=[[hit.x,hit.y]];let start=pts[0],t0=c.t,k=ev.indexOf(c)+1,left=limit,prevDir=null;
  for(let leg=0;leg<2&&left>.01;leg++){
   const {e,q,j}=nextStop(result,hit.id,k,start),rest=result.end.find(b=>b.id===hit.id),endPt=e?q:rest?.active?[rest.x,rest.y]:null;
@@ -178,7 +183,7 @@ export function cueDeflectionLine(result,end,hit,angleDeg,len){
 // The bank guide as straight lines: where the ball is struck, where it meets each cushion, where it ends.
 export function straightBankPath(result,id){
  const path=liveObjectPath(result,id);if(path.length<2)return path;const ev=result.events,c=ev.find(e=>e.type==='contact'&&e.balls.includes(0)&&e.balls.includes(id));if(!c)return path;
- const rails=ev.filter(e=>e.type==='rail'&&e.ball===id&&e.t>c.t),hit=ev.find(e=>e.type==='contact'&&e.t>c.t+.02&&e.balls.includes(id)),pot=ev.find(e=>e.type==='pot'&&e.ball===id),potIn3=!!pot&&rails.filter(r=>r.t<pot.t).length<=3&&(!hit||hit.t>pot.t),end=potIn3?pot.t:Math.min(rails[1]?.t??Infinity,hit?.t??Infinity,pot?.t??Infinity);
+ const rails=ev.filter(e=>e.type==='rail'&&!e.jaw&&e.ball===id&&e.t>c.t),hit=ev.find(e=>e.type==='contact'&&e.t>c.t+.02&&e.balls.includes(id)),pot=ev.find(e=>e.type==='pot'&&e.ball===id),potIn3=!!pot&&rails.filter(r=>r.t<pot.t).length<=3&&(!hit||hit.t>pot.t),end=potIn3?pot.t:Math.min(rails[1]?.t??Infinity,hit?.t??Infinity,pot?.t??Infinity);
  const pts=[path[0]],last=path.at(-1);for(const r of rails){if(r.t>end+1e-6)break;const q=[r.x+r.nx*R,r.y+r.ny*R];if(Math.hypot(q[0]-last[0],q[1]-last[1])>.5&&Math.hypot(q[0]-pts.at(-1)[0],q[1]-pts.at(-1)[1])>.5)pts.push(q);}if(pot&&pot.t<=end+1e-6&&pts.length){const a=pts.at(-1),vx=pot.bx-a[0],vy=pot.by-a[1],L=Math.hypot(vx,vy),h=holeCentreOf(pot.pocket);
   // Potted: the last leg runs straight from the last cushion point in the direction the ball drops, on into the
   // middle of the hole (no hook where the ball turns into the jaws).

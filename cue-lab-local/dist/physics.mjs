@@ -82,12 +82,16 @@ export function capturedPocket(b){
 }
 // A ball that somehow leaves the playing surface outside a pocket throat is
 // assigned to the nearest pocket instead of travelling forever off-table.
+function nearestPocket(b){let best=0,d=Infinity;pockets.forEach(([x,y],i)=>{const q=Math.hypot(b.x-x,b.y-y);if(q<d){d=q;best=i;}});return best;}
 function escapedPocket(b){
  const m=4*R;if(b.x>-m&&b.x<W+m&&b.y>-m&&b.y<H+m)return -1;
  let best=0,d=Infinity;pockets.forEach(([x,y],i)=>{const q=Math.hypot(b.x-x,b.y-y);if(q<d){d=q;best=i;}});return best;
 }
 // Cushion response. Normal speed loss rises with impact speed; friction at the
 // cushion nose couples side spin (english) and the along-rail velocity.
+// How directly a ball is heading into its nearest pocket (1 = straight in, 0 = across, below 0 = away).
+function jawIntoHole(b){let best=pockets[0],bd=Infinity;for(const q of pockets){const d=Math.hypot(b.x-q[0],b.y-q[1]);if(d<bd){bd=d;best=q;}}
+ const tx=best[0]-b.x,ty=best[1]-b.y,v=Math.hypot(b.vx,b.vy);return v<1e-9||bd<1e-9?1:(b.vx*tx+b.vy*ty)/(v*bd);}
 export function rebound(b){
  if(b.x>=R&&b.x<=W-R&&b.y>=R&&b.y<=H-R)return null;
  let impact=null;
@@ -100,8 +104,11 @@ export function rebound(b){
   if(vn>=0)continue;
   const speed=-vn,jaw=ax!==bx&&ay!==by;
   impact={x:b.x-nx*R,y:b.y-ny*R,nx,ny,speed,jaw};
-  // Pocket jaws are dead (8 Ball Pool-like): a ball that clips the cut loses its bounce and slides in.
-  const restitution=jaw?.08:clamp(.9-.16*speed/500,.72,.9);
+  // Pocket jaws, as on a real table (user chose the research rule, 3 Dec 2026; Dr Dave Alciatore / Bob Jewett on
+  // pocket rattle): the facings are rubber. A ball heading into the hole is absorbed and drops; one glancing past or
+  // away bounces off (no ball 'held by a magnet' at the jaw); a firm hit rattles out, whatever its direction.
+  // Smooth in both direction and pace, so the guide never jumps.
+  const restitution=jaw?.08+.52*Math.max(clamp((.7-jawIntoHole(b))/.7,0,1),.8*clamp((speed-60)/200,0,1)):clamp(.9-.16*speed/500,.72,.9);
   // Tangent tr=(-ny,nx); contact-point slip includes the english surface speed.
   const tx=-ny,ty=nx,vt=b.vx*tx+b.vy*ty,slip=vt+(b.side||0);
   const maxJ=.14*(1+restitution)*speed,J=Math.min(maxJ,Math.abs(slip)/3.5)*Math.sign(slip);
@@ -162,6 +169,7 @@ export function simulate({cue,ball,angle=0,power=40,top=0,side=0,objects,record=
  const drawRoll=speed*2.5*.5/R,topEffect=Math.sign(top)*2*Math.pow(Math.min(2,Math.abs(top))/2,.6);
  const orient=b=>Array.isArray(b.q)&&b.q.length===4?[...b.q]:[...RACK_ORIENTATION];
  const balls=[{...cue,vx:Math.cos(a)*speed,vy:Math.sin(a)*speed,ux:Math.cos(a)*drawRoll*topEffect,uy:Math.sin(a)*drawRoll*topEffect,side:roll*side,active:true,id:0,potTime:undefined,pocket:undefined,rollX:cue.rollX||0,rollY:cue.rollY||0,twist:cue.twist||0,q:orient(cue)},...(objects??[ball]).map((b,i)=>({...b,id:b.id??i+1,vx:0,vy:0,ux:0,uy:0,side:0,potTime:undefined,pocket:undefined,rollX:b.rollX||0,rollY:b.rollY||0,twist:b.twist||0,q:orient(b),active:b.active!==false}))];
+ for(const b of balls){b.jawN=0;b.jawT=null;} // jaw rattle count starts fresh every shot
  const frames=[],paths=balls.map(()=>[]),events=[];let distance=0;const dt=1/240;
  if(speed>0)events.push({type:'cue',t:0,ball:0,speed});
  packCheck=(c,b)=>c.id!==0&&b.id!==0&&balls.some(o=>o!==c&&o!==b&&o.active&&Math.abs(o.x-b.x)<2*R+.15&&Math.abs(o.y-b.y)<2*R+.15&&Math.hypot(o.x-b.x,o.y-b.y)<2*R+.15);
@@ -231,7 +239,10 @@ export function simulate({cue,ball,angle=0,power=40,top=0,side=0,objects,record=
   for(let i=0;i<balls.length;i++){
    const b=balls[i];if(!b.active)continue;
    const rail=rebound(b);if(rail)events.push({type:'rail',ball:b.id,t:elapsed,...rail,bx:b.x,by:b.y,vx:b.vx,vy:b.vy});
-   let pocket=capturedPocket(b);if(pocket===-1)pocket=escapedPocket(b);
+   // A ball rattling inside the pocket throat (four jaw hits within 0.3 s) drops, as on a real table and in 8 Ball Pool
+   // (it rattles, then sinks): it never comes to rest wedged in the jaws (user, 3 Dec 2026: the white 'held by a magnet').
+   if(rail?.jaw){b.jawN=b.jawT!=null&&elapsed-b.jawT<.3?(b.jawN||0)+1:1;if(b.jawN===1)b.jawT=elapsed;}
+   let pocket=capturedPocket(b);if(pocket===-1&&b.jawN>=4)pocket=nearestPocket(b);if(pocket===-1)pocket=escapedPocket(b);
    if(pocket!==-1){b.active=false;b.potTime=elapsed;b.pocket=pocket;events.push({type:i===0?'scratch':'pot',ball:b.id,pocket,t:elapsed,speed:Math.hypot(b.vx,b.vy),bx:b.x,by:b.y});}
   }
   if(fine)capture(elapsed);
