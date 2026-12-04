@@ -689,3 +689,19 @@ body #mmPageMain .mm-tile{flex:1 1 0;min-width:0;width:auto!important;max-width:
 /* Narrow phones (under 740 px wide, e.g. 640x360): the CUE LAB words were drawn under the message box. Keep just the
    logo icon there, never squeezed (ChatGPT's review + measured 4 Dec 2026: overlap from about 720 px down). */
 @media (max-width:739px){header .logo>span{display:none}header .logo{flex:none}}
+/* 1-on-1 header on narrow phones (under 820 px wide, e.g. 640x360; ChatGPT's review, measured 4 Dec 2026): the centred
+   player cards covered the message box and touched Leave. There the cards sit just before the buttons, smaller, the
+   logo goes, and the message box takes the space that is left (its text shrinks to fit two lines). */
+@media (max-width:819px){
+ body.in-match header .logo{display:none}
+ body.in-match #matchHUD{position:static!important;transform:none!important;gap:6px;margin:0 8px 0 0}
+ body.in-match .header-status{max-width:none!important;flex:1 1 auto!important;min-width:0;margin:0 8px 0 0}
+ body.in-match .header-status .status-pill{min-width:0!important}
+ body.in-match #matchHUD .player{width:132px;padding:2px 6px;column-gap:5px}
+ body.in-match #matchHUD .player .avatar{width:22px;height:22px}
+ body.in-match #matchHUD .hud-ball.ball3d{width:12px;height:12px}
+ body.in-match #matchHUD .player>div{gap:1px}
+ body.in-match #matchHUD #humanHUD[data-net]::after{left:22px}
+ body.in-match #matchHUD #cpuHUD[data-net]::after{right:22px}
+}
+@media (max-width:699px){body.in-match #matchHUD .player{width:118px}}
