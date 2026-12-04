@@ -147,6 +147,9 @@ final class Store implements PurchasesUpdatedListener {
             restore();
         } else {
             purchaseResult("", "error", "Google Play error " + code);
+            // An error (e.g. network) can arrive after Google Play actually took the payment: check owned purchases
+            // now, so a completed purchase unlocks straight away instead of waiting for the next app start.
+            restore();
         }
     }
 

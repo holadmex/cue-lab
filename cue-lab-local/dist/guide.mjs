@@ -1,4 +1,7 @@
 // Paths are sampled from the same shot simulation used for playback.
+// The aim line reaches the object ball (user, 4 Dec 2026: the one part of ChatGPT's 4 Dec guide change that was kept):
+// a short connector from the white's centre at impact to the object ball's surface.
+export function contactBridge(end){if(!end.hit)return null;const dx=end.hit.x-end.x,dy=end.hit.y-end.y,d=Math.hypot(dx,dy);if(d<1e-9)return null;return {from:[end.x,end.y],to:[end.hit.x-dx/d*R,end.hit.y-dy/d*R]};}
 export function liveObjectPath(result,id){
  if(!result?.frames?.length)return [];
  const contact=result.events.find(e=>e.type==='contact'&&e.balls.includes(0)&&e.balls.includes(id));if(!contact)return [];

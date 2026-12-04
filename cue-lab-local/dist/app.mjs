@@ -7,7 +7,7 @@ import {createRestore} from './restore.mjs';
 import {mirrorBank} from './bank-geometry.mjs';
 import {paintBall,paintShadow,ballColour,ballIconURL,poolColours} from './ball-render.mjs';
 import {eightLike,difficultyNames,gameNames,makeRack,colourNames,snookerSpots,respotColours,inD} from './games.mjs';
-import {aimHitAt,objectGuideLine,cueDeflectionLine,guideUntil,straightBankPath as bankLine} from './guide.mjs';
+import {contactBridge,aimHitAt,objectGuideLine,cueDeflectionLine,guideUntil,straightBankPath as bankLine} from './guide.mjs';
 import {bankOutcome,pocketNames} from './bank-target.mjs';
 import {createMatch,resolveShot,legalTargets,groupLabel} from './match.mjs';
 import {AVATAR_IDS,setAvatar,avatarSVG} from './avatars.mjs';
@@ -108,6 +108,16 @@ function aimRefUntil(){let start=null,dir=null;return (balls,events)=>{const w=b
  if(events.some(e=>e.type==='contact'&&e.balls.includes(0)))return true;if(!w.active||Math.hypot(w.vx,w.vy)<.1)return true;
  return Math.abs((w.x-start[0])*dir[1]-(w.y-start[1])*dir[0])>2.5;};}
 function refreshAimRef(){aimRef=simulate({...current(),power:60,top:0,side:0,track:true,until:aimRefUntil()});aimRef.aim=angle;}
+// Why the shot as played (current power and spin) doesn't reach the ball the steady aim line points at, or null when
+// it does. Only from the full shot for exactly this aim and white position (the live preview may stop early).
+function shotMisses(id){const r=prediction;if(!r||r.partial||r.aim!==angle||!r.startCue||Math.hypot(r.startCue.x-cue.x,r.startCue.y-cue.y)>.01)return null;
+ const c=r.events.find(e=>e.type==='contact'&&e.balls.includes(0));if(c&&c.balls.includes(id))return null;
+ if(c)return 'Hits another ball first';
+ const t=r.events.find(e=>e.type==='scratch'&&(e.ball===0||e.ball==null))?.t,jaw=r.events.find(e=>e.type==='rail'&&e.ball===0&&e.jaw&&(t==null||e.t<=t));
+ if(t!=null)return jaw?'Hits the jaw · scratch':'Goes in off · scratch';
+ if(r.events.some(e=>e.type==='rail'&&e.ball===0&&e.jaw))return 'Hits the jaw first';
+ if(r.events.some(e=>e.type==='rail'&&e.ball===0))return power<25?'Too soft · hits the cushion':top||side?'Spin takes it off line':'Hits the cushion first';
+ return 'Too soft to reach';}
 function aimHit(){if(!aimRef||aimRef.aim!==angle||aimRef.cueX!==cue.x||aimRef.cueY!==cue.y)return aimHitAt(cue,angle,active(),prediction);return aimHitAt(cue,angle,active(),aimRef);}
 // Render at the phone's real pixel density; the 1040×550 layout is logical.
 function renderQuality(){const b=canvas.getBoundingClientRect(),rot=matchMedia('(orientation:portrait)').matches,cw=rot?b.height:b.width,ch=rot?b.width:b.height,scale=Math.min(cw/1040,ch/550)||1;return clamp(Math.round(scale*(window.devicePixelRatio||1)*4)/4,1,3.5);}
@@ -185,6 +195,7 @@ function paintTable(){
 function draw(){const q=renderQuality(),cw=Math.round(1040*q);if(canvas.width!==cw){canvas.width=cw;canvas.height=Math.round(550*q);}ctx.setTransform(q,0,0,q,0,0);ctx.clearRect(0,0,1040,550);ctx.lineWidth=1;ctx.setLineDash([]);ctx.drawImage(tableLayer(q),0,0,1040,550);
  ctx.save();ctx.beginPath();ctx.rect(OX-30,OY-30,W*S+60,H*S+60);ctx.clip();
  if(!playing&&!display){
+ let missNote=null;
  const end=aimHit();if(guide&&!end.none){
  const illegal=!!(match&&!match.pushOut&&end.hit&&!legalTargets(match,objects).includes(end.hit.id));
  // The cue's aim level limits how far the guide reaches; beyond it there is
@@ -196,12 +207,24 @@ function draw(){const q=renderQuality(),cw=Math.round(1040*q);if(canvas.width!==
  // shaft, the cream ferrule and that cue's tip (all red on a wrong ball).
  {const [x1,y1]=xy(cue.x,cue.y),[x2,y2]=xy(tip.x,tip.y),L=Math.hypot(x2-x1,y2-y1);if(L>R*S*2.5){const k=cueSkin(),bad=illegal&&!short,t=Math.min(L*.35,R*S*1.3),ux=(x2-x1)/L,uy=(y2-y1)/L,at=f=>[x2-ux*t*(1-f),y2-uy*t*(1-f)];
   line(at(0),at(.55),bad?'#ff3b3b':k.shaft[1],lw);line(at(.55),at(.8),bad?'#ff3b3b':'#e4e2d8',lw);line(at(.8),[x2,y2],bad?'#ff3b3b':k.tip,lw);}}}
+ // The aim line stays steady (it comes from a fixed reference stroke), so it can't show that the shot actually
+ // played misses: too soft to reach, a pocket jaw or cushion in the way, or spin/power taking the white elsewhere
+ // (ChatGPT's review, 4 Dec 2026). Once the full shot is known, a miss is flagged here instead of moving the line.
+ const realMiss=!short&&!illegal&&end.hit?shotMisses(end.hit.id):null;
+ // The aim line reaches the object ball: a short brass connector from the white's centre at impact to the ball's
+ // surface (red on a wrong ball; dashed and pale red with the reason when the real shot misses it).
+ {const bridge=!short?contactBridge(end):null;if(bridge){const col=illegal?'#ff3b3b':realMiss?'#ff9b8a':'#e7c77d';if(realMiss)ctx.setLineDash([3,4]);line(xy(...bridge.from),xy(...bridge.to),col,3.4);ctx.setLineDash([]);circle(...xy(...bridge.to),2.6,col,null);}}
+ missNote=realMiss;
+ // The reason sits beside the end of the aim line on the open side (towards the middle of the table), clear of the ball.
+ if(realMiss){const [ex,ey]=xy(end.x,end.y),[cx,cy]=xy(cue.x,cue.y),[mx,my]=xy(W/2,H/2);let ux=ex-cx,uy=ey-cy;const ul=Math.hypot(ux,uy)||1;ux/=ul;uy/=ul;let nx=-uy,ny=ux;if(nx*(mx-ex)+ny*(my-ey)<0){nx=-nx;ny=-ny;}
+  ctx.save();ctx.font='600 11px system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';const tw=ctx.measureText(realMiss).width+14;
+  const lx=clamp(ex+nx*(R*S+16)-ux*(tw/2+4)*Math.abs(ny),OX+tw/2+4,OX+W*S-tw/2-4),ly=clamp(ey+ny*(R*S+16),OY+14,OY+H*S-14);ctx.fillStyle='#0b1410d9';ctx.beginPath();ctx.roundRect(lx-tw/2,ly-10,tw,20,10);ctx.fill();ctx.fillStyle='#ff9b8a';ctx.fillText(realMiss,lx,ly);ctx.restore();}
  // No ghost-ball ring: the aim line simply ends where the white meets the ball or the cushion (user's choice).
  if(short){}else if(illegal){
  circle(...xy(end.hit.x,end.hit.y),R*S+5,null,'#ff3b3b');
  const contact={x:(end.x+end.hit.x)/2,y:(end.y+end.hit.y)/2};circle(...xy(contact.x,contact.y),5,'#ff3b3b','#fff');
  line(xy(end.x-2.6,end.y-2.6),xy(end.x+2.6,end.y+2.6),'#ff3b3b',3.6);line(xy(end.x-2.6,end.y+2.6),xy(end.x+2.6,end.y-2.6),'#ff3b3b',3.6);
- }else if(end.hit){const scale=guideScale()*(mediumBoard()?.65:1),g=objectGuideLine(prediction,end.hit,end,OBJECT_LINE[lvl]*scale,angle);
+ }else if(end.hit&&!realMiss){const scale=guideScale()*(mediumBoard()?.65:1),g=objectGuideLine(prediction,end.hit,end,OBJECT_LINE[lvl]*scale,angle);
  // A pot: the line carries on from where it reaches the pocket into the middle of that pocket's hole, so it is
  // seen going in (user: it must not stop at the rim). Only when the line really ends where the ball drops.
  // Also while the stick is moving (the live preview already holds the pot): otherwise a ball sitting in the mouth
@@ -221,7 +244,10 @@ function draw(){const q=renderQuality(),cw=Math.round(1040*q);if(canvas.width!==
  // While the stick turns (short live calculation) the last full result's finish spot stays on screen until the new
  // one arrives (user: it flashed on and off), then moves there.
  if(prediction&&!prediction.partial)lastFull=prediction;
- if(guide&&lastFull&&!playing&&Math.hypot(lastFull.startCue.x-cue.x,lastFull.startCue.y-cue.y)<.01){const b=lastFull.end[0];if(b.active&&Math.hypot(b.x-cue.x,b.y-cue.y)>2*R){ballDraw({...b,id:0},true);}else if(!b.active){ctx.fillStyle='#ffb7a6';ctx.font='12px system-ui';ctx.textAlign='center';ctx.fillText('Cue ball foul',...xy(clamp(end.x,12,W-12),end.y+10<=H-3?end.y+10:end.y-7));}}
+ if(guide&&lastFull&&!playing&&Math.hypot(lastFull.startCue.x-cue.x,lastFull.startCue.y-cue.y)<.01){const b=lastFull.end[0];
+  // Out of date while the new shot is worked out (aim, power or spin changed): faded, never shown as current
+  // (ChatGPT's review, 4 Dec 2026), and not removed, so it doesn't flash on and off.
+  ctx.save();if(lastFull!==prediction)ctx.globalAlpha=.35;if(b.active&&Math.hypot(b.x-cue.x,b.y-cue.y)>2*R){ballDraw({...b,id:0},true);}else if(!b.active&&!missNote?.includes('scratch')){ctx.fillStyle='#ffb7a6';ctx.font='12px system-ui';ctx.textAlign='center';ctx.fillText('Cue ball foul',...xy(clamp(end.x,12,W-12),end.y+10<=H-3?end.y+10:end.y-7));}ctx.restore();}
  }
  
  {const r=R*S;for(const b of display??[cue,...objects])if(b.active!==false)paintShadow(ctx,...xy(b.x,b.y),r);}(display??[cue,...objects]).forEach(b=>{ballDraw(b);if(editing&&b.id===selectedBall){ctx.lineWidth=2;circle(...xy(b.x,b.y),R*S+5,null,'#f4d288');}});if(measure&&!bank)drawCoachMarkers();if(bank&&!playing&&!(editing&&drag&&drag!=='aim')&&prediction&&(!duel()||personToPlay()))drawBankPaths();ctx.restore();
@@ -577,7 +603,11 @@ function handleRuleChoice(){if(!match||match.winner)return;if(match.solo){match.
 function ruleDecision(action){$('ruleChoice').close();if(!match)return;if(action==='return'){match.turn=match.pushChoice?match.pushPlayer:match.offender;}if(action==='restore'&&beforeShotState){const score=match.scores,sequence=match.missSequence||0;({cue,objects,angle,power,top,side}=structuredClone(beforeShotState.state));match={...structuredClone(beforeShotState.match),scores:score,breaking:false,nomination:null,freeBall:null,missSequence:sequence,missWarning:sequence>=2};if(sequence>=2)toast('Warning: another miss from this position loses the frame.');}if(action!=='restore'){match.missSequence=0;match.missWarning=false;}match.pushChoice=match.foulChoice=false;match.freeBallAvailable=action==='play'&&match.freeBallAvailable;move=match.ballInHand&&personToPlay();preview();queueComputer();}
 $('takeShot').onclick=()=>ruleDecision('play');$('returnShot').onclick=()=>ruleDecision('return');$('restoreShot').onclick=()=>ruleDecision('restore');$('closeRuleChoice').onclick=()=>ruleDecision('play');
 
-$('leaveMatch').onclick=()=>{if(match?.tournamentId&&activity.tournament?.status==='playing'){progress.finishRound(activity,false,Math.random,false);saveActivity();}resetTournament();endOnline();cancelPlanning();newTable('rack');showMenu();};
+// Leaving a computer match after it has started breaks the win streak (ChatGPT's review, 4 Dec 2026: quitting every
+// match you are losing kept four wins safe until a fifth came, unlocking Carbon). It still doesn't count as a loss.
+const quitBreaksStreak=()=>!!(match&&!match.winner&&!match.online&&!match.friend&&!match.watch&&!match.solo&&!match.tournamentId&&shots>0);
+const streakNote=()=>quitBreaksStreak()&&activity.winStreak>0?` Your win streak of ${activity.winStreak} resets.`:'';
+$('leaveMatch').onclick=()=>{if(quitBreaksStreak()&&activity.winStreak>0){activity.winStreak=0;saveActivity();}if(match?.tournamentId&&activity.tournament?.status==='playing'){progress.finishRound(activity,false,Math.random,false);saveActivity();}resetTournament();endOnline();cancelPlanning();newTable('rack');showMenu();};
 // Practice and Watch a Game: nothing to lose, so Leave goes straight back to their menu page.
 function leaveTo(page){cancelPlanning();newTable('rack');showMenu();menuPage(page);}
 function leavePractice(){practicePass.bank=practicePass.tcp=false;if(editing)leaveCreator();showMenu();menuPage('Practice');}
@@ -589,8 +619,8 @@ let pendingNewGame=null;
 function guardNewGame(go){if(!duel()||match.winner||match.watch){go();return;}pendingNewGame=go;
  const who=match.friend?'':match.online?` against ${match.opponentName||'your friend'}`:` against ${match.opponentName||'the computer'}`;
  $('leaveDialog').querySelector('h2').textContent='Start a new game?';$('leaveYes').textContent='Start new game';$('leaveNo').textContent='Keep playing';
- $('leaveText').textContent=`Your game${who} is still on. `+(match.tournamentId?'Starting a new game forfeits this round and ends your tournament.':match.online?'Starting a new game counts as a loss.':"Starting a new game ends it and it won't count.");$('leaveDialog').showModal();}
-$('leaveGame').onclick=()=>{pendingNewGame=null;$('leaveNo').textContent='Keep playing';if(!duel()){leavePractice();return;}if(match.winner)return;if(match.watch){leaveTo('Watch');return;}$('leaveDialog').querySelector('h2').textContent=match.tournamentId?'Leave tournament?':'Leave this match?';$('leaveYes').textContent=match.tournamentId?'Leave tournament':'Leave match';$('leaveText').textContent=match.tournamentId?'Leaving forfeits this round and ends your tournament.':match.online?`Leaving counts as a loss against ${match.opponentName||'your friend'}.`:match.friend?'This game will end.':match.watch?'This game will end.':"This match will end and won't count.";$('leaveDialog').showModal();};
+ $('leaveText').textContent=`Your game${who} is still on. `+(match.tournamentId?'Starting a new game forfeits this round and ends your tournament.':match.online?'Starting a new game counts as a loss.':"Starting a new game ends it and it won't count."+streakNote());$('leaveDialog').showModal();}
+$('leaveGame').onclick=()=>{pendingNewGame=null;$('leaveNo').textContent='Keep playing';if(!duel()){leavePractice();return;}if(match.winner)return;if(match.watch){leaveTo('Watch');return;}$('leaveDialog').querySelector('h2').textContent=match.tournamentId?'Leave tournament?':'Leave this match?';$('leaveYes').textContent=match.tournamentId?'Leave tournament':'Leave match';$('leaveText').textContent=match.tournamentId?'Leaving forfeits this round and ends your tournament.':match.online?`Leaving counts as a loss against ${match.opponentName||'your friend'}.`:match.friend?'This game will end.':match.watch?'This game will end.':"This match will end and won't count."+streakNote();$('leaveDialog').showModal();};
 $('leaveNo').onclick=()=>{$('leaveDialog').close();if(pendingNewGame){pendingNewGame=null;hideMenu();}};
 $('leaveYes').onclick=()=>{$('leaveDialog').close();const go=pendingNewGame;pendingNewGame=null;$('leaveMatch').click();go?.();};
 // Delete online account (Settings). Only the online sign-in lives on the server;
@@ -599,7 +629,7 @@ $('deleteAccount').onclick=()=>{const has=account.hasAccount();$('deleteAccountN
 $('deleteNo').onclick=()=>$('deleteAccountDialog').close();
 $('deleteYes').onclick=async()=>{if(match?.online&&!match.winner){$('deleteAccountNote').textContent='Leave your online game first.';return;}$('deleteYes').disabled=true;$('deleteAccountNote').textContent='Deleting…';try{if(onlineRoom)endOnline();link.close(true);await account.deleteAccount();try{localStorage.setItem('cue-lab-account-deleted','1');}catch{}$('deleteAccountDialog').close();$('accountNote').textContent='Your online account was deleted.';}catch{$('deleteAccountNote').textContent='Could not reach the Cue Lab server. Check your internet connection and try again.';$('deleteYes').disabled=false;}};
 
-function refreshBallPalette(){const tray=$('ballPalette');tray.replaceChildren();for(let id=0;id<=(gameType==='snooker'?21:15);id++){const button=document.createElement('button');button.className='palette-ball';button.dataset.ball=id;button.style.backgroundImage=`url(${ballIconURL(id,ballStyle(),30)})`;button.setAttribute('aria-label',id===0?'Cue ball':gameType==='snooker'?(colourNames[id]||'Red'):'Ball '+id);button.title=id===0?'White · drag on table':active().some(b=>b.id===id)?'Already on table':'Place '+(colourNames[id]||'ball '+id);button.disabled=id===0||active().some(b=>b.id===id);button.onclick=()=>{$('addNumber').value=id;$('addBall').click();};tray.append(button);}}
+function refreshBallPalette(){const tray=$('ballPalette');tray.replaceChildren();for(let id=0;id<=(gameType==='snooker'?21:gameType==='nine'?9:15);id++){const button=document.createElement('button');button.className='palette-ball';button.dataset.ball=id;button.style.backgroundImage=`url(${ballIconURL(id,ballStyle(),30)})`;button.setAttribute('aria-label',id===0?'Cue ball':gameType==='snooker'?(colourNames[id]||'Red'):'Ball '+id);button.title=id===0?'White · drag on table':active().some(b=>b.id===id)?'Already on table':'Place '+(colourNames[id]||'ball '+id);button.disabled=id===0||active().some(b=>b.id===id);button.onclick=()=>{$('addNumber').value=id;$('addBall').click();};tray.append(button);}}
 // Seconds allowed per shot in 1 on 1 (ticks from 10).
 const SHOT_TIME=45;let clockDeadline=0,clockTurn=null,lastTick=0,announcedTurn=null,pausedRemaining=0;
 function stopClock(){clockDeadline=0;clockTurn=null;lastTick=0;}
@@ -724,7 +754,7 @@ const boughtNow=new Map(); // id -> time bought: kept for 60 s even if a restore
 window.cueLabOwned=list=>{const recent=[...boughtNow].filter(([,t])=>Date.now()-t<60000).map(([id])=>id);purchases=store.cleanOwned([...(Array.isArray(list)?list:[]),...recent]);savePurchases();applyPurchases();};
 window.cueLabPurchase=r=>{const id=typeof r?.id==='string'?r.id:'',state=r?.state,note=purchaseNote;
  if((state==='ok'||state==='owned')&&Object.hasOwn(store.PRODUCTS,id)){boughtNow.set(id,Date.now());if(!purchases.includes(id))purchases.push(id);savePurchases();applyPurchases();const g=store.PRODUCTS[id].grants;if(g.length===1&&cueSkins[g[0]]){cueChoice=g[0];try{localStorage.setItem('cue-lab-cue',cueChoice);}catch{}syncMenu();}for(const dlg of ['bankUnlockDialog','cueBuyDialog'])if($(dlg).open)$(dlg).close();if(note)note.textContent='';toast(state==='owned'?`${store.PRODUCTS[id].title} is already yours.`:`${store.PRODUCTS[id].title} is yours. Thank you!`);draw();return;}
- const msg=state==='pending'?'Payment pending. It unlocks as soon as Google confirms it.':state==='owned'?'Already yours. Restoring it now.':state==='cancel'?'':'Purchase did not go through'+(typeof r?.message==='string'&&r.message?` (${r.message.slice(0,60)})`:'')+'. You have not been charged.';
+ const msg=state==='pending'?'Payment pending. It unlocks as soon as Google confirms it.':state==='owned'?'Already yours. Restoring it now.':state==='cancel'?'':'Purchase did not go through'+(typeof r?.message==='string'&&r.message?` (${r.message.slice(0,60)})`:'')+'. If Google Play shows a charge, tap Restore purchases.';
  if(note)note.textContent=msg;else if(msg)toast(msg);};
 const ownsCue=id=>id==='oak'||unlockAllCues||ownedGrants.has(id);
 // Usable now: owned, earned, or on a trial from a rewarded ad.
@@ -805,7 +835,7 @@ function drawCuePreview(id,c=$('cuePreview'),info=true){
 if(!info)return;
  const owned=ownsCue(id);$('cpName').textContent=`${k2.name} · ${cuePrice(id)}`;$('cpEarn').textContent=owned?'': 'Buy to keep, or watch an ad for one match or practice session.';
  $('cpAim').textContent=`Aim ${lvl+1} of ${OBJECT_LINE.length} · ${GUIDE_WORD[lvl]} object-ball line towards the pocket`;
- $('cpAction').textContent=id===cueChoice?(owned?'In use':timedCue(id)?'In use · daily reward':(cueSession.active.has(id)?'In use · this session':'Ready · one session')):timedCue(id)?'Use daily reward':cueUsable(id)?'Use this cue':'Get this cue';$('cpAction').disabled=id===cueChoice;$('cpBuyPermanent').hidden=owned||!cueUsable(id);
+ $('cpAction').textContent=id===cueChoice?(owned?'In use':timedCue(id)?'In use · 24-hour reward':(cueSession.active.has(id)?'In use · this session':'Ready · one session')):timedCue(id)?'Use 24-hour reward':cueUsable(id)?'Use this cue':'Get this cue';$('cpAction').disabled=id===cueChoice;$('cpBuyPermanent').hidden=owned||!cueUsable(id);
 }
 function openCueOptions(){const id=previewCue,k2=cueSkins[id];$('cueBuyTitle').textContent=`${k2.name} cue`;$('cueBuyText').textContent=`${GUIDE_WORD[k2.aim][0].toUpperCase()+GUIDE_WORD[k2.aim].slice(1)} object-ball line. Buy to keep this cue, or watch an ad to use it for one 1 on 1 match, friend match or practice session.`;$('cueBuyPrice').textContent=`Buy · ${cuePrice(id)}`;$('cueBuyNote').textContent='';$('cueBuyDialog').showModal();}
 $('cpBuyPermanent').onclick=openCueOptions;
@@ -813,7 +843,7 @@ $('cpAction').onclick=()=>{const id=previewCue;if(!cueUsable(id)){openCueOptions
 // Cue Shop tabs: every cue, or just the player's own collection.
 let cueTab='all';
 for(const t of document.querySelectorAll('#cueTabs button'))t.onclick=()=>{cueTab=t.dataset.tab;if(cueTab==='mine'&&!ownsCue(previewCue))previewCue=cueChoice;renderCueShop();};
-function renderCueShop(){const list=$('mmCueList');list.replaceChildren();document.querySelectorAll('#cueTabs button').forEach(t=>t.classList.toggle('on',t.dataset.tab===cueTab));$('myCueCount').textContent=Object.keys(cueSkins).filter(ownsCue).length;for(const [id,k] of Object.entries(cueSkins)){if(cueTab==='mine'&&!ownsCue(id))continue;const owned=ownsCue(id),b=document.createElement('button');b.className='cue-card'+(id===previewCue?' selected':'')+(owned?'':' locked');const bar=document.createElement('img');bar.className='cue-art';bar.alt='';bar.src=`art/cue-${id}.jpg`;const t=document.createElement('b');t.textContent=k.name;const dots=document.createElement('small');dots.className='mm-aim';dots.textContent='●'.repeat(k.aim+1)+'○'.repeat(TOP_AIM-k.aim);const sm=document.createElement('small');sm.className='mm-price';sm.textContent=id===cueChoice?(owned?'In use':timedCue(id)?'In use · daily reward':(cueSession.active.has(id)?'This session':'One-session pass')):owned?(k.price?'Owned':'Free'):timedCue(id)?'24-hour reward':(wallet.rentals[id]||0)>0?'One-session pass':cuePrice(id);const benefit=document.createElement('small');benefit.className='cue-benefit';benefit.textContent=GUIDE_WORD[k.aim][0].toUpperCase()+GUIDE_WORD[k.aim].slice(1)+' object-ball guide';const earn=document.createElement('small');earn.className='cue-earn';earn.textContent=owned?(id==='oak'?'Included with Cue Lab':'In your collection'):'Buy or watch an ad';b.setAttribute('aria-pressed',String(id===previewCue));b.setAttribute('aria-label',`${k.name}: ${benefit.textContent}, ${sm.textContent}`);b.append(bar,t,benefit,earn,sm);b.onclick=()=>{previewCue=id;renderCueShop();};list.append(b);}drawCuePreview(previewCue);}
+function renderCueShop(){const list=$('mmCueList');list.replaceChildren();document.querySelectorAll('#cueTabs button').forEach(t=>t.classList.toggle('on',t.dataset.tab===cueTab));$('myCueCount').textContent=Object.keys(cueSkins).filter(ownsCue).length;for(const [id,k] of Object.entries(cueSkins)){if(cueTab==='mine'&&!ownsCue(id))continue;const owned=ownsCue(id),b=document.createElement('button');b.className='cue-card'+(id===previewCue?' selected':'')+(owned?'':' locked');const bar=document.createElement('img');bar.className='cue-art';bar.alt='';bar.src=`art/cue-${id}.jpg`;const t=document.createElement('b');t.textContent=k.name;const dots=document.createElement('small');dots.className='mm-aim';dots.textContent='●'.repeat(k.aim+1)+'○'.repeat(TOP_AIM-k.aim);const sm=document.createElement('small');sm.className='mm-price';sm.textContent=id===cueChoice?(owned?'In use':timedCue(id)?'In use · 24-hour reward':(cueSession.active.has(id)?'This session':'One-session pass')):owned?(k.price?'Owned':'Free'):timedCue(id)?'24-hour reward':(wallet.rentals[id]||0)>0?'One-session pass':cuePrice(id);const benefit=document.createElement('small');benefit.className='cue-benefit';benefit.textContent=GUIDE_WORD[k.aim][0].toUpperCase()+GUIDE_WORD[k.aim].slice(1)+' object-ball guide';const earn=document.createElement('small');earn.className='cue-earn';earn.textContent=owned?(id==='oak'?'Included with Cue Lab':'In your collection'):'Buy or watch an ad';b.setAttribute('aria-pressed',String(id===previewCue));b.setAttribute('aria-label',`${k.name}: ${benefit.textContent}, ${sm.textContent}`);b.append(bar,t,benefit,earn,sm);b.onclick=()=>{previewCue=id;renderCueShop();};list.append(b);}drawCuePreview(previewCue);}
 $('mmCues').onclick=()=>{previewCue=cueChoice;renderCueShop();menuPage('Cues');};
 $('mmStore').onclick=()=>{$('storeNote').textContent='';renderStore();menuPage('Store');};
 // Featured cue on the main menu: a paid cue you don't own yet, changing daily.
@@ -1114,8 +1144,12 @@ function applyState(d){
  clearTimeout(stateTimer);awaitingState=false;
  for(const r of d.end||[]){if(r.id===0){if(r.active)cue={x:r.x,y:r.y,id:0,active:true};continue;}const o=objects.find(o=>o.id===r.id);if(o){o.x=r.x;o.y=r.y;o.active=r.active;}}
  const had=match.winner;const keep={game:match.game,online:match.online,opponentName:match.opponentName,difficulty:match.difficulty,role:match.role,cpuLost:match.cpuLost};
- for(const k of STATE_FIELDS)delete match[k];
+ const myFoul=match.ballInHand?match.foul:null;for(const k of STATE_FIELDS)delete match[k];
  match={...match,...swapSides(m),...keep};
+ // The foul reason is worked out on this phone too (both replay the shot), but the network check only carries short
+ // codes, so the sentence was dropped (ChatGPT's review, 4 Dec 2026). Keep ours when both phones agree it's a foul
+ // (ours also ended in ball in hand, so it isn't an old reason after a reconnect).
+ if(!match.foul&&myFoul&&match.ballInHand&&!match.winner)match.foul=myFoul;
  match.message=match.winner?(match.winner==='human'?'You win!':`${match.opponentName} wins.`):(match.foul?`Foul: ${match.foul}. `:'')+`${match.turn==='human'?'Your':match.opponentName+"'s"} turn${match.ballInHand?' — ball in hand':''}.`;
  display=null;stopClock();move=match.ballInHand&&personToPlay()&&!match.winner;$('move').classList.toggle('active',move);$('move').setAttribute('aria-pressed',move);
  setLocked(false);populateCoach();preview();syncMatch();startClock();toast(match.message);
