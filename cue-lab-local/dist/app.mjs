@@ -250,7 +250,7 @@ function draw(){const q=renderQuality(),cw=Math.round(1040*q);if(canvas.width!==
   ctx.save();if(lastFull!==prediction)ctx.globalAlpha=.35;if(b.active&&Math.hypot(b.x-cue.x,b.y-cue.y)>2*R){ballDraw({...b,id:0},true);}else if(!b.active&&!missNote?.includes('scratch')){ctx.fillStyle='#ffb7a6';ctx.font='12px system-ui';ctx.textAlign='center';ctx.fillText('Cue ball foul',...xy(clamp(end.x,12,W-12),end.y+10<=H-3?end.y+10:end.y-7));}ctx.restore();}
  }
  
- {const r=R*S;for(const b of display??[cue,...objects])if(b.active!==false)paintShadow(ctx,...xy(b.x,b.y),r);}(display??[cue,...objects]).forEach(b=>{ballDraw(b);if(editing&&b.id===selectedBall){ctx.lineWidth=2;circle(...xy(b.x,b.y),R*S+5,null,'#f4d288');}});if(measure&&!bank)drawCoachMarkers();if(bank&&!playing&&!(editing&&drag&&drag!=='aim')&&prediction&&(!duel()||personToPlay()))drawBankPaths();ctx.restore();
+ {const r=R*S;for(const b of display??[cue,...objects])if(b.active!==false)paintShadow(ctx,...xy(b.x,b.y),r);}(display??[cue,...objects]).forEach(b=>{ballDraw(b);if(editing&&!playing&&b.id===selectedBall){ctx.lineWidth=2;circle(...xy(b.x,b.y),R*S+5,null,'#f4d288');}});if(measure&&!bank)drawCoachMarkers();if(bank&&!playing&&!(editing&&drag&&drag!=='aim')&&prediction&&(!duel()||personToPlay()))drawBankPaths();ctx.restore();
  drawCue();
 
  // The hand holding the white: shown still on the white with ball in hand, gone as soon as the player starts
@@ -389,7 +389,10 @@ $('useContact').onclick=()=>{const b=coachBall();if(!b){toast('Tap a ball on the
 function enterCreator(){editing=true;move=false;measure=false;setBank(false,false);$('measure').setAttribute('aria-pressed','false');$('measurePanel').hidden=$('spinPanel').hidden=true;$('measure').classList.remove('active');$('move').classList.remove('active');$('creatorTray').hidden=false;document.body.classList.add('editing');$('mode').textContent='CLEAR TABLE';$('shoot').disabled=false;$('addNumber').replaceChildren(...Array.from({length:gameType==='snooker'?21:15},(_,i)=>new Option('Ball '+(i+1),i+1)));refreshBallPalette();toast('Tap a ball to add it, drag to place, then shoot.');draw();}
 function leaveCreator(){toast('');editing=false;selectedBall=null;$('creatorTray').hidden=true;document.body.classList.remove('editing');$('shoot').disabled=false;total=active().length;shots=0;undo=null;$('mode').textContent=gameNames[gameType].toUpperCase()+' PRACTICE';populateCoach();preview();}
 
-$('addBall').onclick=()=>{const id=+$('addNumber').value;if(active().some(b=>b.id===id)){toast('That ball is already on the table.');return;}let spot;for(let y=20;y<H-10&&!spot;y+=10)for(let x=30;x<W-10;x+=10)if([cue,...active()].every(b=>Math.hypot(b.x-x,b.y-y)>2*R+1)){spot={x,y};break;}if(!spot)return;objects=objects.filter(b=>b.id!==id);objects.push({...spot,id,active:true});selectedBall=id;$('removeBall').disabled=false;total=active().length;populateCoach();refreshBallPalette();preview();};
+// A ball added in Clear table sits number-up with its stripe pointing a random way, like a real ball put down on
+// the cloth (user, 4 Dec 2026: every added ball had the same pose, so a straight shot spun a stripe inside its band
+// instead of rolling it over). q is the rack pose turned about the vertical axis.
+$('addBall').onclick=()=>{const id=+$('addNumber').value;if(active().some(b=>b.id===id)){toast('That ball is already on the table.');return;}let spot;for(let y=20;y<H-10&&!spot;y+=10)for(let x=30;x<W-10;x+=10)if([cue,...active()].every(b=>Math.hypot(b.x-x,b.y-y)>2*R+1)){spot={x,y};break;}if(!spot)return;objects=objects.filter(b=>b.id!==id);const turn=Math.random()*Math.PI;objects.push({...spot,id,active:true,q:[0,Math.cos(turn),Math.sin(turn),0]});selectedBall=id;$('removeBall').disabled=false;total=active().length;populateCoach();refreshBallPalette();preview();};
 $('removeBall').onclick=()=>{if(!selectedBall)return;objects=objects.filter(b=>b.id!==selectedBall);selectedBall=null;$('removeBall').disabled=true;total=active().length;populateCoach();refreshBallPalette();preview();};
 $('exitCreator').onclick=()=>leaveCreator();
 
