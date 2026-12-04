@@ -705,3 +705,13 @@ body #mmPageMain .mm-tile{flex:1 1 0;min-width:0;width:auto!important;max-width:
  body.in-match #matchHUD #cpuHUD[data-net]::after{right:22px}
 }
 @media (max-width:699px){body.in-match #matchHUD .player{width:118px}}
+/* Bigger touch areas, same look (ChatGPT's review, user approved 4 Dec 2026): an invisible layer round the small buttons
+   also takes the tap. Sized from measured gaps so it never covers a neighbour: × closers ~48x48 inside their panel,
+   Centre ball stops 4 px under the side-spin slider, Undo/Settings fill the header height and half the 6 px gaps. Insets count from inside the 1 px border. */
+#closeSpin,#closeCoach,#center,#undo,#settingsButton{position:relative}
+#closeSpin::after,#closeCoach::after,#center::after,#undo::after,#settingsButton::after{content:"";position:absolute}
+#closeSpin::after{inset:-8px -10px}
+#closeCoach::after{inset:-10px}
+#center::after{inset:-9px -11px -9px -9px}
+#undo::after{inset:-4px}
+#settingsButton::after{inset:-5px -4px}
