@@ -917,7 +917,7 @@ function showOnlineResult(detail){progress.record(activity,match.activityId||(ma
  const won=match.winner==='human',me=profile.name&&profile.name!=='You'?profile.name:'You',them=match.opponentName;
  eco.finishFriendGame(wallet);saveWallet();pendingAd='match';rematch={mine:false,theirs:false,game:match.game,role:match.role,opponent:match.opponentName,frame:(match.onlineFrame||0)+1};clearTimeout(rematchTimer);rematchTimer=setTimeout(()=>{rematch=null;finishOnline();},120000);
  $('matchResult').classList.toggle('won',won);$('matchResult').classList.toggle('lost',!won);$('resultRibbon').textContent=won?'CONGRATULATIONS':'FRAME OVER';
- $('winnerText').textContent=won?(me==='You'?'You win the frame!':me+' wins the frame!'):them+' wins the frame';
+ $('winnerText').textContent=won?'You win the frame!':them+' wins the frame';
  $('resultLine').textContent=match.message&&/left the game/.test(match.message)?match.message:'';
  $('resultDetail').textContent=detail+' · online'+(match.game==='snooker'&&match.scores?` · ${match.scores.human} – ${match.scores.cpu}`:'');$('resultReward').textContent=headToHead(recordFriend(them,'online',won),me==='You'?'You':me,them);$('resultTrophy').innerHTML=won?TROPHY_SVG:'';
  $('resultAvatar').replaceChildren(($(won?'humanAvatar':'cpuAvatar').firstElementChild)?.cloneNode(true)||'');
@@ -945,12 +945,12 @@ function showResult(detail){
  $('resultReward').textContent='';
  $('matchResult').classList.toggle('won',won);$('matchResult').classList.toggle('lost',!won);
  $('resultRibbon').textContent=won?'CONGRATULATIONS':match.solo?'FRAME OVER':'FRAME OVER';
- $('winnerText').textContent=won?(match.solo?(me==='You'?'You cleared the table!':me+' clears the table!'):(me==='You'?'You win the frame!':me+' wins the frame!')):(match.solo?'Frame over':them+' wins the frame');
+ $('winnerText').textContent=won?(match.solo?'You cleared the table!':'You win the frame!'):(match.solo?'Frame over':them+' wins the frame');
  $('resultLine').textContent='';
  const score=match.game==='snooker'&&match.scores?` · ${match.scores.human} – ${match.scores.cpu}`:'';
  $('resultDetail').textContent=detail+score;
  if(match.tournamentId){pendingAd=null;const t=activity.tournament;$('rematch').textContent=t.status==='ready'?'Next round':'View tournament';$('resultReward').textContent=t.status==='won'?'Tournament champion · trophy earned':t.status==='ready'?progress.rounds[t.round]+' awaits':'';}
- if(match.tournamentId){const t=activity.tournament,champion=t.status==='won';$('resultRibbon').textContent=champion?'TOURNAMENT CHAMPION':won?'ROUND WON':'ELIMINATED';$('winnerText').textContent=champion?(me==='You'?'You won the tournament!':me+' wins the tournament!'):won?(me==='You'?'You advance to the ':me+' advances to the ')+progress.rounds[t.round].toLowerCase():'Sorry, you are out of the tournament';$('resultDetail').textContent='Tournament level: '+difficultyNames[t.level]+score;$('resultLine').textContent=champion?(t.level!=='easy'?'Congratulations! Trophy earned · Carbon cue unlocked for 24 hours.':'Congratulations! Your tournament trophy is earned.'):won?'One step closer to the cup.':'View the bracket to see who won the cup.';$('resultReward').textContent=($('resultReward').textContent?$('resultReward').textContent+' · ':'')+`Today’s matches: ${progress.dailyMatches(activity)}/5`;}
+ if(match.tournamentId){const t=activity.tournament,champion=t.status==='won';$('resultRibbon').textContent=champion?'TOURNAMENT CHAMPION':won?'ROUND WON':'ELIMINATED';$('winnerText').textContent=champion?'You won the tournament!':won?'You advance to the '+progress.rounds[t.round].toLowerCase():'Sorry, you are out of the tournament';$('resultDetail').textContent='Tournament level: '+difficultyNames[t.level]+score;$('resultLine').textContent=champion?(t.level!=='easy'?'Congratulations! Trophy earned · Carbon cue unlocked for 24 hours.':'Congratulations! Your tournament trophy is earned.'):won?'One step closer to the cup.':'View the bracket to see who won the cup.';$('resultReward').textContent=($('resultReward').textContent?$('resultReward').textContent+' · ':'')+`Today’s matches: ${progress.dailyMatches(activity)}/5`;}
  $('resultTrophy').innerHTML=won&&(!match.tournamentId||activity.tournament.status==='won')?TROPHY_SVG:'';
  if(won)setAvatar($('resultAvatar'),profile);else $('resultAvatar').replaceChildren($('cpuAvatar').firstElementChild?.cloneNode(true)||'');
  $('matchResult').showModal();
