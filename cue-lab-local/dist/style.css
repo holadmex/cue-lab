@@ -712,3 +712,7 @@ body #mmPageMain .mm-tile{flex:1 1 0;min-width:0;width:auto!important;max-width:
 #center::after{inset:-9px -11px -9px -9px}
 #undo::after{inset:-4px}
 #settingsButton::after{inset:-5px -4px}
+
+/* Play with Friend is online only (user, 4 Dec 2026: the same-device game, started by tapping a game with no code,
+   looked like a broken online match where you control both sides). The online box sits alone, centred. */
+.friends-grid{grid-template-columns:minmax(0,520px);justify-content:center}
