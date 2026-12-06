@@ -93,14 +93,14 @@ function playPocket(){
  else play('pocket',.8);
 }
 export function playClockTick(remaining){if(silenced)return;play('tick',remaining<=5?.75:.45,{rate:remaining<=5?1.35:1});}
-// Victory is silent (vibration only). Consolation: a
-// soft two-note phrase. Rendered on first use, all synthesised.
+// Ordinary wins use vibration. Tournament wins add synthesised applause.
+// Consolation uses a soft two-note phrase.
 function buildCelebration(){
  if(banks.sad)return;
  banks.sad=[render(1.4,(d,rate)=>{for(let i=0;i<d.length;i++){const t=i/rate,f=t<.45?392:329.63,u=t<.45?t:t-.45;d[i]=Math.exp(-u/.5)*Math.min(1,u/.02)*(Math.sin(2*Math.PI*f*u)+.3*Math.sin(4*Math.PI*f*u));}})];
 }
-// Winning is silent by choice (no fanfare, cheers or applause): just a celebratory buzz.
-export function playCelebration(){buzz([90,70,90,70,260]);}
+// Tournament applause respects the Sound setting; all wins respect Vibration.
+export function playCelebration(tournament=false){buzz([90,70,90,70,260]);if(!tournament)return;unlockAudio();if(!context||!enabled)return;if(!banks.applause)banks.applause=[render(3.2,(d,rate)=>{const random=rng(2718);for(let clap=0;clap<110;clap++){const start=Math.floor(random()*2.8*rate),gain=.2+random()*.5;let last=0;for(let i=0;i<rate*.065&&start+i<d.length;i++){const white=random()*2-1;d[start+i]+=(white-last*.65)*gain*Math.exp(-i/(rate*.012));last=white;}}for(let i=0;i<d.length;i++){const t=i/rate;d[i]+=.08*Math.sin(2*Math.PI*(530*t+28*Math.sin(t*4)))*Math.sin(Math.PI*Math.min(1,t/3.2));d[i]*=Math.min(1,t/.08)*Math.min(1,(3.2-t)/.4);}})];play('applause',.55);}
 // Build the win/lose sounds ahead of time (called shortly after a game starts) so the result screen never stutters.
 export function prepareCelebration(){}
 export function playConsolation(){unlockAudio();if(!context)return;buildCelebration();play('sad',.4);}
@@ -122,3 +122,14 @@ export function initSound(button,vibrationToggle){
  document.addEventListener('pointerdown',unlockAudio,{passive:true});
  sync();
 }
+
+// Pre-match face-off (local test build): the handshake chime from the ChatGPT face-off video. Obeys the Sound setting.
+let faceOffBuffer,faceOffLoading;
+export function loadFaceOffSound(){unlockAudio();if(!context||faceOffLoading)return;faceOffLoading=fetch('./audio/faceoff.wav').then(r=>{if(!r.ok)throw Error('Face-off sound missing');return r.arrayBuffer();}).then(b=>context.decodeAudioData(b)).then(b=>{faceOffBuffer=b;}).catch(()=>{faceOffLoading=null;});}
+export function playFaceOff(){
+ if(silenced||!enabled)return;unlockAudio();if(!context||context.state!=='running')return;
+ if(!faceOffBuffer){loadFaceOffSound();return;}
+ const source=context.createBufferSource(),g=context.createGain();source.buffer=faceOffBuffer;g.gain.value=.9;source.connect(g).connect(master);voices.add(source);source.onended=()=>{voices.delete(source);if(faceOffVoice===source)faceOffVoice=null;};faceOffVoice=source;source.start();
+}
+// Skip ends the intro's sound with it.
+let faceOffVoice=null;export function stopFaceOff(){try{faceOffVoice?.stop();}catch{}faceOffVoice=null;}

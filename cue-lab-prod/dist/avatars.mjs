@@ -28,4 +28,5 @@ ${bd?`<path d="M33 54c2 14 9 18 17 18s15-4 17-18c-3 6-9 9-17 9s-14-3-17-9z" fill
 }
 export const avatarURL=id=>'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(avatarSVG(id));
 // Fill an element with a round avatar image (or the player's own photo).
-export function setAvatar(el,{avatar,photo}={}){const img=document.createElement('img');img.className='avatar-img';img.alt='';img.src=photo||avatarURL(AVATAR_IDS.includes(avatar)?avatar:'p0');el.replaceChildren(img);}
+export const validPhoto=p=>typeof p==='string'&&p.length<=200000&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(p);
+export function setAvatar(el,{avatar,photo}={}){const img=document.createElement('img');img.className='avatar-img';img.alt='';img.src=validPhoto(photo)?photo:avatarURL(AVATAR_IDS.includes(avatar)?avatar:'p0');el.replaceChildren(img);}

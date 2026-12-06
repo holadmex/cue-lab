@@ -1,8 +1,11 @@
 // Paths are sampled from the same shot simulation used for playback.
+// The aim line reaches the object ball (user, 4 Dec 2026: the one part of ChatGPT's 4 Dec guide change that was kept):
+// a short connector from the white's centre at impact to the object ball's surface.
+export function contactBridge(end){if(!end.hit)return null;const dx=end.hit.x-end.x,dy=end.hit.y-end.y,d=Math.hypot(dx,dy);if(d<1e-9)return null;return {from:[end.x,end.y],to:[end.hit.x-dx/d*R,end.hit.y-dy/d*R]};}
 export function liveObjectPath(result,id){
  if(!result?.frames?.length)return [];
  const contact=result.events.find(e=>e.type==='contact'&&e.balls.includes(0)&&e.balls.includes(id));if(!contact)return [];
- const rails=result.events.filter(e=>e.type==='rail'&&e.ball===id&&e.t>contact.t);
+ const rails=result.events.filter(e=>e.type==='rail'&&!e.jaw&&e.ball===id&&e.t>contact.t);
  const collision=result.events.find(e=>e.type==='contact'&&e.t>contact.t+.02&&e.balls.includes(id));
  const pot=result.events.find(e=>e.type==='pot'&&e.ball===id);
  // A bank that drops within 3 cushions is followed all the way into the pocket; otherwise the route ends at its
@@ -54,11 +57,10 @@ export function guideUntil(objLen,whiteLen,bank=false){
    hit=balls.find(b=>b.id===c.balls.find(id=>id!==0));if(!hit)return false;o0=[hit.x,hit.y];w0=[w.x,w.y];tc=c.t;}
   const done=(b,p0,len)=>settled(b)||Math.hypot(b.x-p0[0],b.y-p0[1])>len+pad;
   // (Run on 0.15 s past that moment: the drawn route samples the ball a little beyond it.)
-  const bankDone=()=>{if(!bank)return true;if(!hit.active)return t>(hit.potTime??t)+.05;if(settled(hit))return true;const r4=events.filter(e=>e.type==='rail'&&e.ball===hit.id&&e.t>tc)[3],hb=events.find(e=>e.type==='contact'&&e.t>tc+.02&&e.balls.includes(hit.id)),te=Math.min(r4?.t??Infinity,hb?.t??Infinity);return t>te+.15;};
+  const bankDone=()=>{if(!bank)return true;if(!hit.active)return t>(hit.potTime??t)+.05;if(settled(hit))return true;const r4=events.filter(e=>e.type==='rail'&&!e.jaw&&e.ball===hit.id&&e.t>tc)[3],hb=events.find(e=>e.type==='contact'&&e.t>tc+.02&&e.balls.includes(hit.id)),te=Math.min(r4?.t??Infinity,hb?.t??Infinity);return t>te+.15;};
   return done(hit,o0,objLen)&&done(w,w0,whiteLen)&&bankDone();
  };}
-// The white touching a cushion (within 0.2) and aimed into that same cushion: no guide at all (no aim line,
-// ghost ball or white marker), as in 8 Ball Pool. Along the cushion or away from it the guide shows as usual.
+// The white touching a cushion (within 0.2) and aimed into that same cushion: no guide (8 Ball Pool behaviour).
 export function intoOwnCushion(cue,angleDeg){const a=angleDeg*Math.PI/180,dx=Math.cos(a),dy=Math.sin(a);
  return (cue.y-R<=.2&&dy<-1e-3)||(H-R-cue.y<=.2&&dy>1e-3)||(cue.x-R<=.2&&dx<-1e-3)||(W-R-cue.x<=.2&&dx>1e-3);}
 export function aimHitAt(cue,angleDeg,objects,result=null){
@@ -78,11 +80,11 @@ export function aimHitAt(cue,angleDeg,objects,result=null){
    if(c&&offFelt([cue.x+dx*d,cue.y+dy*d]))d=Math.min(d,Math.max(wall,along(c)));hit=real[1];}}
   else if(first?.type==='rail'){
    // A cushion first: the aim line ends at the cushion. Shots off a cushion are the bank guide's job, never the
-   // aim guide's. Only a white brushing a cushion but running straight on (its real track stays within 1.0 of the
-   // aim line all the way to a ball on the aim line) still shows that ball: that is no bank.
-   const to=contact&&T?realCentre(result.events,contact,0):null,ball=to&&onLine.some(([,b])=>contact.balls.includes(b.id))&&objects.find(b=>contact.balls.includes(b.id)&&b.id!==0&&b.active!==false);
-   let ok=!!ball;if(ok){for(let k=0;k+2<T.length&&T[k]<=contact.t;k+=3){if(Math.abs((T[k+1]-cue.x)*dy-(T[k+2]-cue.y)*dx)>1){ok=false;break;}}}
-   if(ok&&Math.abs((to[0]-cue.x)*dy-(to[1]-cue.y)*dx)>1)ok=false;
+   // aim guide's. Only a white brushing a cushion but running straight on (its real track stays within 1.5 of the
+   // aim line all the way to its first ball) still shows that ball: that is no bank.
+   const to=contact&&T?realCentre(result.events,contact,0):null,railsBefore=contact?result.events.filter(e=>e.type==='rail'&&e.ball===0&&e.t<contact.t).length:99,ball=to&&railsBefore===1&&objects.find(b=>contact.balls.includes(b.id)&&b.id!==0&&b.active!==false);
+   let ok=!!ball;if(ok){for(let k=0;k+2<T.length&&T[k]<=contact.t;k+=3){if(Math.abs((T[k+1]-cue.x)*dy-(T[k+2]-cue.y)*dx)>1.5){ok=false;break;}}}
+   if(ok&&Math.abs((to[0]-cue.x)*dy-(to[1]-cue.y)*dx)>1.5)ok=false;
    if(ok)return {x:to[0],y:to[1],hit:ball};
    d=along([first.bx,first.by]);hit=null;}
  }
@@ -101,6 +103,17 @@ function nextStop(result,id,k,from){for(;;){const [e,j]=nextEvent(result,id,k);i
 // time t1 (its next event, centre endPt): the furthest point such that every recorded point before it stays
 // within 0.4 of one straight line, carried on to where the path leaves that line, at most maxLen long.
 // Returns {to:[x,y], whole:true when it runs straight all the way to endPt}.
+// The ball's real path on from point p (reached after time t0, before its next event at t1), as points about 0.6
+// apart, at most left long; ends at endPt when it gets there.
+function curveOn(result,id,p,t0,t1,left,endPt){
+ const i=result.frames[0].balls.findIndex(b=>b.id===id),T=result.tracks?.[i];if(i<0||!T)return [];
+ let k0=-1,bd=Infinity;for(let k=0;k+2<T.length;k+=3){if(T[k]<t0)continue;if(T[k]>=t1)break;const d=Math.hypot(T[k+1]-p[0],T[k+2]-p[1]);if(d<bd){bd=d;k0=k;}}
+ if(k0<0||bd>.6)return [];const out=[];let last=p,arc=0;
+ for(let k=k0+3;k+2<T.length;k+=3){if(T[k]>=t1)break;const q=[T[k+1],T[k+2]],dl=Math.hypot(q[0]-last[0],q[1]-last[1]);if(dl<.6)continue;
+  if(arc+dl>=left){const f=(left-arc)/dl;out.push([last[0]+(q[0]-last[0])*f,last[1]+(q[1]-last[1])*f]);return out;}out.push(q);arc+=dl;last=q;}
+ if(endPt&&arc+Math.hypot(endPt[0]-last[0],endPt[1]-last[1])<=left)out.push(endPt);
+ return out;
+}
 function straightRun(result,id,start,t0,t1,endPt,maxLen){
  const i=result.frames[0].balls.findIndex(b=>b.id===id);if(i<0)return {to:start,whole:false};const P=[start];let arc=0;
  // The ball's positions at every physics step (tracks) when the simulation recorded them, else the frames.
@@ -144,12 +157,42 @@ export function objectGuideLine(result,hit,end,L,angleDeg=result?.aim){
  const limit=isFinite(L)?L:60,geo=unit(hit.x-end.x,hit.y-end.y)||[1,0],s0=toCushion([hit.x,hit.y],geo,limit),plain={points:[[hit.x,hit.y],[hit.x+geo[0]*s0,hit.y+geo[1]*s0]]};
  if(!fresh(result,angleDeg))return plain;
  const ev=result.events,c=firstCueContact(result);if(!c||!c.balls.includes(hit.id)||!c.pos)return plain;
+ // A ball that clips a pocket jaw and rattles out (no pot): the line ends where it meets the jaw. Real jaws are rubber
+ // and a rattle is unpredictable (a cue tip's width decides it), so no line is drawn off it (user chose real jaws, 3 Dec).
+ {const jw=ev.find(e=>e.type==='rail'&&e.jaw&&e.ball===hit.id&&e.t>c.t),potted=ev.some(e=>e.type==='pot'&&e.ball===hit.id),
+  before=jw&&ev.some(e=>e.t>c.t&&e.t<jw.t&&((e.type==='rail'&&!e.jaw&&e.ball===hit.id)||(e.type==='contact'&&e.t>c.t+.02&&e.balls.includes(hit.id))));
+  if(jw&&!potted&&!before){const d=Math.hypot(jw.bx-hit.x,jw.by-hit.y);if(d<=limit)return {points:[[hit.x,hit.y],[jw.bx,jw.by]]};}}
  const pts=[[hit.x,hit.y]];let start=pts[0],t0=c.t,k=ev.indexOf(c)+1,left=limit,prevDir=null;
+ // When an object ball starts close to a cushion (within 0.5*R of that rail) and its very first event is a
+ // kiss on that same cushion, follow through the kiss onto the rebound leg smoothly so near-rail shots keep
+ // a full, continuous aim guide instead of collapsing into a short dangling stub or jumping at an arbitrary distance.
+ const firstEv=ev.slice(k).find(e=>(e.type==='rail'&&e.ball===hit.id)||(e.type==='contact'&&e.t>c.t+.02&&e.balls.includes(hit.id))||((e.type==='pot'||e.type==='scratch')&&e.ball===hit.id));
+ if(firstEv&&firstEv.type==='rail'&&!firstEv.jaw){
+  const sameNearRail=(firstEv.ny>.5&&hit.y-R<=.5*R)||(firstEv.ny<-.5&&H-R-hit.y<=.5*R)||(firstEv.nx>.5&&hit.x-R<=.5*R)||(firstEv.nx<-.5&&W-R-hit.x<=.5*R);
+  const rp=[firstEv.bx,firstEv.by],rd=Math.hypot(rp[0]-hit.x,rp[1]-hit.y);
+  const atCushion=Math.min(Math.abs(rp[0]-R),Math.abs(W-R-rp[0]),Math.abs(rp[1]-R),Math.abs(H-R-rp[1]))<=.5;
+  if(atCushion&&rd<=left){
+   const kAfter=ev.indexOf(firstEv)+1,{e,q}=nextStop(result,hit.id,kAfter,rp),rest=result.end.find(b=>b.id===hit.id),endPt=e?q:rest?.active?[rest.x,rest.y]:null;
+   const potted=e&&(e.type==='pot'||e.type==='scratch');
+   if(rd<.15&&sameNearRail){
+    const r2=capAtPocket(straightRun(result,hit.id,hit.x===rp[0]&&hit.y===rp[1]?rp:[hit.x,hit.y],firstEv.t,e?e.t:Infinity,potted?null:endPt,left),[hit.x,hit.y],directPot(result,hit.id,firstEv.t,e)?e:null,q);
+    if(Math.hypot(r2.to[0]-hit.x,r2.to[1]-hit.y)>=.1)return {points:[[hit.x,hit.y],r2.to]};
+   }else if(rd>=.15){
+    const r2=capAtPocket(straightRun(result,hit.id,rp,firstEv.t,e?e.t:Infinity,potted?null:endPt,left-rd),rp,directPot(result,hit.id,firstEv.t,e)?e:null,q);
+    const d2=Math.hypot(r2.to[0]-rp[0],r2.to[1]-rp[1]);
+    if(d2>=.1){
+     const ru=[(rp[0]-hit.x)/rd,(rp[1]-hit.y)/rd],u2=[(r2.to[0]-rp[0])/d2,(r2.to[1]-rp[1])/d2];
+     const turn=Math.acos(Math.max(-1,Math.min(1,u2[0]*ru[0]+u2[1]*ru[1])))*180/Math.PI;
+     if(sameNearRail||turn<2.95)return {points:[[hit.x,hit.y],rp,r2.to]};
+    }
+   }
+  }
+ }
  for(let leg=0;leg<2&&left>.01;leg++){
   const {e,q,j}=nextStop(result,hit.id,k,start),rest=result.end.find(b=>b.id===hit.id),endPt=e?q:rest?.active?[rest.x,rest.y]:null;
   const potted=e&&(e.type==='pot'||e.type==='scratch'),run=capAtPocket(straightRun(result,hit.id,start,t0,e?e.t:Infinity,potted?null:endPt,left),start,directPot(result,hit.id,t0,e)?e:null,q),d=Math.hypot(run.to[0]-start[0],run.to[1]-start[1]);
   if(d<1e-6)break;const u=[(run.to[0]-start[0])/d,(run.to[1]-start[1])/d];
-  if(leg===1&&prevDir){const turn=Math.acos(Math.max(-1,Math.min(1,u[0]*prevDir[0]+u[1]*prevDir[1])))*180/Math.PI,onCushion=Math.hypot(start[0]-hit.x,start[1]-hit.y)<.5*R+.5;if(!(onCushion||turn<3))break;}
+  if(leg===1&&prevDir){const turn=Math.acos(Math.max(-1,Math.min(1,u[0]*prevDir[0]+u[1]*prevDir[1])))*180/Math.PI,onCushion=Math.hypot(start[0]-hit.x,start[1]-hit.y)<=.5*R+.5;if(!(onCushion||turn<3))break;}
   pts.push(run.to);left-=d;prevDir=u;
   if(!run.whole||!e||e.type!=='rail'||e.jaw)break;start=q;t0=e.t;k=j+1;
  }
@@ -170,7 +213,12 @@ export function cueDeflectionLine(result,end,hit,angleDeg,len){
   const from=bounce||start,used=bounce?Math.hypot(from[0]-start[0],from[1]-start[1]):0,{e,q}=nextStop(result,0,bounce?j0+1:k0,from),endPt=e?q:rest?.active?[rest.x,rest.y]:null;
   const potted=e&&(e.type==='pot'||e.type==='scratch'),run=capAtPocket(straightRun(result,0,from,bounce?r0.t:c.t,e?e.t:Infinity,potted?null:endPt,len-used),from,directPot(result,0,bounce?r0.t:c.t,e)?e:null,q);
   if(Math.hypot(run.to[0]-from[0],run.to[1]-from[1])<=.05)return bounce?[[start[0],start[1]],from]:null;
-  return bounce?[[start[0],start[1]],from,run.to]:[[start[0],start[1]],run.to];}
+  const out=bounce?[[start[0],start[1]],from,run.to]:[[start[0],start[1]],run.to];
+  // A white that bends away (screw back or follow on a cut) is followed round its real curve for the rest of the
+  // line's length, so the line shows it coming back instead of pointing on along the cut (user, 5 Dec 2026).
+  const used2=used+Math.hypot(run.to[0]-from[0],run.to[1]-from[1]);
+  if(!run.whole&&used2<len-.5){const [n1]=nextEvent(result,0,bounce?j0+1:k0),t1=n1?n1.t:Infinity,bend=curveOn(result,0,run.to,bounce?r0.t:c.t,t1,len-used2,n1&&n1===e&&!potted?endPt:null);if(bend.length)out.push(...bend);} // never round a cushion
+  return out;}
  const a=angleDeg*Math.PI/180,n=unit(hit.x-end.x,hit.y-end.y);if(!n)return null;const dot=Math.cos(a)*n[0]+Math.sin(a)*n[1],u=unit(Math.cos(a)-dot*n[0],Math.sin(a)-dot*n[1]);
  if(!u)return null;const s=toCushion([end.x,end.y],u,len);
  return s>.05?[[end.x,end.y],[end.x+u[0]*s,end.y+u[1]*s]]:null;
@@ -178,7 +226,7 @@ export function cueDeflectionLine(result,end,hit,angleDeg,len){
 // The bank guide as straight lines: where the ball is struck, where it meets each cushion, where it ends.
 export function straightBankPath(result,id){
  const path=liveObjectPath(result,id);if(path.length<2)return path;const ev=result.events,c=ev.find(e=>e.type==='contact'&&e.balls.includes(0)&&e.balls.includes(id));if(!c)return path;
- const rails=ev.filter(e=>e.type==='rail'&&e.ball===id&&e.t>c.t),hit=ev.find(e=>e.type==='contact'&&e.t>c.t+.02&&e.balls.includes(id)),pot=ev.find(e=>e.type==='pot'&&e.ball===id),potIn3=!!pot&&rails.filter(r=>r.t<pot.t).length<=3&&(!hit||hit.t>pot.t),end=potIn3?pot.t:Math.min(rails[1]?.t??Infinity,hit?.t??Infinity,pot?.t??Infinity);
+ const rails=ev.filter(e=>e.type==='rail'&&!e.jaw&&e.ball===id&&e.t>c.t),hit=ev.find(e=>e.type==='contact'&&e.t>c.t+.02&&e.balls.includes(id)),pot=ev.find(e=>e.type==='pot'&&e.ball===id),potIn3=!!pot&&rails.filter(r=>r.t<pot.t).length<=3&&(!hit||hit.t>pot.t),end=potIn3?pot.t:Math.min(rails[1]?.t??Infinity,hit?.t??Infinity,pot?.t??Infinity);
  const pts=[path[0]],last=path.at(-1);for(const r of rails){if(r.t>end+1e-6)break;const q=[r.x+r.nx*R,r.y+r.ny*R];if(Math.hypot(q[0]-last[0],q[1]-last[1])>.5&&Math.hypot(q[0]-pts.at(-1)[0],q[1]-pts.at(-1)[1])>.5)pts.push(q);}if(pot&&pot.t<=end+1e-6&&pts.length){const a=pts.at(-1),vx=pot.bx-a[0],vy=pot.by-a[1],L=Math.hypot(vx,vy),h=holeCentreOf(pot.pocket);
   // Potted: the last leg runs straight from the last cushion point in the direction the ball drops, on into the
   // middle of the hole (no hook where the ball turns into the jaws).

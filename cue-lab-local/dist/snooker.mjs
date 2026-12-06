@@ -29,7 +29,7 @@ export function resolveSnooker(match,objects,result){
  if(m.ballInHand&&result.startCue&&!inD(result.startCue))foul='Cue ball outside the D';
  const finish=result.end?.slice(1);if(!foul&&m.freeBall&&finish&&!pots.length&&!(finish.filter(b=>b.active!==false).length===2&&finish.filter(b=>b.active!==false).every(b=>b.id>=16)&&finish.some(b=>b.id===21&&b.active!==false))){const onIds=m.phase==='red'?finish.filter(b=>b.id<=15&&b.active!==false).map(b=>b.id):[m.clearance||16];if(snookered(result.end[0],finish,onIds)&&!snookered(result.end[0],finish.filter(b=>b.id!==m.freeBall),onIds))foul='Snookered behind nominated free ball';}
  m.respot=[];m.foul=foul;m.miss=false;m.foulChoice=false;m.breaking=false;m.freeBallAvailable=false;
- const end=result.end?.slice(1)||objects.map(b=>({...b,active:b.active!==false&&!pots.some(e=>e.ball===b.id)}));
+ const end=result.end?result.end.slice(1).map(b=>({...b})):objects.map(b=>({...b,active:b.active!==false&&!pots.some(e=>e.ball===b.id)}));
  const reds=end.filter(b=>b.active!==false&&b.id<=15).length;
  if(foul){
   const penalty=Math.max(4,on,m.phase==='colour'&&!m.nomination&&!first?7:0,...simultaneous.map(id=>id===m.freeBall?on:value(id)),...pots.map(e=>e.ball===m.freeBall?on:value(e.ball)));m.scores[opponent]+=penalty;m.breakScore=0;m.turn=opponent;m.ballInHand=scratch;m.foulChoice=true;m.offender=player;
@@ -56,6 +56,6 @@ export function resolveSnooker(match,objects,result){
  }
  if(m.winner)m.message=m.winner==='human'?'You win the frame!':(m.opponentName||'Opponent')+' wins the frame.';
  m.freeBall=null;m.nomination=null;
- if(foul&&!m.winner&&result.end){respotColours(end,m.respot,result.end[0]);const cue=result.end[0];const targets=snookerTargets(m,end);if(!scratch)m.freeBallAvailable=snookered(cue,end,targets);else{let canSee=false;for(let x=45;x<=73.7;x+=3)for(let y=H/2-28;y<H/2+28;y+=3){const p={x,y};if(inD(p)&&end.every(b=>b.active===false||Math.hypot(b.x-x,b.y-y)>=2*R)&&!snookered(p,end,targets))canSee=true;}m.freeBallAvailable=!canSee;}}
+ if(foul&&!m.winner&&result.end){const cue={...result.end[0]};respotColours(end,m.respot,cue);const targets=snookerTargets(m,end);if(!scratch)m.freeBallAvailable=snookered(cue,end,targets);else{let canSee=false;for(let x=45;x<=73.7;x+=3)for(let y=H/2-28;y<H/2+28;y+=3){const p={x,y};if(inD(p)&&end.every(b=>b.active===false||Math.hypot(b.x-x,b.y-y)>=2*R)&&!snookered(p,end,targets))canSee=true;}m.freeBallAvailable=!canSee;}}
  return m;
 }

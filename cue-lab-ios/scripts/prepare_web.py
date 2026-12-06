@@ -28,7 +28,8 @@ bundled = subprocess.check_output([
 ], text=True)
 worker = "new Worker(new URL('./ai-worker.mjs',import.meta.url),{type:'module'})"
 s = p.read_text()
-assert s.count(worker) == 2, 'Review planner call sites before changing the iOS build'
+# 3 computer planner sites + the pull-preview simulation (6 Dec 2026); all run through the native planner bridge.
+assert s.count(worker) == 4, f'Review planner call sites before changing the iOS build (found {s.count(worker)})'
 p.write_text(s.replace(worker, 'new window.CueLabPlanner()'))
 (target/'planner-native.js').write_text('if (typeof structuredClone === \'undefined\') { var structuredClone = value => JSON.parse(JSON.stringify(value)); }\n' + bundled)
 shutil.copy2(root/'cue-lab-ios/qa/ios-runtime.js', target/'ios-runtime.js')

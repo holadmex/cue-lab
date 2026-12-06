@@ -35,7 +35,7 @@ Resources:
     Type: AWS::Lambda::Function
     Properties:
       FunctionName: cuelab-presignup
-      Runtime: nodejs20.x
+      Runtime: nodejs22.x
       Handler: index.handler
       Role: !GetAtt PreSignUpRole.Arn
       Timeout: 3
@@ -142,7 +142,7 @@ Resources:
     DependsOn: Logs
     Properties:
       FunctionName: cuelab-play
-      Runtime: nodejs20.x
+      Runtime: nodejs22.x
       Handler: index.handler
       Code: { S3Bucket: !Ref CodeBucket, S3Key: !Ref CodeKey }
       Role: !GetAtt FunctionRole.Arn
@@ -178,7 +178,7 @@ Resources:
       ApiId: !Ref Api
       StageName: prod
       AutoDeploy: true
-      DefaultRouteSettings: { ThrottlingBurstLimit: 100, ThrottlingRateLimit: 50 }
+      DefaultRouteSettings: { ThrottlingBurstLimit: 2000, ThrottlingRateLimit: 1000 }
 
   InvokePermission:
     Type: AWS::Lambda::Permission

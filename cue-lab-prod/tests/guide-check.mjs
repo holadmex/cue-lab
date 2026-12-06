@@ -70,7 +70,9 @@ export function checkShot(c,line=objectGuideLine,white=cueDeflectionLine,aim=aim
   if(p.length>3)return why(p.length+' points');
   if(len(p)>L+.05)return why(`longer than the cue allows: ${len(p).toFixed(2)} > ${L.toFixed(2)}`);
   for(const q of p)if(!onFelt(q)&&!onRealPath(q,tr,TOL))return why('point off the table '+JSON.stringify(q.map(v=>+v.toFixed(2))));
-  if(p.length===3){const b=p[1],turn=deg([b[0]-p[0][0],b[1]-p[0][1]],[p[2][0]-b[0],p[2][1]-b[1]]),gap=Math.hypot(b[0]-p[0][0],b[1]-p[0][1]),atCushion=Math.min(Math.abs(b[0]-R),Math.abs(W-R-b[0]),Math.abs(b[1]-R),Math.abs(H-R-b[1]));
+  if(p.length===3){const b=p[1],turn=deg([b[0]-p[0][0],b[1]-p[0][1]],[p[2][0]-b[0],p[2][1]-b[1]]);
+   const sides=[[Math.abs(b[0]-R),p[0][0]-R],[Math.abs(W-R-b[0]),W-R-p[0][0]],[Math.abs(b[1]-R),p[0][1]-R],[Math.abs(H-R-b[1]),H-R-p[0][1]]].sort((u,v)=>u[0]-v[0]);
+   const atCushion=sides[0][0],near=sides.filter(s=>s[0]<=.6),gap=near.length?Math.min(...near.map(s=>s[1])):sides[0][1];
    if(atCushion>.6)why(`bends ${atCushion.toFixed(2)} away from the cushion`);if(turn>3&&gap>.5*R+.6)why(`two legs (${turn.toFixed(1)} deg) for a ball ${gap.toFixed(2)} from the cushion`);}
   followTrack(p,tr,L,tol,why);if(len(p)>5)long++;
  });

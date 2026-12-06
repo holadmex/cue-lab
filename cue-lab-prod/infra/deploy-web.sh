@@ -23,10 +23,21 @@ find . -type f | sed 's#^\./##' | while read -r f; do
     *.png) put "$f" "image/png" "public, max-age=86400" ;;
     *.jpg) put "$f" "image/jpeg" "public, max-age=86400" ;;
     *.ico) put "$f" "image/x-icon" "public, max-age=86400" ;;
+    *.webp) put "$f" "image/webp" "public, max-age=86400" ;;
+    *.wav) put "$f" "audio/wav" "public, max-age=86400" ;;
     *.mp4) put "$f" "video/mp4" "public, max-age=86400" ;;
     *.mp3) echo "refusing to publish audio file $f" >&2; exit 1 ;;
     *) echo "unknown file type, not published: $f" >&2 ;;
   esac
+done
+# Remove stale objects from S3 that are no longer in build/web (e.g. removed tutorials).
+local_list=$(mktemp)
+remote_list=$(mktemp)
+trap 'rm -f "$local_list" "$remote_list"' EXIT
+find . -type f | sed 's#^\./##' | sort > "$local_list"
+aws s3api list-objects-v2 --bucket "$B" --query 'Contents[].Key' --output text | tr '\t' '\n' | grep -v '^None$' | sort > "$remote_list" || true
+comm -23 "$remote_list" "$local_list" | while read -r stale; do
+  [ -n "$stale" ] && aws s3 rm "s3://$B/$stale" --only-show-errors
 done
 aws cloudfront create-invalidation --distribution-id "$D" --paths '/*' --query 'Invalidation.Status' --output text
 echo "published to https://cuelab.holadmex.online/ (game at /play/)"

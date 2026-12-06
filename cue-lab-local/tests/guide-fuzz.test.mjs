@@ -20,7 +20,7 @@ function table(game,rnd){
   if(free(x,y)){const b={id,x,y,active:true};balls.push(b);return b;}}return null;};
  const kind=rnd();
  if(kind<.05){const r=makeRack(game,rnd);return {cue:{...r.cue,id:0,active:true},objects:r.objects};} // a full rack
- let cue;if(kind<.13){const top=rnd()<.5;cue={id:0,x:W/2+(rnd()-.5)*3,y:top?R-rnd()*.6:H-R+rnd()*.6,active:true};balls.push(cue);} // white resting in a side-pocket mouth
+ let cue;if(kind<.13){const top=rnd()<.5;cue={id:0,x:W/2+(rnd()-.5)*3,y:top?R-rnd()*.25:H-R+rnd()*.25,active:true};balls.push(cue);} // white resting in a side-pocket mouth (any deeper and it has dropped: the middle pockets take a ball that is about half over the hole)
  else cue=place(0);const ids=game==='snooker'?[1,2,3,16,17,18,19]:[1,2,3,8,9,10,11],objects=[];const n=1+Math.floor(rnd()*6);
  for(let i=0;i<n;i++){const b=place(ids[i],objects.length&&rnd()<.5?objects[Math.floor(rnd()*objects.length)]:null);if(b)objects.push(b);}
  if(rnd()<.2)objects.push({id:game==='snooker'?20:12,x:0,y:0,active:false}); // a potted ball still in the list

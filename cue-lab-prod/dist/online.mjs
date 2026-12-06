@@ -18,7 +18,7 @@ export function checkMove(d){
  if(JSON.stringify(d).length>3000)return false;
  const allowed=new Set(['n','angle','power','top','side','cue','end','kind','call','m']);
  for(const k of Object.keys(d))if(!allowed.has(k))return false;
- if(!num(d.n,0,1e6))return false;
+ if(!num(d.n,0,1e6)||!Number.isInteger(d.n))return false;
  if(!['shot','aim','state','net','choice','resign'].includes(d.kind))return false;
  if(d.kind==='net'&&!(typeof d.call==='string'&&/^rtt:\d{1,5}$/.test(d.call)))return false;
  if(d.m!==undefined&&!(d.kind==='state'&&cleanState(d.m)))return false;
@@ -26,30 +26,62 @@ export function checkMove(d){
  if(d.power!==undefined&&!num(d.power,0,100))return false;
  if(d.top!==undefined&&!num(d.top,-2,2))return false;
  if(d.side!==undefined&&!num(d.side,-2,2))return false;
- const point=p=>p&&typeof p==='object'&&num(p.x,-50,450)&&num(p.y,-50,250);
+ const point=p=>p&&typeof p==='object'&&!Array.isArray(p)&&num(p.x,-50,450)&&num(p.y,-50,250);
  if(d.cue!==undefined&&!point(d.cue))return false;
- if(d.end!==undefined){if(!Array.isArray(d.end)||d.end.length>23)return false;for(const b of d.end)if(!point(b)||!num(b.id,0,22)||typeof b.active!=='boolean')return false;}
+ if(d.end!==undefined){if(!Array.isArray(d.end)||d.end.length>23)return false;const seen=new Set();for(const b of d.end){if(!point(b)||!Number.isInteger(b.id)||b.id<0||b.id>22||typeof b.active!=='boolean'||seen.has(b.id))return false;for(const k of Object.keys(b))if(k!=='id'&&k!=='x'&&k!=='y'&&k!=='active')return false;seen.add(b.id);}}
  if(d.call!==undefined&&!(typeof d.call==='string'&&d.call.length<=24&&/^[a-z0-9:_-]*$/i.test(d.call)))return false;
  if((d.kind==='shot'||d.kind==='aim')&&!(num(d.angle,-720,720)&&num(d.power,0,100)&&point(d.cue)))return false;
  return true;
 }
 
-// Rules state sent by the shooter after each shot (their perspective). Only
-// known keys and simple values pass; text like messages is never taken.
-const STATE_KEYS=new Set(['turn','breaker','groups','breaking','ballInHand','placement','winner','scores','phase','clearance','breakScore','fouls','nomination','freeBall','freeBallAvailable','foul','miss','fullBallMiss','respot','respotEight','pushOutAvailable','pushOut','pushPlayer','pushChoice','foulChoice','missSequence','missWarning','tieBreaker','reSpottedBlack','offender','v']);
-const simple=v=>v===null||typeof v==='boolean'||(typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<1e6)||(typeof v==='string'&&v.length<=24&&/^[a-z0-9_-]*$/i.test(v));
+// Rules state sent by the shooter after each shot (their perspective). Every
+// key is strictly type-checked; unknown, malformed or display-only fields are dropped.
+const sideVal=v=>v==='human'||v==='cpu';
+const intIn=(v,lo,hi)=>typeof v==='number'&&Number.isInteger(v)&&v>=lo&&v<=hi;
+const pairObj=(v,check)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===2&&Object.hasOwn(v,'human')&&Object.hasOwn(v,'cpu')&&check(v.human)&&check(v.cpu)?{human:v.human,cpu:v.cpu}:undefined;
+const STATE_CHECKS={
+ turn:v=>sideVal(v)?v:undefined,
+ breaker:v=>sideVal(v)?v:undefined,
+ winner:v=>v===null||sideVal(v)?v:undefined,
+ pushPlayer:v=>v===null||sideVal(v)?v:undefined,
+ tieBreaker:v=>v===null||sideVal(v)?v:undefined,
+ offender:v=>v===null||sideVal(v)?v:undefined,
+ groups:v=>v===null?null:pairObj(v,x=>x==='solids'||x==='stripes'),
+ scores:v=>pairObj(v,x=>intIn(x,0,999)),
+ fouls:v=>pairObj(v,x=>intIn(x,0,10)),
+ breaking:v=>typeof v==='boolean'?v:undefined,
+ ballInHand:v=>typeof v==='boolean'?v:undefined,
+ freeBallAvailable:v=>typeof v==='boolean'?v:undefined,
+ miss:v=>typeof v==='boolean'?v:undefined,
+ fullBallMiss:v=>typeof v==='boolean'?v:undefined,
+ respotEight:v=>typeof v==='boolean'?v:undefined,
+ pushOutAvailable:v=>typeof v==='boolean'?v:undefined,
+ pushOut:v=>typeof v==='boolean'?v:undefined,
+ pushChoice:v=>typeof v==='boolean'?v:undefined,
+ foulChoice:v=>typeof v==='boolean'?v:undefined,
+ missWarning:v=>typeof v==='boolean'?v:undefined,
+ reSpottedBlack:v=>typeof v==='boolean'?v:undefined,
+ placement:v=>v===null||v==='head'||v==='D'?v:undefined,
+ phase:v=>v==='red'||v==='colour'||v==='clearance'?v:undefined,
+ clearance:v=>intIn(v,16,22)?v:undefined,
+ breakScore:v=>intIn(v,0,999)?v:undefined,
+ nomination:v=>v===null||intIn(v,16,21)?v:undefined,
+ freeBall:v=>v===null||intIn(v,1,21)?v:undefined,
+ missSequence:v=>intIn(v,0,10)?v:undefined,
+ v:v=>intIn(v,0,1e6)?v:undefined,
+ foul:v=>v===null||(typeof v==='string'&&v.length<=24&&/^[a-z0-9_-]*$/i.test(v))?v:undefined,
+ respot:v=>Array.isArray(v)&&v.length<=23&&v.every(x=>intIn(x,1,21))?[...v]:undefined,
+};
 export function cleanState(m){
  if(!m||typeof m!=='object'||Array.isArray(m))return null;
+ if(!sideVal(m.turn))return null;
+ if(Object.hasOwn(m,'winner')&&m.winner!==undefined&&m.winner!==null&&!sideVal(m.winner))return null;
  const out={};
- for(const [k,v] of Object.entries(m)){
-  if(!STATE_KEYS.has(k))continue; // unknown or display-only fields are dropped
-  if(simple(v))out[k]=v;
-  else if(Array.isArray(v)&&v.length<=23&&v.every(simple))out[k]=[...v];
-  else if(v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length<=4&&Object.entries(v).every(([kk,vv])=>/^[a-z]{1,12}$/i.test(kk)&&simple(vv)))out[k]={...v};
+ for(const [k,check] of Object.entries(STATE_CHECKS)){
+  if(!Object.hasOwn(m,k)||m[k]===undefined)continue;
+  const val=check(m[k]);
+  if(val!==undefined)out[k]=val;
  }
- const side=v=>v==='human'||v==='cpu';
- if(!side(out.turn))return null;
- if(out.winner!==undefined&&out.winner!==null&&!side(out.winner))return null;
  return out;
 }
 

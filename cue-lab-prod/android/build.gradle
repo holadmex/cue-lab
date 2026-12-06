@@ -13,8 +13,8 @@ android {
         applicationId 'com.holadmex.cuelab'
         minSdk 26
         targetSdk 36
-        versionCode 12
-        versionName '1.0.11'
+        versionCode 14
+        versionName '1.0.13'
         // Cue Lab's AdMob IDs (app, between_games interstitial, try_feature rewarded).
         manifestPlaceholders = [admobAppId: 'ca-app-pub-2818382823189788~3922353464']
         buildConfigField 'String', 'AD_INTERSTITIAL', '"ca-app-pub-2818382823189788/4057637729"'
@@ -29,10 +29,16 @@ android {
         }
     }
     buildTypes {
-        release { minifyEnabled false; signingConfig signingConfigs.release }
-        // Debug builds always use Google's public test IDs: never real ads while developing.
-        debug {
+        release {
+            // Shrinking stays off (6 Dec 2026): with R8 on, the release crashed at launch (WorkManager's Room
+            // WorkDatabase, pulled in by the ads SDK, was stripped). 1.0.12 shipped unshrunk too.
+            minifyEnabled false
+            shrinkResources false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             signingConfig signingConfigs.release
+        }
+        // Debug builds always use Google's public test IDs and Gradle's default debug key: never real ads or release key while developing.
+        debug {
             manifestPlaceholders = [admobAppId: 'ca-app-pub-3940256099942544~3347511713']
             buildConfigField 'String', 'AD_INTERSTITIAL', '"ca-app-pub-3940256099942544/1033173712"'
             buildConfigField 'String', 'AD_REWARDED', '"ca-app-pub-3940256099942544/5224354917"'
@@ -53,6 +59,8 @@ android {
 
 dependencies {
     implementation 'com.android.billingclient:billing:8.3.0'
+    // Play Console flagged androidx.fragment 1.1.0 (pulled in by the billing library) as outdated: use a current one.
+    implementation 'androidx.fragment:fragment:1.8.6'
     implementation 'com.google.android.gms:play-services-ads:25.5.0'
     implementation 'com.google.android.ump:user-messaging-platform:4.0.0'
 }

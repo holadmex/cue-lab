@@ -32,7 +32,10 @@ const MAX_BAD_JOINS = 8;           // wrong codes before the connection is close
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O/1/I
 const CODE = /^[A-HJ-NP-Z2-9]{8}$/;
 const GAMES = new Set(['eight', 'uk', 'nine', 'snooker']);
-const ALLOWED_ORIGINS = new Set(['https://appassets.androidplatform.net', 'https://cuelab.holadmex.online']);
+const ALLOWED_ORIGINS = new Set(['https://appassets.androidplatform.net', 'https://cuelab.holadmex.online', 'capacitor://localhost']);
+const JWKS_COOLDOWN = 60 * 1000;   // min gap between JWKS refetches on unknown kid
+const MOVE_RATE_MAX = 20;          // max move frames per second per connection (in-memory burst guard)
+const moveRates = new Map();       // connectionId -> { sec, count }
 
 const now = () => Math.floor(Date.now() / 1000);
 const newCode = () => { let s = ''; for (const b of crypto.randomBytes(8)) s += ALPHABET[b & 31]; return s; };
@@ -42,13 +45,17 @@ const cleanName = (n) => String(n ?? '').replace(/[^\p{L}\p{N} ._-]/gu, '').trim
 const ISSUER = `https://cognito-idp.${process.env.AWS_REGION}.amazonaws.com/${process.env.USER_POOL_ID}`;
 let jwks = null, jwksAt = 0;
 async function keyFor(kid) {
-  if (!jwks || Date.now() - jwksAt > 3600e3 || !jwks[kid]) {
-    const res = await fetch(`${ISSUER}/.well-known/jwks.json`);
+  const stale = !jwks || Date.now() - jwksAt > 3600e3;
+  const missing = jwks && !jwks[kid] && Date.now() - jwksAt > JWKS_COOLDOWN;
+  if (stale || missing) {
+    const res = await fetch(`${ISSUER}/.well-known/jwks.json`, { signal: AbortSignal.timeout(3000) });
+    if (!res.ok) throw new Error('JWKS fetch failed');
     const { keys } = await res.json();
+    if (!Array.isArray(keys)) throw new Error('Invalid JWKS');
     jwks = Object.fromEntries(keys.map((k) => [k.kid, crypto.createPublicKey({ key: k, format: 'jwk' })]));
     jwksAt = Date.now();
   }
-  return jwks[kid];
+  return jwks?.[kid];
 }
 const b64json = (part) => JSON.parse(Buffer.from(part, 'base64url').toString('utf8'));
 async function verifyIdToken(token) {
@@ -57,12 +64,13 @@ async function verifyIdToken(token) {
   if (parts.length !== 3) return null;
   let header, claims;
   try { header = b64json(parts[0]); claims = b64json(parts[1]); } catch { return null; }
-  if (header.alg !== 'RS256' || typeof header.kid !== 'string') return null;
+  if (header.alg !== 'RS256' || typeof header.kid !== 'string' || header.kid.length > 128) return null;
   const key = await keyFor(header.kid);
   if (!key) return null;
   const ok = crypto.verify('RSA-SHA256', Buffer.from(parts[0] + '.' + parts[1]), key, Buffer.from(parts[2], 'base64url'));
   if (!ok) return null;
   if (claims.iss !== ISSUER || claims.aud !== process.env.APP_CLIENT_ID || claims.token_use !== 'id') return null;
+  if (typeof claims.sub !== 'string' || !claims.sub || claims.sub.length > 128) return null;
   if (typeof claims.exp !== 'number' || claims.exp <= now()) return null;
   return claims;
 }
@@ -121,25 +129,31 @@ function validMove(d) {
   const allowed = new Set(['n', 'angle', 'power', 'top', 'side', 'cue', 'end', 'kind', 'call', 'm']);
   for (const k of Object.keys(d)) if (!allowed.has(k)) return false;
   const num = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
-  if (!num(d.n, 0, 1e6)) return false;
-  if (d.kind !== undefined && !['shot', 'aim', 'state', 'net', 'placement', 'choice', 'resign'].includes(d.kind)) return false;
+  if (!num(d.n, 0, 1e6) || !Number.isInteger(d.n)) return false;
+  if (!['shot', 'aim', 'state', 'net', 'choice', 'resign'].includes(d.kind)) return false;
   if (d.angle !== undefined && !num(d.angle, -720, 720)) return false;
   if (d.power !== undefined && !num(d.power, 0, 100)) return false;
   if (d.top !== undefined && !num(d.top, -2, 2)) return false;
   if (d.side !== undefined && !num(d.side, -2, 2)) return false;
-  const point = (p) => p && typeof p === 'object' && num(p.x, -50, 450) && num(p.y, -50, 250);
+  const point = (p) => p && typeof p === 'object' && !Array.isArray(p) && num(p.x, -50, 450) && num(p.y, -50, 250);
   if (d.cue !== undefined && !point(d.cue)) return false;
   if (d.end !== undefined) {
     if (!Array.isArray(d.end) || d.end.length > 23) return false;
-    for (const b of d.end) if (!point(b) || !num(b.id, 0, 22) || typeof b.active !== 'boolean') return false;
+    const seen = new Set();
+    for (const b of d.end) {
+      if (!point(b) || !Number.isInteger(b.id) || b.id < 0 || b.id > 22 || typeof b.active !== 'boolean' || seen.has(b.id)) return false;
+      for (const k of Object.keys(b)) if (k !== 'id' && k !== 'x' && k !== 'y' && k !== 'active') return false;
+      seen.add(b.id);
+    }
   }
   // Rules state (the client checks every key/value again before using it).
   if (d.m !== undefined) {
     if (d.kind !== 'state' || !d.m || typeof d.m !== 'object' || Array.isArray(d.m) || Object.keys(d.m).length > 40) return false;
-    const ok = (v) => v === null || ['boolean', 'number'].includes(typeof v) || (typeof v === 'string' && v.length <= 24 && /^[a-z0-9_-]*$/i.test(v));
-    for (const v of Object.values(d.m)) {
+    const ok = (v) => v === null || typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e6) || (typeof v === 'string' && v.length <= 24 && /^[a-z0-9_-]*$/i.test(v));
+    for (const [mk, v] of Object.entries(d.m)) {
+      if (!/^[a-zA-Z]{1,24}$/.test(mk)) return false;
       if (ok(v)) continue;
-      if (Array.isArray(v) ? v.length <= 23 && v.every(ok) : v && typeof v === 'object' && Object.keys(v).length <= 4 && Object.values(v).every(ok)) continue;
+      if (Array.isArray(v) ? v.length <= 23 && v.every(ok) : v && typeof v === 'object' && Object.keys(v).length <= 4 && Object.entries(v).every(([kk, vv]) => /^[a-z]{1,12}$/i.test(kk) && ok(vv))) continue;
       return false;
     }
   }
@@ -192,7 +206,7 @@ exports.handler = async (event) => {
       case 'join': {
         const code = String(m.code ?? '').toUpperCase();
         const fail = async (e) => {
-          const r = await db.send(new UpdateCommand({ TableName: TABLE, Key: { pk: 'f#' + me }, UpdateExpression: 'ADD bad :one SET #t = :ttl', ExpressionAttributeNames: { '#t': 'ttl' }, ExpressionAttributeValues: { ':one': 1, ':ttl': now() + 3600 }, ReturnValues: 'UPDATED_NEW' }));
+          const r = await db.send(new UpdateCommand({ TableName: TABLE, Key: { pk: 'f#' + sub }, UpdateExpression: 'ADD bad :one SET #t = :ttl', ExpressionAttributeNames: { '#t': 'ttl' }, ExpressionAttributeValues: { ':one': 1, ':ttl': now() + 3600 }, ReturnValues: 'UPDATED_NEW' }));
           await reply({ t: 'error', e });
           if ((r.Attributes?.bad ?? 0) >= MAX_BAD_JOINS) await management(ctx).send(new DeleteConnectionCommand({ ConnectionId: me })).catch(() => {});
         };
@@ -228,17 +242,34 @@ exports.handler = async (event) => {
         const role = room && room.ttl > now() ? (room.hostSub === sub ? 'host' : room.guestSub === sub ? 'guest' : null) : null;
         if (!role) { await reply({ t: 'error', e: 'gone' }); break; }
         const peerRole = role === 'host' ? 'guest' : 'host';
-        const held = room['held_' + role] || [];
-        await db.send(new UpdateCommand({ TableName: TABLE, Key: { pk: 'r#' + code }, UpdateExpression: `SET ${role} = :me REMOVE held_${role}`, ExpressionAttributeValues: { ':me': me } }));
+        // Atomically claim the seat and pop held moves so none arriving concurrently are lost.
+        const oldRoom = (await db.send(new UpdateCommand({
+          TableName: TABLE, Key: { pk: 'r#' + code },
+          UpdateExpression: `SET ${role} = :me REMOVE held_${role}`,
+          ExpressionAttributeValues: { ':me': me },
+          ReturnValues: 'ALL_OLD',
+        }))).Attributes || room;
+        const held = oldRoom['held_' + role] || [];
+        if (oldRoom[role] && oldRoom[role] !== me) {
+          await del('c#' + oldRoom[role]).catch(() => {});
+          await management(ctx).send(new DeleteConnectionCommand({ ConnectionId: oldRoom[role] })).catch(() => {});
+        }
         await db.send(new PutCommand({ TableName: TABLE, Item: { pk: 'c#' + me, room: code, role, ttl: room.ttl } }));
         const opponent = room[peerRole + 'Sub'] ? room[peerRole + 'Name'] : null;
-        await reply({ t: 'resumed', code, game: room.game, role, opponent, here: !!room[peerRole] });
+        await reply({ t: 'resumed', code, game: room.game, role, opponent, here: !!oldRoom[peerRole] });
         for (const d of held) await reply({ t: 'move', d });
-        if (room[peerRole]) await send(ctx, room[peerRole], { t: 'back' });
+        if (oldRoom[peerRole]) await send(ctx, oldRoom[peerRole], { t: 'back' });
         break;
       }
 
       case 'move': {
+        const sec = now(), rate = moveRates.get(me);
+        if (rate && rate.sec === sec) {
+          if (++rate.count > MOVE_RATE_MAX) { await reply({ t: 'error', e: 'busy' }); break; }
+        } else {
+          if (moveRates.size > 500) moveRates.clear();
+          moveRates.set(me, { sec, count: 1 });
+        }
         if (!validMove(m.d)) { await reply({ t: 'error', e: 'bad_move' }); break; }
         const link = await get('c#' + me);
         if (!link) { await reply({ t: 'error', e: 'no_room' }); break; }

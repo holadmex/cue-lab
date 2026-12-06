@@ -67,7 +67,8 @@ final class Store implements PurchasesUpdatedListener {
     private final AtomicBoolean adsStarted = new AtomicBoolean(false);
     private volatile InterstitialAd interstitial;
     private volatile RewardedAd rewarded;
-    private volatile boolean adShowing;
+    private final AtomicBoolean adShowing = new AtomicBoolean(false);
+    private final Set<String> acknowledging = Collections.synchronizedSet(new HashSet<>());
     private int interstitialRetry, rewardedRetry;
 
     Store(Activity activity, WebView page) {
@@ -147,6 +148,9 @@ final class Store implements PurchasesUpdatedListener {
             restore();
         } else {
             purchaseResult("", "error", "Google Play error " + code);
+            // An error (e.g. network) can arrive after Google Play actually took the payment: check owned purchases
+            // now, so a completed purchase unlocks straight away instead of waiting for the next app start.
+            restore();
         }
     }
 
@@ -163,9 +167,23 @@ final class Store implements PurchasesUpdatedListener {
         }
     }
 
-    private void acknowledge(Purchase p) {
-        billing.acknowledgePurchase(AcknowledgePurchaseParams.newBuilder().setPurchaseToken(p.getPurchaseToken()).build(),
-                r -> Log.i(TAG, "Acknowledge: " + r.getResponseCode()));
+    private void acknowledge(Purchase p) { acknowledge(p, 0); }
+
+    private void acknowledge(Purchase p, int attempt) {
+        if (destroyed) return;
+        final String token = p.getPurchaseToken();
+        if (attempt == 0 && !acknowledging.add(token)) return;
+        billing.acknowledgePurchase(AcknowledgePurchaseParams.newBuilder().setPurchaseToken(token).build(), r -> {
+            int code = r.getResponseCode();
+            Log.i(TAG, "Acknowledge (try " + (attempt + 1) + "): " + code);
+            if (code == BillingClient.BillingResponseCode.OK) {
+                acknowledging.remove(token);
+            } else if (!destroyed && attempt < 5) {
+                main.postDelayed(() -> acknowledge(p, attempt + 1), 2000L << attempt);
+            } else {
+                acknowledging.remove(token);
+            }
+        });
     }
 
     /** Startup sync and explicit restores have separate result channels. */
@@ -221,10 +239,11 @@ final class Store implements PurchasesUpdatedListener {
 
     private void startAds() {
         if (destroyed || !adsStarted.compareAndSet(false, true)) return;
-        // The developer's own phone always gets Google's labelled test ads (other players get real ads),
-        // so the developer can never click a live ad by mistake. ID from the SDK's log on that phone.
-        MobileAds.setRequestConfiguration(new RequestConfiguration.Builder()
-                .setTestDeviceIds(java.util.Arrays.asList("C25A25D1C40EFAB01AA8A9EF64E17AC2")).build());
+        // Developer test device ID is set only in debug builds, never shipped in release builds.
+        if (BuildConfig.DEBUG) {
+            MobileAds.setRequestConfiguration(new RequestConfiguration.Builder()
+                    .setTestDeviceIds(java.util.Arrays.asList("C25A25D1C40EFAB01AA8A9EF64E17AC2")).build());
+        }
         new Thread(() -> MobileAds.initialize(activity, status -> main.post(() -> { loadInterstitial(); loadRewarded(); }))).start();
     }
 
@@ -266,34 +285,38 @@ final class Store implements PurchasesUpdatedListener {
      * page can say so; otherwise the page hears back through cueLabAdFinished.
      */
     boolean showAd(String kind) {
-        if (adShowing) return false;
         final boolean isRewarded = "rewarded".equals(kind);
         if (!isRewarded && !"interstitial".equals(kind)) return false;
         if (isRewarded ? rewarded == null : interstitial == null) return false;
-        adShowing = true;
+        if (!adShowing.compareAndSet(false, true)) return false;
         main.post(() -> {
             final boolean[] earned = {false};
             FullScreenContentCallback done = new FullScreenContentCallback() {
                 @Override public void onAdDismissedFullScreenContent() { finishAd(isRewarded, earned[0]); }
                 @Override public void onAdFailedToShowFullScreenContent(AdError error) { Log.w(TAG, "Show: " + error.getCode()); finishAd(isRewarded, false); }
             };
-            if (isRewarded) {
-                RewardedAd ad = rewarded; rewarded = null;
-                if (ad == null) { finishAd(true, false); return; }
-                ad.setFullScreenContentCallback(done);
-                ad.show(activity, reward -> earned[0] = true);
-            } else {
-                InterstitialAd ad = interstitial; interstitial = null;
-                if (ad == null) { finishAd(false, false); return; }
-                ad.setFullScreenContentCallback(done);
-                ad.show(activity);
+            try {
+                if (isRewarded) {
+                    RewardedAd ad = rewarded; rewarded = null;
+                    if (ad == null) { finishAd(true, false); return; }
+                    ad.setFullScreenContentCallback(done);
+                    ad.show(activity, reward -> earned[0] = true);
+                } else {
+                    InterstitialAd ad = interstitial; interstitial = null;
+                    if (ad == null) { finishAd(false, false); return; }
+                    ad.setFullScreenContentCallback(done);
+                    ad.show(activity);
+                }
+            } catch (Exception error) {
+                Log.w(TAG, "Ad show exception", error);
+                finishAd(isRewarded, false);
             }
         });
         return true;
     }
 
     private void finishAd(boolean wasRewarded, boolean earned) {
-        adShowing = false;
+        adShowing.set(false);
         Log.i(TAG, (wasRewarded ? "Rewarded" : "Interstitial") + " ad finished, reward earned: " + earned);
         call("cueLabAdFinished", earned ? "true" : "false");
         if (wasRewarded) loadRewarded(); else loadInterstitial();

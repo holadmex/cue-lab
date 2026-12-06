@@ -19,13 +19,13 @@ test('Red & Yellow: potting a red makes you reds, same rules as 8-ball',()=>{
  assert.deepEqual(legalTargets(after,all()).sort((a,b)=>a-b),[1,2,3,4,5,6,7]);
 });
 test('Red & Yellow colours: plain red, plain yellow, black 8',()=>{
- assert.equal(ballColour(1,'uk'),ballColour(7,'uk'));assert.equal(ballColour(9,'uk'),ballColour(15,'uk'));assert.notEqual(ballColour(1,'uk'),ballColour(9,'uk'));assert.equal(ballColour(8,'uk'),'#08090c');
+ assert.equal(ballColour(1,'uk'),ballColour(7,'uk'));assert.equal(ballColour(9,'uk'),ballColour(15,'uk'));assert.notEqual(ballColour(1,'uk'),ballColour(9,'uk'));assert.equal(ballColour(8,'uk'),'#16181f');
 });
 test('pool balls a little smaller, still bigger than snooker balls on screen (snooker a little bigger than before)',()=>{assert.equal(POOL_R,3.1);assert.equal(SNOOKER_R,3.35);assert(POOL_R/224>SNOOKER_R/356.9*1.3);assert(SNOOKER_R>2.95);});
 test('Red & Yellow: no pot and no cushion after contact is a foul (ball in hand)',()=>{
  setTableProfile('uk');const m={...createMatch('medium','uk'),breaking:false,ballInHand:false};
  const after=resolveShot(m,all(),{events:[{type:'contact',balls:[0,3],t:.1}]});
- assert.equal(after.foul,'No rail reached after contact');assert.equal(after.turn,'cpu');assert.equal(after.ballInHand,true);
+ assert.equal(after.foul,'No ball reached a cushion after first contact');assert.equal(after.turn,'cpu');assert.equal(after.ballInHand,true);
  assert.equal(resolveShot(m,all(),{events:[{type:'contact',balls:[0,3],t:.1},{type:'rail',ball:3,t:.3}]}).foul,null);
  assert.equal(resolveShot(m,all(),{events:[{type:'contact',balls:[0,3],t:.1},{type:'rail',ball:0,t:.3}]}).foul,null);
 });

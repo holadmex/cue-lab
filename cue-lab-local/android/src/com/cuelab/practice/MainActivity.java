@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.Intent;
 import android.content.ClipData;
 import android.content.ClipboardManager;
+import android.graphics.Bitmap;
 import android.net.Uri;
 import android.webkit.ValueCallback;
 import android.app.AlertDialog;
@@ -22,9 +23,9 @@ import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.webkit.JavascriptInterface;
 import org.json.JSONArray;
+import android.content.res.AssetFileDescriptor;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.util.HashMap;
 import java.util.Map;
@@ -32,6 +33,7 @@ import java.util.Collections;
 
 public final class MainActivity extends Activity {
     private WebView game;
+
     private ValueCallback<Uri[]> photoCallback;
     private static final String HOST = "appassets.androidplatform.net";
     // The only outside service the page may call over HTTPS (player accounts).
@@ -82,39 +84,62 @@ public final class MainActivity extends Activity {
         game.getSettings().setDomStorageEnabled(true);
         game.getSettings().setAllowFileAccess(false);
         game.getSettings().setAllowContentAccess(true);
-        game.getSettings().setMediaPlaybackRequiresUserGesture(true);
+        game.getSettings().setMediaPlaybackRequiresUserGesture(false);
         game.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 String path = request.getUrl().getPath();
                 if ("https".equals(request.getUrl().getScheme()) && ACCOUNTS_HOST.equals(request.getUrl().getHost())) return null; // load normally
                 if ("https".equals(request.getUrl().getScheme()) && HOST.equals(request.getUrl().getHost()) && path != null && path.startsWith("/assets/") && !path.contains("..")) {
                     String name = path.substring(8);
-                    String mime = name.endsWith(".html") ? "text/html" : name.endsWith(".css") ? "text/css" : name.endsWith(".mjs") || name.endsWith(".js") ? "text/javascript" : name.endsWith(".svg") ? "image/svg+xml" : name.endsWith(".png") ? "image/png" : name.endsWith(".jpg") ? "image/jpeg" : name.endsWith(".mp4") ? "video/mp4" : name.endsWith(".mp3") ? "audio/mpeg" : "application/octet-stream";
+                    String mime = name.endsWith(".html") ? "text/html" : name.endsWith(".css") ? "text/css" : name.endsWith(".mjs") || name.endsWith(".js") ? "text/javascript" : name.endsWith(".svg") ? "image/svg+xml" : name.endsWith(".png") ? "image/png" : name.endsWith(".jpg") ? "image/jpeg" : name.endsWith(".webp") ? "image/webp" : name.endsWith(".mp4") ? "video/mp4" : name.endsWith(".mp3") ? "audio/mpeg" : "application/octet-stream";
                     try {
                         if (name.endsWith(".mp4")) {
-                            byte[] bytes;
-                            try (InputStream in = getAssets().open(name); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-                                byte[] buffer = new byte[32768]; int count;
-                                while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
-                                bytes = out.toByteArray();
-                            }
-                            int start = 0, end = bytes.length - 1;
+                            AssetFileDescriptor afd = getAssets().openFd(name);
+                            long total = afd.getLength();
+                            long start = 0, end = total - 1;
                             String range = request.getRequestHeaders().get("Range");
                             if (range == null) range = request.getRequestHeaders().get("range");
                             boolean partial = range != null && range.matches("bytes=\\d+-\\d*");
                             if (partial) {
                                 String[] parts = range.substring(6).split("-", -1);
-                                try { start = Integer.parseInt(parts[0]); if (!parts[1].isEmpty()) end = Math.min(end, Integer.parseInt(parts[1])); }
-                                catch (NumberFormatException invalid) { partial = false; start = 0; end = bytes.length - 1; }
+                                try { start = Long.parseLong(parts[0]); if (!parts[1].isEmpty()) end = Math.min(end, Long.parseLong(parts[1])); }
+                                catch (NumberFormatException invalid) { partial = false; start = 0; end = total - 1; }
                             }
                             Map<String, String> headers = new HashMap<>(); headers.put("Accept-Ranges", "bytes");
-                            if (start > end || start >= bytes.length) {
-                                headers.put("Content-Range", "bytes */" + bytes.length);
+                            if (total <= 0 || start > end || start >= total) {
+                                try { afd.close(); } catch (IOException ignored2) { }
+                                headers.put("Content-Range", "bytes */" + total);
                                 return new WebResourceResponse(mime, null, 416, "Range Not Satisfiable", headers, new ByteArrayInputStream(new byte[0]));
                             }
-                            headers.put("Content-Length", String.valueOf(end - start + 1));
-                            if (partial) headers.put("Content-Range", "bytes " + start + "-" + end + "/" + bytes.length);
-                            return new WebResourceResponse(mime, null, partial ? 206 : 200, partial ? "Partial Content" : "OK", headers, new ByteArrayInputStream(bytes, start, end - start + 1));
+                            final long len = end - start + 1;
+                            InputStream raw = afd.createInputStream();
+                            long toSkip = start;
+                            while (toSkip > 0) {
+                                long skipped = raw.skip(toSkip);
+                                if (skipped <= 0) break;
+                                toSkip -= skipped;
+                            }
+                            InputStream bounded = new InputStream() {
+                                private long rem = len;
+                                @Override public int read() throws IOException {
+                                    if (rem <= 0) return -1;
+                                    int b = raw.read();
+                                    if (b != -1) rem--;
+                                    return b;
+                                }
+                                @Override public int read(byte[] b, int off, int count) throws IOException {
+                                    if (rem <= 0) return -1;
+                                    int n = raw.read(b, off, (int) Math.min(count, rem));
+                                    if (n > 0) rem -= n;
+                                    return n;
+                                }
+                                @Override public void close() throws IOException {
+                                    try { raw.close(); } finally { afd.close(); }
+                                }
+                            };
+                            headers.put("Content-Length", String.valueOf(len));
+                            if (partial) headers.put("Content-Range", "bytes " + start + "-" + end + "/" + total);
+                            return new WebResourceResponse(mime, null, partial ? 206 : 200, partial ? "Partial Content" : "OK", headers, bounded);
                         }
                         return new WebResourceResponse(mime, "UTF-8", 200, "OK", Collections.singletonMap("Cache-Control", "no-store"), getAssets().open(name));
                     } catch (IOException ignored) { }
@@ -138,6 +163,10 @@ public final class MainActivity extends Activity {
             }
         });
         game.setWebChromeClient(new WebChromeClient() {
+            @Override public Bitmap getDefaultVideoPoster() {
+                return Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888);
+            }
+
             @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
                 if (photoCallback != null) photoCallback.onReceiveValue(null);
                 photoCallback = callback;
@@ -224,6 +253,7 @@ public final class MainActivity extends Activity {
                 return false;
             }
         });
+        if (android.os.Build.VERSION.SDK_INT >= 33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, new android.window.OnBackInvokedCallback() { public void onBackInvoked() { handleBack(); } });
         game.loadUrl("https://" + HOST + "/assets/index.html");
         readJoin(getIntent());
     }
@@ -247,8 +277,16 @@ public final class MainActivity extends Activity {
         }
     }
     @Override public void onWindowFocusChanged(boolean focus) { super.onWindowFocusChanged(focus); if (focus) hideBars(); }
-    @Override public void onBackPressed() {
-        new AlertDialog.Builder(this).setTitle("Leave practice?").setMessage("This table will reset when you reopen Cue Lab.").setNegativeButton("Keep playing", new android.content.DialogInterface.OnClickListener() { public void onClick(android.content.DialogInterface d, int w) { hideBars(); } }).setPositiveButton("Exit", new android.content.DialogInterface.OnClickListener() { public void onClick(android.content.DialogInterface d, int w) { finish(); } }).show();
+    @Override public void onBackPressed() { handleBack(); }
+    private void handleBack() {
+        if (game == null || !pageReady) { confirmExit(); return; }
+        // No Java lambda here: the local build (javac -target 8, no desugaring) can't compile one.
+        game.evaluateJavascript("window.cueLabBack?window.cueLabBack():false", new android.webkit.ValueCallback<String>() {
+            public void onReceiveValue(String value) { if (!"true".equals(value)) confirmExit(); }
+        });
+    }
+    private void confirmExit() {
+        new AlertDialog.Builder(this).setTitle("Exit Cue Lab?").setMessage("Close Cue Lab?").setNegativeButton("Stay", new android.content.DialogInterface.OnClickListener() { public void onClick(android.content.DialogInterface d, int w) { hideBars(); } }).setPositiveButton("Exit", new android.content.DialogInterface.OnClickListener() { public void onClick(android.content.DialogInterface d, int w) { finish(); } }).show();
     }
     // Tell the page first, so it stops every sound and pauses the shot clock straight away.
     @Override protected void onPause() { super.onPause(); if (game != null) { game.evaluateJavascript("window.cueLabHidden&&window.cueLabHidden(true)", null); game.onPause(); } }

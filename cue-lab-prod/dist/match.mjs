@@ -24,12 +24,12 @@ export function resolveShot(match,objects,result){
  const first=events.find(e=>e.type==='contact'&&e.balls.includes(0));
  const hit=first?.balls.find(id=>id!==0),pots=events.filter(e=>e.type==='pot'),eight=pots.some(e=>e.ball===8);
  let foul=events.some(e=>e.type==='scratch')?'Cue ball foul':!first?'No object ball hit':!legal.includes(hit)?'Wrong ball hit first':null;
- if(!foul&&!pots.length&&!events.some(e=>e.type==='rail'&&e.t>=first.t))foul='No rail reached after contact';
+ if(!foul&&!pots.length&&!events.some(e=>e.type==='rail'&&e.t>=first.t))foul='No ball reached a cushion after first contact';
  if(!foul&&m.breaking&&!pots.length&&new Set(events.filter(e=>e.type==='rail'&&e.ball!==0&&e.t>=first.t).map(e=>e.ball)).size<4)foul='Illegal break: four object balls must reach cushions';
- // WPA 4.3(d): a break that misses the rack or drives no ball to a cushion is an illegal break too.
- if(m.breaking&&(foul==='No object ball hit'||foul==='No rail reached after contact'))foul='Illegal break: four object balls must reach cushions';
+ // WPA 4.3(d): a break that misses the rack or drives no ball to a cushion is an illegal break too (except shot-clock timeout).
+ if(m.breaking&&!result.timeout&&(foul==='No object ball hit'||foul==='No ball reached a cushion after first contact'))foul='Illegal break: four object balls must reach cushions';
  if(!foul&&m.placement==='head'&&result.startCue&&result.startCue.x>W/4)foul='Cue ball beyond the break line';
- if(eight&&!m.breaking){m.winner=!foul&&legal.includes(8)?player:opponent;m.message=m.winner==='human'?'You win!':(m.opponentName||'Computer')+' wins.';m.ballInHand=false;return m;}
+ if(eight&&!m.breaking){m.foul=foul;m.winner=!foul&&legal.includes(8)?player:opponent;m.message=m.winner==='human'?'You win!':(m.opponentName||'Computer')+' wins.';m.ballInHand=false;return m;}
  m.respotEight=eight&&m.breaking;
  const breakShot=m.breaking,illegalBreak=breakShot&&!!foul&&foul.startsWith('Illegal break');
  if(!foul&&!m.groups&&!m.breaking){const p=pots.find(e=>groupOf(e.ball));if(p){const g=groupOf(p.ball);m.groups={[player]:g,[opponent]:g==='solids'?'stripes':'solids'};}}
@@ -50,7 +50,7 @@ function resolveNine(match,objects,result){
  const first=events.find(e=>e.type==='contact'&&e.balls.includes(0)),hit=first?.balls.find(id=>id!==0),pots=events.filter(e=>e.type==='pot'),nine=pots.some(e=>e.ball===9),push=m.pushOut&&m.pushOutAvailable;
  let foul=events.some(e=>e.type==='scratch')?'Cue ball foul':!push&&!first?'No object ball hit':!push&&!legal.includes(hit)?'Lowest ball must be hit first':null;
  if(!foul&&!push&&!pots.length&&!events.some(e=>e.type==='rail'&&e.t>=first.t))foul='No rail after contact';
- if(!foul&&m.breaking&&!pots.length&&new Set(events.filter(e=>e.type==='rail'&&e.ball!==0).map(e=>e.ball)).size<4)foul='Break must reach four rails or pot';
+ if(!foul&&m.breaking&&!pots.length&&new Set(events.filter(e=>e.type==='rail'&&e.ball!==0&&(!first||e.t>=first.t)).map(e=>e.ball)).size<4)foul='Break must reach four rails or pot';
  if(!foul&&m.placement==='head'&&result.startCue&&result.startCue.x>W/4)foul='Cue ball beyond the break line';
  m.placement=null;m.respot=nine&&(foul||push)?[9]:[];m.fouls||={human:0,cpu:0};m.fouls[player]=foul?m.fouls[player]+1:0;
  m.winner=m.fouls[player]>=3?opponent:nine&&!foul&&!push?player:null;

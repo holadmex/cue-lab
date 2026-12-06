@@ -27,7 +27,12 @@ export function setTableProfile(game='eight'){
  // ends a little before the hole and the facing angles in, so a ball that meets
  // the rail just short of the pocket is steered in instead of rebounding away.
  // The hole itself stays the size above.
- pocketShape.cornerMouth+=.3*R;pocketShape.cornerBack+=.3*R;pocketShape.sideHalf+=.2*R;pocketShape.sideBack+=.2*R;
+ // Corners (user, 2 Dec 2026: the corner mouth looked wide open; in 8 Ball Pool the hole fills the mouth): the hole sits
+ // forward in the mouth (cornerHole offset) and the cushion tips close in on it, mouth 1.43 balls for a 1.5-ball hole.
+ pocketShape.cornerMouth-=.1*R;pocketShape.cornerBack-=.1*R;pocketShape.sideHalf+=.2*R;pocketShape.sideBack+=.2*R;
+ // Middle pockets are cut like 8 Ball Pool's: the cushion end leans in a little toward the hole (a V that opens to the
+ // table), so a ball that clips the cut is steered in (user, 2 Dec 2026).
+ pocketShape.sideBack=pocketShape.sideHalf-.25*pocketShape.sideDepth;
  holeSize={corner:cornerBalls*R,side:sideBalls*R};
  pockets.splice(0,pockets.length,[0,0],[W/2,0],[W,0],[0,H],[W/2,H],[W,H]);
  const {cornerMouth:C,cornerBack:B,cornerDepth:D,sideHalf:M,sideBack:T,sideDepth:Q}=pocketShape;
@@ -58,39 +63,55 @@ setTableProfile();
 // fast balls can rattle out.
 // offset: hole centre behind the corner point; draw: visible hole radius;
 // radius: where a ball centre falls (a little inside the visible edge).
-export function cornerHole(){const k=pocketScale;return {offset:1.3*k,draw:holeSize.corner,radius:holeSize.corner-.35*R};}
+export function cornerHole(){const k=pocketScale;return {offset:.2*k,draw:holeSize.corner,radius:holeSize.corner-.35*R};}
 export function sideHole(){return {depth:pocketShape.sideDepth*.9,draw:holeSize.side};}
 export function capturedPocket(b){
  const {cornerMouth:C,sideBack:T,sideDepth:Q}=pocketShape,k=pocketScale,{offset,radius}=cornerHole();
  const speed=Math.hypot(b.vx||0,b.vy||0),hole=radius*(1-.1*clamp((speed-220)/400,0,1));
  return pockets.findIndex(([x,y])=>{
   const v=y===0?b.y:H-b.y;
-  if(x===W/2)return v<-Q&&Math.abs(b.x-x)<T-R+.15;
+  // Middle pocket: through the throat, or with its centre inside the drawn hole (a ball rolling along the cushion
+  // stays well outside that circle):
+  // a ball must never sit in the black of the hole and stay on the table (user's screenshots).
+  // A ball drops once its centre is over the drawn hole, as on a real table. It was the hole plus 0.38 ball radius, which
+  // pulled in balls still on the cloth at the jaw tip (user, 5 Dec 2026: 'the middle pocket seems like a magnet').
+  if(x===W/2){const sh=sideHole();return (v<-Q&&Math.abs(b.x-x)<T-R+.15)||Math.hypot(b.x-x,v+sh.depth)<sh.draw;}
   const u=x===0?b.x:W-b.x;
   return (u+v<2.5*k&&Math.abs(u-v)<6*k&&u<C&&v<C)||Math.hypot(u+offset,v+offset)<hole;
  });
 }
 // A ball that somehow leaves the playing surface outside a pocket throat is
 // assigned to the nearest pocket instead of travelling forever off-table.
+function nearestPocket(b){let best=0,d=Infinity;pockets.forEach(([x,y],i)=>{const q=Math.hypot(b.x-x,b.y-y);if(q<d){d=q;best=i;}});return best;}
 function escapedPocket(b){
  const m=4*R;if(b.x>-m&&b.x<W+m&&b.y>-m&&b.y<H+m)return -1;
  let best=0,d=Infinity;pockets.forEach(([x,y],i)=>{const q=Math.hypot(b.x-x,b.y-y);if(q<d){d=q;best=i;}});return best;
 }
 // Cushion response. Normal speed loss rises with impact speed; friction at the
 // cushion nose couples side spin (english) and the along-rail velocity.
+// How directly a ball is heading into its nearest pocket (1 = straight in, 0 = across, below 0 = away).
+function jawIntoHole(b){let best=pockets[0],bd=Infinity;for(const q of pockets){const d=Math.hypot(b.x-q[0],b.y-q[1]);if(d<bd){bd=d;best=q;}}
+ const tx=best[0]-b.x,ty=best[1]-b.y,v=Math.hypot(b.vx,b.vy);return v<1e-9||bd<1e-9?1:(b.vx*tx+b.vy*ty)/(v*bd);}
 export function rebound(b){
  if(b.x>=R&&b.x<=W-R&&b.y>=R&&b.y<=H-R)return null;
  let impact=null;
  for(const [ax,ay,bx,by] of cushions){
   const ex=bx-ax,ey=by-ay,u=clamp(((b.x-ax)*ex+(b.y-ay)*ey)/(ex*ex+ey*ey),0,1);
   const dx=b.x-(ax+u*ex),dy=b.y-(ay+u*ey),d=Math.hypot(dx,dy);
-  if(d>=R||d<.00001)continue;
-  const nx=dx/d,ny=dy/d,vn=b.vx*nx+b.vy*ny;
+  if(d>=R)continue;
+  let nx,ny;
+  if(d<.00001){const L=Math.hypot(ex,ey)||1;nx=-ey/L;ny=ex/L;if(nx*(W/2-b.x)+ny*(H/2-b.y)<0){nx=-nx;ny=-ny;}}
+  else{nx=dx/d;ny=dy/d;}
+  const vn=b.vx*nx+b.vy*ny;
   b.x+=nx*(R-d);b.y+=ny*(R-d);
   if(vn>=0)continue;
   const speed=-vn,jaw=ax!==bx&&ay!==by;
   impact={x:b.x-nx*R,y:b.y-ny*R,nx,ny,speed,jaw};
-  const restitution=jaw?.3:clamp(.9-.16*speed/500,.72,.9);
+  // Pocket jaws, as on a real table (user chose the research rule, 3 Dec 2026; Dr Dave Alciatore / Bob Jewett on
+  // pocket rattle): the facings are rubber. A ball heading into the hole is absorbed and drops; one glancing past or
+  // away bounces off (no ball 'held by a magnet' at the jaw); a firm hit rattles out, whatever its direction.
+  // Smooth in both direction and pace, so the guide never jumps.
+  const restitution=jaw?.08+.52*Math.max(clamp((.7-jawIntoHole(b))/.7,0,1),.8*clamp((speed-60)/200,0,1)):clamp(.9-.16*speed/500,.72,.9);
   // Tangent tr=(-ny,nx); contact-point slip includes the english surface speed.
   const tx=-ny,ty=nx,vt=b.vx*tx+b.vy*ty,slip=vt+(b.side||0);
   const maxJ=.14*(1+restitution)*speed,J=Math.min(maxJ,Math.abs(slip)/3.5)*Math.sign(slip);
@@ -141,12 +162,18 @@ export function simulate({cue,ball,angle=0,power=40,top=0,side=0,objects,record=
  // track (the aim guide): every moving ball's [t,x,y] at every physics sub-step, as flat number lists.
  // fine (tests only): record every sub-step, an independent reference for checking the aim guide.
  setTableProfile(game);
+ angle=Number.isFinite(angle)?angle:0;power=Number.isFinite(power)?clamp(power,0,100):0;top=Number.isFinite(top)?top:0;side=Number.isFinite(side)?side:0;
  const a=angle*Math.PI/180,speed=powerToSpeed(power),offset=Math.hypot(top,side),factor=offset>2?2/offset:1;
  top*=factor;side*=factor;
  // Tip offset b gives ωR = 2.5·v·b/R; 0.85 allows for tip/cue efficiency.
  const roll=speed*2.5*.85/R;
+ // Draw and follow carry 0.5 of the tip's spin (user, 2 Dec 2026: at 0.3, measured from one 8 Ball Pool cue, a 30-50%
+ // shot gave no reverse). The panel setting is curved (|top|/2)^0.6 so a half setting keeps about two thirds of the
+ // effect instead of being eaten by the cloth: the draw grows steadily with how low you strike. Side spin unchanged.
+ const drawRoll=speed*2.5*.5/R,topEffect=Math.sign(top)*2*Math.pow(Math.min(2,Math.abs(top))/2,.6);
  const orient=b=>Array.isArray(b.q)&&b.q.length===4?[...b.q]:[...RACK_ORIENTATION];
- const balls=[{...cue,vx:Math.cos(a)*speed,vy:Math.sin(a)*speed,ux:Math.cos(a)*roll*top,uy:Math.sin(a)*roll*top,side:roll*side,active:true,id:0,potTime:undefined,pocket:undefined,rollX:cue.rollX||0,rollY:cue.rollY||0,twist:cue.twist||0,q:orient(cue)},...(objects??[ball]).map((b,i)=>({...b,id:b.id??i+1,vx:0,vy:0,ux:0,uy:0,side:0,potTime:undefined,pocket:undefined,rollX:b.rollX||0,rollY:b.rollY||0,twist:b.twist||0,q:orient(b),active:b.active!==false}))];
+ const balls=[{...cue,vx:Math.cos(a)*speed,vy:Math.sin(a)*speed,ux:Math.cos(a)*drawRoll*topEffect,uy:Math.sin(a)*drawRoll*topEffect,side:roll*side,active:true,id:0,potTime:undefined,pocket:undefined,rollX:cue.rollX||0,rollY:cue.rollY||0,twist:cue.twist||0,q:orient(cue)},...(objects??[ball]).map((b,i)=>({...b,id:b.id??i+1,vx:0,vy:0,ux:0,uy:0,side:0,potTime:undefined,pocket:undefined,rollX:b.rollX||0,rollY:b.rollY||0,twist:b.twist||0,q:orient(b),active:b.active!==false}))];
+ for(const b of balls){b.jawN=0;b.jawT=null;} // jaw rattle count starts fresh every shot
  const frames=[],paths=balls.map(()=>[]),events=[];let distance=0;const dt=1/240;
  if(speed>0)events.push({type:'cue',t:0,ball:0,speed});
  packCheck=(c,b)=>c.id!==0&&b.id!==0&&balls.some(o=>o!==c&&o!==b&&o.active&&Math.abs(o.x-b.x)<2*R+.15&&Math.abs(o.y-b.y)<2*R+.15&&Math.hypot(o.x-b.x,o.y-b.y)<2*R+.15);
@@ -188,25 +215,27 @@ export function simulate({cue,ball,angle=0,power=40,top=0,side=0,objects,record=
    else{const s=grazed(d,pw,ww,h);if(s>0)hits.push({c,b,s});}
   }
   hits.sort((p,q)=>q.s-p.s);
+  const collided=new Set();
   for(const {c,b} of hits){
    let dx=b.x-c.x,dy=b.y-c.y,d=Math.hypot(dx,dy);if(d<=0)continue;
    const wx=b.vx-c.vx,wy=b.vy-c.vy,ww=wx*wx+wy*wy,pw=dx*wx+dy*wy;
    // A thin graze can enter contact and start leaving it inside one sub-step
    // (already apart, or overlapping but separating): rewind to the moment of
    // touch and collide, instead of just nudging the balls apart unrecorded.
-   const graze=d>=2*R||pw>0?grazed(d,pw,ww,h):0;if(d>=2*R&&!graze)continue;
-   if(graze||(pw<0&&ww>1e-9)){
+   const canRewind=!collided.has(c)&&!collided.has(b);
+   const graze=canRewind&&(d>=2*R||pw>0)?grazed(d,pw,ww,h):0;if(d>=2*R&&!graze)continue;
+   if(canRewind&&(graze||(pw<0&&ww>1e-9))){
     // Rewind both balls to the exact moment of contact so the contact normal,
     // and therefore the cut angle, is exact even at break speed.
     const disc=pw*pw-ww*(d*d-4*R*R),s=graze||clamp((pw+Math.sqrt(Math.max(0,disc)))/ww,0,h);
     c.x-=c.vx*s;c.y-=c.vy*s;b.x-=b.vx*s;b.y-=b.vy*s;
     dx=b.x-c.x;dy=b.y-c.y;d=Math.hypot(dx,dy)||2*R;
     const nx=dx/d,ny=dy/d,rel=(c.vx-b.vx)*nx+(c.vy-b.vy)*ny;
-    if(rel>0)collide(c,b,nx,ny,rel,events,elapsed-s);
+    if(rel>0){collide(c,b,nx,ny,rel,events,elapsed-s);collided.add(c);collided.add(b);}
     c.x+=c.vx*s;c.y+=c.vy*s;b.x+=b.vx*s;b.y+=b.vy*s;
     dx=b.x-c.x;dy=b.y-c.y;d=Math.hypot(dx,dy);
    }
-   if(d<2*R&&d>0){const nx=dx/d,ny=dy/d,overlap=(2*R-d)/2;c.x-=nx*overlap;c.y-=ny*overlap;b.x+=nx*overlap;b.y+=ny*overlap;const rel=(c.vx-b.vx)*nx+(c.vy-b.vy)*ny;if(rel>0)collide(c,b,nx,ny,rel,events,elapsed);}
+   if(d<2*R&&d>0){const nx=dx/d,ny=dy/d,overlap=(2*R-d)/2;c.x-=nx*overlap;c.y-=ny*overlap;b.x+=nx*overlap;b.y+=ny*overlap;const rel=(c.vx-b.vx)*nx+(c.vy-b.vy)*ny;if(rel>0){collide(c,b,nx,ny,rel,events,elapsed);collided.add(c);collided.add(b);}}
   }
   // Cushions and pockets after the ball contacts of this sub-step. A ball that
   // reaches another ball and a cushion in the same sub-step (a contact close to
@@ -216,7 +245,10 @@ export function simulate({cue,ball,angle=0,power=40,top=0,side=0,objects,record=
   for(let i=0;i<balls.length;i++){
    const b=balls[i];if(!b.active)continue;
    const rail=rebound(b);if(rail)events.push({type:'rail',ball:b.id,t:elapsed,...rail,bx:b.x,by:b.y,vx:b.vx,vy:b.vy});
-   let pocket=capturedPocket(b);if(pocket===-1)pocket=escapedPocket(b);
+   // A ball rattling inside the pocket throat (four jaw hits within 0.3 s) drops, as on a real table and in 8 Ball Pool
+   // (it rattles, then sinks): it never comes to rest wedged in the jaws (user, 3 Dec 2026: the white 'held by a magnet').
+   if(rail?.jaw){b.jawN=b.jawT!=null&&elapsed-b.jawT<.3?(b.jawN||0)+1:1;if(b.jawN===1)b.jawT=elapsed;}
+   let pocket=capturedPocket(b);if(pocket===-1&&b.jawN>=4)pocket=nearestPocket(b);if(pocket===-1)pocket=escapedPocket(b);
    if(pocket!==-1){b.active=false;b.potTime=elapsed;b.pocket=pocket;events.push({type:i===0?'scratch':'pot',ball:b.id,pocket,t:elapsed,speed:Math.hypot(b.vx,b.vy),bx:b.x,by:b.y});}
   }
   if(fine)capture(elapsed);

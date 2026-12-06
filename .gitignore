@@ -19,6 +19,8 @@
 # Tutorial recording work files and generated videos (rebuilt by qa/ pipeline)
 **/tutorial-work/
 **/dist/tutorials/*.mp4
+# Face-off and ceremony videos (large; kept out of the repo like all mp4s)
+**/dist/faceoff/videos/
 
 # QA screenshots and screen recordings
 **/qa/**/*.png
@@ -31,6 +33,7 @@ cue-lab-local/dist/audio/pocket.mp3
 # Infra build artefacts
 **/infra/play.zip
 **/infra/.play-hash
+**/infra/play-live-*-backup.zip
 
 # Secrets and local environment (defence in depth; none live in these folders)
 *.jks
