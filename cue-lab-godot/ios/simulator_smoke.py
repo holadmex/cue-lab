@@ -1,5 +1,5 @@
 """Launch the Godot iPhone build on the Mac's iPhone simulator, let it run, and save screenshots,
-the game's console output and a short video into build/artifacts. Fails if the game quits early or
+the game's console and system log and a short video into build/artifacts. Fails if the game quits early or
 the console shows a script error."""
 import json, pathlib, signal, subprocess, sys, time
 
@@ -47,9 +47,13 @@ finally:
     if game.poll() is None:
         game.terminate()
     console.close()
+    # Godot's print() on iPhone goes to the system log (os_log), not the launch console: collect it too
+    with open(out / 'system.log', 'w') as f:
+        subprocess.run(['xcrun', 'simctl', 'spawn', udid, 'log', 'show', '--last', '5m', '--info', '--debug', '--style', 'compact',
+                        '--predicate', 'process == "CueLab"'], stdout=f, stderr=subprocess.STDOUT, check=False)
     subprocess.run(['xcrun', 'simctl', 'shutdown', udid], check=False)
 
-log = (out / 'console.log').read_text(errors='replace')
+log = (out / 'console.log').read_text(errors='replace') + '\n' + (out / 'system.log').read_text(errors='replace')
 errors = [l for l in log.splitlines() if 'SCRIPT ERROR' in l or 'Parse Error' in l]
 status = {'quitEarly': quit_early, 'scriptErrors': errors[:20], 'nativePhysics': 'CUELAB_NATIVE_SIM true' in log}
 (out / 'smoke.json').write_text(json.dumps(status, indent=2))

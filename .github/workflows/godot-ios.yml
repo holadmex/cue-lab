@@ -29,6 +29,14 @@ jobs:
         env:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: bash cue-lab-godot/ios/build_ios.sh
+      - name: Upload to TestFlight (internal testers only)
+        if: success() && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[testflight]'))
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: bash cue-lab-godot/ios/testflight.sh
       - name: Save artifacts
         if: always()
         uses: actions/upload-artifact@v4
