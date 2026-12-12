@@ -1,5 +1,5 @@
 {
-  "outcome": "cancelled",
-  "sourceCommit": "8404e39f54079b3800d1f20833ad645f7ccd1dba",
-  "runUrl": "https://github.com/holadmex/cue-lab/actions/runs/48935971094"
+  "outcome": "success",
+  "sourceCommit": "ed8558d1f57c4e4d5f55d26e180bf122f9443cae",
+  "runUrl": "https://github.com/holadmex/cue-lab/actions/runs/48936125733"
 }

@@ -1,0 +1,12 @@
+{
+  "checks" : [
+    "landscape",
+    "module loading",
+    "practice canvas",
+    "spin controls",
+    "bank toggle",
+    "background shot planner"
+  ],
+  "name" : "complete",
+  "plannerAngle" : -3.8045064603603906
+}
