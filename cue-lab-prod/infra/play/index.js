@@ -15,11 +15,13 @@
 // - Only signed-in players connect: the Cognito ID token is verified here
 //   (RS256 signature, issuer, audience, expiry) before the connection opens,
 //   and the player's name comes from the verified token, never from the client.
-// - The function's IAM role can only touch its own table and connections.
+// - The function's IAM role can only touch its own table and connections, plus read the
+//   account list (no secrets) for the daily clean-up of deleted accounts.
 'use strict';
 const crypto = require('crypto');
 const { DynamoDBClient } = require('@aws-sdk/client-dynamodb');
-const { DynamoDBDocumentClient, GetCommand, PutCommand, UpdateCommand, DeleteCommand } = require('@aws-sdk/lib-dynamodb');
+const { DynamoDBDocumentClient, GetCommand, PutCommand, UpdateCommand, DeleteCommand, ScanCommand } = require('@aws-sdk/lib-dynamodb');
+const { CognitoIdentityProviderClient, ListUsersCommand } = require('@aws-sdk/client-cognito-identity-provider');
 const { ApiGatewayManagementApiClient, PostToConnectionCommand, DeleteConnectionCommand } = require('@aws-sdk/client-apigatewaymanagementapi');
 
 const db = DynamoDBDocumentClient.from(new DynamoDBClient({}));
@@ -335,7 +337,53 @@ async function decline(ctx, me, sub, code) {
   if (room.host) { await del('c#' + room.host).catch(() => {}); await send(ctx, room.host, { t: 'declined', name: cleanName((await friendsOf(room.hostSub)).friends?.[sub]?.name) }); }
 }
 
+// ---- Deleted accounts (Google Play: data goes with the account) ----
+// Players delete their account in the app straight with Cognito, so the server never hears of it.
+// Once a day (EventBridge rule cuelab-play-sweep) every record of an account that no longer exists is
+// removed: its tag, friends list, presence, search entry, and its place on other players' friend lists.
+async function sweepDeleted() {
+  const idp = new CognitoIdentityProviderClient({});
+  const live = new Set();
+  let token;
+  do {
+    const r = await idp.send(new ListUsersCommand({ UserPoolId: process.env.USER_POOL_ID, AttributesToGet: ['sub'], PaginationToken: token }));
+    for (const u of r.Users || []) { const a = (u.Attributes || []).find((x) => x.Name === 'sub'); if (a) live.add(a.Value); }
+    token = r.PaginationToken;
+  } while (token);
+  if (!live.size) return { swept: 0, note: 'no accounts listed: nothing removed' };   // never wipe on an empty answer
+  const items = [];
+  let start;
+  do {
+    const r = await db.send(new ScanCommand({ TableName: TABLE, ExclusiveStartKey: start, FilterExpression: 'begins_with(pk, :u) OR begins_with(pk, :f) OR begins_with(pk, :p) OR begins_with(pk, :n)',
+      ExpressionAttributeValues: { ':u': 'u#', ':f': 'fr#', ':p': 'p', ':n': 'n#' } }));
+    items.push(...(r.Items || []));
+    start = r.LastEvaluatedKey;
+  } while (start);
+  const gone = (s) => !!s && !live.has(s);
+  const jobs = [];
+  for (const it of items) {
+    const [kind, rest] = [it.pk.slice(0, it.pk.indexOf('#')), it.pk.slice(it.pk.indexOf('#') + 1)];
+    if (kind === 'u' && gone(it.sub)) jobs.push(() => del(it.pk));
+    else if ((kind === 'p' || kind === 'fr') && gone(rest)) jobs.push(() => del(it.pk));
+    else if (kind === 'pc' && gone(it.sub)) jobs.push(() => del(it.pk));
+    else if (kind === 'fr' || kind === 'n') {
+      const paths = [];
+      for (const part of kind === 'fr' ? ['friends', 'reqs'] : ['users']) for (const s of Object.keys(it[part] || {})) if (gone(s)) paths.push([part, s]);
+      if (!paths.length) continue;
+      if (kind === 'n' && paths.length === Object.keys(it.users || {}).length) { jobs.push(() => del(it.pk)); continue; }
+      const names = {};
+      const expr = paths.map(([part, s], i) => { names['#a' + i] = part; names['#b' + i] = s; return `#a${i}.#b${i}`; }).join(', ');
+      jobs.push(() => db.send(new UpdateCommand({ TableName: TABLE, Key: { pk: it.pk }, UpdateExpression: 'REMOVE ' + expr, ExpressionAttributeNames: names })).catch(() => {}));
+    }
+  }
+  for (let i = 0; i < jobs.length; i += 20) await Promise.all(jobs.slice(i, i + 20).map((j) => j()));
+  console.log('sweep: accounts', live.size, 'records checked', items.length, 'changes', jobs.length);
+  return { accounts: live.size, checked: items.length, swept: jobs.length };
+}
+
 exports.handler = async (event) => {
+  // The daily clean-up: only the scheduler sends this (API Gateway events always carry requestContext).
+  if (!event.requestContext && event.sweep === 'deleted-accounts') return sweepDeleted();
   if (event.type === 'REQUEST' && event.methodArn) return authorize(event);
   const ctx = event.requestContext, me = ctx.connectionId;
   // Browsers always send Origin: only the Android app and the Cue Lab website may
