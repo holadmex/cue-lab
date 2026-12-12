@@ -96,6 +96,7 @@ var tag_label: Label
 var power_win = null
 # COACH (coach.gd): rail button, plan card on the wooden rail, target marks on the power bar and spin ball.
 var coach_button: Button
+var coach_badge: Label   # app #coach data-credits: ×3 / PRO
 var coach_card: PanelContainer
 var coach_text: RichTextLabel
 var coach_alts: HBoxContainer
@@ -451,6 +452,14 @@ func _build_right_column() -> void:
 	coach_button = _rail_button("COACH", "coach")
 	coach_button.toggle_mode = true
 	coach_button.toggled.connect(func(on): coach_toggled.emit(on))
+	coach_badge = UI.label("", 17, Color("#1b1205"), true)
+	coach_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	coach_badge.position = Vector2(84, 4)
+	coach_badge.size = Vector2(46, 24)
+	var bsb := UI.slab(GOLD, 12, 0, GOLD)
+	coach_badge.add_theme_stylebox_override("normal", bsb)
+	coach_badge.visible = false
+	coach_button.add_child(coach_badge)
 	for b in [spin_button, guide_button, bank_button, tcp_button, react_button, coach_button]:   # COACH at the bottom (user 2026-12-11)
 		col.add_child(b)
 	_place_rail()
@@ -996,6 +1005,10 @@ func set_match_mode(on: bool) -> void:
 	pill_wrap.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN if on else Control.SIZE_EXPAND_FILL
 	_place_rail()
 	_layout_match()
+
+func set_coach_badge(t: String) -> void:
+	coach_badge.text = t
+	coach_badge.visible = t != ""
 
 ## Where COACH helps (Quick Play, Practice) it takes the place of BANK and TCP; those show only in friend games
 ## played without AI (decided 9 Dec 2026, coach build). Turning a hidden tool off first.

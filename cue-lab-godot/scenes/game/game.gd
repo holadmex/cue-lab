@@ -160,7 +160,7 @@ func _ready() -> void:
 	hud.use_contact_pressed.connect(_use_contact)
 	hud.emote_pressed.connect(_send_emote)
 	ai = preload("res://scenes/game/coach_ai.gd").new(self)
-	hud.coach_toggled.connect(func(on): ai.set_on(on))
+	hud.coach_toggled.connect(func(on): ai.press(on))
 	hud.coach_alt.connect(func(i): ai.pick_alt(i))
 	table = Node3D.new()
 	table.set_script(load("res://scenes/table/table3d.gd"))
@@ -197,6 +197,8 @@ func new_game(g: String, play_mode := "", level := "", breaker := "human") -> vo
 	Shop.begin_session("practice" if (play_mode if play_mode != "" else mode) == "practice" else ("watch" if watching else "match"))
 	if ai != null and ai.on:
 		ai.set_on(false)
+	if ai != null:
+		ai.new_match()   # COACH shots are per match / practice session
 	if clear_table:
 		g = "eight"
 	game = g

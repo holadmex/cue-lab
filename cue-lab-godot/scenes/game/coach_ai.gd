@@ -31,8 +31,9 @@ static func _today() -> String:
 	var d := Time.get_date_dict_from_system()
 	return "%d-%d-%d" % [d.year, d.month, d.day]
 
+## Pro (owns all of Pro) and the iPhone build (no purchases or ads there yet) have COACH without limit.
 static func unlimited() -> bool:
-	return App.LOCAL_BUILD or not Shop.enabled   # iPhone (no Pro or ads yet) and test builds: no limit (store builds: 3 free a day until ads / Pro are ported)
+	return Shop.has_all_pro()
 
 static func left_today() -> int:
 	if unlimited():
@@ -52,6 +53,59 @@ static func use_one() -> void:
 	c.set_value("daily", "d", _today())
 	c.set_value("daily", "used", used + 1)
 	c.save("user://coach.cfg")
+
+# ---------------------------------------------------------------- shots for this match (app coachCredits)
+## One rewarded ad = COACH for 3 shots in this match (or practice session); a free shot of the day adds 1. It can be
+## earned during the opponent's turn and COACH then starts by itself on your next turn. Each coached shot uses one.
+var credits := 0
+var armed := false
+
+func new_match() -> void:
+	credits = 0
+	armed = false
+	badge()
+
+func badge() -> void:
+	G.hud.set_coach_badge("PRO" if unlimited() and Shop.enabled else ("×%d" % credits if credits > 0 else ""))
+
+func can_start() -> bool:
+	return not G.playing and not G.thinking and (not G._duel() or (my_turn() and not G.match_state.get("breaking", false)))
+
+## The COACH button (app $('coach').onclick).
+func press(v: bool) -> void:
+	if not v:
+		armed = false
+		set_on(false)
+		return
+	G.hud.coach_button.set_pressed_no_signal(false)
+	badge()   # Pro may have been bought since the match began
+	if not allowed():
+		G.hud.toast("COACH helps in Quick Play and Practice.")
+		return
+	if G._duel() and G.match_state.get("breaking", false) and G._human_to_play() and not G.playing:
+		G.hud.toast("Break first — COACH helps from your next shot")
+		return
+	if unlimited() or credits > 0:
+		_go()
+		return
+	if left_today() > 0:
+		use_one()
+		credits += 1
+		badge()
+		_go()
+		G.hud.toast("Free COACH shot · %d free left today" % left_today())
+		return
+	Shop.rewarded_ad(func():
+		credits += 3
+		badge()
+		_go(), func(note: String): G.hud.toast(note if note != "" else "Free COACH shots used for today · watch an ad, or get Pro"))
+
+func _go() -> void:
+	if can_start():
+		set_on(true)
+	else:
+		armed = true
+		G.hud.toast("COACH starts on your next turn · %s" % ("Pro" if unlimited() else "%d shot%s left" % [credits, "" if credits == 1 else "s"]))
 
 # ---------------------------------------------------------------- when COACH may help
 func allowed() -> bool:
@@ -73,8 +127,7 @@ func set_on(v: bool) -> void:
 		G.hud.toast("COACH helps in Quick Play and Practice.")
 		G.hud.coach_button.set_pressed_no_signal(false)
 		return
-	if v and left_today() <= 0:
-		G.hud.toast("No free COACH shots left today · back tomorrow")
+	if v and not unlimited() and credits <= 0:
 		G.hud.coach_button.set_pressed_no_signal(false)
 		return
 	on = v
@@ -104,6 +157,10 @@ func _stop() -> void:
 ## visit when the turn passes (miss, foul) or the frame is over. Called every frame from game._process.
 func sync(now: float) -> void:
 	if not on:
+		# armed during the opponent's turn: starts by itself when the table is yours (app coachAutoStart)
+		if armed and allowed() and (unlimited() or credits > 0) and can_start() and G._human_to_play():
+			armed = false
+			set_on(true)
 		return
 	if not my_turn() or not allowed():
 		set_on(false)
@@ -183,14 +240,15 @@ func pick_alt(i: int) -> void:
 	show()
 	G._redraw_guide()
 
-## A shot was played with COACH's plan up: each coached shot uses one of the day's free ones.
+## A shot was played with COACH's plan up: it uses one of this match's COACH shots (Pro: none).
 func shot_taken() -> void:
 	G.hud.coach_marks([])
-	if on and plan != null and plan.has("aim"):
-		use_one()
-		if left_today() <= 0:
+	if on and plan != null and plan.has("aim") and not unlimited():
+		credits = maxi(0, credits - 1)
+		badge()
+		if credits <= 0:
 			set_on(false)
-			G.hud.toast("That was today's last free COACH shot")
+			G.hud.toast("That was your last COACH shot · tap COACH for more")
 
 ## Light refresh on every aim / spin / pull change: the ticks and the card's edge, not the whole card.
 func ticks() -> void:
