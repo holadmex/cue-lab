@@ -20,9 +20,10 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - name: Select Xcode 26
+      - name: Select Xcode (27 when the runner has it, else 26)
         run: |
-          APP=$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' | sort -V | tail -1)
+          # Apple ITMS-90725: from April 2027 uploads need the iOS 27 SDK (Xcode 27). Release versions only, no betas.
+          APP=$(find /Applications -maxdepth 1 \( -name 'Xcode_27*.app' -o -name 'Xcode_26*.app' \) ! -iname '*beta*' ! -iname '*rc*' | sort -V | tail -1)
           test -n "$APP"
           sudo xcode-select -s "$APP/Contents/Developer"
       - name: Install SCons
