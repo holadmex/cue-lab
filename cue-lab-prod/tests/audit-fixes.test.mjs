@@ -80,11 +80,15 @@ test('Android native hardening checks (MP4 streaming, Back bridge, Store debug-o
  assert.ok(main.includes('openFd(name)'), 'MainActivity should stream MP4 via AssetFileDescriptor');
  assert.ok(!main.includes('ByteArrayOutputStream'), 'MainActivity should not copy entire MP4 into ByteArrayOutputStream');
  assert.ok(main.includes('cueLabBack'), 'MainActivity should route Back through window.cueLabBack');
+ assert.ok(main.includes('setDecorFitsSystemWindows(false)'), 'MainActivity should enable explicit edge-to-edge on API 30+');
+ const v35Path=new URL('../android/res/values-v35/styles.xml',import.meta.url);
+ assert.ok(fs.existsSync(v35Path) && fs.readFileSync(v35Path,'utf8').includes('>always<'), 'API 35+ style should use non-deprecated always cutout mode');
  const storePath=new URL('../android/src/com/cuelab/practice/Store.java',import.meta.url);
  if(fs.existsSync(storePath)){
   const storeJava=fs.readFileSync(storePath,'utf8');
   assert.ok(storeJava.includes('if (BuildConfig.DEBUG)'), 'Store test device ID must be DEBUG-only');
   assert.ok(storeJava.includes('AtomicBoolean adShowing'), 'adShowing must be AtomicBoolean');
   assert.ok(storeJava.includes('attempt < 5'), 'acknowledgePurchase should retry on failure');
+  assert.ok(storeJava.includes('getOneTimePurchaseOfferDetailsList') && storeJava.includes('setOfferToken'), 'Store must support Play Billing 8 purchase options + offer tokens');
  }
 });

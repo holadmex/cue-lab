@@ -14,7 +14,7 @@ import {AVATAR_IDS,setAvatar,avatarSVG,validPhoto} from './avatars.mjs';
 import * as eco from './economy.mjs';
 import * as store from './store.mjs';
 import * as account from './auth.mjs';
-import {OnlineLink,cleanState,validCode,normaliseCode,cleanName as cleanOnlineName} from './online.mjs';
+import {OnlineLink,cleanState,validCode,normaliseCode,cleanTag,cleanName as cleanOnlineName} from './online.mjs';
 // Cue unlocks, trials and ad pacing (see economy.mjs). var: used during start-up.
 const cueSession=new CueSession();
 var wallet;try{wallet=eco.loadWallet(localStorage);}catch{wallet=eco.newWallet();}
@@ -65,7 +65,9 @@ let pullBase=null,pullSims=[],pullBusy=0,pullAgain=false,pullSimFailed=false,pul
 // Two background threads take turns (6 Dec 2026: on a quick pull the finish shown lagged several powers behind;
 // with reverse that is a different finish), and the newest answer always wins.
 const pullKey=()=>[gameType,angle,cue.x,cue.y,top,side,power].join('|'),pullAim=k=>k.split('|').slice(0,6).join('|');
-function pullWorker(){const idle=pullSims.find(w=>!w.busy);if(idle)return idle;if(pullSims.length>=2)return null;
+// Memory: the two aiming threads close after 45 s without a pull and start again on the next one.
+let pullUsedAt=0;setInterval(()=>{if(charging||!pullSims.length||performance.now()-pullUsedAt<45000)return;for(const w of pullSims.filter(x=>!x.busy)){w.terminate();pullSims.splice(pullSims.indexOf(w),1);}},15000);
+function pullWorker(){pullUsedAt=performance.now();const idle=pullSims.find(w=>!w.busy);if(idle)return idle;if(pullSims.length>=2)return null;
  const w=new Worker(new URL('./ai-worker.mjs',import.meta.url),{type:'module'});w.busy=false;
  w.onmessage=({data})=>{w.busy=false;pullBusy--;const r=data.result,seq=data.seq||0;
   if(r&&seq>pullShown&&charging&&!playing&&pullAim(r.key)===pullAim(pullKey())){pullShown=seq;prediction=r;prediction.aim=angle;prediction.simPower=+r.key.split('|')[6];draw();}
@@ -135,7 +137,7 @@ function shotMisses(id,r=prediction){if(!r||r.partial||r.aim!==angle||!r.startCu
  return 'Too soft to reach';}
 function aimHit(){if(!aimRef||aimRef.aim!==angle||aimRef.cueX!==cue.x||aimRef.cueY!==cue.y)return aimHitAt(cue,angle,active(),prediction);return aimHitAt(cue,angle,active(),aimRef);}
 // Render at the phone's real pixel density; the 1040×550 layout is logical.
-function renderQuality(){const b=canvas.getBoundingClientRect(),rot=matchMedia('(orientation:portrait)').matches,cw=rot?b.height:b.width,ch=rot?b.width:b.height,scale=Math.min(cw/1040,ch/550)||1;return clamp(Math.round(scale*(window.devicePixelRatio||1)*4)/4,1,3.5);}
+function renderQuality(){const b=canvas.getBoundingClientRect(),rot=matchMedia('(orientation:portrait)').matches,cw=rot?b.height:b.width,ch=rot?b.width:b.height,scale=Math.min(cw/1040,ch/550)||1;return clamp(Math.round(scale*(window.devicePixelRatio||1)*4)/4,1,2.5);} // ≤2.5×: sharper is invisible on a phone and costs ~2× memory per layer (11 Dec 2026)
 let tableCache=null;
 function tableLayer(q){const key=[q,cloth,gameType,W,H,S,OX,OY].join('|');if(tableCache?.key===key)return tableCache.canvas;const c=tableCache?.canvas||document.createElement('canvas');c.width=Math.round(1040*q);c.height=Math.round(550*q);const main=ctx;ctx=c.getContext('2d');ctx.setTransform(q,0,0,q,0,0);ctx.clearRect(0,0,1040,550);try{paintTable();}finally{ctx=main;}tableCache={key,canvas:c};return c;}
 let clothNoise=null;
@@ -507,9 +509,9 @@ function showFoulNotice(show){
  // Medium board (pool games): in the strip under the table, as wide as the table (user, 5 Dec 2026: 'at the bottom,
  // not at the top'). Full board: in the top bar, left of the shot clock.
  const tb=canvas.getBoundingClientRect(),below=innerHeight-tb.bottom-2;
- if(mediumBoard()&&below>=16){n.style.top=(tb.bottom+1)+'px';n.style.height=Math.min(38,below)+'px';n.style.left=tb.left+'px';n.style.width=tb.width+'px';n.classList.add('fn-low');}
+ if(mediumBoard()&&below>=16){n.style.top=(tb.bottom+1)+'px';n.style.height=Math.min(38,below)+'px';n.style.left=(tb.left+tb.width/2)+'px';n.style.width='max-content';n.style.maxWidth=tb.width+'px';n.style.transform='translateX(-50%)';n.classList.add('fn-low');}
  else{const clock=$('shotClock').getBoundingClientRect(),right=clock.width?clock.left-6:innerWidth/2-30;
-  n.style.top='';n.style.height='';n.style.left='6px';n.style.width=Math.max(160,right-6)+'px';n.classList.remove('fn-low');}
+  n.style.top='';n.style.height='';const room=Math.max(160,right-6);n.style.left=(6+room/2)+'px';n.style.width='max-content';n.style.maxWidth=room+'px';n.style.transform='translateX(-50%)';n.classList.remove('fn-low');}
  n.hidden=false;foulTimer=setTimeout(()=>{n.hidden=true;},5000);
 }
 function cancelPlanning(){job++;cancelPrePlan();if(planner)planner.terminate();planner=null;thinking=false;clearTimeout(cpuTimer);cancelAnimationFrame(cpuAimRaf);if(pullK!==1){pullK=1;if(!match?.online)remotePull=false;}}
@@ -1375,18 +1377,21 @@ let onlineSeq=0,lastRemote=-1,onlineQueue=[],onlinePending=null,onlineGame='eigh
 // the background while sharing the code, network change), the server keeps the
 // room and we reconnect and take our seat back.
 let codeTimer=0,onlineRoom=null,reconnectTimer=0,reconnectTries=0;
-const link=new OnlineLink({onPong:()=>gotPong(),onMessage:onOnline,onClose:()=>{if(onlineRoom){setOnlineStatus('Reconnecting…');if(match?.online&&!match.winner)toast('Connection lost. Reconnecting…');scheduleReconnect(1000);}else setOnlineStatus('Disconnected.');}});
+const link=new OnlineLink({onPong:()=>gotPong(),onMessage:onOnline,onClose:()=>{if(onlineRoom){setOnlineStatus('Reconnecting…');if(match?.online&&!match.winner)toast('Connection lost. Reconnecting…');scheduleReconnect(1000);}else{setOnlineStatus('');friendsLinkDown();}}});
 function scheduleReconnect(ms){clearTimeout(reconnectTimer);if(!onlineRoom)return;reconnectTimer=setTimeout(reconnectOnline,ms);}
-let reconnecting=false;
+let reconnecting=false,reconnectingAt=0;
+// One attempt can never block the others: sign-in gives up after 20 s (user, 10 Dec 2026), connecting after 10 s (user, 10 Dec 2026: it kept
+// saying Reconnecting… after the network was back — a sign-in request on the dead network never returned).
+const within=(p,ms)=>Promise.race([p,new Promise((_,j)=>setTimeout(()=>j(Error('timeout')),ms))]);
 async function reconnectOnline(){
- clearTimeout(reconnectTimer);if(!onlineRoom||link.connected||reconnecting)return;reconnecting=true;
- try{await link.open(await account.idToken());reconnectTries=0;pingAt=0;link.send({a:'resume',code:onlineRoom.code});}
+ clearTimeout(reconnectTimer);if(reconnecting&&performance.now()-reconnectingAt>45000)reconnecting=false;if(!onlineRoom||link.connected||reconnecting)return;reconnecting=true;reconnectingAt=performance.now();
+ try{await link.open(await within(account.idToken(),20000));reconnectTries=0;pingAt=0;link.send({a:'resume',code:onlineRoom.code});sendHello();}
  catch{reconnectTries++;if(reconnectTries>40){reconnecting=false;onlineLost('Could not reconnect. The online game has ended.');return;}scheduleReconnect(Math.min(15000,1500*reconnectTries));}
  finally{reconnecting=false;}
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&onlineRoom&&!link.connected)reconnectOnline();});
 addEventListener('online',()=>{if(onlineRoom&&!link.connected)reconnectOnline();});
-function onlineLost(msg,winner=null){if(rematch){rematch=null;clearTimeout(rematchTimer);if($('matchResult').open)$('resultLine').textContent=msg;}forgetOnline();rejoining=false;const r=onlineRoom;onlineRoom=null;clearTimeout(reconnectTimer);link.close(true);$('onlineInvite').hidden=true;if(match?.online&&!match.winner){cancelAnimationFrame(raf);playing=false;display=null;if(winner){match.winner=winner;match.message=msg;showResult(gameNames[match.game]);}else{match=null;stopClock();setLocked(false);showMenu();menuPage('Friends');setOnlineStatus(msg);}}else if(r)setOnlineStatus(msg);}
+function onlineLost(msg,winner=null){if(rematch){rematch=null;clearTimeout(rematchTimer);if($('matchResult').open)$('resultLine').textContent=msg;}forgetOnline();rejoining=false;const r=onlineRoom;onlineRoom=null;clearTimeout(reconnectTimer);if(!presenceWanted()||!link.connected)link.close(true);if(match?.online&&!match.winner){cancelAnimationFrame(raf);playing=false;display=null;if(winner){match.winner=winner;match.message=msg;showResult(gameNames[match.game]);}else{match=null;stopClock();setLocked(false);showMenu();menuPage('Friends');setOnlineStatus(msg);}}else if(r)setOnlineStatus(msg);}
 function onlineSend(d){onlineSeq++;link.send({a:'move',d:{n:onlineSeq,...d}});saveOnline();}
 // The current online game survives an app restart: reopening rejoins it.
 const ONLINE_KEY='cue-lab-online';
@@ -1400,12 +1405,14 @@ function startRematch(){const r=rematch;rematch=null;clearTimeout(rematchTimer);
  startMatch('medium',r.game,false,null,{role:r.role,opponent:r.opponent,frame:r.frame});const mine=match.turn==='human';toast(mine?'New frame · your break':`New frame · ${r.opponent} breaks`);saveOnline();}
 function finishOnline(){forgetOnline();onlineRoom=null;clearTimeout(reconnectTimer);clearTimeout(codeTimer);const ws=link.ws;setTimeout(()=>{if(!onlineRoom&&!onlineHosting&&link.ws===ws)endOnline();},4000);}
 function resetOnlineGame(){lastContact=performance.now();remotePull=false;stateV=0;peerBack();onlineSeq=0;lastRemote=-1;onlineQueue=[];onlinePending=null;awaitingState=false;awaitingResync=false;localRemoteVerdict=null;clearTimeout(stateTimer);clearTimeout(resyncTimer);lastAim='';pingAt=0;theirRttAt=0;}
-function endOnline(){if(match?.online&&!match.winner&&!match.recorded&&match.opponentName)recordFriend(match.opponentName,'online',false);forgetOnline();resetOnlineGame();onlinePeerChar=null;onlineFaceOffWait=null;onlineRoom=null;clearTimeout(reconnectTimer);clearTimeout(codeTimer);clearTimeout(rematchTimer);rematch=null;if(link.connected)link.send({a:'leave'});link.close(true);onlineQueue=[];onlinePending=null;onlineHosting=null;$('onlineInvite').hidden=true;}
-function setOnlineStatus(t){$('onlineStatus').textContent=t;}
-const ONLINE_ERRORS={not_found:'No open game with that code. Check it with your friend.',bad_code:'Codes are 8 letters and numbers.',busy:'Server busy, please try again.',server:'Something went wrong. Please try again.',no_opponent:'Your friend has not joined yet.',expired:'That code has expired. Ask your friend to generate a new one.'};
+function endOnline(){if(match?.online&&!match.winner&&!match.recorded&&match.opponentName)recordFriend(match.opponentName,'online',false);forgetOnline();resetOnlineGame();onlinePeerChar=null;onlineFaceOffWait=null;onlineRoom=null;clearTimeout(reconnectTimer);clearTimeout(codeTimer);clearTimeout(rematchTimer);rematch=null;if(link.connected)link.send({a:'leave'});if(!presenceWanted())link.close(true);onlineQueue=[];onlinePending=null;onlineHosting=null;}
+function setOnlineStatus(t){friendsNote(t);} // online messages show under the friends list (the code box is gone)
+const ONLINE_ERRORS={no_player:'No player with that tag. Check it with your friend.',self:'That’s your own tag.',already:'You’re already friends.',full:'Your friends list is full (100).',not_friend:'You can only challenge friends.',friend_off:'Your friend is offline now.',friend_busy:'Your friend is in a game right now.',no_tag:'Your account is still being set up. Try again in a moment.',not_found:'No open game with that code. Check it with your friend.',bad_code:'Codes are 8 letters and numbers.',busy:'Server busy, please try again.',server:'Something went wrong. Please try again.',no_opponent:'Your friend has not joined yet.',expired:'That code has expired. Ask your friend to generate a new one.'};
 function onOnline(m){
- if(m.t==='created'){onlineHosting={code:m.code,game:m.game};clearTimeout(codeTimer);codeTimer=setTimeout(()=>{if(onlineHosting?.code===m.code){endOnline();setOnlineStatus('Your code expired after 10 minutes. Generate a new code.');}},10*60*1000);onlineRoom={code:m.code,role:'host'};$('onlineCode').textContent=m.code.slice(0,4)+' '+m.code.slice(4);$('onlineInvite').hidden=false;setOnlineStatus('Waiting for your friend to join…');saveOnline();return;}
- if(m.t==='opponent'&&onlineHosting){const g=onlineHosting.game;onlineHosting=null;onlinePeerChar=null;resetOnlineGame();$('onlineInvite').hidden=true;hideMenu();startMatch('medium',g,false,null,{role:'host',opponent:m.name});toast(`${m.name} joined. Your break.`);saveOnline();return;}
+ if(onFriendsMessage(m))return;
+ if(m.t==='created'&&m.invite){onlineHosting={code:m.code,game:m.game,invite:challengeTo};onlineRoom={code:m.code,role:'host'};clearTimeout(codeTimer);codeTimer=setTimeout(()=>{if(onlineHosting?.code===m.code){const who=onlineHosting.invite?.name||'Your friend';endOnline();friendsNote(`${who} didn’t answer.`);}},50*1000);friendsNote(`Challenge sent to ${challengeTo?.name||'your friend'} · waiting for an answer…`);saveOnline();return;}
+ if(m.t==='created'){onlineHosting={code:m.code,game:m.game};clearTimeout(codeTimer);codeTimer=setTimeout(()=>{if(onlineHosting?.code===m.code){endOnline();setOnlineStatus('Your code expired after 10 minutes. Generate a new code.');}},10*60*1000);onlineRoom={code:m.code,role:'host'};setOnlineStatus('Waiting for your friend to join…');saveOnline();return;}
+ if(m.t==='opponent'&&onlineHosting){const g=onlineHosting.game;onlineHosting=null;onlinePeerChar=null;resetOnlineGame();hideMenu();startMatch('medium',g,false,null,{role:'host',opponent:m.name});toast(`${m.name} joined. Your break.`);saveOnline();return;}
  if(m.t==='joined'){onlineRoom={code:m.code,role:'guest'};onlinePeerChar=null;resetOnlineGame();hideMenu();startMatch('medium',m.game,false,null,{role:'guest',opponent:m.opponent});toast(`Joined ${m.opponent}'s game. ${m.opponent} breaks.`);saveOnline();return;}
  if(m.t==='move'&&m.d.kind==='choice'&&/^char:[a-z]+$/.test(m.d.call||'')){const ch=m.d.call.slice(5);if(FO_CHARS.includes(ch)){const had=!!onlinePeerChar;onlinePeerChar=ch;if(match?.online)setFaceOffAvatar($('cpuAvatar'),{avatar:'p4'},ch);if(!had&&link.connected&&playerCharacter())onlineSend({kind:'choice',call:'char:'+playerCharacter()});if(onlineFaceOffWait){const go=onlineFaceOffWait;onlineFaceOffWait=null;go();}}return;}
  if(m.t==='move'&&m.d.kind==='choice'&&/^emo:[0-7]$/.test(m.d.call||'')){const now=Date.now();if(now-remoteEmoteAt<1000)return;remoteEmoteAt=now;showEmote(+m.d.call.slice(4),match?.opponentName||'Friend');return;}
@@ -1416,7 +1423,7 @@ function onOnline(m){
   theirRttAt=performance.now();if(m.here)peerBack();else startForfeit();
   if(rejoining){rejoining=false;const saved=(()=>{try{return JSON.parse(localStorage.getItem(ONLINE_KEY)||'null');}catch{return null;}})();
    if(m.opponent){resetOnlineGame();onlineSeq=saved?.seq||0;lastRemote=saved?.last??-1;hideMenu();startMatch('medium',m.game,false,null,{role:m.role,opponent:m.opponent,frame:Number.isInteger(saved?.frame)&&saved.frame>=0?saved.frame:0,resumed:true});markResync();toast(`Back in your game with ${m.opponent}.`);saveOnline();return;}
-   onlineHosting={code:m.code,game:m.game};$('onlineCode').textContent=m.code.slice(0,4)+' '+m.code.slice(4);$('onlineInvite').hidden=false;menuPage('Friends');setOnlineStatus('Waiting for your friend to join…');return;}
+   onlineHosting={code:m.code,game:m.game};menuPage('Friends');setOnlineStatus('Waiting for your friend to join…');return;}
   if(match?.online&&!match.winner){markResync();toast(m.here?'Reconnected.':`Reconnected · waiting for ${match.opponentName}`);if(m.here)resyncPeer();return;}
   if(onlineHosting){if(m.opponent)onOnline({t:'opponent',name:m.opponent});else setOnlineStatus('Waiting for your friend to join…');return;}
   return;
@@ -1424,7 +1431,7 @@ function onOnline(m){
  if(m.t==='away'){setNet('cpu','off');if(match?.online&&!match.winner){toast(`${match.opponentName} is offline`);startForfeit();}return;}
  if(m.t==='back'){setNet('cpu','good');peerBack();theirRttAt=performance.now();if(match?.online&&!match.winner){markResync();toast(`${match.opponentName} is back.`);resyncPeer();}return;}
  if(m.t==='error'&&m.e==='gone'){const was=rejoining||match?.online;const name=match?.opponentName||(()=>{try{return JSON.parse(localStorage.getItem(ONLINE_KEY)||'null')?.opponent;}catch{return null;}})()||'your opponent';onlineLost(was?'The game code expired. The match result could not be confirmed.':'That game has ended. Generate a new code.');return;}
- if(m.t==='error')setOnlineStatus(ONLINE_ERRORS[m.e]||'Could not do that. Please try again.');
+ if(m.t==='error'){const t=ONLINE_ERRORS[m.e]||'Could not do that. Please try again.';if(FRIEND_ERRORS.has(m.e)){if(onlineHosting?.invite&&!onlineHosting.code)onlineHosting=null;friendsNote(t);}else setOnlineStatus(t);}
 }
 function legalRemoteCue(c){
  const p={x:Math.max(R,Math.min(W-R,c.x)),y:Math.max(R,Math.min(H-R,c.y))};
@@ -1460,8 +1467,8 @@ let pingAt=0,myRtt=0,theirRttAt=0,netLevel={human:'',cpu:''};
 const NET_TEXT={weak:'slow',bad:'poor',off:'lost'};
 function levelFor(ms){return ms<300?'good':ms<900?'weak':'bad';}
 // Away (app closed or no signal): after 30 s the player loses their turn, after
-// 1 minute the game. goneAt: when the opponent went quiet (0 = here).
-const TURN_AWAY=30000,GAME_AWAY=60000;let goneAt=0,offlineSince=0;
+// 90 s the game (user, 10 Dec 2026: the one still here wins, "player left"). goneAt: when the opponent went quiet (0 = here).
+const TURN_AWAY=30000,GAME_AWAY=90000;let goneAt=0,offlineSince=0;
 function startForfeit(from=performance.now()){if(goneAt||!match?.online||match.winner)return;goneAt=from;}
 function peerBack(){goneAt=0;}
 function awardForfeit(){cancelAnimationFrame(raf);playing=false;display=null;awaitingState=false;match.winner='human';match.message=`${match.opponentName} left the game`;stateV++;showResult(gameNames[match.game]);}
@@ -1471,7 +1478,7 @@ setInterval(()=>{const o=$('reconnectOverlay');if(!match?.online||match.winner){
  const meDown=!link.connected||netLevel.human==='off';
  if(meDown){if(!offlineSince)offlineSince=lastContact&&performance.now()-lastContact<20000?lastContact:performance.now(); // count from our last contact, as the opponent does
  const el=performance.now()-offlineSince,turnLeft=Math.ceil((TURN_AWAY-el)/1000),gameLeft=Math.max(0,Math.ceil((GAME_AWAY-el)/1000));
-  o.classList.remove('peer');$('rcTitle').textContent='Reconnecting…';$('rcText').textContent=turnLeft>0?`Your connection dropped. Your game is saved · reconnect within ${turnLeft} s or you lose your turn.`:gameLeft?`You lost your turn · reconnect within ${gameLeft} s or you lose the game.`:'Still trying to reconnect…';o.hidden=false;return;}
+  o.classList.remove('peer');$('rcTitle').textContent='Reconnecting…';$('rcText').textContent=turnLeft>0?`Connection lost · getting you back in. Your game is saved and your turn is held for ${turnLeft} s.`:gameLeft?`Still getting you back in · your turn has passed, the game is held for ${gameLeft} s.`:'Still trying to get you back in…';o.hidden=false;return;}
  offlineSince=0;
  if(!goneAt&&theirRttAt&&performance.now()-theirRttAt>15000){setNet('cpu','off');startForfeit(theirRttAt);}
  if(goneAt){const el=performance.now()-goneAt;
@@ -1545,22 +1552,7 @@ $('power').value=power;$('powerOut').value=Math.round(power)+'%';
 for(const b of document.querySelectorAll('#onlineGame button'))b.onclick=()=>{onlineGame=b.dataset.og;document.querySelectorAll('#onlineGame button').forEach(x=>x.classList.toggle('on',x===b));};
 async function onlineConnect(){if(link.connected)return true;if(!validUsername(profile.name||'')){setOnlineStatus('Create a username first, then try again.');openProfile(true);return false;}setOnlineStatus('Connecting…');try{if(!await syncAccount())throw 0;await link.open(await account.idToken());return true;}catch{setOnlineStatus(validUsername(profile.name||'')?'Could not reach the Cue Lab server. Check your internet connection.':'Create a username first, then try again.');return false;}}
 const myOnlineName=()=>cleanOnlineName(profile.name&&profile.name!=='You'?profile.name:'Player');
-$('onlineCreate').onclick=async()=>{if(!await onlineConnect())return;link.send({a:'create',game:onlineGame,name:myOnlineName()});setOnlineStatus('Generating your code…');};
-$('onlineJoin').onclick=async()=>{const code=normaliseCode($('joinCode').value);if(!validCode(code)){setOnlineStatus(ONLINE_ERRORS.bad_code);return;}if(!await onlineConnect())return;link.send({a:'join',code,name:myOnlineName()});setOnlineStatus('Joining…');};
-$('joinCode').oninput=()=>{const c=normaliseCode($('joinCode').value);$('joinCode').value=c.length>4?c.slice(0,4)+' '+c.slice(4):c;};
-$('onlineCancel').onclick=()=>{endOnline();setOnlineStatus('Game cancelled.');};
-$('onlineCopy').onclick=async()=>{const c=$('onlineCode').textContent.replace(' ','');if(!validCode(c))return;let ok=false;
- if(typeof window.CueLabNative?.copyCode==='function')ok=!!window.CueLabNative.copyCode(c);
- else try{await navigator.clipboard.writeText(c);ok=true;}catch{}
- if(!ok){const r=document.createRange();r.selectNodeContents($('onlineCode'));getSelection().removeAllRanges();getSelection().addRange(r);ok=document.execCommand?.('copy');}
- setOnlineStatus(ok?'Code copied. Paste it to your friend.':'Press and hold the code to copy it.');};
-$('onlineCode').onclick=()=>$('onlineCopy').click();
-$('onlineShare').onclick=()=>{const c=$('onlineCode').textContent.replace(' ','');if(!validCode(c))return;const text=`Play pool with me on Cue Lab! Open Play with Friend and join with code: ${c.slice(0,4)} ${c.slice(4)}`;if(typeof window.CueLabNative?.share==='function')window.CueLabNative.share(text);else if(navigator.share)navigator.share({text}).catch(()=>{});else{navigator.clipboard?.writeText(text);setOnlineStatus('Code copied. Send it to your friend.');}};
-// Invite links open the app with a code (validated again on the Android side).
-window.cueLabJoin=c=>{const code=normaliseCode(c);if(!validCode(code))return;showMenu();menuPage('Friends');$('joinCode').value=code.slice(0,4)+' '+code.slice(4);setOnlineStatus('Tap Join to play your friend.');};
-// Web version: /play/#join=CODE opens the join screen (code validated first),
-// and the Fullscreen button hides where the browser has no fullscreen (iPhone).
-{const m=/^#join=([A-Za-z0-9]{8})$/.exec(location.hash);if(m){history.replaceState(null,'',location.pathname);setTimeout(()=>window.cueLabJoin(m[1]),300);}}
+// 10 Dec 2026: codes are gone from the app (friends online instead); the server still serves codes to older versions.
 if(!document.fullscreenEnabled)$('fullscreen').hidden=true;
 
 // No internet: only Practice works (8-ball, 9-ball and clear table; snooker
@@ -1657,3 +1649,79 @@ window.cueLabBack=()=>{
  if(duel()&&!match.winner){$('leaveGame').click();return true;}
  showMenu();return true;
 };
+
+// ---------------------------------------------------------------------------
+// Friends online (user, 10 Dec 2026: "see users who currently have the app open and connect and play").
+// Friends add each other once with their friend tag; after that the list shows who has the app open and a
+// Challenge button. The friend gets Accept / Decline; Accept joins the game straight away (no code to send).
+// Only accepted friends can see you: there is no public list of players.
+let friendFilter='on',friendsState={me:null,list:[],reqs:[],ready:false},challengeTo=null,lastOn='',presenceTries=0,presenceNext=0,presenceOpening=false,incoming=null,incomingTimer=0;
+const FRIEND_ERRORS=new Set(['no_player','self','already','full','not_friend','friend_off','friend_busy','no_tag']);
+function presenceWanted(){try{return validUsername(profile.name||'')&&account.hasAccount()&&!localStorage.getItem('cue-lab-account-deleted');}catch{return false;}}
+// Busy = in a match against anyone (a challenge would end it); practice and the menus count as free.
+const myOn=()=>duel()&&!match.winner&&!match.watch?'game':'menu';
+function sendHello(){if(!link.connected||!presenceWanted())return;lastOn=myOn();link.send({a:'hello',on:lastOn});}
+async function presenceUp(){
+ if(presenceOpening||onlineRoom||document.hidden||!presenceWanted()||navigator.onLine===false)return;
+ if(link.connected){if(!friendsState.ready)sendHello();return;}
+ presenceOpening=true;
+ try{if(!await syncAccount(true))throw 0;if(link.connected||onlineRoom)return;await link.open(await account.idToken());presenceTries=0;sendHello();}
+ catch{presenceTries++;presenceNext=Date.now()+Math.min(60000,3000*2**Math.min(5,presenceTries));}
+ finally{presenceOpening=false;}}
+function friendsLinkDown(){friendsState.ready=false;for(const f of friendsState.list)f.on=null;renderFriends();presenceNext=Date.now()+3000;}
+setInterval(()=>{if(!$('mmPageFriends').hidden||$('friendsDialog').open)renderFriends();if(!link.connected){if(!onlineRoom&&Date.now()>=presenceNext)presenceUp();return;}if(friendsState.ready&&myOn()!==lastOn){lastOn=myOn();link.send({a:'status',on:lastOn});}},2500);
+// The app in the background is not "online": close the friends connection (an online game keeps its own).
+document.addEventListener('visibilitychange',()=>{if(document.hidden){if(!onlineRoom&&!onlineHosting&&link.connected){link.close(true);friendsLinkDown();}}else presenceUp();});
+addEventListener('online',()=>{presenceNext=0;presenceUp();});
+function friendsNote(t){const el=$('friendStatus');if(el)el.textContent=t;}
+const ON_WORDS={menu:'Online',game:'In a game'};
+function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;}
+function renderFriends(){
+ const tagEl=$('myTag');if(!tagEl)return;
+ // Redraw only when something changed (a redraw every few seconds would reset scrolling and the two-tap Remove).
+ const key=JSON.stringify([friendsState,friendFilter,busyOnline(),onlineGame,link.connected,presenceWanted()]);if(key===renderFriends.k)return;renderFriends.k=key;tagEl.textContent=friendsState.me?.tag||(presenceWanted()?'connecting…':'create a username first');$('frGame').textContent=`Challenge to: ${gameNames[onlineGame]} · change the game on the Play with Friend page`;
+ const rq=$('friendReqs');rq.replaceChildren(...friendsState.reqs.map(r=>{const row=el('div','fr-row fr-req');row.append(el('span','fr-name',r.name),el('small','fr-tag',r.tag));
+  const yes=el('button','fr-yes','Accept'),no=el('button','fr-no','Decline');yes.onclick=()=>{link.send({a:'answerFriend',tag:r.tag,yes:true});friendsNote(`You and ${r.name} are friends now.`);};no.onclick=()=>link.send({a:'answerFriend',tag:r.tag,yes:false});row.append(yes,no);return row;}));
+ const order={menu:0,game:1,null:2},all=[...friendsState.list].sort((a,b)=>order[a.on]-order[b.on]||a.name.localeCompare(b.name)),onl=all.filter(f=>f.on);
+ // Online / All friends (user: with many friends, a quick way to see who is on); the list scrolls.
+ const fb=$('frFilter').querySelectorAll('button');fb[0].textContent=`Online (${onl.length})`;fb[1].textContent=`All friends (${all.length})`;fb.forEach(b=>b.classList.toggle('on',b.dataset.ff===friendFilter));
+ const list=friendFilter==='on'?onl:all,box=$('friendList');
+ if(!list.length){box.replaceChildren(el('small','fr-empty',!friendsState.ready?(link.connected?'Loading…':'Offline · friends show when you’re connected.'):all.length?'None of your friends is online right now · tap All friends.':'No friends yet. Send your tag to a friend, or add theirs below.'));}
+ else box.replaceChildren(...list.map(f=>{const row=el('div','fr-row');row.append(el('i','fr-dot '+(f.on||'off')));const nm=el('span','fr-name',f.name);nm.append(el('small','fr-tag',ON_WORDS[f.on]||'Offline'));row.append(nm);
+  const play=el('button','fr-play','Challenge');play.disabled=f.on!=='menu'||busyOnline();play.onclick=()=>{$('friendsDialog').close();challengeFriend(f);};
+  const del=el('button','fr-x','×');del.setAttribute('aria-label','Remove '+f.name);del.onclick=()=>{if(del.dataset.sure){link.send({a:'removeFriend',tag:f.tag});return;}del.dataset.sure='1';del.textContent='Remove?';setTimeout(()=>{delete del.dataset.sure;del.textContent='×';},3000);};
+  row.append(play,del);return row;}));
+ const n=friendsState.list.filter(f=>f.on==='menu').length,badge=$('mmFriends')?.querySelector('.fr-online');if(badge){badge.textContent=n?`${n} online`:'';badge.hidden=!n;}
+ $('friendsOpen').textContent=`👥 Friends · ${onl.length} online`+(all.length>onl.length?` / ${all.length}`:'');}
+const busyOnline=()=>!!onlineHosting||(!!onlineRoom&&!!match?.online&&!match.winner);
+async function challengeFriend(f){if(busyOnline())return;if(onlineRoom)endOnline(); // the last game is over: leave its room first
+ if(!await onlineConnect())return;challengeTo={tag:f.tag,name:f.name};onlineHosting={invite:challengeTo};link.send({a:'invite',tag:f.tag,game:onlineGame});friendsNote(`Challenging ${f.name} to ${gameNames[onlineGame]}…`);renderFriends();}
+function onFriendsMessage(m){
+ if(m.t==='me'){friendsState.me={tag:m.tag,name:m.name};renderFriends();return true;}
+ if(m.t==='friends'){friendsState={...friendsState,list:m.list,reqs:m.reqs,ready:true};renderFriends();return true;}
+ if(m.t==='presence'){const f=friendsState.list.find(x=>x.tag===m.tag);if(f){const was=f.on;f.on=m.on;f.name=m.name;if(!was&&m.on==='menu'&&!duel())toast(`${m.name} is online`);renderFriends();}return true;}
+ if(m.t==='friendReq'){if(!friendsState.reqs.some(r=>r.tag===m.tag))friendsState.reqs.push({tag:m.tag,name:m.name});renderFriends();if(!duel())toast(`${m.name} wants to be friends · see Play with Friend`);return true;}
+ if(m.t==='friendSent'){friendsNote(`Friend request sent to ${m.name}. They’ll show here when they accept.`);$('addTag').value='';return true;}
+ if(m.t==='declined'){if(onlineHosting?.invite){clearTimeout(codeTimer);onlineHosting=null;onlineRoom=null;forgetOnline();}friendsNote(`${m.name} declined.`);toast(`${m.name} declined`);renderFriends();return true;}
+ if(m.t==='invited'){showChallenge(m);return true;}
+ return false;}
+// Incoming challenge: Accept / Decline, answered within the time the server keeps the game open.
+function showChallenge(m){
+ if(busyOnline()||(duel()&&!match.winner)){link.send({a:'decline',code:m.code});return;}
+ if(onlineRoom)endOnline();
+ incoming=m;const d=$('challengeDialog');$('chText').textContent=`${m.name} challenges you to ${gameNames[m.game]||'a game'}.`;
+ let left=Math.max(5,Math.round(m.expires||45)-3);const tick=()=>{$('chLeft').textContent=`${left} s to answer`;if(left--<=0)answerChallenge(false,true);};clearInterval(incomingTimer);tick();incomingTimer=setInterval(tick,1000);
+ if(!d.open)d.showModal();}
+function answerChallenge(yes,timedOut=false){const m=incoming;incoming=null;clearInterval(incomingTimer);const d=$('challengeDialog');if(d.open)d.close();if(!m)return;
+ if(yes){if(!link.connected){toast('Connection lost · could not join');return;}link.send({a:'join',code:m.code,name:myOnlineName()});toast(`Joining ${m.name}…`);}
+ else{link.send({a:'decline',code:m.code});if(timedOut)toast(`Missed a challenge from ${m.name}`);}}
+$('chYes').onclick=()=>answerChallenge(true);$('chNo').onclick=()=>answerChallenge(false);$('challengeDialog').addEventListener('cancel',e=>{e.preventDefault();answerChallenge(false);});
+$('addFriendBtn').onclick=async()=>{const t=cleanTag($('addTag').value);if(!t){friendsNote('Tag IDs look like name-abc (the name, a dash and 3 characters).');return;}if(!await onlineConnect())return;if(!friendsState.ready)sendHello();link.send({a:'addFriend',tag:t});friendsNote('Sending…');};
+$('addTag').onkeydown=e=>{if(e.key==='Enter')$('addFriendBtn').click();};
+$('copyTag').onclick=async()=>{const t=friendsState.me?.tag;if(!t)return;const text=`Add me on Cue Lab! My tag ID: ${t}`;if(typeof window.CueLabNative?.share==='function'){window.CueLabNative.share(text);return;}if(navigator.share){navigator.share({text}).catch(()=>{});return;}try{await navigator.clipboard.writeText(t);friendsNote('Your tag is copied.');}catch{friendsNote('Press and hold your tag to copy it.');}};
+$('friendsOpen').onclick=()=>{renderFriends();$('friendsDialog').showModal();$('friendList').scrollTop=0;};$('friendsClose').onclick=()=>$('friendsDialog').close();
+for(const b of document.querySelectorAll('#frFilter button'))b.onclick=()=>{friendFilter=b.dataset.ff;renderFriends();$('friendList').scrollTop=0;};
+$('copyTagOnly').onclick=async()=>{const t=friendsState.me?.tag;if(!t)return;let ok=false;try{await navigator.clipboard.writeText(t);ok=true;}catch{}
+ if(!ok){const r=document.createRange();r.selectNodeContents($('myTag'));getSelection().removeAllRanges();getSelection().addRange(r);try{ok=document.execCommand('copy');}catch{}getSelection().removeAllRanges();}
+ friendsNote(ok?`Copied: ${t}`:'Press and hold your tag ID to copy it.');};
+renderFriends();setTimeout(presenceUp,2500);

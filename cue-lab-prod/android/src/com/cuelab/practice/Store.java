@@ -101,6 +101,13 @@ final class Store implements PurchasesUpdatedListener {
 
     boolean billingReady() { return billingReady; }
 
+    private static ProductDetails.OneTimePurchaseOfferDetails firstOffer(ProductDetails d) {
+        if (d == null) return null;
+        List<ProductDetails.OneTimePurchaseOfferDetails> list = d.getOneTimePurchaseOfferDetailsList();
+        if (list != null && !list.isEmpty()) return list.get(0);
+        return d.getOneTimePurchaseOfferDetails();
+    }
+
     void queryProducts() {
         if (!billingReady) return;
         List<QueryProductDetailsParams.Product> list = new ArrayList<>();
@@ -113,7 +120,7 @@ final class Store implements PurchasesUpdatedListener {
                     for (ProductDetails d : found.getProductDetailsList()) {
                         if (!PRODUCTS.contains(d.getProductId())) continue;
                         details.put(d.getProductId(), d);
-                        ProductDetails.OneTimePurchaseOfferDetails offer = d.getOneTimePurchaseOfferDetails();
+                        ProductDetails.OneTimePurchaseOfferDetails offer = firstOffer(d);
                         if (offer != null) prices.put(d.getProductId(), new JSONObject().put("price", offer.getFormattedPrice()));
                     }
                 }
@@ -130,7 +137,10 @@ final class Store implements PurchasesUpdatedListener {
             synchronized (details) { d = details.get(id); }
             if (!billingReady || d == null) { purchaseResult(id, "error", billingReady ? "This item is not available yet" : "Google Play is not available"); if (billingReady) queryProducts(); return; }
             List<BillingFlowParams.ProductDetailsParams> items = new ArrayList<>();
-            items.add(BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(d).build());
+            BillingFlowParams.ProductDetailsParams.Builder item = BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(d);
+            ProductDetails.OneTimePurchaseOfferDetails offer = firstOffer(d);
+            if (offer != null && offer.getOfferToken() != null && !offer.getOfferToken().isEmpty()) item.setOfferToken(offer.getOfferToken());
+            items.add(item.build());
             BillingResult r = billing.launchBillingFlow(activity, BillingFlowParams.newBuilder().setProductDetailsParamsList(items).build());
             if (r.getResponseCode() == BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED) { purchaseResult(id, "owned", ""); restore(); }
             else if (r.getResponseCode() != BillingClient.BillingResponseCode.OK) purchaseResult(id, "error", "Google Play error " + r.getResponseCode());

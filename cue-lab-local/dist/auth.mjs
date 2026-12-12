@@ -18,7 +18,7 @@ export const hiddenUsername=name=>name.trim().replace(/\s+/g,'_').slice(0,16)+'-
 export const devicePassword=()=>'aA9!'+pick(PW,36);
 
 async function cognito(target,body){
- const res=await fetch(ENDPOINT,{method:'POST',headers:{'Content-Type':'application/x-amz-json-1.1','X-Amz-Target':'AWSCognitoIdentityProviderService.'+target},body:JSON.stringify(body)});
+ const res=await fetch(ENDPOINT,{signal:AbortSignal.timeout(20000),method:'POST',headers:{'Content-Type':'application/x-amz-json-1.1','X-Amz-Target':'AWSCognitoIdentityProviderService.'+target},body:JSON.stringify(body)});
  const data=await res.json().catch(()=>({}));
  if(!res.ok){const e=new Error(data.message||target+' failed');e.code=String(data.__type||'').split('#').pop();throw e;}
  return data;

@@ -267,6 +267,7 @@ public final class MainActivity extends Activity {
     }
     private void hideBars() {
         if (android.os.Build.VERSION.SDK_INT >= 30) {
+            getWindow().setDecorFitsSystemWindows(false);
             WindowInsetsController controls = getWindow().getInsetsController();
             if (controls != null) {
                 controls.hide(WindowInsets.Type.systemBars());

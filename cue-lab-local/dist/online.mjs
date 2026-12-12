@@ -11,6 +11,11 @@ const num=(v,lo,hi)=>typeof v==='number'&&Number.isFinite(v)&&v>=lo&&v<=hi;
 export const validCode=c=>typeof c==='string'&&CODE.test(c);
 export const normaliseCode=c=>String(c??'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,8);
 export const cleanName=n=>String(n??'').replace(/[^\p{L}\p{N} ._-]/gu,'').trim().slice(0,16)||'Player';
+// Friend tag: the account's unique name ("ola-x2z"), lower case like the server keeps it.
+const TAG=/^[\p{L}\p{N}_.-]{1,16}-[a-z2-9]{3}$/u;
+export const cleanTag=t=>{const v=String(t??'').normalize('NFC').trim().toLowerCase();return TAG.test(v)?v:'';};
+const ONS=new Set(['menu','game']);
+const friendOf=f=>f&&typeof f==='object'&&cleanTag(f.tag)?{tag:cleanTag(f.tag),name:cleanName(f.name),on:ONS.has(f.on)?f.on:null}:null;
 
 // Same limits as the server: known keys only, bounded numbers.
 export function checkMove(d){
@@ -90,7 +95,14 @@ export function parseServer(raw){
  let m;try{m=JSON.parse(raw);}catch{return null;}
  if(!m||typeof m!=='object'||typeof m.t!=='string')return null;
  switch(m.t){
-  case 'created':return validCode(m.code)&&GAMES.has(m.game)?{t:'created',code:m.code,game:m.game}:null;
+  case 'created':return validCode(m.code)&&GAMES.has(m.game)?{t:'created',code:m.code,game:m.game,invite:m.invite===true}:null;
+  case 'me':return cleanTag(m.tag)?{t:'me',tag:cleanTag(m.tag),name:cleanName(m.name)}:null;
+  case 'friends':return Array.isArray(m.list)&&m.list.length<=100&&Array.isArray(m.reqs)&&m.reqs.length<=30?{t:'friends',list:m.list.map(friendOf).filter(Boolean),reqs:m.reqs.map(friendOf).filter(Boolean)}:null;
+  case 'presence':{const f=friendOf(m);return f?{t:'presence',...f}:null;}
+  case 'friendReq':{const f=friendOf(m);return f?{t:'friendReq',tag:f.tag,name:f.name}:null;}
+  case 'friendSent':return {t:'friendSent',name:cleanName(m.name)};
+  case 'invited':return validCode(m.code)&&GAMES.has(m.game)&&cleanTag(m.tag)?{t:'invited',code:m.code,game:m.game,tag:cleanTag(m.tag),name:cleanName(m.name),coach:m.coach===true,expires:num(m.expires,5,120)?m.expires:45}:null;
+  case 'declined':return {t:'declined',name:cleanName(m.name)};
   case 'joined':return validCode(m.code)&&GAMES.has(m.game)?{t:'joined',code:m.code,game:m.game,opponent:cleanName(m.opponent)}:null;
   case 'opponent':return {t:'opponent',name:cleanName(m.name)};
   case 'move':return checkMove(m.d)?{t:'move',d:m.d}:null;
