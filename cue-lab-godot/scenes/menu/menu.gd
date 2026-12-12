@@ -72,6 +72,7 @@ func _ready() -> void:
 		App.open_on_menu = ""
 		_open.call_deferred(what)
 	# app: a first-time player goes straight to creating a username (it never came up in the Godot build, user 2026-12-12)
+	preload("res://core/faceoff.gd").prefetch_for(App.character)   # iPhone: download this player's face-off clips
 	if not Net.valid_name() and not App.OFFLINE:
 		get_tree().create_timer(0.4).timeout.connect(func():
 			if is_inside_tree() and not Net.valid_name():

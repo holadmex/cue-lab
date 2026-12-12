@@ -59,3 +59,66 @@ static func clip(left: String, right: String, outfit: String) -> Dictionary:
 
 static func ceremony_clip(winner: String, outfit: String) -> String:
 	return DIR + "videos/cer-%s-%s.ogv" % [winner if winner in CHARS else "alex", outfit]
+
+# ---------------------------------------------------------------- iPhone: videos downloaded, not bundled
+## The videos are kept out of git, so the iPhone build (made on GitHub) has none. It downloads each clip once
+## from the Cue Lab site and keeps it in user://faceoff/. Android builds bundle them and never download.
+const MEDIA := "https://cuelab.holadmex.online/media/faceoff-v1/"
+const CACHE := "user://faceoff/"
+static var _queue: Array = []
+static var _busy := false
+
+## Where to play src from: the bundled file, a downloaded copy, or "" (not here yet).
+static func resolve(src: String) -> String:
+	if src == "":
+		return ""
+	if ResourceLoader.exists(src):
+		return src
+	var u := CACHE + src.get_file()
+	return u if FileAccess.file_exists(u) else ""
+
+## The clips this player will see most: their own handshakes (any opponent) and their trophy ceremony.
+static func prefetch_for(c: String) -> void:
+	if c == "" or ResourceLoader.exists(ceremony_clip("alex", "pool")):
+		return   # no character yet, or the videos are bundled (Android)
+	var list := []
+	for outfit in ["pool", "snooker"]:
+		list.append(clip(c, "marcus", outfit).src)
+		list.append(clip(c, "amara", outfit).src)
+		list.append(ceremony_clip(c, outfit))
+	fetch(list)
+
+static func fetch(srcs: Array) -> void:
+	for s in srcs:
+		if resolve(s) == "" and not (s in _queue):
+			_queue.append(s)
+	_next()
+
+static func _next() -> void:
+	if _busy or _queue.is_empty():
+		return
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null:
+		return
+	_busy = true
+	var src: String = _queue.pop_front()
+	DirAccess.make_dir_recursive_absolute(CACHE)
+	var part := CACHE + src.get_file() + ".part"
+	var http := HTTPRequest.new()
+	http.download_file = part
+	http.timeout = 120
+	http.request_completed.connect(func(result: int, code: int, _h, _b):
+		http.queue_free()
+		if result == HTTPRequest.RESULT_SUCCESS and code == 200 and FileAccess.file_exists(part):
+			DirAccess.rename_absolute(part, CACHE + src.get_file())
+		else:
+			DirAccess.remove_absolute(part)
+		_busy = false
+		_next())
+	# added deferred: fetch is often called while a screen is still being built (menu _ready)
+	http.ready.connect(func():
+		if http.request(MEDIA + src.get_file()) != OK:
+			http.queue_free()
+			_busy = false
+			_next(), CONNECT_ONE_SHOT)
+	tree.root.add_child.call_deferred(http)

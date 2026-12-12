@@ -128,6 +128,7 @@ func set_character(c: String) -> void:
 	if c in preload("res://core/faceoff.gd").CHARS:
 		character = c
 		save()
+		preload("res://core/faceoff.gd").prefetch_for(c)
 
 func set_vibrate(on: bool) -> void:
 	vibrate_on = on

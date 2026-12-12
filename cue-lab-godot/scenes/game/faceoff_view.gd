@@ -34,9 +34,17 @@ func _build(info: Dictionary) -> void:
 	add_child(_curtain)
 	var vp := get_viewport().get_visible_rect().size
 	var src: String = info.get("src", "")
-	if src != "" and ResourceLoader.exists(src):
+	var path := FO.resolve(src)
+	if path == "" and src != "":
+		FO.fetch([src])   # iPhone: not downloaded yet - the stills this time, the video next time
+	if path != "":
 		_video = VideoStreamPlayer.new()
-		_video.stream = load(src)
+		if path.begins_with("user://"):
+			var st := VideoStreamTheora.new()
+			st.file = path
+			_video.stream = st
+		else:
+			_video.stream = load(path)
 		_video.expand = true
 		# cover the screen at 16:9, centred (the clips are 16:9; phones are wider)
 		var w := maxf(vp.x, vp.y * 16.0 / 9.0)
