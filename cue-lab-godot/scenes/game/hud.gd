@@ -1012,7 +1012,16 @@ func set_coach_badge(t: String) -> void:
 
 ## Where COACH helps (Quick Play, Practice) it takes the place of BANK and TCP; those show only in friend games
 ## played without AI (decided 9 Dec 2026, coach build). Turning a hidden tool off first.
-func set_coach_mode(coach_ok: bool) -> void:
+## ask: online friend game before the friend allowed COACH: COACH shows (to ask) next to BANK and TCP.
+func set_coach_mode(coach_ok: bool, ask := false) -> void:
+	if ask:
+		if coach_button.visible and bank_button.visible:
+			return
+		coach_button.visible = true
+		bank_button.visible = true
+		tcp_button.visible = true
+		_place_rail()
+		return
 	if coach_button.visible == coach_ok and bank_button.visible != coach_ok:
 		return
 	if coach_ok:

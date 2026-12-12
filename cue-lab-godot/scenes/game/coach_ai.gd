@@ -66,6 +66,9 @@ func new_match() -> void:
 	badge()
 
 func badge() -> void:
+	if G.mode == "online" and G.coach_net != "on":
+		G.hud.set_coach_badge("…" if G.coach_net == "asked" else "ASK")
+		return
 	G.hud.set_coach_badge("PRO" if unlimited() and Shop.enabled else ("×%d" % credits if credits > 0 else ""))
 
 func can_start() -> bool:
@@ -79,6 +82,9 @@ func press(v: bool) -> void:
 		return
 	G.hud.coach_button.set_pressed_no_signal(false)
 	badge()   # Pro may have been bought since the match began
+	if G.mode == "online" and G.coach_net != "on":
+		G._coach_ask()
+		return
 	if not allowed():
 		G.hud.toast("COACH helps in Quick Play and Practice.")
 		return
@@ -110,7 +116,8 @@ func _go() -> void:
 # ---------------------------------------------------------------- when COACH may help
 func allowed() -> bool:
 	# vs the computer and in practice; friend games wait for the request/accept design (memory 10 Dec)
-	return G.mode != "online" and not G.editing and not G.watching   # Watch: nobody to coach
+	# Friend games online: only after the friend allowed it (request / Allow / Decline, user 2026-12-12).
+	return (G.mode != "online" or G.coach_net == "on") and not G.editing and not G.watching   # Watch: nobody to coach
 
 func my_turn() -> bool:
 	return G.match_state.get("winner") == null and (not G._duel() or G._human_to_play())

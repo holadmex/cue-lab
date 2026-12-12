@@ -264,7 +264,65 @@ static func round_input(e: LineEdit, radius := 32) -> LineEdit:
 	e.add_theme_color_override("font_color", TEXT)
 	e.add_theme_color_override("font_placeholder_color", Color(MUTED, 0.75))
 	e.add_theme_color_override("caret_color", MINT)
+	touch_menu(e)
 	return e
+
+## Hold a finger on a text box: its Copy / Paste / Cut / Select all menu (user 2026-12-12: couldn't highlight and
+## copy in the friend search). Godot draws its own text boxes, so Android's menu never appears; this is Godot's.
+static func touch_menu(e: LineEdit) -> void:
+	var st := {"down": false, "at": Vector2.ZERO, "id": 0}
+	# One row above the box, like Android's copy/paste bar (a list below it hid behind the keyboard).
+	var bar := PopupPanel.new()
+	var mp := StyleBoxFlat.new()
+	mp.bg_color = Color("#173f31")
+	mp.set_corner_radius_all(18)
+	mp.set_border_width_all(2)
+	mp.border_color = Color(1, 1, 1, 0.18)
+	mp.set_content_margin_all(8)
+	bar.add_theme_stylebox_override("panel", mp)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 22)
+	bar.add_child(row)
+	for it in [["Paste", LineEdit.MENU_PASTE], ["Copy", LineEdit.MENU_COPY], ["Select all", LineEdit.MENU_SELECT_ALL], ["Cut", LineEdit.MENU_CUT]]:
+		var b := Button.new()
+		b.text = it[0]
+		b.flat = true
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(0, 64)
+		b.add_theme_font_size_override("font_size", 30)
+		b.add_theme_color_override("font_color", TEXT)
+		var id: int = it[1]
+		b.pressed.connect(func():
+			bar.hide()
+			e.grab_focus()
+			e.menu_option(id)
+			if id == LineEdit.MENU_SELECT_ALL:   # keep going: Copy / Cut next
+				_show_touch_bar(e, bar))
+		row.add_child(b)
+	e.add_child(bar)
+	e.gui_input.connect(func(ev: InputEvent):
+		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
+			st.down = ev.pressed
+			st.at = ev.position
+			st.id += 1
+			if ev.pressed:
+				var id: int = st.id
+				e.get_tree().create_timer(0.5).timeout.connect(func():
+					if is_instance_valid(e) and st.down and st.id == id:
+						st.down = false
+						_show_touch_bar(e, bar))
+		elif ev is InputEventMouseMotion and st.down and ev.position.distance_to(st.at) > 24:
+			st.down = false)   # a drag selects text instead
+
+static func _show_touch_bar(e: LineEdit, bar: PopupPanel) -> void:
+	bar.reset_size()
+	var r := e.get_global_rect()
+	var sz := Vector2(bar.get_contents_minimum_size())
+	var x := clampf(r.position.x + 20, 10, e.get_viewport_rect().size.x - sz.x - 10)
+	var y := r.position.y - sz.y - 12
+	if y < 6:
+		y = r.end.y + 12
+	bar.popup(Rect2i(Vector2i(Vector2(x, y)), Vector2i(sz)))
 
 ## Visible rounded scroll bar for lists (user 2026-12-11: "add a scroll to your friend").
 static func round_scroll(sc: ScrollContainer, always := true) -> ScrollContainer:

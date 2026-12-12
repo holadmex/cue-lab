@@ -4,6 +4,7 @@ extends Node
 ## turns, winner), accepts the phone's challenges and plays its own turns. Commands go in <dir>/cmd, one word:
 ##   challenge  - challenge the phone to 8-ball
 ##   leave      - leave the current game
+##   coachask / coachyes / coachno - ask the phone for COACH, or answer the phone's request
 ##   stop       - delete the bot account and quit
 ## args: dir=<folder> tag=<phone tag>
 var dir := ""
@@ -74,6 +75,10 @@ func _run() -> void:
 			else:
 				Net.online_game = "eight"
 				Net.challenge(f[0])
+		if g != null and c == "coachask":
+			g._coach_ask()
+		if g != null and c in ["coachyes", "coachno"]:
+			g._coach_reply(c == "coachyes")
 		if c == "leave" and g != null:
 			g.recorded = true
 			Net.end_online()
@@ -102,6 +107,7 @@ func _observe() -> void:
 		watch("banner", g.rc_label.text if g.rc_panel.visible else "")
 		watch("toast", g.hud.toast_text)
 		watch("net", str(g.net_level))
+		watch("coach", "%s card=%s tools coach=%s bank=%s tcp=%s" % [g.coach_net, g._coach_card != null, g.hud.coach_button.visible, g.hud.bank_button.visible, g.hud.tcp_button.visible])
 
 func _maybe_shoot() -> void:
 	if g.playing or g.awaiting_state > 0 or not g.on_queue.is_empty() or g.remote_shot:

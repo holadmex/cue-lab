@@ -208,6 +208,8 @@ func new_game(g: String, play_mode := "", level := "", breaker := "human") -> vo
 	game = g
 	if play_mode != "":
 		mode = play_mode
+	if ai != null:
+		ai.badge()   # the mode is known now: online friend games show ASK on COACH
 	if level != "":
 		difficulty = level
 	cpu_job += 1
@@ -249,7 +251,7 @@ func new_game(g: String, play_mode := "", level := "", breaker := "human") -> vo
 		match_state.message = str(match_state.get("message", "")).replace("Opponent", opponent.name)
 		var rec := Net.record_of(opponent.name)
 		if not rec.is_empty():
-			match_state.message += " · You %d – %d %s" % [int(rec.get("me", 0)), int(rec.get("them", 0)), opponent.name]
+			match_state.message = str(match_state.message).strip_edges().trim_suffix(".") + " · You %d – %d %s" % [int(rec.get("me", 0)), int(rec.get("them", 0)), opponent.name]
 		Net.duel_live = true
 	hud.set_match_mode(_duel())
 	hud.clock.get_parent().visible = not watching   # app: no shot clock in Watch
@@ -1098,7 +1100,9 @@ func _sync_hud() -> void:
 	hud.status_game.text = "CLEAR TABLE" if editing else names.get(game, game) + ("" if vs_cpu else " PRACTICE")
 	hud.subtitle.text = ("FRIENDS · ONLINE" if mode == "online" else (("WATCH · " if watching else "QUICK PLAY · ") + App.LEVEL_NAMES.get(difficulty, difficulty).to_upper())) if vs_cpu else "PRACTICE"
 	hud.undo_button.visible = not vs_cpu
-	hud.set_coach_mode(ai.allowed())
+	hud.set_coach_mode(ai.allowed(), mode == "online" and coach_net != "on")
+	if mode == "online" and coach_net != "on":
+		ai.badge()
 	hud.practice_button.visible = not vs_cpu
 	var msg: String = match_state.get("message", "")
 	if _cpu_due(match_state) and not playing:
@@ -2649,6 +2653,107 @@ func _legal_remote_cue(c):
 			return null
 	return p
 
+# ---------------------------------------------------------------- COACH in friend games (request / Allow / Decline)
+## Online, COACH is on only when both agree (user 2026-12-12): one asks, the friend allows or declines. Until then
+## (and after a decline) BANK and TCP stay; once allowed COACH takes their place for both, each using their own
+## COACH shots. Wire: choice "coach:ask" / "coach:yes" / "coach:no". Kept for the room (rematches too).
+var coach_net := "off"        # off | asked (we asked) | asked_me (card showing) | on | declined
+var coach_ask_at := -100.0
+var _coach_card: CanvasLayer = null
+const COACH_ASK_WAIT := 25.0
+const COACH_ASK_AGAIN := 45.0
+
+func _coach_ask() -> void:
+	var them: String = opponent.name
+	var now := _now()
+	if coach_net == "asked":
+		hud.toast("Waiting for %s to answer…" % them)
+		return
+	if coach_net == "asked_me":
+		return
+	if coach_net == "declined" and now - coach_ask_at < COACH_ASK_AGAIN:
+		hud.toast("%s declined COACH · ask again in %d s" % [them, ceili(COACH_ASK_AGAIN - (now - coach_ask_at))])
+		return
+	coach_net = "asked"
+	coach_ask_at = now
+	Net.send_move({"kind": "choice", "call": "coach:ask"})
+	hud.toast("Asked %s to allow COACH…" % them)
+	ai.badge()
+	get_tree().create_timer(COACH_ASK_WAIT).timeout.connect(func():
+		if is_instance_valid(self) and coach_net == "asked" and coach_ask_at == now:
+			coach_net = "off"
+			ai.badge()
+			hud.toast("No answer from %s · BANK and TCP stay" % them))
+
+func _coach_answer_in(what: String) -> void:
+	var them: String = opponent.name
+	match what:
+		"ask":
+			if coach_net == "on" or coach_net == "asked":   # both asked at once = both said yes
+				Net.send_move({"kind": "choice", "call": "coach:yes"})
+				_coach_set_on("COACH is on for both of you")
+			elif coach_net != "asked_me":
+				coach_net = "asked_me"
+				_coach_card_show()
+		"yes":
+			if coach_net != "on":
+				_coach_set_on("%s allowed COACH · it takes the place of BANK and TCP" % them)
+		"no":
+			if coach_net == "asked":
+				coach_net = "declined"
+				ai.badge()
+				hud.toast("%s declined COACH · BANK and TCP stay" % them)
+
+func _coach_set_on(note: String) -> void:
+	coach_net = "on"
+	_coach_card_close()
+	_sync_hud()
+	ai.badge()
+	hud.toast(note)
+
+func _coach_reply(yes: bool) -> void:
+	if coach_net != "asked_me":
+		return
+	Net.send_move({"kind": "choice", "call": "coach:yes" if yes else "coach:no"})
+	if yes:
+		_coach_set_on("COACH is on for both of you")
+	else:
+		coach_net = "off"
+		_coach_card_close()
+		ai.badge()
+		hud.toast("You declined COACH · BANK and TCP stay")
+
+## Not a pop-up: the table keeps running (their shot, the clock) while you decide; no answer in 20 s = Decline.
+func _coach_card_show() -> void:
+	_coach_card_close()
+	var layer := CanvasLayer.new()
+	layer.layer = 9
+	add_child(layer)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 12)
+	box.add_child(UI.label("%s wants to use COACH" % opponent.name, 30, UI.TEXT))
+	var sub := UI.label("COACH plans shots for both of you, in place of BANK and TCP.", 20, UI.MUTED, false)
+	box.add_child(sub)
+	var allow := UI.button("Allow", "go", 26, 200)
+	var decline := UI.button("Decline", "dark", 26, 200)
+	allow.pressed.connect(func(): _coach_reply(true))
+	decline.pressed.connect(func(): _coach_reply(false))
+	box.add_child(UI.row([decline, allow], 18))
+	var card := UI.shell(box, Color("#173f31"), 26, 30, 20)
+	layer.add_child(card)
+	card.reset_size()
+	card.position = Vector2((get_viewport().get_visible_rect().size.x - card.size.x) / 2, 118)
+	_coach_card = layer
+	var shown := _coach_card
+	get_tree().create_timer(20.0).timeout.connect(func():
+		if is_instance_valid(self) and _coach_card == shown and coach_net == "asked_me":
+			_coach_reply(false))
+
+func _coach_card_close() -> void:
+	if _coach_card != null and is_instance_valid(_coach_card):
+		_coach_card.queue_free()
+	_coach_card = null
+
 func _show_remote_aim(d: Dictionary) -> void:
 	if match_state.get("winner") != null or match_state.get("turn") != "cpu" or playing or not on_queue.is_empty():
 		return
@@ -2791,6 +2896,9 @@ func _on_net(m: Dictionary) -> void:
 			var call := str(d.get("call", ""))
 			if d.kind == "choice" and call.begins_with("char:"):
 				return   # face-off characters: not in this build
+			if d.kind == "choice" and call.begins_with("coach:"):
+				_coach_answer_in(call.substr(6))
+				return
 			if d.kind == "choice" and call.begins_with("emo:"):
 				var w := call.substr(4)
 				if w.is_valid_int() and EMOTE_WIRE.has(w.to_int()) and _now() - remote_emote_at >= 1.0:

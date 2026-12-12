@@ -346,7 +346,7 @@ func _friends() -> void:
 	var add_edit := LineEdit.new()
 	add_edit.placeholder_text = "Find a friend by username or tag ID"
 	add_edit.max_length = 22
-	add_edit.custom_minimum_size = Vector2(760, 64)
+	add_edit.custom_minimum_size = Vector2(900, 64)
 	add_edit.add_theme_font_size_override("font_size", 28)
 	add_edit.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_DEFAULT
 	var add := UI.button("Search", "go", 28, 180)
@@ -355,21 +355,7 @@ func _friends() -> void:
 	add.pressed.connect(do_add)
 	add_edit.text_submitted.connect(func(_t): do_add.call())
 	UI.round_input(add_edit)
-	# Godot's text box has no Android long-press Paste menu (user 2026-12-12: pasting a friend's tag didn't work),
-	# so Paste reads the clipboard and searches. A shared message keeps only the tag-looking word (name-abc).
-	var paste := UI.button("Paste", "dark", 28, 160)
-	paste.pressed.connect(func():
-		var t := DisplayServer.clipboard_get().strip_edges()
-		for w in t.split(" ", false):
-			if w.contains("-"):
-				t = w.strip_edges().trim_suffix(".")
-		t = t.left(add_edit.max_length)
-		if t == "":
-			Net.set_note("Nothing to paste. Copy your friend’s tag ID first.")
-			return
-		add_edit.text = t
-		do_add.call())
-	box.add_child(UI.row([add_edit, paste, add], 16))
+	box.add_child(UI.row([add_edit, add], 16))
 	var note := UI.label(Net.note, 22, UI.GOLD, false)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	note.custom_minimum_size.x = 1380
