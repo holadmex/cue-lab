@@ -2,7 +2,7 @@ extends Node
 ## App-wide state: what the menu asked the game to start, and the small saved profile
 ## (sound, win streak). Saved to user://profile.cfg on the device; nothing is sent anywhere.
 
-const VERSION := "Godot test 0.1"
+const VERSION := "Godot test 0.2"
 const SAVE := "user://profile.cfg"
 const GAME_NAMES := {"eight": "8-ball", "nine": "9-ball", "uk": "UK 8-ball", "snooker": "Snooker", "empty": "Clear table"}
 const LEVEL_NAMES := {"easy": "Easy", "medium": "Medium", "pro": "Professional"}

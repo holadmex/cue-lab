@@ -10,9 +10,9 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
-    # Mac minutes are costly (10x): a push builds only when its commit message has [ios-preview] or [testflight];
-    # otherwise the job is skipped (no minutes). Run workflow on GitHub still works any time.
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[ios-preview]') || contains(github.event.head_commit.message, '[testflight]')
+    # Mac minutes are costly (10x): the old WebView iPhone build runs only with [ios-preview] in the commit message
+    # (not [testflight]: that is the Godot TestFlight release); otherwise skipped (no minutes). Run workflow still works.
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[ios-preview]')
     runs-on: macos-15
     timeout-minutes: 25
     steps:
