@@ -1,0 +1,1683 @@
+extends RefCounted
+## COACH lessons in Practice (port of the coach build's lessons, cue-lab-coach dist/app.mjs, 9–10 Dec 2026).
+## One skill at a time, on drills that set themselves up. A lesson is a set of steps (e.g. small → medium → long draw).
+## COACH plans the drill with the lesson's own shapes and shows the gold marks; after each shot it says what happened:
+## contact (thick/thin), spin, pace, where the white went, and the position on the next ball.
+## The first run of each lesson is free; a replay takes one rewarded ad (memory: monetization, no coins).
+## The drill is set up and graded with the game's own physics in time slices, so the screen never freezes.
+
+const LT := preload("res://scenes/game/lesson_tables.gd")
+const FREE_TRIES := 3
+## The coach build's English demo ("no spin pots → this english misses → adjusted aim pots") needs its physics' squirt
+## and strong throw. Godot's physics has no squirt and little throw, so its pre-checked tables fail here (tested
+## 2026-12-12: up to 6 re-deals, ~10 s, mostly safeties). English steps are dealt fresh and COACH states the real
+## aim change instead.
+const THROW_DEMO := false
+const GOLD := "#ffd76a"
+const OKC := "#7be08f"
+const BADC := "#ff9b8a"
+const MUTED := "#b9c7bd"
+
+const ORDER := ["contact", "stun", "follow", "draw", "side", "english", "pace", "bank", "position"]
+const SUBS := {"contact": "GUIDE off", "stun": "stop shot", "follow": "follow", "draw": "draw", "side": "left / right",
+	"english": "pocket sides", "pace": "soft · firm", "bank": "cushion", "position": "cushion · side"}
+
+const LESSONS := {
+	"contact": {"name": "Contact point", "tip": "GUIDE is off. Strike the gold dot on the ball — the side facing away from the pocket.", "shapes": [[35, 0], [42, 0]], "guideOff": true, "phases": [
+		{"name": "Full ball", "cut": [3, 12], "tip": "Nearly straight: the contact point is close to the middle of the ball."},
+		{"name": "Half ball", "cut": [25, 34], "tip": "About 30°: the edge of the white points at the middle of the object ball."},
+		{"name": "Thin cut", "cut": [40, 50], "tip": "45° and more: the contact point is near the edge. Aim fine — most misses here are too thick."}]},
+	"stun": {"name": "Stop & stun", "tip": "A little below centre with enough pace that the white is sliding (not rolling) when it hits.", "phases": [
+		{"name": "Stop shot", "cut": [0, 2], "d1": [18, 34], "solve": {"power": 40, "target": 0}, "tip": "Straight shot, a little below centre: the white stops dead on the spot where it hits the ball."},
+		{"keep": true, "name": "Stun run-through", "cut": [0, 2], "d1": [18, 34], "solve": {"power": 40, "target": 12}, "tip": "Just below centre, a touch higher than the stop shot: the white creeps forward a short way, then stops."},
+		{"name": "The 90° rule", "cut": [22, 35], "d1": [18, 34], "shapes": [[44, -.45]], "rule90": true, "tip": "On a cut, a stun hit sends the white off at 90° to the object ball’s path."},
+		{"name": "In a game", "game": true, "two": true, "shapes": [[40, -.4, 0], [46, -.3, -.5], [46, -.3, .5], [34, -.5, 0], [40, -.15, 0]], "tip": "A real layout: stop, stun across, or stun with a touch of side? COACH picks the one that leaves the next ball easiest — and shows why."}]},
+	"follow": {"name": "Follow", "tip": "Above centre: the white rolls on after the object ball. Same pace, higher tip = further.", "phases": [
+		{"name": "Small follow", "cut": [3, 9], "d1": [20, 30], "d2": [45, 70], "shapes": [[30, .4]], "sn": [[34, .4]], "tip": "Just above centre: the white rolls on a little."},
+		{"keep": true, "name": "Medium follow", "cut": [3, 9], "d1": [20, 30], "d2": [45, 70], "shapes": [[30, .9]], "sn": [[34, .9]], "tip": "Same pace, higher on the white: it follows further."},
+		{"keep": true, "name": "Long follow", "cut": [3, 9], "d1": [20, 30], "d2": [45, 70], "shapes": [[30, 1.5]], "sn": [[34, 1.5]], "tip": "Same pace, top of the white: it runs a long way after the ball."},
+		{"name": "Follow on a cut", "cut": [18, 30], "shapes": [[40, .8]], "tip": "On a cut, follow bends the white forward of the 90° line."},
+		{"name": "In a game", "game": true, "two": true, "shapes": [[32, .8, 0], [32, .8, -.6], [32, .8, .6], [40, 1.2, 0], [26, .4, 0], [40, .8, -.6], [40, .8, .6]], "tip": "A real layout: plain follow, or follow with left or right english to come off the cushion toward the next ball?"}]},
+	"draw": {"name": "Draw", "tip": "Below centre: the white spins back after contact. Same pace, lower tip = more draw.", "phases": [
+		{"name": "Small draw", "cut": [0, 4], "d1": [18, 30], "shapes": [[45, -.6]], "sn": [[52, -.6]], "tip": "A small low hit: the white comes back only a little."},
+		{"keep": true, "name": "Medium draw", "cut": [0, 4], "d1": [18, 30], "shapes": [[45, -1]], "sn": [[52, -1]], "tip": "Same pace, lower on the white: more backspin, more draw."},
+		{"keep": true, "name": "Long draw", "cut": [0, 4], "d1": [18, 30], "shapes": [[45, -1.6]], "sn": [[52, -1.6]], "tip": "Same pace, full low: the white screws back a long way."},
+		{"name": "Distance kills draw", "cut": [0, 4], "d1": [75, 95], "d2": [22, 40], "shapes": [[45, -1.6]], "sn": [[52, -1.6]], "tip": "The same full low hit, but the white is far from the ball: the backspin wears off on the cloth, so it draws much less. Get closer or hit harder."},
+		{"name": "In a game", "game": true, "two": true, "shapes": [[45, -1, 0], [45, -1, -.6], [45, -1, .6], [38, -.6, 0], [38, -.6, -.6], [38, -.6, .6], [52, -1.4, 0]], "tip": "A real layout: plain draw, low-left or low-right? COACH picks what brings the white to the next ball — and shows what the others would do."}]},
+	"side": {"name": "Side spin", "tip": "Side changes where the white goes off a cushion. Use small amounts.", "phases": [
+		{"name": "Left side", "cut": [20, 34], "shapes": [[40, 0, -.8]], "tip": "Strike left of centre: off the cushion the white is pulled to its left, compared with a centre hit."},
+		{"name": "Right side", "cut": [20, 34], "shapes": [[40, 0, .8]], "tip": "Strike right of centre: off the cushion the white is pulled to its right. Same shot, different finish."},
+		{"name": "Side with draw", "cut": [20, 34], "shapes": [[52, -.5, .8], [52, -.5, -.8]], "tip": "Low and side together: the white draws back and then swings off the cushion."},
+		{"name": "In a game", "game": true, "two": true, "shapes": [[40, 0, -.7], [40, 0, .7], [40, 0, 0], [48, .4, -.7], [48, .4, .7], [48, -.4, -.7], [48, -.4, .7]], "tip": "A real layout: which side sends the white off the cushion to the next ball?"}]},
+	"english": {"name": "English & aim", "tip": "Side spin throws the object ball a little off its line. Hit a touch thicker or thinner so it still drops — the gold marks show the adjusted aim.", "phases": [
+		{"name": "Top left", "series": "throw", "cut": [15, 30], "d1": [22, 40], "d2": [85, 125], "shapes": [[36, .8, -.8]], "comp": 0, "tip": "High and left of centre: the white follows on and swings left off the cushion."},
+		{"name": "Top right", "series": "throw", "cut": [15, 30], "d1": [22, 40], "d2": [85, 125], "shapes": [[36, .8, .8]], "comp": 0, "tip": "High and right of centre: the white follows on and swings right off the cushion."},
+		{"name": "Low left", "series": "throw", "cut": [15, 30], "d1": [22, 40], "d2": [85, 125], "shapes": [[46, -.8, -.8]], "comp": 0, "tip": "Low and left: the white draws back, then swings left off the cushion."},
+		{"name": "Low right", "series": "throw", "cut": [15, 30], "d1": [22, 40], "d2": [85, 125], "shapes": [[46, -.8, .8]], "comp": 0, "tip": "Low and right: the white draws back, then swings right off the cushion."},
+		{"name": "Pocket’s left side", "cut": [15, 30], "d1": [22, 40], "d2": [85, 125], "shapes": [[36, .4, 0]], "comp": -1, "tip": "Pros use the side of the pocket for position: send the ball into the LEFT side of the pocket."},
+		{"name": "Pocket’s right side", "cut": [15, 30], "d1": [22, 40], "d2": [85, 125], "shapes": [[36, .4, 0]], "comp": 1, "tip": "Same shot, RIGHT side of the pocket: a small aim change sends the white somewhere else."},
+		{"name": "In a game", "game": true, "two": true, "shapes": [[36, .8, -.7], [36, .8, .7], [46, -.8, -.7], [46, -.8, .7], [40, 0, 0], [40, .8, 0], [46, -.8, 0]], "tip": "A real layout: top-left, top-right, low-left or low-right — COACH picks the english for the next ball and shows the others."}]},
+	"pace": {"name": "Pace control", "tip": "Centre ball: pace alone decides how far the white travels after contact.", "phases": [
+		{"name": "Soft", "cut": [15, 25], "d1": [20, 30], "d2": [40, 60], "shapes": [[22, 0]], "tip": "Soft pace: the white travels only a short way."},
+		{"keep": true, "name": "Medium", "cut": [15, 25], "d1": [20, 30], "d2": [40, 60], "shapes": [[32, 0]], "tip": "Medium pace: the white travels further."},
+		{"keep": true, "name": "Firm", "cut": [15, 25], "d1": [20, 30], "d2": [40, 60], "shapes": [[46, 0]], "tip": "Firm pace: the white travels a long way, usually off a cushion."}]},
+	"bank": {"name": "Bank shot", "tip": "Send the ball off one cushion into the pocket. Equal angles are a starting estimate; pace and spin change the rebound.", "kind": "bank", "phases": [
+		{"name": "Short bank", "bd1": [25, 40], "tip": "White close to the ball: easy to hit the ball where you aim."},
+		{"name": "Long bank", "bd1": [45, 60], "tip": "White further back: the same angle, but small aim errors grow with distance."}]},
+	"position": {"name": "Position", "tip": "Pot the first ball and stop the white near the ring, ready for the next one.", "two": true, "cut": [0, 35], "phases": [
+		{"name": "Stop near", "shapes": [[30, 0], [38, -.4], [30, .4]], "tip": "Little spin: control the white with pace and a touch of stun."},
+		{"name": "Follow for position", "shapes": [[34, .8], [42, 1], [50, .8]], "tip": "Use follow to send the white on toward the next ball."},
+		{"name": "Draw for position", "shapes": [[42, -.8], [50, -1], [58, -.8]], "tip": "Use draw to bring the white back for the next ball."},
+		{"name": "Off the cushion", "rail": true, "series": "rail", "cut": [25, 42], "d1": [28, 45], "d2": [28, 55], "shapes": [[40, 0, 0]], "sn": [[50, 0, 0]], "tip": "Centre ball on a cut: watch the white reach the cushion. Only a sliding (stun) impact follows the 90° line."},
+		{"keep": true, "name": "Cushion + left side", "rail": true, "cut": [25, 42], "d1": [28, 45], "d2": [28, 55], "shapes": [[40, 0, -.8]], "sn": [[50, 0, -.8]], "tip": "Same shot with LEFT side: off the cushion the white swings to the left."},
+		{"keep": true, "name": "Cushion + right side", "rail": true, "cut": [25, 42], "d1": [28, 45], "d2": [28, 55], "shapes": [[40, 0, .8]], "sn": [[50, 0, .8]], "tip": "Same shot with RIGHT side: off the cushion the white swings to the right."},
+		{"keep": true, "name": "Follow + left", "rail": true, "cut": [25, 42], "d1": [28, 45], "d2": [28, 55], "shapes": [[40, .8, -.8]], "sn": [[50, .8, -.8]], "tip": "High and left: the white rolls on into the cushion and comes off swinging left."},
+		{"keep": true, "name": "Follow + right", "rail": true, "cut": [25, 42], "d1": [28, 45], "d2": [28, 55], "shapes": [[40, .8, .8]], "sn": [[50, .8, .8]], "tip": "High and right: the white rolls on into the cushion and comes off swinging right."},
+		{"keep": true, "name": "Draw + left", "rail": true, "cut": [25, 42], "d1": [28, 45], "d2": [28, 55], "shapes": [[48, -.8, -.8]], "sn": [[58, -.8, -.8]], "tip": "Low and left: the white draws back into the cushion and spins off to the left."},
+		{"keep": true, "name": "Draw + right", "rail": true, "cut": [25, 42], "d1": [28, 45], "d2": [28, 55], "shapes": [[48, -.8, .8]], "sn": [[58, -.8, .8]], "tip": "Low and right: the white draws back into the cushion and spins off to the right."},
+		{"name": "Two together · left", "pair": true, "rail": true, "series": "pair", "cut": [20, 40], "d1": [28, 45], "d2": [60, 95], "shapes": [[36, .3, -.8]], "sn": [[46, .3, -.8]], "tip": "Two balls almost together: pot this one in the corner, then the next ball goes in the MIDDLE pocket. LEFT side: off the cushion the white swings left — see where it leaves you."},
+		{"keep": true, "name": "Two together · right", "pair": true, "rail": true, "cut": [20, 40], "d1": [28, 45], "d2": [60, 95], "shapes": [[36, .3, .8]], "sn": [[46, .3, .8]], "tip": "Same two balls, RIGHT side: the white comes off the other way. Which side left the easier shot on the next ball into the middle pocket?"},
+		{"keep": true, "name": "Two together · COACH picks", "pair": true, "why": true, "rail": true, "cut": [20, 40], "d1": [28, 45], "d2": [60, 95], "shapes": [[36, .3, -.8], [36, .3, .8], [36, .3, 0], [32, -.5, -.8], [32, -.5, .8], [44, .6, -.8], [44, .6, .8]], "sn": [[46, .3, -.8], [46, .3, .8], [46, .3, 0], [40, -.5, -.8], [40, -.5, .8], [54, .6, -.8], [54, .6, .8]], "tip": "Same table: COACH picks the side (and height) that leaves the next ball best for the middle pocket — and shows what the others would do."}]}}
+
+const SCENES := [
+	{"name": "Pot into the top right, next ball down at the bottom", "t": [.86, .2], "p": 2, "c": [.62, .42], "n": [.62, .86]},
+	{"name": "Next ball back behind the white", "t": [.84, .24], "p": 2, "c": [.62, .42], "n": [.3, .64]},
+	{"name": "Next ball further up the table", "t": [.3, .3], "p": 0, "c": [.52, .52], "n": [.16, .66]},
+	{"name": "Middle pocket, next ball across the table", "t": [.5, .2], "p": 1, "c": [.42, .55], "n": [.78, .76]},
+	{"name": "Bottom left, next ball up at the top", "t": [.15, .8], "p": 3, "c": [.4, .6], "n": [.46, .16]},
+	{"name": "Bottom right, next ball near the middle", "t": [.85, .82], "p": 5, "c": [.6, .58], "n": [.4, .42]}]
+
+var G: Node
+var now = null              # the lesson being played (app lessonNow)
+var starting := false       # new_game is being called by a lesson: don't end it
+var pick_game := "eight"
+var busy := false
+var job := 0
+var guide_was_off := false
+var sim: RefCounted = ClassDB.instantiate("CueSim") if ClassDB.class_exists("CueSim") else null
+var _slice := 0
+var _table_last := -1
+var _feedback_due := false
+
+func _init(game: Node) -> void:
+	G = game
+
+func active() -> bool:
+	return now != null
+
+# ---------------------------------------------------------------- small helpers
+var W: float:
+	get: return Phys.W
+var H: float:
+	get: return Phys.H
+var R: float:
+	get: return Phys.R
+var K: float:
+	get: return Phys.W / 224.0
+
+func _yield() -> void:
+	if Time.get_ticks_msec() - _slice >= 8:
+		await Engine.get_main_loop().process_frame
+		_slice = Time.get_ticks_msec()
+
+func _run(o: Dictionary) -> Dictionary:
+	o.game = G.game
+	if not o.has("record"):
+		o.record = false
+	if not o.has("side"):
+		o.side = 0.0
+	var r: Dictionary = sim.simulate(o) if sim != null else Phys.simulate(o)
+	await _yield()
+	return r
+
+static func _adiff(a: float, b: float) -> float:
+	var d := fmod(a - b, 360.0)
+	if d > 180:
+		d -= 360
+	if d < -180:
+		d += 360
+	return d
+
+static func _pk(i: int) -> Array:
+	return Guide._pocket(i)
+
+static func _find(balls: Array, id: int):
+	for b in balls:
+		if int(b.id) == id:
+			return b
+	return null
+
+static func _off(b) -> bool:
+	return b != null and b.get("active", true) == false
+
+static func _hyp(x: float, y: float) -> float:
+	return sqrt(x * x + y * y)
+
+static func _rnd_u(a: float, b: float) -> float:
+	return a + randf() * (b - a)
+
+func _rnd(r: Array) -> float:
+	return (float(r[0]) + randf() * (float(r[1]) - float(r[0]))) * K
+
+static func spin_words(t: float, s: float) -> String:
+	var v := "high" if t > .9 else ("a little high" if t > .3 else ("low" if t < -.9 else ("a little low" if t < -.3 else "centre")))
+	if absf(s) < 1e-6:
+		return v
+	var sd := "right side" if s > 0 else "left side"
+	return sd if v == "centre" else v + ", " + sd
+
+func _next_cut(w, b, only, balls: Array):
+	var c := Coach.new()
+	c.R = R
+	c.W = W
+	c.H = H
+	return c.next_shot_cut(w, b, balls, only)
+
+func _ghost_ang(lay: Dictionary, ids: Dictionary) -> float:
+	var b = _find(lay.objects, int(ids.target))
+	var p := _pk(int(lay.pocket))
+	var l := _hyp(p[0] - b.x, p[1] - b.y)
+	var gx: float = b.x - (p[0] - b.x) / l * 2 * R
+	var gy: float = b.y - (p[1] - b.y) / l * 2 * R
+	return rad_to_deg(atan2(gy - lay.cue.y, gx - lay.cue.x))
+
+## The white keeps the same launch line with another side: Godot's physics has no squirt, so the stick angle is unchanged.
+static func _same_line(ang: float, _top: float, _from: float, _t: float) -> float:
+	return ang
+
+# ---------------------------------------------------------------- storage
+static func done_list() -> Array:
+	var c := ConfigFile.new()
+	c.load("user://lessons.cfg")
+	return c.get_value("lessons", "done", [])
+
+static func mark_done(id: String) -> void:
+	var c := ConfigFile.new()
+	c.load("user://lessons.cfg")
+	var d: Array = c.get_value("lessons", "done", [])
+	if not (id in d):
+		d.append(id)
+		c.set_value("lessons", "done", d)
+		c.save("user://lessons.cfg")
+
+# ---------------------------------------------------------------- picker and start
+func open_picker() -> void:
+	if G.modal != null:
+		G._close_modal()
+	var pop: Dictionary = UI.popup(G._modal_host(), "COACH lessons", 1240, G._close_modal)
+	G.modal = pop
+	var games := HBoxContainer.new()
+	games.alignment = BoxContainer.ALIGNMENT_CENTER
+	games.add_theme_constant_override("separation", 16)
+	var grp := ButtonGroup.new()
+	for gk in ["eight", "snooker"]:
+		var b := UI.chip("8-ball" if gk == "eight" else "Snooker", grp, 28)
+		b.button_pressed = pick_game == gk
+		b.pressed.connect(func():
+			pick_game = gk
+			open_picker())
+		games.add_child(b)
+	pop.box.add_child(games)
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 18)
+	grid.add_theme_constant_override("v_separation", 18)
+	var done := done_list()
+	for key in ORDER:
+		var L: Dictionary = LESSONS[key]
+		var d: bool = (pick_game + ":" + key) in done
+		var b := _tile(L.name, "done ✓ · 1 ad to replay" if d else str(SUBS[key]), d)
+		b.pressed.connect(func():
+			G._close_modal()
+			start(key))
+		grid.add_child(b)
+	var wrap := CenterContainer.new()
+	wrap.add_child(grid)
+	pop.box.add_child(wrap)
+	var note := UI.label("First run of each lesson is free · every step also grades your position on the next ball", 22, UI.MUTED, false)
+	pop.box.add_child(note)
+
+static func _tile(title: String, sub: String, done := false) -> Button:
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(360, 104)
+	var sb := UI.slab(Color("#1d4a39") if done else Color("#173f31"), 26, 5, Color("#0b2219"))
+	var down := UI.slab(Color("#245a46"), 26, 2, UI.GOLD)
+	for k in ["normal", "hover"]:
+		b.add_theme_stylebox_override(k, sb)
+	b.add_theme_stylebox_override("pressed", down)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	var v := VBoxContainer.new()
+	v.set_anchors_preset(Control.PRESET_FULL_RECT)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var t := UI.label(title, 30)
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var d := UI.label(sub, 20, UI.GOLD if done else UI.MUTED, false)
+	d.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(t)
+	v.add_child(d)
+	b.add_child(v)
+	return b
+
+func start(key: String) -> void:
+	var L: Dictionary = LESSONS[key]
+	var sn := pick_game == "snooker"
+	var id := pick_game + ":" + key
+	var go := func(paid: bool):
+		starting = true
+		G.new_game("snooker" if sn else "eight", "practice")
+		starting = false
+		now = {"key": key, "id": id, "L": L, "ids": {"target": 1, "spare": 2, "second": 21} if sn else {"target": 3, "spare": 13, "second": 5},
+			"drill": 0, "clean": 0, "tries": 0, "lay": null, "shot": null, "paid": paid, "followUp": false}
+		_phase(0)
+		if L.get("guideOff", false) and G.guide_on:
+			G.hud.guide_button.button_pressed = false   # emits toggled → guide off
+			guide_was_off = true
+		else:
+			_guide_back()
+		_drill(false, true)
+	if not (id in done_list()):
+		go.call(false)
+		G.hud.toast("%s: free run through all %d steps" % [L.name, L.phases.size()])
+	else:
+		Shop.rewarded_ad(func(): go.call(true), func(note: String): G.hud.toast(note if note != "" else "Watch the ad to replay this lesson"))
+
+## End the lesson (a new rack, Practice mode, leaving): COACH off, GUIDE back, panel gone.
+func stop(say := "") -> void:
+	if now == null:
+		return
+	job += 1
+	busy = false
+	now = null
+	_guide_back()
+	if G.ai != null and G.ai.on:
+		G.ai.set_on(false)
+	_hide_panel()
+	if say != "":
+		G.match_state.message = say
+		G._sync_hud()
+
+func _guide_back() -> void:
+	if guide_was_off and not G.guide_on:
+		G.hud.guide_button.button_pressed = true
+	guide_was_off = false
+
+func _phase(i: int) -> void:
+	var ln: Dictionary = now
+	ln.phase = i
+	var P: Dictionary = ln.L.duplicate()
+	P.erase("phases")
+	P.merge(ln.L.phases[i], true)
+	if G.game == "snooker" and P.has("sn"):
+		P.shapes = P.sn
+	ln.P = P
+	ln.phaseTries = 0
+	ln.thRetry = 0
+	if not P.get("keep", false):
+		ln.lay = null
+
+## Deal a drill (a new one, or the same table again), solve its shapes, then COACH plans it.
+func _drill(same: bool, intro := false) -> void:
+	var ln = now
+	if ln == null:
+		return
+	job += 1
+	var my := job
+	busy = true
+	if G.ai.on:
+		G.ai.set_on(false)
+	_show("[color=%s]Setting up the drill…[/color]" % MUTED, [])
+	_slice = Time.get_ticks_msec()
+	var deals := 0
+	while true:
+		if not same or ln.lay == null:
+			ln.drill += 1
+			ln.lay = await _layout(ln.P, ln.ids)
+			if my != job or now != ln:
+				return
+		ln.dshapes = await _solve(ln.P, ln.lay, ln.ids)
+		if my != job or now != ln:
+			return
+		# Two balls together: a table where this side can't bring the white to the middle-pocket ball is dealt again
+		if ln.P.get("pair", false) and not same and deals < 10 and ln.dshapes != null and not ln.dshapes.any(func(d): return d.size() > 3):
+			deals += 1
+			ln.drill -= 1
+			continue
+		break
+	_lay(ln.lay)
+	busy = false
+	if intro or not ln.get("introShown", false):
+		ln.introShown = true
+	_intro()
+	G.ai.set_on(true)
+
+func _lay(lay: Dictionary) -> void:
+	var ln: Dictionary = now
+	G.cue = {"id": 0, "x": lay.cue.x, "y": lay.cue.y, "active": true}
+	var objs := []
+	for b in lay.objects:
+		objs.append({"id": int(b.id), "x": b.x, "y": b.y, "active": true})
+	if not ln.P.get("two", false) and ln.get("nextPos") != null and ln.get("nextKey") == "%d|%d" % [ln.phase, ln.drill]:
+		objs.append({"id": int(ln.ids.second), "x": ln.nextPos.x, "y": ln.nextPos.y, "active": true})
+	elif not ln.P.get("two", false):
+		ln.nextPos = null
+	G.objects = objs
+	G.free_table = true
+	G.editing = false
+	G.hud.hide_tray()
+	var m: Dictionary = G.match_state
+	m.breaking = false
+	m.ballInHand = false
+	m.placement = null
+	m.turn = "human"
+	m.winner = null
+	m.foul = null
+	m.message = "%s · %s (%d/%d) · drill %d" % [ln.L.name, ln.P.name, ln.phase + 1, ln.L.phases.size(), ln.drill]
+	G.undo_state = null
+	G.power = 0
+	# point the stick at the ball to pot, so the drill starts close
+	var t = _find(objs, int(ln.ids.target))
+	if t != null:
+		G.angle = rad_to_deg(atan2(t.y - G.cue.y, t.x - G.cue.x))
+	G._place_balls()
+	G._sync_hud()
+	G._schedule()
+
+func _intro() -> void:
+	var ln: Dictionary = now
+	var sc := ("[i]%s.[/i] " % ln.lay.scene) if ln.lay != null and ln.lay.get("scene") else ""
+	_show("[b]%s · %s[/b] [color=%s](%d/%d)[/color]\n%s%s\n[font_size=21][color=%s]Match the gold marks, then shoot. I’ll tell you what happened.[/color][/font_size]" % [
+		ln.L.name, ln.P.name, MUTED, ln.phase + 1, ln.L.phases.size(), sc, ln.P.tip, MUTED], _acts_basic())
+
+func _acts_basic() -> Array:
+	return [["New drill", "next"], ["Other lesson", "pick"], ["End lesson", "stop"]]
+
+# ---------------------------------------------------------------- layouts
+func _scene(ids: Dictionary):
+	for n in 60:
+		var sc: Dictionary = SCENES[randi() % SCENES.size()]
+		var P := func(a: Array) -> Dictionary:
+			return {"x": clampf((a[0] + (randf() - .5) * .06) * W, R + 2, W - R - 2), "y": clampf((a[1] + (randf() - .5) * .06) * H, R + 2, H - R - 2)}
+		var b: Dictionary = P.call(sc.t)
+		var c: Dictionary = P.call(sc.c)
+		var q: Dictionary = P.call(sc.n)
+		if _hyp(b.x - c.x, b.y - c.y) < 6 * R or _hyp(q.x - c.x, q.y - c.y) < 6 * R or _hyp(q.x - b.x, q.y - b.y) < 6 * R:
+			continue
+		var objs := [{"id": ids.target, "x": b.x, "y": b.y}, {"id": ids.second, "x": q.x, "y": q.y}]
+		var spare = null
+		var bd := 0.0
+		for xy in [[.06, .5], [.94, .5], [.5, .06], [.5, .94], [.25, .06], [.75, .94], [.25, .94], [.75, .06]]:
+			var s := {"x": xy[0] * W, "y": xy[1] * H}
+			var d := INF
+			for o in [c, b, q]:
+				d = minf(d, _hyp(o.x - s.x, o.y - s.y))
+			if d > bd:
+				bd = d
+				spare = s
+		objs.append({"id": ids.spare, "x": spare.x, "y": spare.y})
+		return {"cue": c, "objects": objs, "pocket": sc.p, "scene": sc.name}
+	return null
+
+## A table checked in advance, in one of its four mirror images.
+func _table(list, ids: Dictionary):
+	if list == null or list.is_empty():
+		return null
+	var i: int = randi() % list.size()
+	if list.size() > 1 and i == _table_last:
+		i = (i + 1) % list.size()
+	_table_last = i
+	var t: Dictionary = list[i]
+	var m := randi() % 4
+	var mx := m & 1
+	var my := m & 2
+	var f := func(a: Array) -> Dictionary:
+		return {"x": (1 - a[0] if mx else a[0]) * W, "y": (1 - a[1] if my else a[1]) * H}
+	var pk := int(t.p)
+	if mx:
+		pk = [2, 1, 0, 5, 4, 3][pk]
+	if my:
+		pk = [3, 4, 5, 0, 1, 2][pk]
+	var objs := [f.call(t.t).merged({"id": ids.target})]
+	if t.has("s"):
+		objs.append(f.call(t.s).merged({"id": ids.second}))
+	objs.append(f.call(t.x).merged({"id": ids.spare}))
+	return {"cue": f.call(t.c), "objects": objs, "pocket": pk}
+
+func _inside(q: Dictionary, m: float) -> bool:
+	return q.x > R + m and q.x < W - R - m and q.y > R + m and q.y < H - R - m
+
+func _far_pockets(q: Dictionary, kk: float) -> bool:
+	for i in 6:
+		var p := _pk(i)
+		if _hyp(p[0] - q.x, p[1] - q.y) <= kk * R:
+			return false
+	return true
+
+static func _seg_d(q: Dictionary, a: Dictionary, b2: Dictionary) -> float:
+	var vx: float = b2.x - a.x
+	var vy: float = b2.y - a.y
+	var l2 := vx * vx + vy * vy
+	if l2 == 0:
+		l2 = 1
+	var t := clampf(((q.x - a.x) * vx + (q.y - a.y) * vy) / l2, 0, 1)
+	return _hyp(a.x + vx * t - q.x, a.y + vy * t - q.y)
+
+func _layout(L: Dictionary, ids: Dictionary) -> Dictionary:
+	if L.get("game", false):
+		var sc = _scene(ids)
+		if sc != null:
+			return sc
+	var gk := "snooker" if G.game == "snooker" else "eight"
+	var lib = null
+	if L.get("pair", false):
+		lib = LT.PAIR[gk]
+	elif L.get("series") != null and now != null and (L.series != "throw" or THROW_DEMO):
+		lib = LT.SERIES[gk].get("%s:%d" % [now.key, now.phase])
+	var pt = _table(lib, ids)
+	if pt != null:
+		return pt
+	var best_lay = null
+	var fallback = null
+	var judged := 0
+	for n in 400:
+		var pi: int = [0, 2, 3, 5][randi() % 4]
+		var pp := _pk(pi)
+		var px: float = pp[0]
+		var py: float = pp[1]
+		var b: Dictionary
+		var cue_p: Dictionary
+		if L.get("kind") == "bank":
+			b = {"x": _rnd([60, 164]), "y": _rnd_u(H * .3, H * .7)}
+			var far := {"x": px, "y": 2 * (H - R) - py} if py < H / 2 else {"x": px, "y": 2 * R - py}
+			var ux: float = far.x - b.x
+			var uy: float = far.y - b.y
+			var ul := _hyp(ux, uy)
+			var c := deg_to_rad(_rnd_u(-8, 8))
+			var vx := (ux * cos(c) - uy * sin(c)) / ul
+			var vy := (ux * sin(c) + uy * cos(c)) / ul
+			var d1 := _rnd(L.get("bd1", [25, 55]))
+			cue_p = {"x": b.x - vx * (2 * R + d1), "y": b.y - vy * (2 * R + d1)}
+		else:
+			var ix := W / 2 - px
+			var iy := H / 2 - py
+			var il := _hyp(ix, iy)
+			var rot := _rnd_u(-.5, .5)
+			var d2 := _rnd(L.get("d2", [22, 70]))
+			var dx := (ix * cos(rot) - iy * sin(rot)) / il
+			var dy := (ix * sin(rot) + iy * cos(rot)) / il
+			b = {"x": px + dx * d2, "y": py + dy * d2}
+			var ux := -dx
+			var uy := -dy
+			var cr: Array = L.get("cut", [0, 30])
+			var c := deg_to_rad(_rnd_u(cr[0], cr[1]) * (-1 if randf() < .5 else 1))
+			var vx := ux * cos(c) - uy * sin(c)
+			var vy := ux * sin(c) + uy * cos(c)
+			var g := {"x": b.x - ux * 2 * R, "y": b.y - uy * 2 * R}
+			var d1 := _rnd(L.get("d1", [28, 75]))
+			cue_p = {"x": g.x - vx * d1, "y": g.y - vy * d1}
+			if L.get("rail", false):
+				var dot := vx * ux + vy * uy
+				var tx := vx - dot * ux
+				var ty := vy - dot * uy
+				var tl := _hyp(tx, ty)
+				if tl == 0:
+					tl = 1
+				tx /= tl
+				ty /= tl
+				if absf(ty) < .35:
+					continue
+				var dr: float = (g.y - R) / -ty if ty < 0 else (H - R - g.y) / ty
+				var hx: float = g.x + tx * dr
+				if dr < 14 * K or dr > 75 * K or hx < R + 12 * K or hx > W - R - 12 * K:
+					continue
+		if not _inside(b, 3) or not _inside(cue_p, 3) or not _far_pockets(b, 4) or not _far_pockets(cue_p, 6):
+			continue
+		var objs := [{"id": ids.target, "x": b.x, "y": b.y}]
+		if L.get("pair", false):
+			# the next ball almost touching this one, clear of its path to the pocket and of the white's path
+			var q = null
+			for t in 60:
+				var a := randf() * TAU
+				var dd := 2 * R + _rnd_u(.3, 1.5) * R
+				var cq := {"x": b.x + cos(a) * dd, "y": b.y + sin(a) * dd}
+				if not _inside(cq, 2) or not _far_pockets(cq, 4):
+					continue
+				if _seg_d(cq, b, {"x": px, "y": py}) < 2.4 * R or _seg_d(cq, cue_p, b) < 2.4 * R:
+					continue
+				var mp := _pk(1 if cq.y < H / 2 else 4)
+				var md := _hyp(mp[0] - cq.x, mp[1] - cq.y)
+				if md < 22 * K or md > 70 * K or _seg_d(b, cq, {"x": mp[0], "y": mp[1]}) < 2.3 * R or absf(mp[1] - cq.y) < md * .55:
+					continue
+				q = cq
+				break
+			if q == null:
+				continue
+			objs.append({"id": ids.second, "x": q.x, "y": q.y})
+		elif L.get("two", false):
+			var q := {"x": _rnd_u(30 * K, W - 30 * K), "y": _rnd_u(20 * K, H - 20 * K)}
+			if not _far_pockets(q, 5) or _hyp(q.x - b.x, q.y - b.y) < 12 * R or _hyp(q.x - cue_p.x, q.y - cue_p.y) < 10 * R:
+				continue
+			objs.append({"id": ids.second, "x": q.x, "y": q.y})
+		# A spare ball, far from the shot, so the table is never cleared.
+		var spare = null
+		var bd := 0.0
+		for xy in [[20 * K, H / 2], [W - 20 * K, H / 2], [W / 2, 18 * K], [W / 2, H - 18 * K], [60 * K, 18 * K], [W - 60 * K, H - 18 * K], [60 * K, H - 18 * K], [W - 60 * K, 18 * K]]:
+			var d := _hyp(cue_p.x - xy[0], cue_p.y - xy[1])
+			for o in objs:
+				d = minf(d, _hyp(o.x - xy[0], o.y - xy[1]))
+			if d > bd:
+				bd = d
+				spare = {"x": xy[0], "y": xy[1]}
+		objs.append({"id": ids.spare, "x": spare.x, "y": spare.y})
+		var lay := {"cue": cue_p, "objects": objs, "pocket": pi}
+		# Demo tables are checked with the real physics before they are dealt.
+		if L.get("series") != null and (L.series != "throw" or THROW_DEMO):
+			judged += 1
+			var cap := 12 if L.get("pair", false) else 30
+			var sc: float = await _series_score(L, lay, ids)
+			if sc < 0:
+				if fallback == null:
+					fallback = lay
+				if judged >= cap:
+					break
+				continue
+			if best_lay == null or sc > best_lay.sc:
+				best_lay = {"sc": sc, "lay": lay}
+			if judged >= cap or best_lay.sc >= 2:
+				break
+			continue
+		return lay
+	if best_lay != null:
+		return best_lay.lay
+	if fallback != null:
+		return fallback
+	return {"cue": {"x": 60 * K, "y": H / 2}, "objects": [{"id": ids.target, "x": 150 * K, "y": H * .36}, {"id": ids.spare, "x": 20 * K, "y": H / 2}], "pocket": 2}
+
+func _pots_ok(r, ids: Dictionary) -> bool:
+	if r == null:
+		return false
+	var t = _find(r.end, int(ids.target))
+	return t != null and _off(t) and not _off(r.end[0])
+
+## Score a demo table (higher is better, < 0 = it does not show the lesson).
+func _series_score(L: Dictionary, lay: Dictionary, ids: Dictionary) -> float:
+	var sn: bool = G.game == "snooker"
+	var ang := _ghost_ang(lay, ids)
+	var run := func(o: Dictionary):
+		return await _run({"cue": lay.cue, "objects": lay.objects, "angle": o.get("angle", ang), "power": o.power, "top": o.top, "side": o.get("side", 0.0)})
+	if L.series == "rail":
+		var worst := 99.0
+		for tb in ([[0, 50], [.8, 50], [-.8, 58]] if sn else [[0, 40], [.8, 40], [-.8, 48]]):
+			var t: float = tb[0]
+			var got := -1.0
+			for q in [tb[1], tb[1] + 8]:
+				var o := {"angle": ang, "power": q, "top": t, "side": 0.0}
+				var pl = await _rail(lay, o)
+				if pl == null or not _pots_ok(await run.call(o), ids):
+					continue
+				if not _pots_ok(await run.call(o.merged({"side": -.8}, true)), ids) or not _pots_ok(await run.call(o.merged({"side": .8}, true)), ids):
+					continue
+				var l1 = await _rail(lay, o.merged({"side": -.8}, true))
+				var r1 = await _rail(lay, o.merged({"side": .8}, true))
+				if l1 == null or r1 == null:
+					continue
+				var tl := _turn(pl, l1, ang)
+				var tr := _turn(pl, r1, ang)
+				if tl >= 6 and tr <= -6:
+					got = minf(tl, -tr)
+					break
+			if got < 0:
+				return -1
+			worst = minf(worst, got)
+		return 1 + minf(1, worst / 12)
+	if L.series == "throw":
+		var sh: Array = L.shapes[0]
+		var pw: float = sh[0]
+		var t: float = sh[1]
+		var sd: float = sh[2] if sh.size() > 2 else 0.0
+		var pt := func(a: float) -> bool:
+			return _pots_ok(await run.call({"power": pw, "top": t, "side": sd, "angle": a}), ids)
+		var p0 := func(a: float) -> bool:
+			return _pots_ok(await run.call({"power": pw, "top": 0.0, "side": 0.0, "angle": a}), ids)
+		var lo = null
+		var hi = null
+		var d := 0.0
+		while d <= 4 and lo == null:
+			for a in [ang + d, ang - d]:
+				if await p0.call(a):
+					lo = a
+					hi = a
+					break
+			d += .1
+		if lo == null:
+			return -1
+		while hi - lo < 6 and await p0.call(hi + .05):
+			hi += .05
+		while hi - lo < 6 and await p0.call(lo - .05):
+			lo -= .05
+		var a0: float = (lo + hi) / 2
+		if not await p0.call(a0) or await pt.call(a0):
+			return -1
+		d = .1
+		while d <= 2:
+			for sg in [1, -1]:
+				var a: float = a0 + sg * d
+				if await pt.call(a) and await pt.call(a - .06) and await pt.call(a + .06):
+					return 1 + minf(1, d)
+			d += .1
+		return -1
+	if L.series == "pair":
+		var good := 0
+		for sd in [-.8, .8]:
+			if await _pair_best(lay, ids, [46 if sn else 36, .3, sd], ang) != null:
+				good += 1
+		return 2.0 if good == 2 else -1.0
+	return 0.0
+
+## The aim that pots with THIS spin and pace (side throws the ball off the ghost-ball line).
+func _aim_win(lay: Dictionary, ids: Dictionary, o: Dictionary, ang: float):
+	var pots := func(a: float) -> bool:
+		var r := await _run({"cue": lay.cue, "objects": lay.objects, "angle": a, "power": o.power, "top": o.top, "side": o.get("side", 0.0)})
+		var t = _find(r.end, int(ids.target))
+		return t != null and _off(t) and not _off(r.end[0]) and (lay.get("pocket") == null or t.get("pocket") == null or int(t.pocket) == int(lay.pocket))
+	if absf(o.get("side", 0.0)) < 1e-6 and await pots.call(ang):
+		return ang
+	var hit = null
+	for k in 15:
+		if hit != null:
+			break
+		for a in ([ang + k * .12, ang - k * .12] if k else [ang]):
+			if await pots.call(a):
+				hit = a
+				break
+	if hit == null:
+		return null
+	var lo: float = hit
+	var hi: float = hit
+	while hi - hit < 2 and await pots.call(hi + .12):
+		hi += .12
+	while hit - lo < 2 and await pots.call(lo - .12):
+		lo -= .12
+	return (lo + hi) / 2
+
+## Two balls together: the pace (around the lesson's own) at which this spin leaves the easiest shot on the second
+## ball into the MIDDLE pocket, judged with the real physics. null if no pace gives a cut of 30° or less.
+func _pair_best(lay: Dictionary, ids: Dictionary, sh: Array, ang: float):
+	var nb = _find(lay.objects, int(ids.second))
+	if nb == null:
+		return null
+	var pw: float = sh[0]
+	var t: float = sh[1]
+	var sd: float = sh[2] if sh.size() > 2 else 0.0
+	var mid := [1 if nb.y < H / 2 else 4]
+	var a = await _aim_win(lay, ids, {"power": pw, "top": t, "side": sd}, ang)
+	if a == null:
+		return null
+	var best = null
+	var q := maxf(24, pw - 8)
+	while q <= minf(70, pw + 16):
+		var r := await _run({"cue": lay.cue, "objects": lay.objects, "angle": a, "power": q, "top": t, "side": sd})
+		var w: Dictionary = r.end[0]
+		var n2 = _find(r.end, int(ids.second))
+		var tb = _find(r.end, int(ids.target))
+		q += 4
+		if tb == null or not _off(tb) or (lay.get("pocket") != null and tb.get("pocket") != null and int(tb.pocket) != int(lay.pocket)) or _off(w) or n2 == null or _off(n2):
+			continue
+		var c = _next_cut(w, n2, mid, r.end)
+		var d := _hyp(w.x - n2.x, w.y - n2.y)
+		if c == null or c.c > 30 or d > 75 * K or d < 6 * R:
+			continue
+		var sc: float = c.c + maxf(0, d / K - 35) * .4 + absf(q - 4 - pw) * .15
+		if best == null or sc < best.sc:
+			best = {"sc": sc, "q": q - 4, "cut": c.c, "d": d, "a": a}
+	return best
+
+func _rail_solve(P: Dictionary, lay: Dictionary, ids: Dictionary) -> Array:
+	var ang := _ghost_ang(lay, ids)
+	var out := []
+	if P.get("pair", false):
+		for sh in P.shapes:
+			var b2 = await _pair_best(lay, ids, sh, ang)
+			out.append([b2.q, sh[1], sh[2] if sh.size() > 2 else 0.0, b2.a] if b2 != null else sh)
+		return out
+	for sh in P.shapes:
+		var pw: float = sh[0]
+		var t: float = sh[1]
+		var sd: float = sh[2] if sh.size() > 2 else 0.0
+		var reach = null
+		var found = null
+		var q := pw
+		while q <= minf(72, pw + 24):
+			var a := _same_line(ang, t, 0, sd) if sd != 0 else ang
+			var o := {"angle": a, "power": q, "top": t, "side": sd}
+			var r = await _rail(lay, o)
+			q += 4
+			if r == null:
+				continue
+			var rr := await _run({"cue": lay.cue, "objects": lay.objects, "angle": a, "power": o.power, "top": t, "side": sd})
+			var tb = _find(rr.end, int(ids.target))
+			if not (tb != null and _off(tb) and not _off(rr.end[0]) and (tb.get("pocket") == null or int(tb.pocket) == int(lay.pocket))):
+				continue
+			if reach == null:
+				reach = o.power
+			if sd == 0:
+				found = [o.power, t, sd, a]
+				break
+			var pl = await _rail(lay, o.merged({"side": 0.0}, true))
+			if pl != null:
+				var tv := _turn(pl, r, ang)
+				if absf(tv) >= 6 and signf(tv) == (1.0 if sd < 0 else -1.0):
+					found = [o.power, t, sd, a]
+					break
+		out.append(found if found != null else [reach if reach != null else pw, t, sd])
+	return out
+
+## Off the cushion: which cushion the white meets first after contact, and its heading once it has left it.
+func _rail(st: Dictionary, o: Dictionary):
+	var res := await _run({"cue": st.cue, "objects": st.objects, "angle": o.angle, "power": o.power, "top": o.top, "side": o.get("side", 0.0), "record": true})
+	var c = Coach._first_cue(res.events)
+	if c == null:
+		return null
+	var rl = null
+	for e in res.events:
+		if e.type == "rail" and int(e.ball) == 0 and not e.get("jaw", false) and e.t > c.t:
+			rl = e
+			break
+	if rl == null:
+		return null
+	var fr: Array = res.frames.filter(func(f): return f.t >= rl.t)
+	if fr.is_empty():
+		return null
+	var p0: Dictionary = fr[0].balls[0]
+	var q: Dictionary = fr[-1].balls[0]
+	for f in fr:
+		var b: Dictionary = f.balls[0]
+		if b.get("active", true) != false and _hyp(b.x - p0.x, b.y - p0.y) >= 8 * K:
+			q = b
+			break
+	if _hyp(q.x - p0.x, q.y - p0.y) < 2:
+		return null
+	var bx: float = rl.get("bx", p0.x)
+	var by: float = rl.get("by", p0.y)
+	var side := "top" if by < H * .25 else ("bottom" if by > H * .75 else ("left" if bx < W / 2 else "right"))
+	return {"side": side, "dir": rad_to_deg(atan2(q.y - p0.y, q.x - p0.x))}
+
+## Signed turn (degrees) from the plain rebound to this one, as the player behind the white sees it: + = to the left.
+static func _turn(plain: Dictionary, got: Dictionary, shot_ang: float) -> float:
+	var d: float = got.dir - plain.dir
+	while d > 180:
+		d -= 360
+	while d < -180:
+		d += 360
+	var u := deg_to_rad(shot_ang)
+	var lx := sin(u)
+	var ly := -cos(u)
+	var g := deg_to_rad(got.dir)
+	var q := deg_to_rad(plain.dir)
+	var side := (cos(g) - cos(q)) * lx + (sin(g) - sin(q)) * ly
+	return absf(d) * (1.0 if side >= 0 else -1.0)
+
+## Angle between the white's and the object ball's paths just after contact (the 90° rule).
+func _angle(st: Dictionary, o: Dictionary):
+	var res := await _run({"cue": st.cue, "objects": st.objects, "angle": o.angle, "power": o.power, "top": o.top, "side": o.get("side", 0.0), "record": true})
+	var c = Coach._first_cue(res.events)
+	if c == null:
+		return null
+	var j := Coach._other(c)
+	var f0 = null
+	for f in res.frames:
+		if f.t >= c.t:
+			f0 = f
+			break
+	if f0 == null:
+		return null
+	var nx = null
+	for e in res.events:
+		if e.t > c.t + 1e-6 and (int(e.get("ball", -1)) == 0 or (e.has("balls") and 0 in e.balls.map(func(v): return int(v)))):
+			nx = e
+			break
+	var fr: Array = res.frames.filter(func(f): return f.t >= c.t and (nx == null or f.t <= nx.t))
+	var f1 = fr[-1] if fr.size() else res.frames[-1]
+	for f in fr:
+		if _hyp(f.balls[0].x - fr[0].balls[0].x, f.balls[0].y - fr[0].balls[0].y) >= 40 * K:
+			f1 = f
+			break
+	var bi := -1
+	for i in f0.balls.size():
+		if int(f0.balls[i].id) == j:
+			bi = i
+	if bi < 0:
+		return null
+	var wx: float = f1.balls[0].x - f0.balls[0].x
+	var wy: float = f1.balls[0].y - f0.balls[0].y
+	var ox: float = f1.balls[bi].x - f0.balls[bi].x
+	var oy: float = f1.balls[bi].y - f0.balls[bi].y
+	var l := _hyp(wx, wy) * _hyp(ox, oy)
+	if l < 1e-6:
+		return null
+	return rad_to_deg(acos(clampf((wx * ox + wy * oy) / l, -1, 1)))
+
+## The white after contact: real path length (cushions included) and its first direction: back (−), forward (+) or stopped (0).
+func _white(st: Dictionary, o: Dictionary):
+	var res := await _run({"cue": st.cue, "objects": st.objects, "angle": o.angle, "power": o.power, "top": o.top, "side": o.get("side", 0.0), "record": true})
+	return _white_after(res, o.angle)
+
+func _white_after(res: Dictionary, ang: float):
+	var c = Coach._first_cue(res.events)
+	if c == null:
+		return null
+	var fr: Array = res.frames.filter(func(f): return f.t >= c.t)
+	if fr.is_empty():
+		return null
+	var len := 0.0
+	for i in range(1, fr.size()):
+		var a: Dictionary = fr[i - 1].balls[0]
+		var b: Dictionary = fr[i].balls[0]
+		if b.get("active", true) == false:
+			break
+		len += _hyp(b.x - a.x, b.y - a.y)
+	if _off(res.end[0]):
+		return {"inn": true, "v": 0.0}
+	var u := deg_to_rad(ang)
+	var p0: Dictionary = fr[0].balls[0]
+	var far := minf(10 * K, len * .5)
+	var q: Dictionary = fr[-1].balls[0]
+	for f in fr:
+		var b: Dictionary = f.balls[0]
+		if _hyp(b.x - p0.x, b.y - p0.y) >= far and b.get("active", true) != false:
+			q = b
+			break
+	var d: float = (q.x - p0.x) * cos(u) + (q.y - p0.y) * sin(u)
+	var pp := absf(-(q.x - p0.x) * sin(u) + (q.y - p0.y) * cos(u))
+	var cm := len / K
+	var across := cm >= 15 and pp > absf(d) * 1.2
+	var v: float = 0.0 if cm < 4 else (cm if across else (-cm if d < 0 else cm))
+	return {"inn": false, "v": v, "across": across}
+
+static func travel_words(w) -> String:
+	if w == null:
+		return ""
+	if w.inn:
+		return "went in the pocket"
+	if w.get("across", false):
+		return "travelled %d cm" % roundi(w.v)
+	if w.v < 0:
+		return "came back %d cm" % roundi(-w.v)
+	if w.v > 0:
+		return "ran on %d cm" % roundi(w.v)
+	return "stopped dead"
+
+## Stop shot / stun run-through: the tip height that gives the target on this exact drill; cushion steps: their pace.
+func _solve(P: Dictionary, lay: Dictionary, ids: Dictionary):
+	if P.get("rail", false) and lay.get("pocket") != null:
+		return await _rail_solve(P, lay, ids)
+	if P.get("solve") == null or lay.get("pocket") == null:
+		return null
+	var ang := _ghost_ang(lay, ids)
+	var best := INF
+	var tips := []
+	var t := .3
+	while t >= -1.2:
+		var w = await _white(lay, {"angle": ang, "power": P.solve.power, "top": t})
+		if w != null and not w.inn:
+			var e := absf(w.v - float(P.solve.target))
+			if e < best - 1e-9:
+				best = e
+				tips = []
+			if absf(e - best) < 1e-9:
+				tips.append(snappedf(t, .01))
+		t -= .025
+	# the middle of an equally good stopping range, not its fragile roll-through edge
+	return [[P.solve.power, tips[tips.size() / 2]]] if tips.size() else null
+
+## What COACH is told about the lesson (app coachRequest lesson field).
+func coach_state():
+	if now == null:
+		return null
+	var ln: Dictionary = now
+	if ln.followUp:
+		return {"target": ln.ids.target}
+	var pockets = null
+	if ln.P.get("pair", false):
+		var nb = _find(G.objects, int(ln.ids.second))
+		if nb != null:
+			pockets = [1 if nb.y < H / 2 else 4]
+	var throw: bool = (ln.P.get("series") == "throw" and THROW_DEMO) or ln.P.get("pair", false)
+	return {"kind": ln.P.get("kind"), "target": ln.ids.target, "second": ln.ids.second if (ln.P.get("two", false) or ln.P.get("pair", false)) else null,
+		"pockets": pockets, "pocket": ln.lay.pocket if throw and ln.lay != null else null,
+		"shapes": ln.dshapes if ln.get("dshapes") != null else ln.P.get("shapes")}
+
+# ---------------------------------------------------------------- after COACH has a plan (app coachShow hooks)
+## Returns true when the drill is being dealt again (the plan is then not shown).
+func on_plan() -> bool:
+	var ln = now
+	if ln == null or busy:
+		return false
+	_slice = Time.get_ticks_msec()
+	if await _redeal():
+		return true
+	await _pair_pin()
+	if await _compensate():
+		return true
+	if await _tight_redeal():
+		return true
+	await _add_next()
+	return now != ln
+
+func _plan():
+	return G.ai.plan
+
+func _set_plan(p: Dictionary) -> void:
+	G.ai.plan = p
+	G.ai._cache = {"k": ""}
+
+func _current() -> Dictionary:
+	return {"cue": G.cue.duplicate(), "objects": G.objects.duplicate(true)}
+
+## A drill COACH can't teach as intended (no bank found, only a safety) is quietly dealt again.
+func _redeal() -> bool:
+	var ln: Dictionary = now
+	var p = _plan()
+	if ln.followUp or p == null:
+		return false
+	var bad: bool = p.kind != "pot" or (ln.L.get("kind") == "bank" and p.get("mode") != "bank") or ((ln.P.get("series") == "throw" or ln.P.get("pair", false)) and p.get("mode") != "direct")
+	if not bad and ln.P.get("rail", false) and not ln.P.get("keep", false):
+		bad = await _rail(_current(), {"angle": p.aim, "power": p.power, "top": p.top, "side": p.get("side", 0.0)}) == null
+	if not bad:
+		ln.retry = 0
+		return false
+	if ln.get("retry", 0) >= 8:
+		return false
+	ln.retry = ln.get("retry", 0) + 1
+	ln.drill -= 1
+	_drill.call_deferred(false)
+	return true
+
+## Two balls together / cushion steps: COACH plays the exact aim the table was checked with.
+func _pair_pin() -> void:
+	var ln: Dictionary = now
+	var p = _plan()
+	if ln.followUp or not (ln.P.get("pair", false) or ln.P.get("rail", false)) or p == null or p.kind != "pot" or ln.get("dshapes") == null:
+		return
+	var m = null
+	for d in ln.dshapes:
+		if d.size() > 3 and absf(d[0] - p.power) < .5 and absf(d[1] - p.top) < .05 and absf(d[2] - p.get("side", 0.0)) < .05:
+			m = d
+			break
+	if m == null:
+		return
+	var r := await _run({"cue": G.cue.duplicate(), "objects": G.objects.duplicate(true), "angle": m[3], "power": p.power, "top": p.top, "side": p.get("side", 0.0)})
+	var t = _find(r.end, int(p.pot))
+	if t == null or not _off(t) or _off(r.end[0]) or (p.get("pocket") != null and t.get("pocket") != null and int(t.pocket) != int(p.pocket)):
+		return
+	_set_plan(p.merged({"aim": m[3], "finish": {"x": r.end[0].x, "y": r.end[0].y}}, true))
+
+## "In a game" steps: each choice with its own aim, and what it leaves on the next ball.
+func _why() -> void:
+	var ln: Dictionary = now
+	var p = _plan()
+	if ln.followUp or not (ln.P.get("game", false) or ln.P.get("why", false)) or p == null or p.kind != "pot":
+		return
+	var st := _current()
+	if _find(G.objects, int(ln.ids.second)) == null:
+		return
+	var pots_at := func(a: float, o: Dictionary) -> bool:
+		var e: Array = (await _run({"cue": st.cue, "objects": st.objects, "angle": a, "power": o.power, "top": o.top, "side": o.side})).end
+		var x = _find(e, int(p.pot))
+		return x != null and _off(x) and not _off(e[0])
+	var rows := []
+	var shapes: Array = ln.dshapes if ln.get("dshapes") != null else ln.P.shapes
+	for sh in shapes:
+		var pw: float = sh[0]
+		var t: float = sh[1]
+		var sd: float = sh[2] if sh.size() > 2 else 0.0
+		var o := {"power": pw, "top": t, "side": sd}
+		var aim: float = p.aim
+		if not await pots_at.call(aim, o):
+			var ok := []
+			for k in range(-25, 26):
+				var a: float = p.aim + k * .12
+				if await pots_at.call(a, o):
+					ok.append(a)
+			if ok.size():
+				aim = (ok[0] + ok[-1]) / 2
+		var r := await _run({"cue": st.cue, "objects": st.objects, "angle": aim, "power": pw, "top": t, "side": sd})
+		var w: Dictionary = r.end[0]
+		var tb = _find(r.end, int(p.pot))
+		var txt := ""
+		var cut := 999.0
+		if tb == null or not _off(tb):
+			txt = "misses the pot"
+		elif _off(w):
+			txt = "white goes in"
+		else:
+			var nbb = _find(r.end, int(ln.ids.second))
+			var c = _next_cut(w, nbb, [1 if nbb.y < H / 2 else 4] if ln.P.get("pair", false) else null, r.end) if nbb != null else null
+			if c != null:
+				cut = c.c
+				txt = "next ball: %d° cut, %d cm away" % [roundi(c.c), roundi(_hyp(w.x - nbb.x, w.y - nbb.y) / K)]
+			else:
+				txt = "no pot on the next ball"
+		var mine: bool = absf(pw - p.power) < .5 and absf(t - p.top) < .05 and absf(sd - p.get("side", 0.0)) < .05
+		var h := "%s · %d%% → %s" % [spin_words(t, sd), roundi(pw), txt]
+		rows.append({"mine": mine, "cut": cut, "h": ("[b][color=%s]✓ %s[/color][/b]" % [OKC, h]) if mine else h})
+	rows.sort_custom(func(a, b): return a.mine and not b.mine if a.mine != b.mine else a.cut < b.cut)
+	_note("[b]Why %s?[/b] Each choice, aimed so it pots:\n%s" % [spin_words(p.top, p.get("side", 0.0)), "\n".join(rows.slice(0, 5).map(func(x): return "[font_size=21]" + x.h + "[/font_size]"))])
+
+func _obj_dir(st: Dictionary, id: int, o: Dictionary):
+	var res := await _run({"cue": st.cue, "objects": st.objects, "angle": o.angle, "power": o.power, "top": o.top, "side": o.side, "record": true})
+	var c = null
+	for e in res.events:
+		if e.type == "contact" and 0 in e.balls.map(func(v): return int(v)) and id in e.balls.map(func(v): return int(v)):
+			c = e
+			break
+	if c == null:
+		return null
+	var f0 = null
+	var f1 = null
+	for f in res.frames:
+		if f0 == null and f.t >= c.t:
+			f0 = f
+		if f.t >= c.t + .1:
+			f1 = f
+			break
+	if f0 == null or f1 == null:
+		return null
+	var i := -1
+	for k in f0.balls.size():
+		if int(f0.balls[k].id) == id:
+			i = k
+	var dx: float = f1.balls[i].x - f0.balls[i].x
+	var dy: float = f1.balls[i].y - f0.balls[i].y
+	return null if _hyp(dx, dy) < .3 else rad_to_deg(atan2(dy, dx))
+
+func _aim_for(st: Dictionary, id: int, want: float, base: float, o: Dictionary):
+	var best = null
+	var a := base - 2   # Godot's throw is small (≤ ~0.5°): ±2° is plenty and halves the work on a phone
+	while a <= base + 2:
+		var d = await _obj_dir(st, id, o.merged({"angle": a}, true))
+		if d != null:
+			var e := absf(_adiff(d, want))
+			if best == null or e < best.e:
+				best = {"a": a, "e": e}
+		a += .2
+	if best == null:
+		return null
+	var c0: float = best.a
+	a = c0 - .2
+	while a <= c0 + .2:
+		var d = await _obj_dir(st, id, o.merged({"angle": a}, true))
+		if d != null:
+			var e := absf(_adiff(d, want))
+			if e < best.e:
+				best = {"a": a, "e": e}
+		a += .02
+	return best.a if best.e < 1 else null
+
+## English & aim: the aim that sends the ball to the chosen side of the pocket with this spin, and how far that is
+## from the plain contact point. Returns true when the drill is being dealt again.
+func _compensate() -> bool:
+	await _why()
+	var ln: Dictionary = now
+	var p = _plan()
+	if ln.followUp or ln.P.get("comp") == null or p == null or p.kind != "pot" or p.get("mode") != "direct":
+		return false
+	var b = _find(G._active(), int(p.id))
+	if b == null:
+		return false
+	var st := _current()
+	var pp := _pk(int(p.pocket))
+	var l := _hyp(pp[0] - b.x, pp[1] - b.y)
+	var dx: float = (pp[0] - b.x) / l
+	var dy: float = (pp[1] - b.y) / l
+	var comp: float = ln.P.comp
+	var off := comp * .45 * R
+	var tx: float = pp[0] + dy * off
+	var ty: float = pp[1] - dx * off
+	var want_c := rad_to_deg(atan2(pp[1] - b.y, pp[0] - b.x))
+	var want := rad_to_deg(atan2(ty - b.y, tx - b.x))
+	var o := {"power": p.power, "top": p.top, "side": p.get("side", 0.0)}
+	var pots := func(a: float) -> bool:
+		var r := await _run({"cue": st.cue, "objects": st.objects, "angle": a, "power": o.power, "top": o.top, "side": o.side})
+		var t = _find(r.end, int(p.pot))
+		return t != null and _off(t) and (t.get("pocket") == null or int(t.pocket) == int(p.pocket)) and not _off(r.end[0])
+	var aim_s = await _aim_for(st, int(p.id), want, p.aim, o)
+	var aim0r = await _aim_for(st, int(p.id), want_c, p.aim, o if comp != 0 else o.merged({"top": 0.0, "side": 0.0}, true))
+	if aim_s != null and not (await pots.call(aim_s) and await pots.call(aim_s - .05) and await pots.call(aim_s + .05)):
+		aim_s = null
+	var aim0 = aim0r
+	var throw: bool = ln.P.get("series") == "throw" and THROW_DEMO
+	if throw:
+		# both aims are the centres of their real pot windows (no spin / this english), as the tables were checked
+		var win := func(from, oo: Dictionary):
+			if from == null:
+				return null
+			var ok := func(a: float) -> bool:
+				var r := await _run({"cue": st.cue, "objects": st.objects, "angle": a, "power": oo.power, "top": oo.top, "side": oo.side})
+				var t = _find(r.end, int(p.pot))
+				return t != null and _off(t) and t.get("pocket") != null and int(t.pocket) == int(p.pocket) and not _off(r.end[0])
+			var hit = null
+			for k in 26:
+				if hit != null:
+					break
+				for a in ([from + k * .1, from - k * .1] if k else [from]):
+					if await ok.call(a):
+						hit = a
+						break
+			if hit == null:
+				return null
+			var lo: float = hit
+			var hi: float = hit
+			while hi - hit < 3 and await ok.call(hi + .05):
+				hi += .05
+			while hit - lo < 3 and await ok.call(lo - .05):
+				lo -= .05
+			return (lo + hi) / 2
+		aim0 = await win.call(aim0r if aim0r != null else p.aim, o.merged({"top": 0.0, "side": 0.0}, true))
+		aim_s = await win.call(p.aim, o)
+		if aim_s != null and not (await pots.call(aim_s) and await pots.call(aim_s - .05) and await pots.call(aim_s + .05)):
+			aim_s = null
+	# This table can't show 'no spin pots → english misses → adjusted aim pots': deal another (max 6).
+	if throw and (aim_s == null or aim0 == null or await pots.call(aim0)) and ln.get("thRetry", 0) < 6:
+		ln.thRetry = ln.get("thRetry", 0) + 1
+		ln.drill -= 1
+		_drill.call_deferred(false)
+		return true
+	if aim_s == null or aim0 == null:
+		_set_plan(p.merged({"compDone": true}, true))
+		if comp != 0:
+			_note("From here the pocket’s %s side is too tight to aim at safely — play the gold marks (centre of the pocket). Try New drill for another angle." % ("left" if comp < 0 else "right"))
+		else:
+			_note("With %s: keep the gold marks — COACH checked it still drops with this spin." % spin_words(p.top, p.get("side", 0.0)))
+		return false
+	var fin = p.get("finish")
+	var e: Dictionary = (await _run({"cue": st.cue, "objects": st.objects, "angle": aim_s, "power": o.power, "top": o.top, "side": o.side})).end[0]
+	fin = null if _off(e) else {"x": e.x, "y": e.y}
+	var centre := rad_to_deg(atan2(b.y - G.cue.y, b.x - G.cue.x))
+	var diff := absf(_adiff(aim_s, aim0))
+	var thin := absf(_adiff(aim_s, centre)) > absf(_adiff(aim0, centre))
+	_set_plan(p.merged({"aim": aim_s, "finish": fin, "compDone": true, "comp": {"diff": diff, "thin": thin}}, true))
+	var what := ("To use the pocket’s %s side" % ("left" if comp < 0 else "right")) if comp != 0 else "With " + spin_words(p.top, p.get("side", 0.0))
+	if throw and not await pots.call(aim0):
+		_note("Aimed at the plain contact point, the ball goes in with no spin. [b]1.[/b] Put %s on SPIN: the english throws the ball off its line — [color=%s][b]it misses[/b][/color]. [b]2.[/b] Turn the stick [b]%.1f° %s[/b] until the marks turn [color=%s][b]green[/b][/color], then shoot." % [spin_words(p.top, p.get("side", 0.0)), BADC, diff, "thinner" if thin else "thicker", OKC])
+		return false
+	_note(("%s: the contact point hardly moves here (%.1f°)." % [what, diff]) if diff < .1 else ("%s: aim [b]%.1f° %s[/b] than the plain contact point — the gold marks already show it." % [what, diff, "thinner" if thin else "thicker"]))
+	return false
+
+## A lesson pot must still drop with a normal finger's slip (±0.1° aim, ±2 % pace), the same test as the green marks.
+func _tight_redeal() -> bool:
+	var ln: Dictionary = now
+	var p = _plan()
+	if ln.followUp or p == null or p.kind != "pot" or p.get("pot") == null or (ln.P.get("comp") != null and ln.P.comp != 0) or is_same(ln.get("tightFor"), p):
+		return false
+	var st := _current()
+	var ok := true
+	for q in [[0, 0], [.1, 0], [-.1, 0], [0, 2], [0, -2]]:
+		var r := await _run({"cue": st.cue, "objects": st.objects, "angle": p.aim + q[0], "power": maxf(1, p.power + q[1]), "top": p.top, "side": p.get("side", 0.0)})
+		var b = _find(r.end, int(p.pot))
+		var fc = Coach._first_cue(r.events)
+		if b == null or not _off(b) or (p.get("id") != null and (fc == null or not (int(p.id) in fc.balls.map(func(v): return int(v))))) or _off(r.end[0]) or (p.get("pocket") != null and b.get("pocket") != null and int(b.pocket) != int(p.pocket)):
+			ok = false
+			break
+	if ok:
+		ln.tight = 0
+		ln.tightFor = p
+		return false
+	if ln.get("tight", 0) >= 6:
+		return false
+	ln.tight = ln.get("tight", 0) + 1
+	ln.drill -= 1
+	_drill.call_deferred(false)
+	return true
+
+## Position in every lesson: a next ball 28–55 cm past the white's planned stop, in line with a pocket — hit the
+## finish and you are straight on it. Checked by re-playing the plan with the ball there.
+func _add_next() -> void:
+	var ln: Dictionary = now
+	var p = _plan()
+	if ln.followUp or ln.P.get("two", false) or p == null or p.kind != "pot" or p.get("nextDone", false) or p.get("finish") == null:
+		return
+	_set_plan(p.merged({"nextDone": true}, true))
+	p = _plan()
+	if G.objects.any(func(o): return int(o.id) == int(ln.ids.second) and o.get("active", true) != false):
+		return
+	var w: Dictionary = p.finish
+	var tb = _find(G.objects, int(p.pot))
+	var best = null
+	for i in 6:
+		var pp := _pk(i)
+		var L := _hyp(pp[0] - w.x, pp[1] - w.y)
+		for d in [40, 30, 52, 28]:
+			var dd: float = d * K
+			if L - dd < 9 * R:
+				continue
+			var N := {"x": w.x + (pp[0] - w.x) / L * dd, "y": w.y + (pp[1] - w.y) / L * dd}
+			if N.x < R + 3 or N.x > W - R - 3 or N.y < R + 3 or N.y > H - R - 3:
+				continue
+			if not _far_pockets(N, 5):
+				continue
+			if G.objects.any(func(o): return o.get("active", true) != false and _hyp(o.x - N.x, o.y - N.y) < 4 * R) or _hyp(G.cue.x - N.x, G.cue.y - N.y) < 6 * R:
+				continue
+			if tb != null:
+				var q := _pk(int(p.pocket))
+				var vx: float = q[0] - tb.x
+				var vy: float = q[1] - tb.y
+				var l2 := vx * vx + vy * vy
+				var t := clampf(((N.x - tb.x) * vx + (N.y - tb.y) * vy) / l2, 0, 1)
+				if _hyp(tb.x + vx * t - N.x, tb.y + vy * t - N.y) < 3 * R:
+					continue
+			var objs: Array = G.objects.duplicate(true)
+			objs.append({"id": int(ln.ids.second), "x": N.x, "y": N.y, "active": true})
+			var r := await _run({"cue": G.cue.duplicate(), "objects": objs, "angle": p.aim, "power": p.power, "top": p.top, "side": p.get("side", 0.0)})
+			var t2 = _find(r.end, int(p.pot))
+			var e: Dictionary = r.end[0]
+			var nb = _find(r.end, int(ln.ids.second))
+			if t2 == null or not _off(t2) or _off(e) or nb == null or _off(nb) or _hyp(e.x - w.x, e.y - w.y) > 3 or _hyp(nb.x - N.x, nb.y - N.y) > .5:
+				continue
+			var sc: float = absf(d - 40) + (6 if i == int(p.pocket) else 0)
+			if best == null or sc < best.sc:
+				best = {"sc": sc, "N": N}
+	if best == null or now != ln:
+		return
+	G.objects.append({"id": int(ln.ids.second), "x": best.N.x, "y": best.N.y, "active": true})
+	ln.nextPos = best.N
+	ln.nextKey = "%d|%d" % [ln.phase, ln.drill]
+	G.ai.plan_for = G.ai.key()   # the plan stays valid: it was re-checked with this ball on the table
+	G._place_balls()
+	G._sync_hud()
+	G._schedule()
+
+# ---------------------------------------------------------------- after the shot
+## Called at the strike (app executeShot wrapper): remembers the shot and COACH's plan for the grading.
+func shot_start() -> void:
+	if now == null or busy:
+		return
+	var p = G.ai.plan
+	if not G.ai.on or p == null or not p.has("aim"):
+		now.shot = null
+		return
+	var tb = _find(G._active(), int(p.id)) if p.get("id") != null else null
+	now.shot = {"angle": G.angle, "top": G.top, "side": G.side, "power": G.power, "plan": p, "cue0": {"x": G.cue.x, "y": G.cue.y},
+		"tgt0": {"x": tb.x, "y": tb.y} if tb != null else null, "start": _current()}
+
+## Called once the balls have stopped (end of game._finish_shot).
+func shot_done(end: Array) -> void:
+	if now == null or now.get("shot") == null:
+		return
+	G.ai.set_on(false)
+	_feedback(end)
+
+func _feedback(end: Array) -> void:
+	var ln: Dictionary = now
+	var sh: Dictionary = ln.shot
+	ln.shot = null
+	var p: Dictionary = sh.plan
+	busy = true
+	_show("[color=%s]COACH is checking your shot…[/color]" % MUTED, [])
+	_slice = Time.get_ticks_msec()
+	var potted := _off(_find(end, int(p.pot))) if p.get("pot") != null else false
+	var white: Dictionary = end[0]
+	var white_in := _off(white)
+	ln.tries += 1
+	ln.phaseTries += 1
+	var parts := []
+	var d := _adiff(sh.angle, p.aim)
+	var tol := maxf(p.get("tol", .2), .2)
+	if absf(d) <= tol and potted:
+		parts.append("✓ Contact spot on")
+	elif absf(d) < .05:
+		parts.append("✗ Missed on COACH’s aim: the pace or spin changed the line — match both marks")
+	elif sh.tgt0 != null:
+		var centre := rad_to_deg(atan2(sh.tgt0.y - sh.cue0.y, sh.tgt0.x - sh.cue0.x))
+		var thick := absf(_adiff(sh.angle, centre)) < absf(_adiff(p.aim, centre))
+		parts.append("✗ %s · %.1f°" % ["Too thick (too full on the ball)" if thick else "Too thin (too fine on the ball)", absf(d)])
+	var pside: float = p.get("side", 0.0)
+	parts.append("✓ Spin right" if absf(sh.top - p.top) <= .3 and absf(sh.side - pside) <= .3 else "✗ Spin: aim for %s (you hit %s)" % [spin_words(p.top, pside), spin_words(sh.top, sh.side)])
+	parts.append("✓ Pace right" if absf(sh.power - p.power) <= 4 else "✗ %s: %d%% (try %d%%)" % ["Too soft" if sh.power < p.power else "Too hard", roundi(sh.power), roundi(p.power)])
+	var fam = ln.key if not ln.followUp and ln.key in ["draw", "follow", "stun", "pace"] else null
+	var st: Dictionary = sh.start
+	var shot_o := {"angle": sh.angle, "power": sh.power, "top": sh.top, "side": sh.side}
+	var plan_o := {"angle": p.aim, "power": p.power, "top": p.top, "side": pside}
+	if white_in:
+		parts.append("✗ The white went in")
+	elif not ln.followUp and ln.P.get("rule90", false):
+		var got = await _angle(st, shot_o)
+		var want = await _angle(st, plan_o)
+		if got != null and want != null:
+			var ok_a: bool = absf(got - want) <= 8
+			parts.append("%s The white left at %d° to the object ball · target %d°" % ["✓" if ok_a else "✗", roundi(got), roundi(want)])
+			if not ok_a:
+				parts.append(_small("It ran forward of the 90° line: you rolled it — hit a little lower." if got < want else "It dragged back behind the 90° line: hit a little higher."))
+	elif not ln.followUp and ln.P.get("rail", false) and not ln.P.get("pair", false):
+		var plain = await _rail(st, shot_o.merged({"side": 0.0}, true))
+		var got = await _rail(st, shot_o)
+		var want = await _rail(st, plan_o)
+		var want_plain = await _rail(st, plan_o.merged({"side": 0.0}, true))
+		var lr := func(t: float) -> String:
+			return "straight off (no swing)" if absf(t) < 3 else "%d° to the %s" % [roundi(absf(t)), "left" if t > 0 else "right"]
+		if got == null:
+			parts.append("✗ The white did not reach a cushion: a little more pace")
+		else:
+			var gt := _turn(plain, got, sh.angle) if plain != null and absf(sh.side) > 1e-6 else 0.0
+			var wt := _turn(want_plain, want, p.aim) if want != null and want_plain != null and absf(pside) > 1e-6 else 0.0
+			var ok_s: bool = signf(roundf(gt / 3)) == signf(roundf(wt / 3)) and absf(gt - wt) <= 8
+			parts.append("%s The white hit the %s cushion and came off %s%s" % ["✓" if ok_s else "✗", got.side, lr.call(gt), (" · target: " + lr.call(wt)) if absf(pside) > 1e-6 else ""])
+			if not ok_s:
+				parts.append(_small("For more swing to the left: more LEFT side (and keep the pace)." if wt > 0 else ("For more swing to the right: more RIGHT side (and keep the pace)." if wt < 0 else "No side on this one: hit the white in the middle, left to right.")))
+		var words := []
+		for t in [0.0, -.8, .8]:
+			var r = await _rail(st, shot_o.merged({"side": t}, true))
+			words.append("?" if plain == null else ("no cushion" if r == null else (r.side + " cushion" if t == 0.0 else lr.call(_turn(plain, r, sh.angle)))))
+		parts.append(_small("Same shot off the cushion: no side → %s · left side → %s · right side → %s" % words))
+	elif fam != null and sh.tgt0 != null:
+		var got = await _white(st, shot_o)
+		var want = await _white(st, plan_o)
+		if got != null and want != null and not want.inn:
+			var ok_d: bool = absf(got.v - want.v) <= maxf(8, absf(want.v) * .2)
+			parts.append("%s The white %s · target: %s" % ["✓" if ok_d else "✗", travel_words(got), travel_words(want)])
+			if not ok_d:
+				var tip := ""
+				if ln.key == "draw":
+					tip = "For more draw: lower on the white or a bit more pace." if got.v > want.v else "Too much draw: not so low, or softer."
+				elif ln.key == "stun":
+					tip = "It rolled on too far: hit a little lower." if got.v > want.v else "It came back: hit a little higher, nearer the centre."
+				elif got.v < want.v:
+					tip = "Not far enough: " + ("higher on the white or a bit more pace." if ln.key == "follow" else "a bit more pace.")
+				else:
+					tip = "Too far: " + ("not so high, or softer." if ln.key == "follow" else "softer.")
+				parts.append(_small(tip))
+	elif p.get("finish") != null:
+		var off := _hyp(white.x - p.finish.x, white.y - p.finish.y)
+		parts.append("✓ White stopped on the ring" if off < 6 * K else "✗ White stopped %d cm from the ring" % roundi(off / K))
+	if not ln.followUp and ln.P.get("rule90", false):
+		var q := []
+		for t in [0.0, -.45, -1.0, 1.0]:
+			var a = await _angle(st, shot_o.merged({"top": t}, true))
+			q.append("?" if a == null else "%d°" % roundi(a))
+		parts.append(_small("Same cut at %d%%: centre (rolling) → %s · stun → %s · draw → %s · follow → %s" % ([roundi(sh.power)] + q)))
+	elif fam != null:
+		parts.append(await _ladder(sh, fam))
+	elif not ln.followUp and ln.key == "side":
+		parts.append(await _side_ladder(sh))
+	var nb = _find(end, int(ln.ids.second))
+	if nb != null and not _off(nb) and not white_in and not ln.followUp:
+		var pair: bool = ln.P.get("pair", false)
+		var c = _next_cut(white, nb, [1 if nb.y < H / 2 else 4] if pair else null, end)
+		var dcm := roundi(_hyp(white.x - nb.x, white.y - nb.y) / K)
+		if c != null:
+			parts.append("%s Position: %d° cut on the next ball%s, %d cm away%s" % ["✓" if c.c <= (30 if pair else 25) else "✗", roundi(c.c), " into the middle pocket" if pair else "", dcm, " — straight in" if c.c <= 10 else ""])
+		else:
+			parts.append("✗ Position: no pot on the next ball%s from there" % (" into the middle pocket" if pair else ""))
+	if now != ln:
+		return
+	busy = false
+	var clean := potted and not parts.any(func(t): return str(t).begins_with("✗"))
+	if clean:
+		ln.clean += 1
+	var last: bool = ln.phase >= ln.L.phases.size() - 1
+	var more: bool = ln.paid or ln.phaseTries < FREE_TRIES
+	var acts := []
+	if potted and not ln.followUp and nb != null and not _off(nb):
+		acts.append(["Play the next ball ›", "nextball"])
+	if more:
+		acts.append(["↺ Try again", "again"])
+		acts.append(["New drill", "next"])
+	acts.append(["Finish lesson ✓", "finish"] if last else ["Next: %s ›" % ln.L.phases[ln.phase + 1].name, "phase"])
+	acts.append(["Other lesson", "pick"])
+	acts.append(["End lesson", "stop"])
+	var lines := parts.map(func(t): return _colour_line(str(t)))
+	var head := "Potted!" if potted else "Missed."
+	_show("[b]%s[/b]\n%s\n[font_size=20][color=%s]%s: %d/%d clean%s[/color][/font_size]" % [head, "\n".join(lines), MUTED, ln.P.name, ln.clean, ln.tries, "" if more else " · free tries for this step used"], acts)
+	G.match_state.message = "%s · %s · %s" % [ln.L.name, ln.P.name, head.trim_suffix(".").trim_suffix("!")]
+	G._sync_hud()
+
+static func _small(t: String) -> String:
+	return "[font_size=20][color=%s]%s[/color][/font_size]" % [MUTED, t]
+
+static func _colour_line(t: String) -> String:
+	if t.begins_with("✓"):
+		return "[color=%s]%s[/color]" % [OKC, t]
+	if t.begins_with("✗"):
+		return "[color=%s]%s[/color]" % [BADC, t]
+	return t
+
+## The ladder: the same shot with other tip heights (or paces), from the physics.
+func _ladder(sh: Dictionary, fam: String) -> String:
+	var st: Dictionary = sh.start
+	var rows := []
+	if fam == "pace":
+		for x in [[22, "soft"], [32, "medium"], [46, "firm"]]:
+			rows.append({"l": "%s (%d%%)" % [x[1], x[0]], "pw": x[0], "t": sh.top})
+	elif fam == "stun":
+		for x in [[0.0, "centre"], [-.3, "a little low"], [-.6, "half low"]]:
+			rows.append({"l": x[1], "pw": sh.power, "t": x[0]})
+	else:
+		var ts: Array = [-.6, -1.0, -1.6] if fam == "draw" else [.4, .9, 1.5]
+		for i in 3:
+			rows.append({"l": ["a little", "half", "full"][i] + (" low" if ts[i] < 0 else " high"), "pw": sh.power, "t": ts[i]})
+	var out := []
+	for r in rows:
+		out.append("%s → %s" % [r.l, travel_words(await _white(st, {"angle": sh.angle, "power": r.pw, "top": r.t, "side": sh.side}))])
+	return _small("Same shot at %s: %s" % ["centre ball" if fam == "pace" else "%d%% pace" % roundi(sh.power), " · ".join(out)])
+
+func _side_ladder(sh: Dictionary) -> String:
+	var st: Dictionary = sh.start
+	var fin := func(t: float):
+		var e: Dictionary = (await _run({"cue": st.cue, "objects": st.objects, "angle": sh.angle, "power": sh.power, "top": sh.top, "side": t})).end[0]
+		return null if _off(e) else e
+	var c = await fin.call(0.0)
+	var l = await fin.call(-.8)
+	var r = await fin.call(.8)
+	if c == null:
+		return _small("Same shot at %d%% with centre ball: the white would go in the pocket — the side is what keeps it on the table." % roundi(sh.power))
+	var f := func(e, n: String) -> String:
+		return ("%s side finishes %d cm from the centre-ball spot" % [n, roundi(_hyp(e.x - c.x, e.y - c.y) / K)]) if e != null else "%s side: white in the pocket" % n
+	return _small("Same shot at %d%%: %s · %s" % [roundi(sh.power), f.call(l, "left"), f.call(r, "right")])
+
+func _act(act: String) -> void:
+	var ln = now
+	if ln == null or busy and act != "stop" and act != "pick":
+		return
+	if act == "pick":
+		open_picker()
+		return
+	if act == "nextball":
+		ln.followUp = true
+		ln.mainIds = ln.ids
+		ln.ids = ln.ids.merged({"target": ln.ids.second}, true)
+		G.match_state.message = "%s · %s · now the next ball" % [ln.L.name, ln.P.name]
+		G._sync_hud()
+		_show("[b]Now the next ball[/b]\nCOACH plans it from where your white stopped.", _acts_basic())
+		G.ai.set_on(true)
+		return
+	if ln.followUp:
+		ln.followUp = false
+		ln.ids = ln.mainIds
+	if act == "stop" or act == "finish":
+		if act == "finish":
+			mark_done(ln.id)
+		var say := "%s lesson %s · %d/%d clean" % [ln.L.name, "complete" if act == "finish" else "ended", ln.clean, ln.tries]
+		var paid: bool = ln.paid
+		stop(say)
+		if act == "finish" and not paid:
+			G.hud.toast("Lesson complete · replaying it takes one ad")
+		return
+	if act == "phase":
+		_phase(ln.phase + 1)
+		_drill(ln.lay != null, true)
+		return
+	_drill(act == "again")
+
+# ---------------------------------------------------------------- the lesson card
+## A compact card in whichever corner of the cloth has no balls or COACH marks (the table fills the phone screen, so
+## there is no empty margin); long feedback scrolls; – folds it to its title.
+var _layer: CanvasLayer
+var _card: PanelContainer
+var _text: RichTextLabel
+var _scroll: ScrollContainer
+var _acts: HFlowContainer
+var _min_btn: Button
+var _body: VBoxContainer
+var _notes := []
+var _base := ""
+var _corner := -1
+const CARD_W := 600
+
+func _ui() -> void:
+	if _layer != null and is_instance_valid(_layer):
+		return
+	_layer = CanvasLayer.new()
+	_layer.layer = 8
+	G.add_child(_layer)
+	_card = PanelContainer.new()
+	var sb := UI.slab(Color(0.07, 0.2, 0.15, 0.93), 26, 4, Color("#0b2219"))
+	sb.content_margin_left = 20
+	sb.content_margin_right = 20
+	sb.content_margin_top = 10
+	sb.content_margin_bottom = 14
+	sb.border_color = Color(UI.GOLD, .55)
+	sb.set_border_width_all(2)
+	_card.add_theme_stylebox_override("panel", sb)
+	_card.mouse_filter = Control.MOUSE_FILTER_STOP
+	_card.custom_minimum_size.x = CARD_W
+	_layer.add_child(_card)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	_card.add_child(v)
+	var head := HBoxContainer.new()
+	var title := UI.label("✦ COACH LESSON", 20, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(title)
+	_min_btn = UI.button("–", "dark", 26)
+	_min_btn.custom_minimum_size = Vector2(60, 44)
+	_min_btn.pressed.connect(func():
+		_body.visible = not _body.visible
+		_min_btn.text = "–" if _body.visible else "+"
+		_place.call_deferred())
+	head.add_child(_min_btn)
+	v.add_child(head)
+	_body = VBoxContainer.new()
+	_body.add_theme_constant_override("separation", 10)
+	v.add_child(_body)
+	_scroll = ScrollContainer.new()
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_body.add_child(_scroll)
+	_text = RichTextLabel.new()
+	_text.bbcode_enabled = true
+	_text.fit_content = true
+	_text.scroll_active = false
+	_text.custom_minimum_size = Vector2(CARD_W - 52, 0)
+	_text.add_theme_font_size_override("normal_font_size", 22)
+	_text.add_theme_font_size_override("bold_font_size", 23)
+	_text.add_theme_font_override("bold_font", UI.bold())
+	_text.mouse_filter = Control.MOUSE_FILTER_PASS
+	_text.resized.connect(func(): _place.call_deferred())
+	_scroll.add_child(_text)
+	_acts = HFlowContainer.new()
+	_acts.add_theme_constant_override("h_separation", 8)
+	_acts.add_theme_constant_override("v_separation", 8)
+	_body.add_child(_acts)
+
+func _show(bb: String, acts: Array) -> void:
+	_ui()
+	_base = bb
+	_notes = []
+	_text.text = bb
+	for c in _acts.get_children():
+		_acts.remove_child(c)
+		c.queue_free()
+	for a in acts:
+		var b := UI.button(a[0], "gold" if a[1] in ["nextball", "phase", "finish"] else "dark", 20)
+		b.custom_minimum_size = Vector2(0, 50)
+		var act: String = a[1]
+		b.pressed.connect(func(): _act(act))
+		_acts.add_child(b)
+	_acts.visible = not acts.is_empty()
+	_body.visible = true
+	_min_btn.text = "–"
+	_card.visible = true
+	_corner = -1
+	_place.call_deferred()
+
+func _note(bb: String) -> void:
+	_ui()
+	_notes.append(bb)
+	_text.text = _base + "\n\n" + "\n\n".join(_notes)
+	_place.call_deferred()
+
+## COACH's card was redrawn (a new plan): the marks may have moved under the card.
+func replace() -> void:
+	if _card != null and is_instance_valid(_card) and _card.visible:
+		_corner = -1
+		_place()
+
+func _place() -> void:
+	if _card == null or not is_instance_valid(_card):
+		return
+	var vp: Vector2 = G.get_viewport().get_visible_rect().size
+	# long feedback scrolls instead of running off the screen
+	var cap := vp.y * .62 - (_acts.size.y if _acts.visible else 0.0)
+	_scroll.custom_minimum_size.y = minf(_text.get_content_height(), maxf(160, cap))
+	_card.reset_size()
+	var sz := _card.size
+	var xl := vp.x * .125          # clear of the power bar on the left
+	var xr := vp.x * .89 - sz.x    # clear of the SPIN / GUIDE / COACH rail on the right
+	var yt := vp.y * .09           # under the top bar
+	var yb := vp.y - sz.y - 8
+	var spots := [Vector2(xl, yb), Vector2(xr, yb), Vector2(xl, yt), Vector2(xr, yt)]
+	if _corner < 0:
+		var pts := _points()
+		var best := 0
+		var bn := 1 << 30
+		for i in 4:
+			var r := Rect2(spots[i], sz).grow(24)
+			var n := 0
+			for q in pts:
+				if r.has_point(q):
+					n += 1
+			if n < bn:
+				bn = n
+				best = i
+		_corner = best
+	_card.position = spots[_corner]
+
+## Where the balls and COACH's marks are on the screen.
+func _points() -> Array:
+	var out := []
+	var cam: Camera3D = G.cam
+	if cam == null:
+		return out
+	var add := func(x: float, y: float): out.append(cam.unproject_position(Vector3(x, R, y)))
+	if not G.cue.is_empty() and G.cue.get("active", true) != false:
+		add.call(G.cue.x, G.cue.y)
+	for b in G._active():
+		add.call(b.x, b.y)
+	var p = G.ai.plan if G.ai != null and G.ai.on else null
+	if p != null and p.get("finish") != null:
+		add.call(p.finish.x, p.finish.y)
+	if p != null and p.get("pocket") != null and p.get("id") != null:
+		var b = _find(G.objects, int(p.id))
+		var pk := _pk(int(p.pocket))
+		if b != null:
+			for t in [.33, .66]:
+				add.call(lerpf(b.x, pk[0], t), lerpf(b.y, pk[1], t))
+	# the white's path to the ball
+	if p != null and p.get("id") != null:
+		var b = _find(G.objects, int(p.id))
+		if b != null:
+			for t in [.25, .5, .75]:
+				add.call(lerpf(G.cue.x, b.x, t), lerpf(G.cue.y, b.y, t))
+	# COACH's own one-line card on the rail
+	var cc = G.hud.coach_card
+	if cc != null and cc.visible:
+		var r: Rect2 = cc.get_global_rect()
+		for q in [r.position, r.end, r.get_center(), Vector2(r.position.x, r.end.y), Vector2(r.end.x, r.position.y)]:
+			out.append(q)
+	return out
+
+func _hide_panel() -> void:
+	if _layer != null and is_instance_valid(_layer):
+		_layer.queue_free()
+	_layer = null
+	_card = null

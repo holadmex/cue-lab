@@ -91,7 +91,7 @@ func press(v: bool) -> void:
 	if G._duel() and G.match_state.get("breaking", false) and G._human_to_play() and not G.playing:
 		G.hud.toast("Break first — COACH helps from your next shot")
 		return
-	if unlimited() or credits > 0:
+	if unlimited() or credits > 0 or G.lessons.active():
 		_go()
 		return
 	if left_today() > 0:
@@ -134,7 +134,7 @@ func set_on(v: bool) -> void:
 		G.hud.toast("COACH helps in Quick Play and Practice.")
 		G.hud.coach_button.set_pressed_no_signal(false)
 		return
-	if v and not unlimited() and credits <= 0:
+	if v and not unlimited() and credits <= 0 and not G.lessons.active():   # lesson drills are coached without using shots
 		G.hud.coach_button.set_pressed_no_signal(false)
 		return
 	on = v
@@ -182,7 +182,11 @@ func sync(now: float) -> void:
 			request()
 
 func _state() -> Dictionary:
-	return {"game": G.game, "cue": G.cue.duplicate(), "objects": G.objects.duplicate(true)}
+	var st := {"game": G.game, "cue": G.cue.duplicate(), "objects": G.objects.duplicate(true)}
+	var ls = G.lessons.coach_state() if G.lessons != null else null
+	if ls != null:
+		st.lesson = ls
+	return st
 
 func _match():
 	return null if G.free_table else G.match_state.duplicate(true)
@@ -206,13 +210,19 @@ func request() -> void:
 	if eng.stop or my != job or not on or key() != plan_for:
 		return
 	_engine = null
-	busy = false
 	plan = quick
 	_cache = {"k": ""}
+	if G.lessons.active():
+		# lesson hooks: deal again if the drill can't teach its step, pin / adjust the aim, add the next ball
+		if await G.lessons.on_plan() or my != job or not on:
+			return
+		plan_for = key()
+	busy = false
 	show()
 	G._redraw_guide()
 	# The fine pass starts once the quick plan is up (running both at once slowed the quick one on phones).
-	if quick.get("kind") == "pot":
+	# Lessons keep the plan their hooks checked (the fine pass would replace the pinned aim).
+	if quick.get("kind") == "pot" and not G.lessons.active():
 		_polish = Coach.new()
 		_polish.slice_ms = 6
 		var pe := _polish
@@ -250,7 +260,7 @@ func pick_alt(i: int) -> void:
 ## A shot was played with COACH's plan up: it uses one of this match's COACH shots (Pro: none).
 func shot_taken() -> void:
 	G.hud.coach_marks([])
-	if on and plan != null and plan.has("aim") and not unlimited():
+	if on and plan != null and plan.has("aim") and not unlimited() and not G.lessons.active():
 		credits = maxi(0, credits - 1)
 		badge()
 		if credits <= 0:
@@ -331,6 +341,8 @@ func show() -> void:
 		ok = s != null and s.aim and s.spin and s.power
 		G.hud.set_coach_targets(plan.power, s != null and s.power, [plan.top, plan.get("side", 0.0)])
 	G.hud.show_coach_card(bb, _dock_point(), alts, alt_on, ok)
+	if G.lessons.active():
+		G.lessons.replace()
 
 ## The plan sits on the wooden rail (never on the cloth), in whichever of the four rail halves the cue stick doesn't cross.
 func _dock_point() -> Vector2:
@@ -600,6 +612,9 @@ func draw(g, guide_on: bool) -> bool:
 			tring.call(target, col)
 	if ghost != null and guide_on:
 		ring.call(ghost, R, s.aim, "AIM HERE", [target.x, target.y] if target != null else null)
+	elif ghost != null and target != null and G.lessons.active():
+		# Contact point lesson (GUIDE off): the gold dot on the ball, where the white must strike it
+		g.disc([(ghost[0] + target.x) / 2, (ghost[1] + target.y) / 2], R * .3, col, 18, R * 2 + .1)
 	# The finish only appears once the aim is right (one gold circle at a time).
 	if p.get("finish") != null and s.aim:
 		var sprd: float = p.get("spread", 0.0) if p.get("spread") != null else 0.0

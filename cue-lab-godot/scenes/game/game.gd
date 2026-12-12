@@ -49,6 +49,7 @@ var full_due := 0.0       # time when the full (not live) preview should run
 
 var drag = null           # "aim", "cue" or a ball dictionary (practice: move any ball)
 var editing := false      # Clear table: placing balls from the tray
+var lessons = null          # COACH lessons in Practice (scenes/game/lessons.gd)
 var free_table := false   # a Clear table session: any ball may be hit and potted, no fouls (user 2026-12-11)
 var selected_ball := -1
 var aim_start := []
@@ -164,6 +165,7 @@ func _ready() -> void:
 	hud.use_contact_pressed.connect(_use_contact)
 	hud.emote_pressed.connect(_send_emote)
 	ai = preload("res://scenes/game/coach_ai.gd").new(self)
+	lessons = preload("res://scenes/game/lessons.gd").new(self)
 	hud.coach_toggled.connect(func(on): ai.press(on))
 	hud.coach_alt.connect(func(i): ai.pick_alt(i))
 	table = Node3D.new()
@@ -199,6 +201,8 @@ func new_game(g: String, play_mode := "", level := "", breaker := "human") -> vo
 	recorded_ad = false
 	match_pass = {}
 	Shop.begin_session("practice" if (play_mode if play_mode != "" else mode) == "practice" else ("watch" if watching else "match"))
+	if lessons != null and not lessons.starting:
+		lessons.stop()
 	if ai != null and ai.on:
 		ai.set_on(false)
 	if ai != null:
@@ -640,6 +644,7 @@ func _execute_shot() -> void:
 	clock_turn = null
 	hud.hide_foul()
 	if not remote_shot and not _cpu_has_table():
+		lessons.shot_start()   # before COACH's marks go: the lesson grades this shot against the plan
 		ai.shot_taken()
 	_tcp_shot_start(_cpu_has_table())
 	var call := ""
@@ -830,6 +835,7 @@ func _finish_shot() -> void:
 			_send_state()
 	_tcp_shot_done(shot.events)
 	_after_rules()
+	lessons.shot_done(shot.end)
 
 ## app.mjs SHORT / shortText: the compact wording for the status pill and the foul notice.
 const SHORT := [["Time expired\\. ", "Time up · ", true], ["Wrong ball hit first", "Wrong ball first", true], ["No object ball hit", "Missed", true],
@@ -1097,7 +1103,7 @@ func _tray_remove() -> void:
 func _sync_hud() -> void:
 	var names := {"eight": "8-BALL", "uk": "RED & YELLOW", "nine": "9-BALL", "snooker": "SNOOKER"}
 	var vs_cpu := _duel()
-	hud.status_game.text = "CLEAR TABLE" if editing else names.get(game, game) + ("" if vs_cpu else " PRACTICE")
+	hud.status_game.text = "CLEAR TABLE" if editing else ((names.get(game, game) + " LESSON") if lessons != null and lessons.active() else names.get(game, game) + ("" if vs_cpu else " PRACTICE"))
 	hud.subtitle.text = ("FRIENDS · ONLINE" if mode == "online" else (("WATCH · " if watching else "QUICK PLAY · ") + App.LEVEL_NAMES.get(difficulty, difficulty).to_upper())) if vs_cpu else "PRACTICE"
 	hud.undo_button.visible = not vs_cpu
 	hud.set_coach_mode(ai.allowed(), mode == "online" and coach_net != "on")
@@ -2237,14 +2243,14 @@ func _dock_panel(panel: Control) -> void:
 ## Practice mode pop-up (app #setups): pick a rack to play from the break, or Clear table.
 const SETUPS := [["eight", "8-ball", "Full rack · 15 balls"], ["uk", "Red & Yellow", "UK 8-ball · 7 reds, 7 yellows, black"],
 	["nine", "9-ball", "Diamond rack · balls 1–9"], ["snooker", "Snooker · 15 reds", "Full-size table"],
-	["empty", "Clear table", "Place any ball and drag it anywhere"]]
+	["empty", "Clear table", "Place any ball and drag it anywhere"], ["lessons", "COACH lessons", "Contact, spin, pace, position"]]
 
 func _open_practice() -> void:
 	if modal != null or playing:
 		return
 	var pop := UI.popup(_modal_host(), "Practice mode", 1240, _close_modal)
 	modal = pop
-	var intro := UI.label("Pick a rack to play from the break, or Clear table to place any balls you like. You can drag any ball to set up a shot, and ↶ restores your previous shot setup.", 24, UI.MUTED, false)
+	var intro := UI.label("Pick a rack to play from the break, Clear table to place any balls you like, or COACH lessons to learn one skill at a time. You can drag any ball to set up a shot, and ↶ restores your previous shot setup.", 24, UI.MUTED, false)
 	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	intro.custom_minimum_size.x = 1120
 	pop.box.add_child(intro)
@@ -2276,7 +2282,10 @@ func _open_practice() -> void:
 		var id: String = st[0]
 		b.pressed.connect(func():
 			_close_modal()
-			new_game(id))
+			if id == "lessons":
+				lessons.open_picker()   # COACH lessons (user 2026-12-12: "lessons in clear table practice as previous local app")
+			else:
+				new_game(id))
 		grid.add_child(b)
 	var wrap := CenterContainer.new()
 	wrap.add_child(grid)
