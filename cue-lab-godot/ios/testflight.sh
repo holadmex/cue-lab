@@ -4,6 +4,7 @@
 # certificate or profile files are kept anywhere. Needs these GitHub secrets:
 #   APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 (the .p8 file's text)
 # Never submits for App Store review: it only uploads a build to App Store Connect / TestFlight.
+# Runs only for commits whose message has [testflight], or a manual run of the workflow.
 set -euo pipefail
 GAME="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="$GAME/build/artifacts"
