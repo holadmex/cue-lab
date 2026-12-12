@@ -65,6 +65,10 @@ var pull_base = null
 var pull_finish = null
 var pull_job := {}
 var pull_sim: RefCounted = ClassDB.instantiate("CueSim") if ClassDB.class_exists("CueSim") else null
+## The full guide (shot played out to the end) runs on a worker with its own simulator: in snooker it costs
+## 14-25 ms on a desktop and 3-4x that on a phone, which froze the cue and the aim line when run in the frame.
+var full_job := {}
+var full_sim: RefCounted = ClassDB.instantiate("CueSim") if ClassDB.class_exists("CueSim") else null
 
 static func _reaches(r, id: int) -> bool:
 	for e in r.get("events", []):
@@ -392,7 +396,8 @@ func _process(dt: float) -> void:
 		full_due = now + 0.15
 	elif full_due > 0 and now >= full_due:
 		full_due = 0
-		_preview(false)
+		_start_full_preview()
+	_full_preview_tick()
 	ai.sync(now)
 	_place_cue_stick()
 
@@ -400,6 +405,49 @@ func _exit_tree() -> void:
 	if not pull_job.is_empty():
 		WorkerThreadPool.wait_for_task_completion(pull_job.task)
 		pull_job = {}
+	if not full_job.is_empty():
+		WorkerThreadPool.wait_for_task_completion(full_job.task)
+		full_job = {}
+
+## The table and shot the full guide was worked out for: a result is used only if nothing changed meanwhile.
+func _full_key() -> String:
+	var h := 0.0
+	for b in objects:
+		h += float(b.x) * 1.37 + float(b.y) * 7.13 + (0.0 if b.get("active", true) != false else 1000.0 + int(b.id))
+	return "%.5f,%.4f,%.4f,%.3f,%.4f,%.4f,%d,%.4f" % [angle, cue.x, cue.y, _guide_power(), top, side, objects.size(), h]
+
+func _start_full_preview() -> void:
+	if playing:
+		return
+	if full_sim == null:   # no native simulator: as before, on this thread
+		_preview(false)
+		return
+	if not full_job.is_empty():
+		full_due = Time.get_ticks_msec() / 1000.0 + 0.05   # one at a time: try again once the running one is done
+		return
+	var opts := _current(_guide_power()).duplicate()
+	opts.cue = cue.duplicate(true)
+	opts.objects = objects.duplicate(true)
+	var job := {"key": _full_key(), "out": {}, "power": _guide_power(), "angle": angle}
+	var sim := full_sim
+	job.task = WorkerThreadPool.add_task(func(): job.out = sim.simulate(opts))
+	full_job = job
+
+func _full_preview_tick() -> void:
+	if full_job.is_empty() or not WorkerThreadPool.is_task_completed(full_job.task):
+		return
+	WorkerThreadPool.wait_for_task_completion(full_job.task)
+	var job := full_job
+	full_job = {}
+	if playing or not (job.out is Dictionary) or not job.out.has("end") or job.key != _full_key():
+		return   # the aim or the table moved on: the next pause starts a fresh one
+	prediction = job.out
+	prediction.aim = job.angle
+	prediction.simPower = job.power
+	if not prediction.get("partial", false):
+		last_full = prediction
+	_request_bank_window()
+	_redraw_guide()
 
 ## The shot exactly as it would be struck now (pulled power, panel spin), as a key for the finish ring.
 func _pull_key() -> String:
