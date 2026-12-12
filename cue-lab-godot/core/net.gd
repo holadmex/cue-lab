@@ -211,6 +211,8 @@ func _gone(e: Dictionary) -> bool:
 ## Make sure the account exists and carries the current name. Calls never overlap, so a device never ends up
 ## with two accounts. Returns "ok", "fail" or "gone" (deleted on the server: ask for a new username).
 func ensure_account(name: String) -> String:
+	if App.OFFLINE:
+		return "fail"
 	while _acct_busy:
 		await get_tree().process_frame
 	_acct_busy = true
@@ -307,7 +309,7 @@ func _log(t: String) -> void:
 ## Opens the link (10 s). True when open.
 func open_link(token: String, wait := 10.0) -> bool:
 	close_link(true)
-	if token == "":
+	if token == "" or App.OFFLINE:
 		return false
 	var p := WebSocketPeer.new()
 	p.inbound_buffer_size = 1 << 17
@@ -765,6 +767,8 @@ func _forget() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ONLINE_FILE))
 
 func _try_rejoin() -> void:
+	if App.OFFLINE:
+		return
 	var s := _saved()
 	if s.is_empty():
 		return

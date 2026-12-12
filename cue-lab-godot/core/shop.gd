@@ -57,7 +57,7 @@ var _bought_now := {}            # id -> ms: kept 60 s even if an older restore 
 var _restore_id := ""
 ## iPhone has no Apple purchases or ads yet (user 2026-12-11: off for TestFlight, added later): no store, no ads,
 ## nothing that names Google Play, and every cue and tool simply available since none can be bought.
-var enabled := not OS.has_feature("ios")
+var enabled := not OS.has_feature("ios") and not OS.has_feature("local_offline")
 
 func _ready() -> void:
 	_load()
@@ -303,6 +303,9 @@ func run_ad(kind: String, on_done: Callable) -> bool:
 
 ## A rewarded ad the player asked for: on_reward only after watching to the end. Returns a note to show, or "".
 func rewarded_ad(on_reward: Callable, on_note: Callable) -> void:
+	if App.OFFLINE:   # Godot local: the reward without an ad
+		on_reward.call()
+		return
 	var ok := run_ad("rewarded", func(earned: bool):
 		if earned:
 			wallet.lastAdAt = _now()   # counts as an ad, so a full-screen one never follows straight after

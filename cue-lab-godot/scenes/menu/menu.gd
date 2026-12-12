@@ -62,7 +62,7 @@ func _ready() -> void:
 	if Shop.enabled:   # iPhone: nothing to buy yet
 		_todays_cue()
 	_rail()
-	var v := UI.label(App.VERSION, 20, Color(1, 1, 1, 0.55), false, HORIZONTAL_ALIGNMENT_LEFT)
+	var v := UI.label(App.VERSION.replace("test", "local") if App.OFFLINE else App.VERSION, 20, Color(1, 1, 1, 0.55), false, HORIZONTAL_ALIGNMENT_LEFT)
 	v.position = Vector2(28, 822)
 	add_child(v)
 	Sfx.silenced = false
@@ -72,7 +72,7 @@ func _ready() -> void:
 		App.open_on_menu = ""
 		_open.call_deferred(what)
 	# app: a first-time player goes straight to creating a username (it never came up in the Godot build, user 2026-12-12)
-	if not Net.valid_name():
+	if not Net.valid_name() and not App.OFFLINE:
 		get_tree().create_timer(0.4).timeout.connect(func():
 			if is_inside_tree() and not Net.valid_name():
 				_profile_required())
@@ -341,6 +341,9 @@ func _friends() -> void:
 	_popup = UI.popup(self, "Friends Hangout", 1500, _close)
 	var box: VBoxContainer = _popup.box
 	box.add_theme_constant_override("separation", 14)
+	if App.OFFLINE:
+		box.add_child(UI.label("This is the offline Godot local app: no online play.\nUse the Cue Lab Godot test app to play with friends.", 28, UI.TEXT, false))
+		return
 	if not Net.valid_name():
 		var l := UI.label("Create a username first: friends find you by it.", 28, UI.TEXT, false)
 		box.add_child(l)

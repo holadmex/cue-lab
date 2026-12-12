@@ -30,6 +30,8 @@ var owned_cues := ["oak"]   # bought cues come from Shop (Google Play Billing)
 ## Local test build only (like cue-lab-local's "Tester: unlock all cues"): every cue unlocked, on by default.
 ## MUST be false in any store build (Play / App Store policy: no hidden tester unlocks).
 const LOCAL_BUILD := true
+## The offline "Godot local" app (export preset "Android local", feature local_offline): no server, no ads, no store.
+var OFFLINE := OS.has_feature("local_offline")
 var unlock_all := LOCAL_BUILD
 
 func owns(id: String) -> bool:

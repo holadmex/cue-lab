@@ -15,13 +15,15 @@ export JAVA_TOOL_OPTIONS="-Djavax.net.ssl.trustStore=$TRUST -Djavax.net.ssl.trus
 # the plugin AAR is rebuilt from android-plugin/ each time, so the APK always has the current Java
 (cd "$HERE/android-plugin" && "$ROOT/tools/gradle-9.9.2/bin/gradle" --no-daemon -q copyAar)
 OUT="${1:-$HOME/Desktop/Cue-Lab-Godot-test/cue-lab-godot-test.apk}"
+# second argument: the export preset ("Android local" = the offline Godot local app, com.cuelab.godotlocal)
+PRESET="${2:-Android test}"
 mkdir -p "$(dirname "$OUT")"
 export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$KEYS/cue-lab.jks"
 export GODOT_ANDROID_KEYSTORE_RELEASE_USER="cuelab"
 GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="$(tr -d '\r\n' < "$KEYS/password.txt")"
 export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD
 "$GODOT" --headless --path "$HERE" --import >/dev/null 2>&1 || true
-"$GODOT" --headless --path "$HERE" --export-release "Android test" "$OUT" 2>&1 | grep -vE "^\s*$" | tail -40
+"$GODOT" --headless --path "$HERE" --export-release "$PRESET" "$OUT" 2>&1 | grep -vE "^\s*$" | tail -40
 [ -s "$OUT" ] || { echo "EXPORT FAILED"; exit 1; }
 # No app icon on Android's own launch screen (user 2026-12-11): the exporter copies the icon into
 # res/drawable/splash_icon.webp, so swap in a transparent one, then realign and re-sign with the same key.

@@ -45,7 +45,7 @@ static func open(parent: Node, on_close: Callable, on_change: Callable, on_cue: 
 	if App.LOCAL_BUILD and Shop.enabled:   # local Android test build only, never in a store build or on iPhone
 		box.add_child(_toggle_row("Tester: unlock all cues", App.unlock_all, func(on): App.set_unlock_all(on); on_change.call("cue")))
 		box.add_child(UI.divider())
-	box.add_child(UI.label(App.VERSION, 20, UI.MUTED, false))
+	box.add_child(UI.label(App.VERSION.replace("test", "local") if App.OFFLINE else App.VERSION, 20, UI.MUTED, false))
 	var ok := UI.button("Done", "go", 32, 280)
 	ok.pressed.connect(on_close)
 	box.add_child(UI.row([ok]))
