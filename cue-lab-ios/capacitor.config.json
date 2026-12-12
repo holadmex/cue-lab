@@ -1,8 +1,0 @@
-{
-  "appId": "com.holadmex.cuelab",
-  "appName": "Cue Lab",
-  "webDir": "www",
-  "backgroundColor": "#142522",
-  "ios": {"contentInset": "never", "preferredContentMode": "mobile", "scrollEnabled": false},
-  "server": {"hostname": "localhost", "iosScheme": "capacitor"}
-}
