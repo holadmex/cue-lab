@@ -1,0 +1,44 @@
+; Engine configuration file.
+config_version=5
+
+[application]
+
+config/quit_on_go_back=false
+config/name="Cue Lab"
+config/icon="res://assets/art/icon-192.png"
+boot_splash/bg_color=Color(0.051, 0.098, 0.086, 1)
+boot_splash/image="res://assets/art/splash.png"
+boot_splash/stretch_mode=4
+boot_splash/use_filter=true
+config/features=PackedStringArray("4.7", "Mobile")
+run/main_scene="res://scenes/boot/boot.tscn"
+
+[rendering]
+textures/vram_compression/import_etc2_astc=true
+renderer/rendering_method="mobile"
+renderer/rendering_method.mobile="gl_compatibility"
+anti_aliasing/quality/msaa_3d=0
+anti_aliasing/quality/screen_space_aa=1
+
+[autoload]
+Phys="*res://core/physics.gd"
+Rules="*res://core/rules.gd"
+Sfx="*res://core/sound.gd"
+Shop="*res://core/shop.gd"
+App="*res://core/app.gd"
+Net="*res://core/net.gd"
+
+[display]
+window/size/viewport_width=1920
+window/size/viewport_height=864
+window/handheld/orientation=4
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[input_devices]
+
+pointing/android/disable_scroll_deadzone=true
+
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/cuelab_store/plugin.cfg")

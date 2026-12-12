@@ -1,0 +1,2912 @@
+extends Node3D
+## Play screen: aiming, the aim guide, pull-and-release power, spin, shot playback and the rules.
+## Ported from cue-lab dist/app.mjs (canvas.onpointerdown / pointerMove, preview, draw, executeShot / animate).
+## Practice and Quick Play (against the computer planner).
+
+const POT_ANIM := 0.6
+const STRIKE := 0.12   # app.mjs strikeUntil: the cue goes through the ball for 120 ms before the balls move
+const OBJECT_LINE := [14.0, 32.5, 65.0]
+const DEFLECT_LINE := [6.0, 11.0, 18.0]
+const SNOOKER_LENGTH := 356.9
+const AIM_LOG := false   # set true to log aim moves (CUELAB_AIM) for touch diagnosis
+const CSS := 2.25   # viewport px per CSS px of the 2D app (1920-wide viewport vs ~853 CSS px)
+const CUE_SKINS := {
+	"oak": {"aim": 0, "shaft": "#c99a62", "butt": "#3b2414", "ring": "#e6c27a", "tip": "#4f9cc4"},
+	"carbon": {"aim": 1, "shaft": "#4b525a", "butt": "#101317", "ring": "#e04848", "tip": "#5aa6c8"},
+	"diamond": {"aim": 2, "shaft": "#f4fbff", "butt": "#1c2b4a", "ring": "#bfe8ff", "tip": "#8ad7ff"},
+}
+
+var game := "eight"
+var cue_skin := "oak"
+var table: Node3D
+var cam: Camera3D
+var hud: Control
+var guide_mesh: MeshInstance3D
+var cue_stick: Node3D
+
+var cue := {}
+var objects: Array = []
+var match_state := {}
+var angle := 0.0
+var power := 0.0
+var top := 0.0
+var side := 0.0
+var shots := 0
+var guide_on := true
+var bank_on := false
+var undo_state = null
+
+var prediction = null     # last simulation for this aim (live or full)
+var last_full = null      # last complete (not partial) simulation
+var aim_ref = null        # fixed reference stroke for the aim line (power 60, no spin)
+var dirty := false
+var match_pass := {}   # BANK / TCP passes used for this match (app match.bankPass / tcpPass)
+var recorded_ad := false   # this online frame counted once for ad pacing
+var activity_id := ""   # this match, recorded once in the progress record
+var pre_plan_used := false   # tests: the last computer turn used its early plan
+var pre_plan = null      # the computer's early plan for its next turn: {key, done, result}
+var full_due := 0.0       # time when the full (not live) preview should run
+
+var drag = null           # "aim", "cue" or a ball dictionary (practice: move any ball)
+var editing := false      # Clear table: placing balls from the tray
+var free_table := false   # a Clear table session: any ball may be hit and potted, no fouls (user 2026-12-11)
+var selected_ball := -1
+var aim_start := []
+var aim_initial := 0.0
+var aim_px = null
+var aim_dir := 0
+var aim_got_motion := false   # any move event since the finger went down (see _aim_move on release)
+var charging := false
+var charge_old := 0.0
+var pull_base = null
+# Where the white finishes for the power being pulled right now (and the spin set on the cue panel): a full
+# simulation of the exact shot on a worker thread with its own simulator, so the finish ring follows the pull
+# without stalling the frame. {key, white} of the newest finished result; pull_job is the one in flight.
+var pull_finish = null
+var pull_job := {}
+var pull_sim: RefCounted = ClassDB.instantiate("CueSim") if ClassDB.class_exists("CueSim") else null
+
+static func _reaches(r, id: int) -> bool:
+	for e in r.get("events", []):
+		if e.type == "contact" and 0 in e.get("balls", []) and id in e.get("balls", []):
+			return true
+	return false
+
+var playing := false
+var shot = null
+var shot_t := 0.0
+var sound_index := 0
+var pot_pocket := {}      # ball id -> pocket index, from this shot's pot/scratch events
+var ai                     # COACH on this screen (scenes/game/coach_ai.gd)
+var mode := "practice"   # "practice", "cpu" (Quick Play) or "online" (a friend, net.gd)
+var difficulty := "medium"
+var thinking := false
+var cpu_job := 0
+var cpu_anim = null       # running stick animation (look-around or stroke)
+var before_objects: Array = []
+var before_match := {}
+var start_cue := {}
+var before_angle := 0.0
+var opponent := {"name": "Alex", "avatar": "p4"}   # Quick Play opponent (app pickCpuOpponent)
+const RESULT := preload("res://scenes/game/result_card.gd")
+const AV := preload("res://core/avatars.gd")
+
+# shot clock (app SHOT_TIME / startClock / applyTimeout) — Quick Play only
+const SHOT_TIME := 45.0
+var clock_left := 0.0          # seconds left; 0 = not running
+var clock_turn = null
+var last_tick := 0
+var announced_turn = null
+var modal = null               # open pop-up over the table (settings, rule choice, nominate, leave)
+var bg_paused := false         # app sent to the background
+var _foul_key := ""
+
+# TCP · target contact point (app.mjs tcp*)
+var measure := false
+var coach_id := -1
+var coach_angle := 0.0         # radians, direction from the object ball's centre to the contact point
+var tcp_aim = null
+var tcp_pending = null
+var tcp_review = null
+
+# bank power window (app bank-window.mjs via its worker; here time-sliced)
+var bank_key := ""
+var bank_busy := ""
+var bank_res = null
+var bank_job := 0
+const POCKET_NAMES := ["Top left", "Top middle", "Top right", "Bottom left", "Bottom middle", "Bottom right"]
+
+func _ready() -> void:
+	hud = preload("res://scenes/game/hud.gd").new()
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	layer.add_child(hud)
+	hud.pull_started.connect(_on_pull_started)
+	hud.pull_changed.connect(_on_pull_changed)
+	hud.pull_released.connect(_on_pull_released)
+	hud.spin_changed.connect(func(t, s): top = t; side = s; _schedule())
+	hud.guide_toggled.connect(func(on): guide_on = on; _redraw_guide())
+	hud.bank_toggled.connect(func(on):
+		if on and not _feature_ok("bank"):
+			hud.bank_button.set_pressed_no_signal(false)
+			return
+		bank_on = on
+		_schedule())
+	hud.undo_pressed.connect(_undo)
+	hud.practice_open.connect(_open_practice)
+	hud.leave_pressed.connect(_leave)
+	hud.tray_add.connect(_tray_add)
+	hud.tray_remove.connect(_tray_remove)
+	hud.tray_close.connect(func(): editing = false; selected_ball = -1; hud.hide_tray(); _frame(); _sync_hud())
+	hud.panel_opened.connect(_dock_panel)
+	hud.settings_pressed.connect(_open_settings)
+	hud.nominate_pressed.connect(_open_nominate)
+	hud.push_out_pressed.connect(func():
+		if not _input_blocked() and match_state.get("pushOutAvailable", false):
+			match_state.pushOut = not match_state.get("pushOut", false)
+		_sync_hud()
+		_schedule())
+	hud.tcp_pressed.connect(_toggle_tcp)
+	hud.tcp_closed.connect(func(): _set_measure(false))
+	hud.contact_changed.connect(func(a):
+		coach_angle = a
+		if tcp_review != null:
+			tcp_review.useGreen = false
+		_refresh_coach()
+		_redraw_guide())
+	hud.use_contact_pressed.connect(_use_contact)
+	hud.emote_pressed.connect(_send_emote)
+	ai = preload("res://scenes/game/coach_ai.gd").new(self)
+	hud.coach_toggled.connect(func(on): ai.set_on(on))
+	hud.coach_alt.connect(func(i): ai.pick_alt(i))
+	table = Node3D.new()
+	table.set_script(load("res://scenes/table/table3d.gd"))
+	add_child(table)
+	guide_mesh = MeshInstance3D.new()
+	guide_mesh.set_script(load("res://scenes/game/guide_draw.gd"))
+	add_child(guide_mesh)
+	cam = Camera3D.new()
+	add_child(cam)
+	cue_stick = Node3D.new()
+	add_child(cue_stick)
+	var args := {}
+	for a in OS.get_cmdline_user_args():
+		var kv := a.split("=", true, 1)
+		args[kv[0]] = kv[1] if kv.size() > 1 else "1"
+	# Launched from the menu (App.launch) unless the command line says otherwise (screenshot tools).
+	var L: Dictionary = App.launch
+	cue_skin = args.get("cue", L.get("cue", "oak"))
+	if L.get("mode") == "online" and args.get("mode", "online") == "online":
+		online = L.online.duplicate()
+		Net.game_message.connect(_on_net)
+		Net.pong.connect(_got_pong)
+		_build_reconnect_banner()
+	new_game(args.get("game", L.game), args.get("mode", L.mode), args.get("level", L.level), args.get("breaker", "human"))
+	get_viewport().size_changed.connect(_frame)
+
+func new_game(g: String, play_mode := "", level := "", breaker := "human") -> void:
+	var clear_table := g == "empty"
+	pre_plan = null
+	activity_id = "%d-%d" % [Time.get_unix_time_from_system() * 1000, randi()]
+	recorded_ad = false
+	match_pass = {}
+	Shop.begin_session("practice" if (play_mode if play_mode != "" else mode) == "practice" else "match")
+	if ai != null and ai.on:
+		ai.set_on(false)
+	if clear_table:
+		g = "eight"
+	game = g
+	if play_mode != "":
+		mode = play_mode
+	if level != "":
+		difficulty = level
+	cpu_job += 1
+	thinking = false
+	cpu_anim = null
+	for c in get_children():
+		if c is WorldEnvironment or c is DirectionalLight3D or c is OmniLight3D:
+			c.queue_free()
+	table.build(g, App.cloth)
+	Stage.light(self, Phys.W, Phys.H)
+	_build_cue_stick()
+	var rack: Dictionary
+	if mode == "online":
+		# both phones rack the same table from the room code (app seededRandom); host breaks frame 0, then alternate
+		var fr := int(online.get("frame", 0))
+		breaker = "human" if (online.get("role") == "host") == (fr % 2 == 0) else "cpu"
+		rack = Rules.make_rack(g, NC.seeded_random(str(Net.room.get("code", "")) + (":%d" % fr if fr else "")))
+		_reset_online()
+	else:
+		rack = Rules.make_rack(g)
+	cue = rack.cue
+	cue.id = 0
+	cue.active = true
+	objects = rack.objects
+	match_state = Rules.create_match(difficulty, g, breaker if _duel() else "human")
+	match_state.solo = mode == "practice"
+	if mode == "cpu":
+		opponent = AV.pick_opponent(App.profile_name)
+		match_state.opponentName = opponent.name
+	elif mode == "online":
+		var pool: Array = AV.ids().filter(func(a): return a != App.profile_avatar)
+		if opponent.get("name") != online.get("opponent") or not pool.has(opponent.get("avatar")):
+			opponent = {"name": str(online.get("opponent", "Friend")), "avatar": pool[randi() % pool.size()]}
+		match_state.opponentName = opponent.name
+		match_state.message = str(match_state.get("message", "")).replace("Opponent", opponent.name)
+		var rec := Net.record_of(opponent.name)
+		if not rec.is_empty():
+			match_state.message += " · You %d – %d %s" % [int(rec.get("me", 0)), int(rec.get("them", 0)), opponent.name]
+		Net.duel_live = true
+	hud.set_match_mode(_duel())
+	hud.hide_foul()
+	_foul_key = ""
+	clock_left = 0.0
+	clock_turn = null
+	announced_turn = null
+	tcp_aim = null
+	tcp_pending = null
+	tcp_review = null
+	coach_id = -1
+	_set_measure(false)
+	if modal != null:
+		modal.root.get_parent().get_parent().queue_free()
+		modal = null
+	editing = clear_table and mode == "practice"
+	free_table = editing
+	selected_ball = -1
+	if editing:
+		objects = []
+		cue.x = Phys.W * 0.23
+		cue.y = Phys.H / 2
+		match_state.breaking = false
+		match_state.ballInHand = false
+		match_state.message = "Place balls, then shoot"
+		hud.show_tray([])
+		hud.toast("Tap a ball to add it, drag to place, then shoot.")
+	else:
+		hud.hide_tray()
+	shots = 0
+	power = 0
+	top = 0
+	side = 0
+	hud.reset_spin()
+	angle = _break_angle()
+	prediction = null
+	last_full = null
+	aim_ref = null
+	undo_state = null
+	playing = false
+	_frame()
+	_place_balls()
+	_sync_hud()
+	_schedule()
+	if mode == "cpu" and match_state.turn == "cpu":
+		_cpu_turn.call_deferred()
+
+func _break_angle() -> float:
+	var target := Vector2(Phys.W * (0.75 if game == "snooker" else 0.68), Phys.H / 2)
+	return rad_to_deg(atan2(target.y - cue.y, target.x - cue.x))
+
+func _frame() -> void:
+	if hud == null or not hud.is_inside_tree():
+		return
+	var r: Rect2 = hud.table_rect()
+	if _medium():
+		# app .medium-board .table-area: 88 % of the space, centred
+		r = Rect2(r.get_center() - r.size * 0.44, r.size * 0.88)
+	Stage.frame_camera(cam, get_viewport().get_visible_rect().size, r, Phys.W, Phys.H, table.frame_w)
+	var vs := get_viewport().get_visible_rect().size
+	table.set_hud_edge(Vector2(224.0 / vs.x, 86.0 / vs.y))
+
+## app mediumBoard(): Medium table size applies to the pool games only.
+func _medium() -> bool:
+	return App.board_size == "medium" and game != "snooker"
+
+# ---------------------------------------------------------------- helpers
+func _active() -> Array:
+	return objects.filter(func(b): return b.get("active", true) != false)
+
+func _aim_level() -> int:
+	return CUE_SKINS.get(cue_skin, CUE_SKINS.oak).aim
+
+func _guide_scale() -> float:
+	return Phys.W / SNOOKER_LENGTH * (0.65 if _medium() else 1.0)
+
+func _guide_power() -> float:
+	return 100.0 if not charging and power < 2 else power
+
+static func pull_power(f: float) -> float:
+	var v: float = Phys.power_to_speed(100) * pow(f, 1.35)
+	return roundf((-6 + sqrt(36 + .14 * v)) / .07 * 10) / 10
+
+static func pull_share(p: float) -> float:
+	return pow(Phys.power_to_speed(maxf(0, p)) / Phys.power_to_speed(100), 1 / 1.35)
+
+func _current(pw: float, until = null, track := true) -> Dictionary:
+	var o := {"game": game, "cue": cue, "objects": objects, "angle": angle, "power": pw, "top": top, "side": side, "track": track, "packed": true}
+	if until != null:
+		o.until = until
+	return o
+
+## Table point under a screen position (on the plane through the ball centres).
+func _table_point(screen: Vector2) -> Array:
+	var o := cam.project_ray_origin(screen)
+	var d := cam.project_ray_normal(screen)
+	var t := (Phys.R - o.y) / d.y if absf(d.y) > 1e-6 else 0.0
+	var p := o + d * t
+	return [p.x, p.z]
+
+# ---------------------------------------------------------------- preview
+func _schedule() -> void:
+	dirty = true
+
+func _preview(live: bool) -> void:
+	if playing:
+		return
+	var lvl := _aim_level()
+	var until = Guide.guide_until(OBJECT_LINE[lvl] * _guide_scale(), DEFLECT_LINE[lvl] * _guide_scale(), bank_on) if live else null
+	prediction = Phys.simulate(_current(_guide_power(), until))
+	prediction.aim = angle
+	prediction.simPower = _guide_power()
+	if not prediction.partial:
+		last_full = prediction
+	aim_ref = Phys.simulate(_current(60.0, {"kind": "aimRef"}).merged({"top": 0.0, "side": 0.0}, true))
+	aim_ref.aim = angle
+	aim_ref.cueX = cue.x
+	aim_ref.cueY = cue.y
+	if not live:
+		_request_bank_window()
+	_redraw_guide()
+
+func _paused() -> bool:
+	return bg_paused or modal != null
+
+func _process(dt: float) -> void:
+	if mode == "online":
+		_online_tick(dt)
+	if _paused():
+		return
+	if playing:
+		_animate(dt)
+		return
+	_run_clock(dt)
+	if cpu_anim != null:
+		cpu_anim.call(dt)
+	var now := Time.get_ticks_msec() / 1000.0
+	_pull_finish_tick()
+	if dirty:
+		dirty = false
+		_preview(true)
+		full_due = now + 0.15
+	elif full_due > 0 and now >= full_due:
+		full_due = 0
+		_preview(false)
+	ai.sync(now)
+	_place_cue_stick()
+
+func _exit_tree() -> void:
+	if not pull_job.is_empty():
+		WorkerThreadPool.wait_for_task_completion(pull_job.task)
+		pull_job = {}
+
+## The shot exactly as it would be struck now (pulled power, panel spin), as a key for the finish ring.
+func _pull_key() -> String:
+	return "%.5f,%.4f,%.4f,%.3f,%.4f,%.4f" % [angle, cue.x, cue.y, power, top, side]
+
+func _pull_finish_tick() -> void:
+	if not pull_job.is_empty():
+		if not WorkerThreadPool.is_task_completed(pull_job.task):
+			return
+		WorkerThreadPool.wait_for_task_completion(pull_job.task)
+		var r: Dictionary = pull_job.out
+		var key: String = pull_job.key
+		pull_job = {}
+		if charging and r.has("end"):
+			pull_finish = {"key": key, "white": r.end[0]}
+			_redraw_guide()
+	if not charging or cue.is_empty() or power < 2:
+		return
+	var key := _pull_key()
+	if pull_finish != null and pull_finish.key == key:
+		return
+	var opts := {"game": game, "cue": cue.duplicate(true), "objects": objects.duplicate(true), "angle": angle, "power": power,
+		"top": top, "side": side, "record": false, "packed": true}
+	var job := {"key": key, "out": {}}
+	if pull_sim == null:   # no native simulator: same physics on this thread
+		pull_finish = {"key": key, "white": Phys.simulate(opts).end[0]}
+		_redraw_guide()
+		return
+	var sim := pull_sim
+	job.task = WorkerThreadPool.add_task(func(): job.out = sim.simulate(opts))
+	pull_job = job
+
+# ---------------------------------------------------------------- input (table)
+func _unhandled_input(e: InputEvent) -> void:
+	if playing or charging or _cpu_has_table() or modal != null:
+		return
+	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+		if e.pressed:
+			var p := _table_point(e.position)
+			var off: bool = p[0] < 0 or p[0] > Phys.W or p[1] < 0 or p[1] > Phys.H
+			# TCP on: tapping a ball makes it the target (app canvas.onpointerdown, measure branch)
+			if measure and not editing and match_state.get("winner") == null:
+				for b in _active():
+					if Guide._d(p, [b.x, b.y]) < Phys.R * 2:
+						coach_id = int(b.id)
+						hud.toast("")
+						if tcp_review == null or int(tcp_review.id) != coach_id:
+							_tcp_default(b)
+						hud.tcp_panel.visible = true
+						hud.spin_panel.visible = false
+						_refresh_coach()
+						_dock_panel(hud.tcp_panel)
+						_redraw_guide()
+						return
+			var grab = null
+			if not off and mode == "practice":
+				var reach: float = Phys.R * (1.8 if editing else 1.6)
+				for b in [cue] + _active():
+					if Guide._d(p, [b.x, b.y]) < reach:
+						grab = b
+						break
+			if grab != null:
+				drag = grab
+				if editing:
+					selected_ball = int(grab.id) if int(grab.id) != 0 else -1
+					if hud.tray_remove_button != null:
+						hud.tray_remove_button.disabled = selected_ball < 0
+			elif not off and match_state.get("ballInHand", false) and Guide._d(p, [cue.x, cue.y]) < 12:
+				drag = "cue"
+			else:
+				drag = "aim"
+				aim_start = p
+				aim_initial = angle
+				aim_px = e.position
+				aim_dir = 0
+				aim_got_motion = false
+		else:
+			# Android (Godot's gesture handler) sends no move events until the finger passes the touch slop
+			# (~27 px), so a small fine-aim nudge arrives only as the lift position: turn the stick by it now.
+			if drag is String and drag == "aim" and not aim_got_motion and aim_px != null:
+				_aim_move(e.position)
+			drag = null
+			aim_px = null
+			aim_dir = 0
+			_schedule()
+	elif e is InputEventMouseMotion and drag != null:
+		var p := _table_point(e.position)
+		if (drag is String and drag == "aim"):
+			aim_got_motion = true
+			_aim_move(e.position)
+		elif drag is Dictionary:
+			# practice: move any ball (app.mjs pointerMove), kept on the cloth and off the other balls
+			var R2: float = Phys.R
+			var bx := clampf(p[0], R2 + .15, Phys.W - R2 - .15)
+			var by := clampf(p[1], R2 + .15, Phys.H - R2 - .15)
+			var free := true
+			for b in [cue] + _active():
+				if b != drag and Vector2(b.x - bx, b.y - by).length() <= 2 * R2 + .1:
+					free = false
+			if free:
+				drag.x = bx
+				drag.y = by
+				table.set_ball(drag)
+				last_full = null
+				_schedule()
+		elif (drag is String and drag == "cue"):
+			var R: float = Phys.R
+			var x := clampf(p[0], R + .15, Phys.W / 4 if match_state.get("placement") == "head" else Phys.W - R - .15)
+			var y := clampf(p[1], R + .15, Phys.H - R - .15)
+			var ok: bool = (game != "snooker" or Rules.in_d({"x": x, "y": y}))
+			for b in _active():
+				if Vector2(b.x - x, b.y - y).length() <= 2 * R + .1:
+					ok = false
+			if ok:
+				cue.x = x
+				cue.y = y
+				table.set_ball(cue)
+				_schedule()
+
+
+## Aim drag step (app.mjs pointerMove 'aim'): turn the stick by the finger's move since the last accepted point.
+func _aim_move(pos: Vector2) -> void:
+	var p := _table_point(pos)
+	var moved: float = (pos - aim_px).length() / CSS
+	var rate: float = (.35 + .4 * clampf((moved - 1.5) / 6, 0, 1)) if bank_on else .75
+	var next := Guide.drag_aim(aim_start, p, [cue.x, cue.y], aim_initial, rate)
+	var turn := Guide.wrap_angle(next - aim_initial)
+	# Touch jitter: ignore sub-pixel back-and-forth of a resting finger (app.mjs pointerMove).
+	if AIM_LOG:
+		print("CUELAB_AIM moved=%.2f turn=%.4f pos=%s" % [moved, turn, pos])
+	if moved < 1 or (aim_dir != 0 and signf(turn) == -aim_dir and moved < 2.5):
+		return
+	if absf(turn) > 1e-6:
+		aim_dir = int(signf(turn))
+	angle = next
+	aim_start = p
+	aim_initial = angle
+	aim_px = pos
+	_schedule()
+
+# ---------------------------------------------------------------- power
+func _on_pull_started() -> void:
+	if playing or _cpu_has_table() or modal != null or match_state.get("winner") != null:
+		return
+	charging = true
+	charge_old = power
+	power = 0
+	pull_finish = null
+	# app pullBase: the guide from before the pull stays until the pulled shot reaches the ball
+	pull_base = prediction if prediction != null and not prediction.partial else last_full
+	hud.set_power_text(0)
+	_schedule()
+
+func _on_pull_changed(f: float) -> void:
+	if not charging:
+		return
+	power = pull_power(f)
+	hud.set_power_text(power)
+	_place_cue_stick()
+	_schedule()   # the guide follows the pull (app pointermove -> schedule)
+
+func _on_pull_released() -> void:
+	if not charging:
+		return
+	charging = false
+	pull_base = null
+	if power >= 2:
+		_execute_shot()
+	else:
+		power = charge_old
+		hud.toast("Shot cancelled.")
+		_schedule()
+	hud.set_power_text(0)
+
+# ---------------------------------------------------------------- shot
+func _execute_shot() -> void:
+	if playing or match_state.get("winner") != null:
+		return
+	if mode == "online" and not remote_shot and (awaiting_state > 0 or match_state.get("turn") != "human"):
+		return
+	undo_state = {"cue": cue.duplicate(), "objects": objects.duplicate(true), "match": match_state.duplicate(true), "shots": shots}
+	shots += 1
+	before_objects = objects.duplicate(true)
+	before_match = match_state.duplicate(true)
+	start_cue = cue.duplicate()
+	before_angle = angle
+	clock_left = 0.0
+	clock_turn = null
+	hud.hide_foul()
+	if not remote_shot and not (_duel() and match_state.get("turn") == "cpu"):
+		ai.shot_taken()
+	_tcp_shot_start(_duel() and match_state.get("turn") == "cpu")
+	var call := ""
+	if game == "snooker":
+		if match_state.get("freeBall") != null:
+			call = "free:%d" % int(match_state.freeBall)
+		elif match_state.get("nomination") != null:
+			call = "nom:%d" % int(match_state.nomination)
+	shot = Phys.simulate(_current(power, null, false).merged({"record": true}, true))
+	shot.aim = angle
+	if mode == "online" and not remote_shot:
+		# sent at the strike, so the other phone plays it live
+		var d := {"kind": "shot", "angle": snappedf(angle, 0.0001), "power": snappedf(power, 0.01), "top": snappedf(top, 0.0001),
+			"side": snappedf(side, 0.0001), "cue": {"x": snappedf(cue.x, 0.01), "y": snappedf(cue.y, 0.01)}, "end": shot.end.map(_ball_state)}
+		if call != "":
+			d.call = call
+		Net.send_move(d)
+	pot_pocket.clear()
+	for e in shot.events:
+		if (e.type == "pot" or e.type == "scratch") and e.get("ball") != null:
+			pot_pocket[int(e.ball)] = int(e.pocket)
+	_pre_plan_after_strike()
+	playing = true
+	sound_index = 0
+	shot_t = -STRIKE
+	drag = null
+	hud.toast("")
+	guide_mesh.begin(Phys.W)
+	guide_mesh.finish()
+	_strike_cue_stick()
+
+func _animate(dt: float) -> void:
+	shot_t += dt
+	_strike_cue_stick()
+	var t := maxf(0.0, shot_t)
+	var events: Array = shot.events
+	while sound_index < events.size() and float(events[sound_index].t) <= t:
+		Sfx.shot_event(events[sound_index], game)
+		sound_index += 1
+	var times: PackedFloat64Array = shot.frameTimes
+	var ids: PackedInt32Array = shot.frameIds
+	var data: PackedFloat64Array = shot.frameData
+	var n := ids.size()
+	var i := times.bsearch(t, true) - 1
+	i = clampi(i, 0, times.size() - 1)
+	var j := mini(i + 1, times.size() - 1)
+	var mix := clampf((t - times[i]) / (times[j] - times[i]), 0, 1) if times[j] > times[i] else 0.0
+	for k in n:
+		var a := (i * n + k) * 8
+		var b := (j * n + k) * 8
+		var st := {"id": ids[k], "x": lerpf(data[a], data[b], mix), "y": lerpf(data[a + 1], data[b + 1], mix), "active": data[a + 2] != 0.0}
+		var qa := [data[a + 4], data[a + 5], data[a + 6], data[a + 7]]
+		var qb := [data[b + 4], data[b + 5], data[b + 6], data[b + 7]]
+		st.q = _blend_quat(qa, qb, mix)
+		var pot_t: float = data[a + 3]
+		if not st.active and pot_t >= 0:
+			st.pot = _pot_drop(st, t - pot_t)
+		table.set_ball(st)
+	if t >= shot.duration + POT_ANIM + .05:
+		_finish_shot()
+
+## app.mjs ballDraw: the ball runs into the cup, knocks against the far leather and rattles to a stop,
+## then drops out of sight (shrinks to 70 %, fades and darkens). null once the 0.6 s are over.
+func _pot_drop(b: Dictionary, age: float):
+	if age < 0 or age >= POT_ANIM or not pot_pocket.has(int(b.id)):
+		return null
+	var pocket: int = pot_pocket[int(b.id)]
+	var c: Array = Guide._hole_centre_of(pocket)
+	var hr: float = Phys.side_hole().draw if absf(Guide._pocket(pocket)[0] - Phys.W / 2) < 0.01 else Phys.corner_hole().draw
+	var R: float = Phys.R
+	var dx: float = b.x - c[0]
+	var dy: float = b.y - c[1]
+	var d := sqrt(dx * dx + dy * dy)
+	if d == 0:
+		d = 1.0
+	var ux := dx / d
+	var uy := dy / d
+	var room := maxf(.3, hr - R * .95)
+	var entry := clampf(age / .07, 0, 1)
+	var reach := d + (room - d) * entry
+	var swing := exp(-4.5 * age) * cos(13 * age)
+	var wob := exp(-5 * age) * sin(17 * age) * .35 * room
+	var sink := clampf((age - .38) / (POT_ANIM - .38), 0, 1)
+	return {"x": c[0] + ux * reach * swing - uy * wob, "y": c[1] + uy * reach * swing + ux * wob, "scale": 1 - .3 * sink, "sink": sink}
+
+static func _blend_quat(a: Array, b: Array, t: float) -> Array:
+	var d: float = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]
+	var sg := -1.0 if d < 0 else 1.0
+	var q := []
+	var n := 0.0
+	for k in 4:
+		var v: float = a[k] + (sg * b[k] - a[k]) * t
+		q.append(v)
+		n += v * v
+	n = sqrt(n) if n > 0 else 1.0
+	return q.map(func(v): return v / n)
+
+## The table after a shot (cue + objects from the shot's end, then scratch spot, head spot, re-spots), shared by
+## _finish_shot and the computer's early plan so both see exactly the same layout.
+func _settle_into(end: Array) -> void:
+	cue = end[0].duplicate()
+	cue.id = 0
+	objects = []
+	for k in range(1, end.size()):
+		objects.append(end[k].duplicate())
+	if cue.get("active", true) == false:
+		cue = {"x": 55.0, "y": Phys.H / 2, "id": 0, "active": true}
+		var y := 12.0
+		while y < Phys.H - 8:
+			if _active().all(func(b): return Vector2(b.x - 55, b.y - y).length() > 2 * Phys.R + 1):
+				cue.y = y
+				break
+			y += 8
+
+## After the rules: head spot for ball in hand behind the line, snooker D, re-spotted colours / 9 / 8.
+func _respot_into(m: Dictionary) -> void:
+	if m.get("placement") == "head" and m.get("ballInHand", false) and cue.x > Phys.W / 4:
+		cue = _head_spot()
+	if game == "snooker":
+		if m.get("ballInHand", false):
+			cue = _safe_d()
+		Rules.respot_colours(objects, m.get("respot", []), cue)
+	elif 9 in m.get("respot", []):
+		for b in objects:
+			if int(b.id) == 9:
+				b.merge(_safe_spot(Phys.W * .68, Phys.H / 2), true)
+				b.active = true
+	if m.get("respotEight", false):
+		for b in objects:
+			if int(b.id) == 8:
+				b.merge(_safe_spot(Phys.W * .68, Phys.H / 2), true)
+				b.active = true
+
+func _finish_shot() -> void:
+	playing = false
+	var end: Array = shot.end
+	_settle_into(end)
+	power = 0
+	top = 0
+	side = 0
+	hud.reset_spin()
+	var result: Dictionary = shot.duplicate()
+	result.startCue = start_cue
+	var m: Dictionary = Rules.resolve_shot(before_match, before_objects, result)
+	if free_table:
+		# Clear table: your own layout, so no rules — every ball is fair, nothing is a foul, the 8 ends nothing.
+		m = before_match.duplicate(true)
+		m.breaking = false
+		m.ballInHand = false
+		m.foul = null
+		m.winner = null
+		var potted: Array = shot.events.filter(func(e): return e.type == "pot" and e.get("ball") != null and int(e.ball) > 0).map(func(e): return int(e.ball))
+		var left := objects.filter(func(b): return b.get("active", true) != false).size()
+		if left == 0 and not objects.is_empty():
+			m.winner = "human"
+			m.message = "Table cleared"
+		elif not potted.is_empty():
+			m.message = "Potted " + ", ".join(potted.map(func(i): return str(i))) + " · your shot"
+		elif cue_scratched(shot):
+			m.message = "White went in · your shot"
+		else:
+			m.message = "Your shot"
+	# Practice: the table is yours every shot (fouls are still called) — app soloReferee.
+	if mode == "practice" and not free_table:
+		_solo_referee(m)
+	elif mode == "practice":
+		m.turn = "human"
+	elif before_match.get("turn") == "cpu" and m.get("turn") == "human" and m.get("winner") == null:
+		m.cpuLost = int(m.get("cpuLost", 0)) + 1
+	_respot_into(m)
+	if mode == "online":
+		m.pushChoice = false   # no rule choices online (app handleRuleChoice)
+		m.foulChoice = false
+		if remote_shot:
+			_snap_to_theirs()
+			local_verdict = {"turn": m.get("turn"), "winner": m.get("winner"), "foul": m.get("foul")}
+			if m.get("winner") != null:   # wait for the shooter's phone to confirm the result
+				m.winner = null
+				m.message = "Checking the result…"
+	match_state = m
+	var theirs := remote_shot
+	remote_shot = false
+	if mode == "online":
+		if theirs:
+			if m.get("winner") == null:
+				awaiting_state = _now() + 5.0
+		else:
+			_send_state()
+	_tcp_shot_done(shot.events)
+	_after_rules()
+
+## app.mjs SHORT / shortText: the compact wording for the status pill and the foul notice.
+const SHORT := [["Time expired\\. ", "Time up · ", true], ["Wrong ball hit first", "Wrong ball first", true], ["No object ball hit", "Missed", true],
+	["Lowest ball must be hit first", "Wrong ball first", true], ["No rail reached after contact|No rail after contact", "No rail", true],
+	["Illegal break: four object balls must reach cushions|Break must reach four rails or pot", "Illegal break", true],
+	["Cue ball beyond the break line", "Past the break line", true], ["'s turn — ball in hand", " · ball in hand", true],
+	["Your turn — ball in hand", "Your shot · ball in hand", true], [" — ball in hand", " · ball in hand", true],
+	[" · ball in hand · ball in hand", " · ball in hand", true], ["\\. (?=\\S)", " · ", true], ["\\.$", "", false],
+	["'s turn · ball in hand", " · ball in hand", true], ["Time up · (Missed|No ball on hit)", "Time up", true],
+	["Your turn · ball in hand", "Your shot · ball in hand", true],
+	[" · (?!Your shot)([^·]+) · ball in hand behind the line", " · $1 · ball in hand", true],
+	["(\\d+) points to (.+?) · \\2's turn", "$1 points to $2 · their turn", true],
+	["Snookered behind nominated free ball", "Snookered by the free ball", true], ["Cue ball outside the D", "White outside the D", true]]
+static var _short_re: Array = []
+
+static func short_text(t: String) -> String:
+	if _short_re.is_empty():
+		for r in SHORT:
+			var re := RegEx.new()
+			re.compile(r[0])
+			_short_re.append([re, r[1], r[2]])
+	for r in _short_re:
+		t = r[0].sub(t, r[1], r[2])
+	return t
+
+## After the rules have ruled on a shot (or a timeout): redraw, foul notice, result, the rule choice, then
+## the computer's turn (app finish of animate + handleRuleChoice + queueComputer).
+func _after_rules() -> void:
+	var m := match_state
+	_place_balls()
+	_sync_hud()
+	cue_stick.visible = true
+	_schedule()
+	if m.get("foul") and m.get("winner") == null and _duel():
+		var key := str(m.get("message", "")) + "|" + str(shots)
+		if key != _foul_key:
+			_foul_key = key
+			var t: String = short_text(str(m.get("message", "")).trim_prefix("Foul: ").trim_prefix("foul: "))
+			hud.show_foul(t)
+			hud.toast(t)   # the message box itself carries the foul line while its ring blinks
+	if m.get("winner") != null and before_match.get("winner") == null:
+		_show_result.call_deferred()
+		return
+	if m.get("winner") != null:
+		return
+	if mode != "cpu":
+		m.pushChoice = false
+		m.foulChoice = false
+		return
+	if m.get("pushChoice", false) or m.get("foulChoice", false):
+		if m.get("turn") == "cpu":
+			# the computer simply plays on
+			m.pushChoice = false
+			m.foulChoice = false
+		else:
+			_open_rule_choice()
+			return
+	if m.get("turn") == "cpu" and mode == "cpu":
+		_cpu_turn()
+
+var _result_popup = null
+
+## Phone Back in a game: back to the home menu.
+func back() -> void:
+	if modal != null:
+		_close_modal()
+	elif hud.spin_panel.visible or hud.tcp_panel.visible or hud.emote_panel.visible:
+		hud.spin_panel.visible = false
+		hud.emote_panel.visible = false
+		if hud.tcp_panel.visible:
+			_set_measure(false)
+	else:
+		_leave()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		bg_paused = true
+		if charging:
+			charging = false
+			power = charge_old
+			hud.charging = false
+			hud.pull = 0
+			hud.power_bar.queue_redraw()
+	elif what == NOTIFICATION_APPLICATION_RESUMED or what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		bg_paused = false
+
+## End of a match (or a cleared practice rack): result card with Play again / Menu.
+## app showResult: the #matchResult card (ribbon, trophy, avatar, confetti) instead of a plain pop-up.
+func _show_result() -> void:
+	if mode == "online":
+		_show_online_result()
+		return
+	var won: bool = match_state.get("winner") == "human"
+	var solo := mode != "cpu"
+	if not solo:
+		App.record_result(won, activity_id, difficulty != "easy")
+	var them: String = str(opponent.get("name", "Computer"))
+	var title := ("You cleared the table!" if solo else "You win the frame!") if won else ("Frame over" if solo else them + " wins the frame")
+	var detail: String = (Rules.GAME_NAMES[game] + " practice") if solo else ("Game Level: " + str(Rules.DIFFICULTY_NAMES.get(difficulty, difficulty)))
+	if game == "snooker" and match_state.get("scores") is Dictionary:
+		var sc: Dictionary = match_state.scores
+		detail += " · %d – %d" % [int(sc.get("human", 0)), int(sc.get("cpu", 0))]
+	var layer := CanvasLayer.new()
+	layer.layer = 10
+	add_child(layer)
+	var avatar: String = App.profile_avatar if (won or solo) else str(opponent.get("avatar", "p0"))
+	_result_popup = RESULT.open(layer, {won = won, title = title, detail = detail, avatar = avatar})
+	if not solo:
+		Shop.finish_match()   # app eco.finishMatch: counts towards ad pacing (no ad until 3 games, then 1 per 2)
+		Shop.end_session()    # a one-session cue pass ends with the match
+	# a due between-games ad shows only when the player leaves the result card, never over a game (app pendingAd)
+	var kind := "" if solo else "match"
+	_result_popup.home.connect(func(): Shop.between_games(kind, App.to_menu) if kind != "" else App.to_menu())
+	_result_popup.again.connect(func():
+		var go := func():
+			layer.queue_free()
+			_result_popup = null
+			new_game(game, mode, difficulty)
+		if kind != "":
+			Shop.between_games(kind, go)
+		else:
+			go.call())
+	if won:
+		Sfx.turn_cue()
+
+func _head_spot() -> Dictionary:
+	var R: float = Phys.R
+	var lim: float = Phys.W / 4 - R - .5
+	var best = null
+	var bd := INF
+	var y := R + 2
+	while y < Phys.H - R - 2:
+		var x := R + 2
+		while x <= lim:
+			if _active().all(func(b): return Vector2(b.x - x, b.y - y).length() > 2 * R + 1):
+				var d := Vector2(x - Phys.W * .18, y - Phys.H / 2).length()
+				if d < bd:
+					bd = d
+					best = {"x": x, "y": y}
+			x += 2
+		y += 2
+	var p: Dictionary = best if best != null else {"x": lim, "y": Phys.H / 2}
+	return {"x": p.x, "y": p.y, "id": 0, "active": true}
+
+func _safe_d() -> Dictionary:
+	var x := 55.0
+	while x <= 73:
+		var y: float = Phys.H / 2 - 20
+		while y <= Phys.H / 2 + 20:
+			if Rules.in_d({"x": x, "y": y}) and _active().all(func(b): return Vector2(b.x - x, b.y - y).length() > 2 * Phys.R + .05):
+				return {"x": x, "y": y, "id": 0, "active": true}
+			y += 3
+		x += 3
+	return {"x": 55.0, "y": Phys.H / 2, "id": 0, "active": true}
+
+func _safe_spot(x: float, y: float) -> Dictionary:
+	var clear := func(px, py): return _active().all(func(b): return Vector2(b.x - px, b.y - py).length() > 2 * Phys.R + 1)
+	if clear.call(x, y):
+		return {"x": x, "y": y}
+	var yy := 12.0
+	while yy < Phys.H - 8:
+		var xx := 12.0
+		while xx < Phys.W - 8:
+			if clear.call(xx, yy):
+				return {"x": xx, "y": yy}
+			xx += 8
+		yy += 8
+	return {"x": 55.0, "y": Phys.H / 2}
+
+func _undo() -> void:
+	if undo_state == null or playing:
+		return
+	cue = undo_state.cue
+	objects = undo_state.objects
+	match_state = undo_state.match
+	shots = undo_state.shots
+	undo_state = null
+	power = 0
+	_place_balls()
+	_sync_hud()
+	hud.toast("Setup restored. Adjust your shot and try again.")
+	_schedule()
+
+func _place_balls() -> void:
+	for id in table.balls.keys():
+		table.balls[id].visible = false
+		table.shadows[id].visible = false
+	table.set_ball(cue)
+	for b in objects:
+		table.set_ball(b)
+
+func _tray_add(id: int) -> void:
+	for b in _active():
+		if int(b.id) == id:
+			hud.toast("That ball is already on the table.")
+			return
+	# new balls appear at the rack (foot spot), or the nearest free place around it
+	var R: float = Phys.R
+	var foot := Vector2(Phys.W * 0.73, Phys.H / 2)
+	var spot = null
+	var ring := 0
+	while spot == null and ring < 40:
+		var r := ring * (2 * R + 1.5)
+		var n := maxi(1, ring * 6)
+		for k in n:
+			var c := foot + Vector2.from_angle(TAU * k / n + PI) * r
+			if c.x < R + .5 or c.x > Phys.W - R - .5 or c.y < R + .5 or c.y > Phys.H - R - .5:
+				continue
+			var ok := true
+			for b in [cue] + _active():
+				if Vector2(b.x - c.x, b.y - c.y).length() <= 2 * R + 1:
+					ok = false
+					break
+			if ok:
+				spot = c
+				break
+		ring += 1
+	if spot == null:
+		return
+	objects = objects.filter(func(b): return int(b.id) != id)
+	var turn := randf() * PI
+	objects.append({"id": id, "x": spot.x, "y": spot.y, "active": true, "q": [0.0, cos(turn), sin(turn), 0.0]})
+	selected_ball = id
+	_place_balls()
+	hud.show_tray(_active().map(func(b): return int(b.id)))
+	hud.tray_remove_button.disabled = false
+	last_full = null
+	_sync_hud()
+	_schedule()
+
+func _tray_remove() -> void:
+	if selected_ball < 0:
+		return
+	objects = objects.filter(func(b): return int(b.id) != selected_ball)
+	selected_ball = -1
+	_place_balls()
+	hud.show_tray(_active().map(func(b): return int(b.id)))
+	last_full = null
+	_sync_hud()
+	_schedule()
+
+func _sync_hud() -> void:
+	var names := {"eight": "8-BALL", "uk": "RED & YELLOW", "nine": "9-BALL", "snooker": "SNOOKER"}
+	var vs_cpu := _duel()
+	hud.status_game.text = "CLEAR TABLE" if editing else names.get(game, game) + ("" if vs_cpu else " PRACTICE")
+	hud.subtitle.text = ("FRIENDS · ONLINE" if mode == "online" else ("QUICK PLAY · " + App.LEVEL_NAMES.get(difficulty, difficulty).to_upper())) if vs_cpu else "PRACTICE"
+	hud.undo_button.visible = not vs_cpu
+	hud.set_coach_mode(ai.allowed())
+	hud.practice_button.visible = not vs_cpu
+	var msg: String = match_state.get("message", "")
+	if mode == "cpu" and match_state.get("winner") == null and match_state.get("turn") == "cpu" and not playing:
+		msg = "Computer is thinking…"
+	elif match_state.get("breaking", false) and match_state.get("turn") == "human":
+		msg = "Your break"
+	hud.set_message(short_text(msg) if msg != "" else "Your shot")
+	if game == "snooker" and vs_cpu:
+		var sc: Dictionary = match_state.get("scores", {})
+		hud.potted.text = "YOU %d · CPU %d" % [sc.get("human", 0), sc.get("cpu", 0)]
+	else:
+		var total := objects.size()
+		var down := objects.filter(func(b): return b.get("active", true) == false).size()
+		hud.potted.text = "%d / %d  POTTED" % [down, total]
+	hud.shots_label.text = "%d  SHOTS" % shots
+	# rule buttons (app syncMatch): nominate in snooker on a colour / free ball, push out in 9-ball
+	var me := _human_to_play() and match_state.get("winner") == null
+	# no Nominate button (user 2026-12-11): the first colour hit counts as the one nominated (rules.gd)
+	hud.nominate_button.visible = false
+	if hud.nominate_button.visible:
+		var nom = match_state.get("freeBall") if match_state.get("freeBallAvailable", false) else match_state.get("nomination")
+		hud.nominate_button.text = ("Nominated: " + Rules.COLOUR_NAMES.get(int(nom), "Red")) if nom != null else "Nominate ball"
+	hud.push_button.visible = mode == "cpu" and game == "nine" and me and match_state.get("pushOutAvailable", false)
+	hud.push_button.set_pressed_no_signal(match_state.get("pushOut", false))
+	if vs_cpu:
+		for who in ["human", "cpu"]:
+			var chip = hud.human_chip if who == "human" else hud.cpu_chip
+			chip.who = (App.profile_name if who == "human" else str(opponent.name))
+			chip.avatar = (App.profile_avatar if who == "human" else str(opponent.avatar))
+			chip.game = game
+			chip.active = match_state.get("turn") == who and match_state.get("winner") == null
+			chip.first_on = false
+			chip.balls = []
+			chip.text = ""
+			if game == "snooker":
+				chip.text = "%d points" % int(match_state.get("scores", {}).get(who, 0))
+			elif game == "nine":
+				var left := _active().map(func(b): return int(b.id))
+				left.sort()
+				chip.balls = left
+				chip.first_on = true
+			elif match_state.get("groups") == null:
+				chip.text = "Open table"
+			else:
+				chip.balls = Rules.legal_targets(match_state, objects, who)
+				if chip.balls.is_empty():
+					chip.text = "On the 8"
+			chip.queue_redraw()
+		_sync_clock()
+	_sync_pot_racks()
+
+# ---------------------------------------------------------------- cue stick
+func _build_cue_stick() -> void:
+	for c in cue_stick.get_children():
+		c.queue_free()
+	var skin: Dictionary = CUE_SKINS.get(cue_skin, CUE_SKINS.oak)
+	# Segments from the tip backwards: tip, ferrule, shaft, joint ring, butt (cm, radius at the tip end -> back end).
+	var parts := [[0.5, .58, .58, skin.tip], [2.2, .6, .62, "#e4e2d8"], [86.0, .62, 1.05, skin.shaft], [1.2, 1.07, 1.1, skin.ring], [55.0, 1.1, 1.5, skin.butt]]
+	var x := 0.0
+	for p in parts:
+		var m := CylinderMesh.new()
+		m.height = p[0]
+		m.bottom_radius = p[1]   # bottom (-Y) ends up at the tip side after the rotation below
+		m.top_radius = p[2]
+		m.radial_segments = 20
+		m.rings = 1
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(p[3])
+		mat.roughness = 0.35
+		mat.clearcoat_enabled = true
+		var mi := MeshInstance3D.new()
+		mi.mesh = m
+		mi.material_override = mat
+		mi.rotation_degrees = Vector3(0, 0, 90)   # +Y -> -X: the segment lies back along -X
+		mi.position = Vector3(-(x + p[0] / 2), 0, 0)
+		cue_stick.add_child(mi)
+		x += p[0]
+
+func _place_cue_stick() -> void:
+	if playing or cue.is_empty():
+		return
+	cue_stick.visible = true
+	var pull := pull_share(power) * Phys.W * 0.25 if charging else 0.0
+	_set_cue_stick(Phys.R + 0.8 + pull)
+
+## app.mjs draw(): for 120 ms after release the cue slides from 24 + 3 px behind the ball to 3 px, then it is gone.
+func _strike_cue_stick() -> void:
+	cue_stick.visible = shot_t < 0 and not cue.is_empty()
+	if cue_stick.visible:
+		var px := Phys.W / 965.2
+		_set_cue_stick(Phys.R + (3 + (-shot_t / STRIKE) * 24) * px)
+
+func _set_cue_stick(back: float) -> void:
+	var a := deg_to_rad(angle)
+	cue_stick.rotation = Vector3(0, -a, 0)
+	cue_stick.position = Vector3(cue.x - cos(a) * back, Phys.R + 0.4, cue.y - sin(a) * back)
+	# A slight lift at the butt, like a real cue over the rail.
+	cue_stick.rotate_object_local(Vector3(0, 0, 1), deg_to_rad(-3))
+
+# ---------------------------------------------------------------- guide drawing (app.mjs draw())
+func _aim_hit() -> Dictionary:
+	# Zero-dangle aiming: with no spin the contact is pure geometry (straight line from the cue ball), so the
+	# guide never flips between a live estimate and the simulated path while the finger moves.
+	if top == 0 and side == 0:
+		return Guide.aim_hit_at(cue, angle, _active(), null)
+	if aim_ref == null or aim_ref.aim != angle or aim_ref.cueX != cue.x or aim_ref.cueY != cue.y:
+		return Guide.aim_hit_at(cue, angle, _active(), prediction)
+	return Guide.aim_hit_at(cue, angle, _active(), aim_ref)
+
+func _shot_misses(id: int, r) -> Variant:
+	if r == null or r.partial or r.aim != angle or Vector2(r.startCue.x - cue.x, r.startCue.y - cue.y).length() > .01:
+		return null
+	var ev: Array = r.events
+	var c = null
+	for e in ev:
+		if Guide._has(e, 0):
+			c = e
+			break
+	if c != null and Guide._has(c, id):
+		return null
+	if c != null:
+		return "Hits another ball first"
+	var t = null
+	for e in ev:
+		if e.type == "scratch" and (e.get("ball") == null or int(e.ball) == 0):
+			t = e.t
+			break
+	var jaw := ev.any(func(e): return e.type == "rail" and int(e.ball) == 0 and e.jaw and (t == null or e.t <= t))
+	if t != null:
+		return "Hits the jaw · scratch" if jaw else "Goes in off · scratch"
+	if ev.any(func(e): return e.type == "rail" and int(e.ball) == 0 and e.jaw):
+		return "Hits the jaw first"
+	if ev.any(func(e): return e.type == "rail" and int(e.ball) == 0):
+		return "Too soft · hits the cushion" if _guide_power() < 25 else ("Spin takes it off line" if top != 0 or side != 0 else "Hits the cushion first")
+	return "Too soft to reach"
+
+func _hole_centre(i: int) -> Array:
+	return Guide._hole_centre_of(i)
+
+func _redraw_guide() -> void:
+	var g := guide_mesh
+	g.begin(Phys.W)
+	hud.set_power_window(null)
+	hud.hide_tag()
+	if playing or not guide_on or cue.is_empty():
+		hud.hide_miss()
+		if not playing and not cue.is_empty():
+			ai.draw(g, false)
+			ai.ticks()
+		else:
+			hud.coach_marks([])
+		g.finish()
+		return
+	var R: float = Phys.R
+	var end := _aim_hit()
+	if end.get("none", false):
+		g.finish()
+		return
+	# while pulling: the current shot's lines once it reaches the ball, else the guide from before the pull
+	var gp = prediction
+	if charging and pull_base != null and end.hit != null and not (prediction != null and not prediction.partial and _reaches(prediction, int(end.hit.id))):
+		gp = pull_base
+	var illegal: bool = end.hit != null and not free_table and not match_state.get("pushOut", false) and not (int(end.hit.id) in Rules.legal_targets(match_state, objects))
+	var lvl := _aim_level()
+	var skin: Dictionary = CUE_SKINS.get(cue_skin, CUE_SKINS.oak)
+	var red := Color("#ff3b3b")
+	var col := red if illegal else Color(1, 1, 1, .96)
+	var lw := 4.5 if illegal else 2.8
+	var c0 := [float(cue.x), float(cue.y)]
+	var tip := [float(end.x), float(end.y)]
+	g.line([c0, tip], col, lw, false, Guide_draw_y(0), true)
+	# The line ends like the front of the cue in use: shaft, cream ferrule, tip.
+	var L: float = Guide._d(c0, tip) / g.px
+	if L > R / g.px * 2.5:
+		var t: float = minf(L * .35, R / g.px * 1.3) * g.px
+		var ux: float = (tip[0] - c0[0]) / (L * g.px)
+		var uy: float = (tip[1] - c0[1]) / (L * g.px)
+		var at := func(f: float) -> Array: return [tip[0] - ux * t * (1 - f), tip[1] - uy * t * (1 - f)]
+		g.line([at.call(0), at.call(.55)], red if illegal else Color(skin.shaft), lw, false, Guide_draw_y(1))
+		g.line([at.call(.55), at.call(.8)], red if illegal else Color("#e4e2d8"), lw, false, Guide_draw_y(2))
+		g.line([at.call(.8), tip], red if illegal else Color(skin.tip), lw, false, Guide_draw_y(3))
+	var real_miss = _shot_misses(int(end.hit.id), gp) if (not illegal and end.hit != null and not is_same(gp, pull_base)) else null
+	var bridge = Guide.contact_bridge(end)
+	if bridge != null:
+		var bcol := red if illegal else (Color("#ff9b8a") if real_miss != null else Color("#e7c77d"))
+		g.line([bridge.from, bridge.to], bcol, 2.8, real_miss != null, Guide_draw_y(1), real_miss == null)
+		g.disc(bridge.to, 2.6 * g.px, bcol, 16, Guide_draw_y(1))
+	if real_miss != null:
+		_show_miss_tag(str(real_miss), end)
+	else:
+		hud.hide_miss()
+	if illegal:
+		g.ring([end.hit.x, end.hit.y], R + 5 * g.px, 1.6 * g.px, red)
+		var cx: float = (end.x + end.hit.x) / 2
+		var cy: float = (end.y + end.hit.y) / 2
+		g.disc([cx, cy], 5 * g.px, red)
+		g.line([[end.x - 2.6, end.y - 2.6], [end.x + 2.6, end.y + 2.6]], red, 3.6)
+		g.line([[end.x - 2.6, end.y + 2.6], [end.x + 2.6, end.y - 2.6]], red, 3.6)
+	elif end.hit != null and real_miss == null:
+		# Steady geometric guide (design sheet): the object ball's line is a straight, fixed-length ray along
+		# the line of centres, and the cue ball's is the 90-degree tangent; both stop at the cushion. Bank
+		# mode keeps the simulated multi-cushion route.
+		var scale := _guide_scale()
+		var nx: float = end.hit.x - end.x
+		var ny: float = end.hit.y - end.y
+		var nl := sqrt(nx * nx + ny * ny)
+		if nl > 1e-9:
+			nx /= nl
+			ny /= nl
+			if not bank_on:
+				var obj_len: float = OBJECT_LINE[lvl] * scale
+				var ray := _clip_to_cloth([[float(end.hit.x), float(end.hit.y)], [end.hit.x + nx * obj_len, end.hit.y + ny * obj_len]], 0.25)
+				if ray.size() >= 2:
+					g.line(ray, Color(1, 1, 1, .96), 2.7, false, Guide_draw_y(0), true)
+			elif gp != null:
+				_draw_bank(g, end, gp)
+			var a := deg_to_rad(angle)
+			var dot := cos(a) * nx + sin(a) * ny
+			var tx := cos(a) - dot * nx
+			var ty := sin(a) - dot * ny
+			var tl := sqrt(tx * tx + ty * ty)
+			if tl > 0.035:   # about 2 degrees off full ball: a full hit has no tangent line
+				var D: float = DEFLECT_LINE[lvl] * scale
+				var stub := _clip_to_cloth([[float(end.x), float(end.y)], [end.x + tx / tl * D, end.y + ty / tl * D]], R)
+				if stub.size() >= 2:
+					g.line(stub, Color(0.886, 0.929, 0.949, .85), 2.1, false, Guide_draw_y(0), true)
+	var coached: bool = ai.draw(g, true)
+	ai.ticks()
+	# Where the white finishes (a faint ball), or nothing if it goes in. COACH shows its own finish instead.
+	# app.mjs: only for this cue-ball spot; while a new shot is worked out (aim moving) the old finish stays but
+	# faded to about a third, so it never reads as the current one (and doesn't flash on and off).
+	# While pulling it follows the pulled power and the panel spin (user 2026-12-11).
+	if charging and not coached:
+		# one steady look (no fading between results, so it never blinks); each result is the exact shot at
+		# that power, and the next one (~20 ms) replaces it, so it lands exactly where the release sends the white
+		if pull_finish != null:
+			_finish_mark(g, pull_finish.white, 1.0, end, real_miss)
+	elif last_full != null and not coached \
+			and Vector2(last_full.startCue.x - cue.x, last_full.startCue.y - cue.y).length() < .01:
+		_finish_mark(g, last_full.end[0], .35 if not is_same(last_full, prediction) else 1.0, end, real_miss)
+	if measure and not bank_on:
+		_draw_coach_markers(g)
+	_draw_ball_in_hand(g)
+	g.finish()
+
+## The white's finish: a faint ball where it stops, or (app.mjs) a "Cue ball foul" tag at the guide end when this
+## shot puts it in a pocket, unless the miss tag already says scratch.
+func _finish_mark(g, white: Dictionary, fade: float, end: Dictionary, real_miss) -> void:
+	if white.get("active", true) != false:
+		g.ring([white.x, white.y], Phys.R, 1.2 * g.px * 2, Color(1, 1, 1, .45 * fade))
+	elif fade >= 1.0 and (real_miss == null or not "scratch" in str(real_miss)):
+		_show_miss_tag("Cue ball foul", end)
+
+## Cuts a polyline where it first leaves the cloth (the cushion nose lines), so guide lines stop at the cushion.
+func _clip_to_cloth(pts: Array, m := 0.25) -> Array:
+	var W: float = Phys.W
+	var H: float = Phys.H
+	var out := [pts[0]]
+	for i in range(1, pts.size()):
+		var a: Array = pts[i - 1]
+		var b: Array = pts[i]
+		var t := 1.0
+		var dx: float = b[0] - a[0]
+		var dy: float = b[1] - a[1]
+		if b[0] < m and dx < 0: t = minf(t, (m - a[0]) / dx)
+		if b[0] > W - m and dx > 0: t = minf(t, (W - m - a[0]) / dx)
+		if b[1] < m and dy < 0: t = minf(t, (m - a[1]) / dy)
+		if b[1] > H - m and dy > 0: t = minf(t, (H - m - a[1]) / dy)
+		t = maxf(t, 0.0)
+		out.append([a[0] + dx * t, a[1] + dy * t])
+		if t < 1.0:
+			break
+	return out
+
+static func Guide_draw_y(level: int) -> float:
+	return 0.05 + 0.01 * level
+
+# ---------------------------------------------------------------- computer opponent (app.mjs cpuLook / cpuStroke)
+const CPU_PACE := .99
+
+func _cpu_has_table() -> bool:
+	return _duel() and match_state.get("turn") == "cpu"
+
+## A frame against someone (the computer in Quick Play, or a friend online).
+func _duel() -> bool:
+	return mode == "cpu" or mode == "online"
+
+static func _ease(t: float) -> float:
+	t = clampf(t, 0, 1)
+	return t * t * (3 - 2 * t)
+
+## Plans on a worker thread (its own physics engine), looking round the table meanwhile.
+func _cpu_turn() -> void:
+	thinking = true
+	cpu_job += 1
+	var job := cpu_job
+	hud.set_message("Opponent is thinking…")
+	# app queueComputer: a short beat (350 ms) before the computer steps up, so it never looks robotic
+	await get_tree().create_timer(0.35).timeout
+	if job != cpu_job:
+		return
+	var state := {"game": game, "cue": cue.duplicate(), "objects": objects.duplicate(true)}
+	var m: Dictionary = match_state.duplicate(true)
+	# the early plan made while the balls rolled, only if this exact table and match came about (app queueComputer)
+	var pp = pre_plan
+	pre_plan = null
+	if pp != null and pp.key != _plan_key(cue, objects, match_state):
+		pp = null
+	pre_plan_used = pp != null
+	# Professional always knows its next ball: no looking round the table with the cue (app: cpuLook only below Pro)
+	if match_state.get("difficulty") != "hard":
+		_cpu_look(job)
+	var shot_plan = null
+	if pp != null:
+		while not pp.done:
+			await get_tree().process_frame
+		shot_plan = pp.result
+	if not (shot_plan is Dictionary) or shot_plan.is_empty():
+		var p := Planner.new()
+		p.slice_ms = 8
+		shot_plan = await p.computer_shot(state, m)
+	_cpu_ready(job, shot_plan)
+
+## app planKey: the table and the match fields the planner reads, rounded to 0.01 cm.
+func _plan_key(c: Dictionary, objs: Array, m: Dictionary) -> String:
+	var r := func(v) -> int: return roundi(float(v) * 100)
+	var live := objs.filter(func(b): return b.get("active", true) != false).map(func(b): return [int(b.id), r.call(b.x), r.call(b.y)])
+	return JSON.stringify([r.call(c.x), r.call(c.y), live, m.get("game"), m.get("difficulty"), m.get("watch", false), m.get("turn"),
+		m.get("ballInHand", false), str(m.get("placement", "")), m.get("groups"), m.get("breaking", false), str(m.get("phase", "")),
+		m.get("nomination"), m.get("freeBall"), m.get("freeBallAvailable", false), m.get("respot"), m.get("pushOutAvailable", false),
+		int(m.get("cpuMisses", 0)), int(m.get("cpuLost", 0))])
+
+## app prePlanAfterStrike: every shot's outcome is known at the strike, so when the computer will be at the table
+## next it starts planning while the balls still roll and is ready ~0.4 s after they stop.
+func _pre_plan_after_strike() -> void:
+	pre_plan = null
+	if mode != "cpu" or match_state.get("winner") != null or free_table:
+		return
+	var end: Array = shot.end
+	if end.is_empty() or end[0].get("active", true) == false:
+		return
+	if game == "snooker" and match_state.get("phase") == "clearance" and int(match_state.get("clearance", 0)) == 21:
+		return   # tied final black: avoid a double coin flip
+	var result: Dictionary = shot.duplicate()
+	result.startCue = start_cue
+	var next: Dictionary = Rules.resolve_shot(before_match, before_objects, result)
+	if next.get("winner") != null or next.get("turn") != "cpu":
+		return
+	next.pushChoice = false
+	next.foulChoice = false
+	# settle the table on a copy, exactly as _finish_shot will, then put the live table back
+	var keep_cue := cue
+	var keep_objects := objects
+	_settle_into(end)
+	_respot_into(next)
+	var st := {"game": game, "cue": cue.duplicate(), "objects": objects.duplicate(true)}
+	var key := _plan_key(cue, objects, next)
+	cue = keep_cue
+	objects = keep_objects
+	var pp := {"key": key, "done": false, "result": null}
+	pre_plan = pp
+	var p := Planner.new()
+	p.slice_ms = 4
+	var res = await p.computer_shot(st, next)
+	pp.done = true
+	pp.result = res
+
+func _cpu_look(job: int) -> void:
+	var ids: Array = Rules.legal_targets(match_state, objects, match_state.turn)
+	var balls := _active().filter(func(b): return int(b.id) in ids)
+	var st := {"from": angle, "to": angle, "el": 0.0, "dur": 1.0, "rest": 0.0, "pv": 0.0}
+	var dir := func(o): return rad_to_deg(atan2(o.y - cue.y, o.x - cue.x))
+	var pick := func():
+		var near := balls.filter(func(o): return absf(Guide.wrap_angle(dir.call(o) - angle)) < 70)
+		var pool: Array = near if near.size() > 1 else balls
+		st.from = angle
+		st.to = dir.call(pool[randi() % pool.size()]) + (randf() - .5) * 5 if pool.size() else angle + (randf() - .5) * 25
+		st.el = 0.0
+		st.dur = minf(2.4, .6 + absf(Guide.wrap_angle(st.to - st.from)) * .012)
+		st.rest = .35 + randf() * .55
+	pick.call()
+	cpu_anim = func(dt: float):
+		if job != cpu_job or not thinking:
+			return
+		st.el += dt
+		angle = Guide.wrap_angle(st.from + Guide.wrap_angle(st.to - st.from) * _ease(st.el / st.dur))
+		if st.el > st.dur + st.rest:
+			pick.call()
+		_cpu_aim_frame(st, dt)
+
+func _cpu_aim_frame(st: Dictionary, dt: float) -> void:
+	st.pv += dt
+	if st.pv > .13:
+		st.pv = 0
+		_preview(true)
+	_place_cue_stick()
+
+func _cpu_ready(job: int, plan: Dictionary) -> void:
+	if job != cpu_job:
+		return
+	thinking = false
+	if plan.get("planMiss", false):
+		match_state.cpuMisses = int(match_state.get("cpuMisses", 0)) + 1
+	if plan.get("cue") != null:
+		cue = {"x": plan.cue.x, "y": plan.cue.y, "id": 0, "active": true}
+		table.set_ball(cue)
+	_cpu_stroke(job, plan)
+
+func _cpu_stroke(job: int, plan: Dictionary) -> void:
+	top = plan.get("top", 0.0)
+	side = plan.get("side", 0.0)
+	var target: float = plan.angle
+	var from := angle
+	var turn := Guide.wrap_angle(target - from)
+	var over := (-1.0 if randf() < .5 else 1.0) * (.3 + randf() * .5)
+	var turn_s := CPU_PACE * minf(1.9, .45 + absf(turn) * .01)
+	var settle_s := CPU_PACE * .26
+	var wait_s := CPU_PACE * (.25 + randf() * .25)
+	var pull_s := CPU_PACE * .65
+	var hold_s := CPU_PACE * .16
+	var st := {"el": 0.0, "pv": 0.0}
+	hud.set_message("Opponent's shot")
+	cpu_anim = func(dt: float):
+		if job != cpu_job:
+			return
+		st.el += dt
+		var t: float = st.el
+		if t < turn_s:
+			angle = Guide.wrap_angle(from + (turn + over) * _ease(t / turn_s))
+		elif t - turn_s < settle_s:
+			angle = Guide.wrap_angle(target + over * (1 - _ease((t - turn_s) / settle_s)))
+		elif t - turn_s - settle_s < wait_s:
+			angle = target
+		elif t - turn_s - settle_s - wait_s < pull_s:
+			angle = target
+			charging = true
+			power = plan.power * _ease((t - turn_s - settle_s - wait_s) / pull_s)
+		elif t - turn_s - settle_s - wait_s - pull_s < hold_s:
+			power = plan.power
+		else:
+			angle = target
+			charging = false
+			power = plan.power
+			cpu_anim = null
+			_execute_shot()
+			return
+		_cpu_aim_frame(st, dt)
+
+# ---------------------------------------------------------------- match helpers (app.mjs inputBlocked / personToPlay)
+func _input_blocked() -> bool:
+	return playing or thinking or match_state.get("winner") != null or _cpu_has_table() or modal != null
+
+func _human_to_play() -> bool:
+	return match_state.get("turn") == "human"
+
+# ---------------------------------------------------------------- shot clock (app startClock / setInterval / applyTimeout)
+func _run_clock(dt: float) -> void:
+	if not _duel() or match_state.get("winner") != null or playing or awaiting_state > 0 or match_state.get("foulChoice", false) or match_state.get("pushChoice", false):
+		if clock_left != 0.0:
+			clock_left = 0.0
+			clock_turn = null
+			_sync_clock()
+		return
+	var turn = match_state.get("turn")
+	if clock_left <= 0.0 or clock_turn != turn:
+		clock_left = SHOT_TIME
+		clock_turn = turn
+		last_tick = 0
+		# the table becomes yours: chime + vibration, once per turn change
+		if turn != announced_turn:
+			announced_turn = turn
+			if turn == "human":
+				Sfx.turn_cue()
+				App.buzz(60)
+	clock_left = maxf(0.0, clock_left - dt)
+	var remaining := ceili(clock_left)
+	if remaining <= 10 and remaining > 0 and remaining != last_tick and turn == "human":
+		last_tick = remaining
+		Sfx.clock_tick(remaining)
+	_sync_clock()
+	if clock_left <= 0.0:
+		_apply_timeout()
+
+func _sync_clock() -> void:
+	var c = hud.clock
+	var remaining := ceili(clock_left) if clock_left > 0 else int(SHOT_TIME)
+	var share := clock_left / SHOT_TIME if clock_left > 0 else 1.0
+	var urgent := clock_left > 0 and remaining <= 10
+	var point := 0 if match_state.get("winner") != null else (-1 if match_state.get("turn") == "human" else 1)
+	if c.remaining != remaining or absf(c.share - share) > 0.004 or c.urgent != urgent or c.point != point:
+		c.remaining = remaining
+		c.share = share
+		c.urgent = urgent
+		c.point = point
+		c.queue_redraw()
+
+## remote: the friend's phone said their time ran out. claim: they have been away 30 s, so we take their turn.
+func _apply_timeout(remote := false, claim := false) -> void:
+	clock_left = 0.0
+	clock_turn = null
+	if match_state.get("turn") == "cpu" and not remote and not claim:
+		return   # the computer (or the friend's own phone) is still on it; the clock simply restarts
+	if mode == "online" and not remote and not claim:
+		Net.send_move({"kind": "choice", "call": "timeout"})
+	cpu_job += 1
+	if charging:
+		charging = false
+		power = charge_old
+		hud.charging = false
+		hud.pull = 0
+		hud.power_bar.queue_redraw()
+	before_match = match_state.duplicate(true)
+	before_objects = objects.duplicate(true)
+	var mm := match_state.duplicate(true)
+	mm.missSequence = 0
+	mm.missWarning = false
+	var end := [cue.duplicate()]
+	for b in objects:
+		end.append(b.duplicate())
+	var m: Dictionary = Rules.resolve_shot(mm, objects, {"events": [], "timeout": true, "end": end, "startCue": cue.duplicate()})
+	m.miss = false
+	m.message = "Time expired. " + str(m.get("message", ""))
+	if m.get("placement") == "head" and m.get("ballInHand", false) and cue.x > Phys.W / 4:
+		cue = _head_spot()
+	if game == "snooker" and m.get("ballInHand", false) and not Rules.in_d(cue):
+		cue = _safe_d()
+	if mode == "online":
+		m.pushChoice = false
+		m.foulChoice = false
+	match_state = m
+	if mode == "online" and not remote:
+		_send_state()
+	_after_rules()   # the message box shows the short "Time up · …" and blinks its ring
+
+# ---------------------------------------------------------------- pop-ups over the table
+func _modal_host() -> Control:
+	var layer := CanvasLayer.new()
+	layer.layer = 10
+	add_child(layer)
+	var host := Control.new()
+	host.set_anchors_preset(Control.PRESET_FULL_RECT)
+	host.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(host)
+	return host
+
+func _close_modal() -> void:
+	if modal == null:
+		return
+	var m = modal
+	modal = null
+	if m.has("on_close"):
+		m.on_close.call()
+	m.root.get_parent().get_parent().queue_free()
+
+func _open_settings() -> void:
+	if modal != null:
+		return
+	var pop: Dictionary = preload("res://scenes/ui/settings.gd").open(_modal_host(), _close_modal, _apply_setting, _cue_picker, game == "snooker", func(): _open_profile(false))
+	modal = pop
+
+## Profile from Settings during a game (same pop-up as the home menu's).
+func _open_profile(editing: bool) -> void:
+	_close_modal()
+	modal = preload("res://scenes/ui/profile.gd").open(_modal_host(), func():
+		_close_modal()
+		_sync_hud(), _open_profile, editing)
+
+func _apply_setting(key: String) -> void:
+	if key == "cloth":
+		table.build(game, App.cloth)
+		_frame()
+		_place_balls()
+		_schedule()
+	elif key == "size":
+		_frame()
+		_schedule()
+	elif key == "cue" and cue_skin != App.launch.get("cue", "oak"):
+		cue_skin = App.launch.get("cue", "oak")
+		_build_cue_stick()
+		_schedule()
+
+## Change cue (in game): the cues you own; buying stays in the Cue Shop.
+func _cue_picker() -> void:
+	_close_modal()
+	var pop := UI.popup(_modal_host(), "Choose your cue", 900, _close_modal)
+	modal = pop
+	var g := ButtonGroup.new()
+	var chips := []
+	for id in App.CUES.keys():
+		var c: Dictionary = App.CUES[id]
+		var owned: bool = App.owns(id)
+		var b := UI.chip(c.name + ("" if owned else "  ·  " + c.price), g, 28)
+		b.disabled = not owned
+		b.button_pressed = cue_skin == id
+		b.pressed.connect(func():
+			App.set_cue(id)
+			cue_skin = id
+			_build_cue_stick()
+			_schedule())
+		chips.append(b)
+	pop.box.add_child(UI.row(chips, 16))
+	pop.box.add_child(UI.label("Longer guide lines come with Carbon and Diamond (Cue Shop on the home screen).", 22, UI.MUTED, false))
+	var ok := UI.button("Done", "go", 32, 280)
+	ok.pressed.connect(_close_modal)
+	pop.box.add_child(UI.row([ok]))
+
+## After a foul (or a push out) by the computer, you choose (app #ruleChoice / ruleDecision).
+func _open_rule_choice() -> void:
+	clock_left = 0.0
+	var title := "After push out" if match_state.get("pushChoice", false) else "After foul"
+	var pop := UI.popup(_modal_host(), title, 900, func(): _rule_decision("play"))
+	modal = pop
+	pop.box.add_child(UI.label(str(match_state.get("message", "")), 26, UI.MUTED, false))
+	pop.box.add_child(UI.divider())
+	var take := UI.button("Take the shot", "go", 30, 300)
+	take.pressed.connect(func(): _rule_decision("play"))
+	var give := UI.button("Make them play again", "dark", 30, 360)
+	give.pressed.connect(func(): _rule_decision("return"))
+	var buttons := [take, give]
+	if match_state.get("miss", false) and not before_objects.is_empty():
+		var restore := UI.button("Put balls back · they retry", "dark", 30, 380)
+		restore.pressed.connect(func(): _rule_decision("restore"))
+		buttons.append(restore)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 14)
+	for b in buttons:
+		col.add_child(UI.row([b]))
+	pop.box.add_child(col)
+
+func _rule_decision(action: String) -> void:
+	if modal != null:
+		var m = modal
+		modal = null
+		m.root.get_parent().get_parent().queue_free()
+	var m := match_state
+	if action == "return":
+		m.turn = m.get("pushPlayer") if m.get("pushChoice", false) else m.get("offender", m.turn)
+	if action == "restore" and not before_objects.is_empty():
+		var score = m.get("scores")
+		var sequence: int = m.get("missSequence", 0)
+		cue = start_cue.duplicate()
+		objects = before_objects.duplicate(true)
+		angle = before_angle
+		power = 0
+		top = 0
+		side = 0
+		hud.reset_spin()
+		var nm: Dictionary = before_match.duplicate(true)
+		nm.scores = score
+		nm.breaking = false
+		nm.nomination = null
+		nm.freeBall = null
+		nm.missSequence = sequence
+		nm.missWarning = sequence >= 2
+		match_state = nm
+		m = nm
+		if sequence >= 2:
+			hud.toast("Warning: another miss from this position loses the frame.")
+	if action != "restore":
+		m.missSequence = 0
+		m.missWarning = false
+	m.pushChoice = false
+	m.foulChoice = false
+	m.freeBallAvailable = action == "play" and m.get("freeBallAvailable", false)
+	_place_balls()
+	_sync_hud()
+	_schedule()
+	if m.get("turn") == "cpu" and mode == "cpu":
+		_cpu_turn()
+
+## Snooker: nominate the colour you are on, or the free ball (app #nominationDialog).
+func _open_nominate() -> void:
+	if _input_blocked():
+		return
+	var pop := UI.popup(_modal_host(), "Nominate a ball", 900, _close_modal)
+	modal = pop
+	var free: bool = match_state.get("freeBallAvailable", false)
+	var legal: Array = Rules.legal_targets(match_state, objects)
+	var list := _active().filter(func(b): return (not legal.has(int(b.id))) if free else int(b.id) >= 16)
+	var row := []
+	for b in list:
+		var id := int(b.id)
+		var bt := UI.button(Rules.COLOUR_NAMES.get(id, "Red %d" % id), "dark", 28)
+		bt.pressed.connect(func():
+			if free:
+				match_state.freeBall = id
+			else:
+				match_state.nomination = id
+			_close_modal()
+			_sync_hud()
+			_schedule())
+		row.append(bt)
+	var flow := HFlowContainer.new()
+	flow.add_theme_constant_override("h_separation", 14)
+	flow.add_theme_constant_override("v_separation", 14)
+	flow.alignment = FlowContainer.ALIGNMENT_CENTER
+	for b in row:
+		flow.add_child(b)
+	pop.box.add_child(flow)
+
+## Leave: practice goes straight back; a match asks first, and quitting a started match resets the win streak.
+func _leave() -> void:
+	if not _duel() or match_state.get("winner") != null:
+		if mode == "online":
+			Net.end_online()
+		App.to_menu()
+		return
+	if modal != null:
+		return
+	var breaks := shots > 0 and int(App.progress.winStreak) > 0
+	var pop := UI.popup(_modal_host(), "Leave this match?", 860, _close_modal)
+	modal = pop
+	var why := ("Leaving counts as a loss against %s." % opponent.name) if mode == "online" else ("This match will end and won't count." + (" Your win streak of %d resets." % int(App.progress.winStreak) if breaks else ""))
+	pop.box.add_child(UI.label(why, 26, UI.MUTED, false))
+	var stay := UI.button("Keep playing", "dark", 30, 300)
+	stay.pressed.connect(_close_modal)
+	var go := UI.button("Leave match", "go", 30, 300)
+	go.pressed.connect(func():
+		if mode == "online":
+			if not recorded:
+				recorded = true
+				Net.record(opponent.name, false)
+			Net.end_online()
+			App.to_menu()
+			return
+		if shots > 0 and int(App.progress.winStreak) > 0:
+			App.break_streak()
+			App.save()
+		App.to_menu())
+	pop.box.add_child(UI.divider())
+	pop.box.add_child(UI.row([stay, go], 26))
+
+# ---------------------------------------------------------------- TCP · target contact point (app.mjs tcp*, coaching.mjs contactPlan)
+func _coach_ball():
+	for b in _active():
+		if int(b.id) == coach_id:
+			return b
+	return null
+
+func _toggle_tcp() -> void:
+	if _duel() and _input_blocked():
+		hud.tcp_button.button_pressed = measure
+		return
+	if measure and not hud.tcp_panel.visible:
+		hud.tcp_panel.visible = true
+		hud.spin_panel.visible = false
+		_refresh_coach()
+		_dock_panel(hud.tcp_panel)
+		return
+	if not measure and not _feature_ok("tcp"):
+		hud.tcp_button.set_pressed_no_signal(false)
+		return
+	_set_measure(not measure)
+	if measure:
+		_tcp_open()
+		_dock_panel(hud.tcp_panel)
+
+## BANK / TCP in a friend game (app featureAllowed): owned, a pass already used for this match, or one more pass
+## from a rewarded ad (2 games each); else the unlock pop-up. Elsewhere COACH stands in and they stay free.
+func _feature_ok(k: String) -> bool:
+	if mode != "online" or Shop.features[k].owned or (App.LOCAL_BUILD and App.unlock_all) or match_pass.get(k, false):
+		return true
+	if Shop.use_feature_pass(k):
+		match_pass[k] = true
+		var n: int = Shop.features[k].passes
+		hud.toast("%s on for this match · %d game%s left" % [Shop.FEATURES[k].title, n, "" if n == 1 else "s"])
+		return true
+	_open_unlock(k)
+	return false
+
+## app #bankUnlockDialog: watch an ad for 2 games, or buy it (alone, Training Pack, or Pro).
+func _open_unlock(k: String, note := "") -> void:
+	_close_modal()
+	var f: Dictionary = Shop.FEATURES[k]
+	var pop := UI.popup(_modal_host(), f.title, 980, _close_modal)
+	modal = pop
+	var t := UI.label(f.text, 26, UI.TEXT, false)
+	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	pop.box.add_child(t)
+	var n := UI.label(note, 22, UI.GOLD, false)
+	n.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var ad := UI.button("▶ Watch an ad · next 2 games", "go", 28)
+	ad.pressed.connect(func():
+		Shop.rewarded_ad(func():
+			Shop.add_feature_passes(k, 2)
+			_close_modal()
+			hud.toast("%s unlocked for your next 2 games." % f.title)
+			if k == "bank":
+				hud.bank_button.button_pressed = true
+			else:
+				_toggle_tcp(),
+			func(m: String): n.text = m))
+	if Shop.ads_available():
+		pop.box.add_child(UI.row([ad]))
+	var buys := []
+	for id in [Shop.FEATURE_PRODUCT[k], "training_pack", Shop.pro_product()]:
+		var b := UI.button("%s · %s" % [Shop.PRODUCTS[id].title, Shop.price_of(id)], "gold" if id == Shop.FEATURE_PRODUCT[k] else "dark", 24)
+		b.pressed.connect(func():
+			var msg := Shop.buy(id)
+			if msg != "":
+				n.text = msg)
+		buys.append(b)
+	pop.box.add_child(UI.row(buys, 14))
+	pop.box.add_child(n)
+	var done := func(_id: String, state: String, msg: String):
+		if not is_same(modal, pop):
+			return
+		if state == "ok" or state == "owned":
+			_close_modal()
+			hud.toast(msg)
+		else:
+			n.text = msg
+	Shop.purchase_done.connect(done)
+	pop.on_close = func():
+		if Shop.purchase_done.is_connected(done):
+			Shop.purchase_done.disconnect(done)
+
+func _set_measure(on: bool) -> void:
+	measure = on
+	if hud == null:
+		return
+	hud.tcp_button.set_pressed_no_signal(on)
+	hud.tcp_panel.visible = on
+	if on:
+		hud.spin_panel.visible = false
+		if bank_on:
+			bank_on = false
+			hud.bank_button.set_pressed_no_signal(false)
+			_schedule()
+	if guide_mesh != null:
+		_redraw_guide()
+
+func _tcp_default(b: Dictionary) -> void:
+	coach_angle = atan2(cue.y - b.y, cue.x - b.x)
+
+func _tcp_open() -> void:
+	var hit = _aim_hit().get("hit")
+	var ids: Array = _active().map(func(o): return int(o.id)) if free_table else Rules.legal_targets(match_state, objects)
+	var legal := _active().filter(func(o): return ids.has(int(o.id)))
+	var b = null
+	if hit != null and ids.has(int(hit.id)):
+		for o in _active():
+			if int(o.id) == int(hit.id):
+				b = o
+	if b == null:
+		b = _coach_ball()
+	if b == null and not legal.is_empty():
+		legal.sort_custom(func(p, q): return Vector2(p.x - cue.x, p.y - cue.y).length() < Vector2(q.x - cue.x, q.y - cue.y).length())
+		b = legal[0]
+	if b != null and not (tcp_review != null and int(tcp_review.id) == int(b.id)):
+		coach_id = int(b.id)
+		_tcp_default(b)
+	_refresh_coach()
+
+## coaching.mjs contactPlan: the ghost ball for a contact angle on ball b, and the cue aim (degrees) to it.
+func _contact_plan(c: Dictionary, b: Dictionary, pocket: int, contact_angle = null):
+	var pk: Array = Guide._pocket(pocket)
+	var d := Vector2(pk[0] - b.x, pk[1] - b.y).length()
+	if d < .001:
+		return null
+	var R: float = Phys.R
+	var correct := atan2(b.y - pk[1], b.x - pk[0])
+	var a: float = correct if contact_angle == null else float(contact_angle)
+	var nx := cos(a)
+	var ny := sin(a)
+	var ghost := Vector2(b.x + 2 * R * nx, b.y + 2 * R * ny)
+	var aim := rad_to_deg(atan2(ghost.y - c.y, ghost.x - c.x))
+	var reachable: bool = (ghost.x - c.x) * (-nx) + (ghost.y - c.y) * (-ny) > 0
+	return {"ghost": ghost, "aim": aim, "correct": correct, "reachable": reachable}
+
+static func _rad_wrap(r: float) -> float:
+	return deg_to_rad(Guide.wrap_angle(rad_to_deg(r)))
+
+func _tcp_pocket(b: Dictionary, contact: float) -> int:
+	var travel := contact + PI
+	var best := 0
+	var gap := 9.0
+	for i in 6:
+		var pk: Array = Guide._pocket(i)
+		var g := absf(_rad_wrap(atan2(pk[1] - b.y, pk[0] - b.x) - travel))
+		if g < gap:
+			gap = g
+			best = i
+	return best
+
+## The cue angle that really pots ball b into the pocket from state, and the contact point it makes.
+func _tcp_correct(state: Dictionary, b: Dictionary, pocket: int):
+	var p = _contact_plan(state.cue, b, pocket)
+	if p == null or not p.reachable:
+		return null
+	var aim = null
+	for k in 121:
+		var a: float = p.aim + (1 if k % 2 else -1) * ceili(k / 2.0) * .04
+		var r: Dictionary = Phys.simulate(state.merged({"angle": a, "record": false, "track": false}, true))
+		if r.end[0].get("active", true) != false and r.events.any(func(e): return e.type == "pot" and e.get("ball") != null and int(e.ball) == int(b.id) and int(e.pocket) == pocket):
+			aim = a
+			break
+	if aim == null:
+		return null
+	var ar := deg_to_rad(float(aim))
+	var dx := cos(ar)
+	var dy := sin(ar)
+	var vx: float = b.x - state.cue.x
+	var vy: float = b.y - state.cue.y
+	var t := vx * dx + vy * dy
+	var cr := vx * dy - vy * dx
+	var R: float = Phys.R
+	if t <= 0 or absf(cr) >= 2 * R:
+		return null
+	var near := t - sqrt(4 * R * R - cr * cr)
+	return {"aim": aim, "contact": atan2(state.cue.y + dy * near - b.y, state.cue.x + dx * near - b.x)}
+
+func _tcp_verdict(state: Dictionary, b: Dictionary, user: float, pocket: int) -> Dictionary:
+	var c = _tcp_correct(state, b, pocket)
+	if c == null:
+		return {"correct": null, "text": "No clean pot to the %s from here" % POCKET_NAMES[pocket].to_lower()}
+	var face := atan2(state.cue.y - b.y, state.cue.x - b.x)
+	var off: float = Phys.R * absf(_rad_wrap(user - c.contact))
+	var thick := absf(_rad_wrap(user - face)) < absf(_rad_wrap(c.contact - face))
+	var text := "Your point was right; power or spin cost it" if off < .05 else "Yours was %.1f cm too %s · green suggests %s" % [off, "thick" if thick else "thin", POCKET_NAMES[pocket].to_lower()]
+	return {"correct": c.contact, "aim": c.aim, "off": off, "text": text}
+
+func _tcp_shot_start(cpu: bool) -> void:
+	tcp_pending = null
+	if not cpu and tcp_aim != null and absf(Guide.wrap_angle(angle - tcp_aim.aim)) < .001:
+		tcp_pending = tcp_aim.duplicate()
+		tcp_pending.state = _current(power, null, false).duplicate(true)
+	tcp_aim = null
+	tcp_review = null
+
+func _tcp_shot_done(events: Array) -> void:
+	var p = tcp_pending
+	tcp_pending = null
+	if p == null:
+		return
+	if events.any(func(e): return e.type == "pot" and e.get("ball") != null and int(e.ball) == int(p.id)):
+		return
+	var b = null
+	for o in p.state.objects:
+		if int(o.id) == int(p.id):
+			b = o
+	if b == null:
+		return
+	var v := _tcp_verdict(p.state, b, p.userAngle, p.pocket)
+	if mode == "practice":
+		tcp_review = v.merged({"id": p.id, "user": p.userAngle, "pocket": p.pocket, "useGreen": v.correct != null}, true)
+		get_tree().create_timer(1.4).timeout.connect(func(): hud.toast("Missed · Tap ↶ to review the suggested contact."))
+	else:
+		var t: String = v.text if v.correct == null else v.text.split(" · ")[0]
+		get_tree().create_timer(1.4).timeout.connect(func(): hud.toast("TCP: " + t))
+
+func _refresh_coach() -> void:
+	var b = _coach_ball()
+	if b == null:
+		hud.show_tcp({"ball": null, "title": "Tap a ball on the table", "text": ""})
+		return
+	var rev = tcp_review if tcp_review != null and int(tcp_review.id) == int(b.id) else null
+	var plan = _contact_plan(cue, b, 0, coach_angle)
+	var arrows := []
+	for i in 6:
+		var pk: Array = Guide._pocket(i)
+		arrows.append(atan2(pk[1] - b.y, pk[0] - b.x))
+	var bad: bool = plan != null and not plan.reachable
+	var title: String = Rules.COLOUR_NAMES.get(int(b.id), "Red") if game == "snooker" else "Ball %d" % int(b.id)
+	var text: String = "White can't reach this side" if bad else (str(rev.text) if rev != null else "Set your point by eye, then Aim here")
+	hud.show_tcp({"ball": b, "angle": coach_angle, "arrows": arrows, "game": game,
+		"hot": int(rev.pocket) if rev != null and rev.correct != null else -1,
+		"correct": rev.correct if rev != null else null, "review": rev != null,
+		"title": title, "text": text, "bad": bad,
+		"use_text": "Aim at green" if rev != null and rev.get("useGreen", false) else "Aim here"})
+
+func _use_contact() -> void:
+	var b = _coach_ball()
+	if b == null:
+		hud.toast("Tap a ball on the table first.")
+		return
+	var rev = tcp_review if tcp_review != null and int(tcp_review.id) == int(b.id) else null
+	var user := coach_angle
+	var pocket := _tcp_pocket(b, coach_angle)
+	if rev != null and rev.get("useGreen", false):
+		user = rev.correct
+		pocket = rev.pocket
+		angle = rev.aim
+	else:
+		var plan = _contact_plan(cue, b, 0, coach_angle)
+		if plan == null or not plan.reachable:
+			hud.toast("White can't reach that side.")
+			return
+		angle = plan.aim
+	tcp_aim = {"aim": angle, "id": int(b.id), "userAngle": user, "pocket": pocket}
+	hud.tcp_panel.visible = false
+	_schedule()
+	hud.toast("Aimed at your contact point. Pull and shoot.")
+
+## Table markers for TCP (app drawCoachMarkers): the chosen contact (gold dot + ghost ball), and after a
+## missed TCP shot the contact that pots (green) with its pocket.
+func _draw_coach_markers(g) -> void:
+	var b = _coach_ball()
+	if b == null:
+		return
+	var R: float = Phys.R
+	var rev = tcp_review if tcp_review != null and int(tcp_review.id) == int(b.id) else null
+	var dot := func(a: float, col: Color, ghost: bool):
+		var u := Vector2(cos(a), sin(a))
+		if ghost:
+			g.ring([b.x + 2 * R * u.x, b.y + 2 * R * u.y], R, 1.6 * g.px, Color(col, .67))
+		g.disc([b.x + R * u.x, b.y + R * u.y], 8.5 * g.px, Color.WHITE, 16, Guide_draw_y(2))
+		g.disc([b.x + R * u.x, b.y + R * u.y], 6.5 * g.px, col, 16, Guide_draw_y(3))
+	if rev != null and rev.correct != null:
+		var pk: Array = Guide._pocket(int(rev.pocket))
+		g.ring(pk, 25 * g.px, 2 * g.px, Color("#3ddc84"))
+		g.line([[b.x, b.y], pk], Color("#3ddc8466"), 2, false, Guide_draw_y(0))
+		dot.call(float(rev.correct), Color("#3ddc84"), rev.get("useGreen", false))
+	dot.call(coach_angle, Color("#ff5a4f") if rev != null else Color("#e7c77d"), not (rev != null and rev.get("useGreen", false)))
+
+## Ball in hand in a match (app draw: head zone / snooker D, and drawHandBadge round the white).
+func _draw_ball_in_hand(g) -> void:
+	if not _duel() or not match_state.get("ballInHand", false) or not _human_to_play() or playing:
+		return
+	var R: float = Phys.R
+	if match_state.get("placement") == "head":
+		var x := Phys.W / 4
+		g.line([[x, 0.3], [x, Phys.H - 0.3]], Color("#e7c77d99"), 2.0, true, Guide_draw_y(0))
+	elif game == "snooker":
+		var pts := []
+		for i in 25:
+			var a := PI / 2 + PI * i / 24.0
+			pts.append([73.7 + cos(a) * 29.2, Phys.H / 2 + sin(a) * 29.2])
+		g.line(pts, Color("#e7c77d99"), 2.0, false, Guide_draw_y(0))
+	if drag is String and drag == "cue":
+		return
+	g.ring([cue.x, cue.y], R * 1.52, 2 * g.px, Color("#f4e2b8cc"))
+	for i in 4:
+		var a := i * PI / 2
+		var u := Vector2(cos(a), sin(a))
+		var n := Vector2(-u.y, u.x)
+		var tip := u * R * 2.22
+		var base := u * R * 1.84
+		g.line([[cue.x + base.x + n.x * R * .24, cue.y + base.y + n.y * R * .24], [cue.x + tip.x, cue.y + tip.y], [cue.x + base.x - n.x * R * .24, cue.y + base.y - n.y * R * .24]], Color("#f4e2b8e6"), 2.4, false, Guide_draw_y(1))
+
+## The miss reason beside the end of the aim line, on the open side towards the table's middle (app draw()).
+func _show_miss_tag(text: String, end: Dictionary) -> void:
+	var e := cam.unproject_position(Vector3(end.x, Phys.R, end.y))
+	var c := cam.unproject_position(Vector3(cue.x, Phys.R, cue.y))
+	var m := cam.unproject_position(Vector3(Phys.W / 2, Phys.R, Phys.H / 2))
+	var u := (e - c).normalized() if (e - c).length() > 0 else Vector2.RIGHT
+	var n := Vector2(-u.y, u.x)
+	if n.dot(m - e) < 0:
+		n = -n
+	var rpx := (cam.unproject_position(Vector3(end.x + Phys.R, Phys.R, end.y)) - e).length()
+	hud.miss_label.text = text
+	hud.miss_tag.reset_size()
+	var tw: float = hud.miss_tag.size.x
+	var p := e + n * (rpx + 16 * CSS) - u * (tw / 2 + 4) * absf(n.y)
+	var tl := cam.unproject_position(Vector3(0, Phys.R, 0))
+	var br := cam.unproject_position(Vector3(Phys.W, Phys.R, Phys.H))
+	p.x = clampf(p.x, tl.x + tw / 2 + 4, br.x - tw / 2 - 4)
+	p.y = clampf(p.y, tl.y + 14 * CSS, br.y - 14 * CSS)
+	hud.show_miss(text, p)
+
+## app placeSpinPanel: try each docking spot (right / left / centre, top / bottom) and keep the one that hides
+## the least of the shot: object ball and contact first, then the cue ball and aim line, then the finish.
+func _dock_panel(panel: Control) -> void:
+	if not panel.visible:
+		return
+	panel.reset_size()
+	var vp := get_viewport().get_visible_rect().size
+	var end := _aim_hit()
+	var R: float = Phys.R
+	var pts := [[cue, 3.0], [end, 4.0]]
+	if end.get("hit") != null:
+		pts.append([end.hit, 4.0])
+		for b in _active():
+			if int(b.id) != int(end.hit.id) and Vector2(b.x - end.hit.x, b.y - end.hit.y).length() < 18:
+				pts.append([b, .5])
+	if last_full != null and last_full.end[0].get("active", true) != false:
+		pts.append([last_full.end[0], 1.5])
+	for t in [.25, .5, .75]:
+		pts.append([{"x": cue.x + (end.x - cue.x) * t, "y": cue.y + (end.y - cue.y) * t}, 1.0])
+	if panel == hud.tcp_panel and _coach_ball() != null:
+		pts.append([_coach_ball(), 8.0])
+	var best = null
+	for side_name in ["right", "left", "centre"]:
+		for at_top in [true, false]:
+			var x: float = (vp.x - panel.size.x) / 2 if side_name == "centre" else (185.0 if side_name == "left" else vp.x - 185 - panel.size.x)
+			var y: float = 117.0 if at_top else vp.y - 90 - panel.size.y
+			var a := _table_point(Vector2(x, y))
+			var b := _table_point(Vector2(x + panel.size.x, y + panel.size.y))
+			var x0 := minf(a[0], b[0])
+			var x1 := maxf(a[0], b[0])
+			var y0 := minf(a[1], b[1])
+			var y1 := maxf(a[1], b[1])
+			var cost := 0.0
+			var clear := INF
+			for pw in pts:
+				var p: Dictionary = pw[0]
+				if p.x > x0 - R and p.x < x1 + R and p.y > y0 - R and p.y < y1 + R:
+					cost += pw[1]
+				clear = minf(clear, Vector2(p.x - (x0 + x1) / 2, p.y - (y0 + y1) / 2).length())
+			var score := cost * 1000 - clear
+			if best == null or score < best.score:
+				best = {"pos": Vector2(x, y), "score": score}
+	panel.position = best.pos
+
+## Practice mode pop-up (app #setups): pick a rack to play from the break, or Clear table.
+const SETUPS := [["eight", "8-ball", "Full rack · 15 balls"], ["uk", "Red & Yellow", "UK 8-ball · 7 reds, 7 yellows, black"],
+	["nine", "9-ball", "Diamond rack · balls 1–9"], ["snooker", "Snooker · 15 reds", "Full-size table"],
+	["empty", "Clear table", "Place any ball and drag it anywhere"]]
+
+func _open_practice() -> void:
+	if modal != null or playing:
+		return
+	var pop := UI.popup(_modal_host(), "Practice mode", 1240, _close_modal)
+	modal = pop
+	var intro := UI.label("Pick a rack to play from the break, or Clear table to place any balls you like. You can drag any ball to set up a shot, and ↶ restores your previous shot setup.", 24, UI.MUTED, false)
+	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	intro.custom_minimum_size.x = 1120
+	pop.box.add_child(intro)
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 18)
+	grid.add_theme_constant_override("v_separation", 18)
+	for st in SETUPS:
+		var b := Button.new()
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(360, 116)
+		var sb := UI.slab(Color("#173f31"), 26, 5, Color("#0b2219"))
+		var down := UI.slab(Color("#245a46"), 26, 2, UI.GOLD)
+		for k in ["normal", "hover"]:
+			b.add_theme_stylebox_override(k, sb)
+		b.add_theme_stylebox_override("pressed", down)
+		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		var v := VBoxContainer.new()
+		v.set_anchors_preset(Control.PRESET_FULL_RECT)
+		v.alignment = BoxContainer.ALIGNMENT_CENTER
+		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var t := UI.label(st[1], 30)
+		t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var d := UI.label(st[2], 20, UI.MUTED, false)
+		d.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(t)
+		v.add_child(d)
+		b.add_child(v)
+		var id: String = st[0]
+		b.pressed.connect(func():
+			_close_modal()
+			new_game(id))
+		grid.add_child(b)
+	var wrap := CenterContainer.new()
+	wrap.add_child(grid)
+	pop.box.add_child(wrap)
+
+## app soloOn: what you are on next in solo practice.
+func _solo_on(m: Dictionary) -> String:
+	if game == "snooker":
+		var ph = m.get("phase")
+		if ph == "red":
+			return "Red on"
+		if ph == "colour":
+			return (str(Rules.COLOUR_NAMES.get(int(m.nomination), "")) + " on") if m.get("nomination") != null else "Colour on · nominate"
+		return str(Rules.COLOUR_NAMES.get(int(m.get("clearance", 16)), "")) + " on"
+	if game == "nine":
+		var t: Array = Rules.legal_targets(m, objects)
+		return "On: " + (str(t[0]) if not t.is_empty() else "—")
+	var gr = m.get("groups")
+	return ("You are " + Rules.group_label(game, gr.human)) if gr is Dictionary else "Open table"
+
+## app soloReferee: solo practice — every shot is yours, no opponent choices, message says what you're on.
+func _solo_referee(m: Dictionary) -> void:
+	var foul = m.get("foul")
+	var before = m.get("turn")
+	m.turn = "human"
+	if foul:
+		m.freeBallAvailable = false
+		m.freeBall = null
+	m.pushChoice = false
+	m.foulChoice = false
+	m.pushOutAvailable = false
+	m.pushOut = false
+	m.miss = false
+	if game == "snooker" and before != "human":
+		m.nomination = null
+		m.freeBall = null
+	var brk := (" · break %d" % int(m.breakScore)) if game == "snooker" and m.get("breakScore", 0) else ""
+	if m.get("winner") != null:
+		if m.winner == "human":
+			m.message = ("Frame complete · %d points" % int(m.scores.human)) if game == "snooker" else "Rack cleared!"
+		else:
+			m.message = "Rack lost" + ((": " + str(foul)) if foul else "")
+		return
+	m.message = (("Foul: %s. " % str(foul)) if foul else "") + _solo_on(m) + brk
+
+static func cue_scratched(r: Dictionary) -> bool:
+	return r.events.any(func(e): return e.type == "scratch")
+
+# ---------------------------------------------------------------- bank guide (app drawBankPaths + bank power window)
+func _bank_key(id: int) -> String:
+	var parts := [game, id, angle, cue.x, cue.y, top, side]
+	for b in _active():
+		parts.append("%d:%s,%s" % [int(b.id), b.x, b.y])
+	return "|".join(parts.map(func(v): return str(v)))
+
+func _request_bank_window() -> void:
+	if not bank_on or playing or not guide_on:
+		return
+	var end := _aim_hit()
+	if end.get("hit") == null:
+		return
+	var id := int(end.hit.id)
+	var key := _bank_key(id)
+	if key == bank_key or key == bank_busy:
+		return
+	bank_job += 1
+	var job := bank_job
+	bank_busy = key
+	var bw := preload("res://core/bank_window.gd").new()
+	var state := {"game": game, "cue": cue.duplicate(), "objects": _active().map(func(b): return b.duplicate())}
+	var res = await bw.compute(state, {"angle": angle, "top": top, "side": side}, id)
+	if job != bank_job:
+		return
+	bank_busy = ""
+	bank_res = res
+	bank_key = key
+	_redraw_guide()
+
+func _draw_bank(g, end: Dictionary, gp) -> void:
+	var BW := preload("res://core/bank_window.gd")
+	var id := int(end.hit.id)
+	var R: float = Phys.R
+	var path := Guide.straight_bank_path(gp, id)
+	var live: Dictionary = BW.bank_guide(gp, id)
+	var banked: bool = live.pocket >= 0
+	var foul: bool = live.foul
+	var checked = bank_res if bank_key == _bank_key(id) else null
+	var found = checked if checked != null and checked.pocket != null else null
+	var win = found if found != null and not found.blocked else null
+	hud.set_power_window([win.min, win.max] if win != null else null)
+	if path.size() > 1:
+		g.line(path, Color(1, 1, 1, .9 if banked else .7), 2.4, false, Guide_draw_y(0), true)
+	if banked:
+		g.ring(Guide._pocket(live.pocket), 2 * R, 2.8 * g.px, Color("#7af1ad"))
+	if win != null and not banked:
+		if win.route.size() > 1:
+			g.line(win.route, Color("#f2c46bcc"), 2.2, true, Guide_draw_y(0))
+		g.ring(Guide._pocket(int(win.pocket)), 2 * R, 2.4 * g.px, Color("#f2c46b"))
+	if found != null and found.blocked and not banked and found.route.size() > 1:
+		g.line(found.route, Color("#ff9b8a99"), 2.0, true, Guide_draw_y(0))
+	var gpow := _guide_power()
+	var matching: bool = win != null and banked and int(win.pocket) == live.pocket and gpow >= win.min and gpow <= win.max
+	var tight: bool = banked and checked != null and not matching
+	var none: bool = not banked and checked != null and found == null
+	var tag := ""
+	if foul:
+		tag = "Cue ball foul"
+	elif matching:
+		tag = "✓ %d–%d%%" % [win.min, win.max]
+	elif tight:
+		tag = "Tight · needs this exact power"
+	elif win != null:
+		tag = "Pull to %d%%" % win.power
+	elif found != null and found.blocked and not banked:
+		tag = "Ball in the way"
+	elif none:
+		tag = "No bank at this aim"
+	if tag == "":
+		return
+	var col := Color("#ff746d") if foul else (Color("#7af1ad") if banked and not tight else (Color("#f2c46b") if win != null or tight else Color("#ff9b8a")))
+	var k = live.pocket if banked else (int(win.pocket) if win != null else null)
+	var ctr := cam.unproject_position(Vector3(Phys.W / 2, Phys.R, Phys.H / 2))
+	var rpx := (cam.unproject_position(Vector3(Phys.R, Phys.R, 0)) - cam.unproject_position(Vector3(0, Phys.R, 0))).length()
+	hud.tag_label.text = tag
+	hud.tag_box.reset_size()
+	var tw: float = hud.tag_box.size.x
+	var at: Vector2
+	if k != null:
+		var pk: Array = Guide._pocket(k)
+		var pp := cam.unproject_position(Vector3(pk[0], Phys.R, pk[1]))
+		var clear := rpx * 2.4 + 6 * CSS
+		var mid := absf(pp.x - ctr.x) < 5
+		at.x = pp.x if mid else pp.x + signf(ctr.x - pp.x) * (clear + tw / 2)
+		at.y = pp.y + signf(ctr.y - pp.y) * (clear + 11 * CSS) if mid else pp.y + signf(ctr.y - pp.y) * rpx * 1.2
+	else:
+		var e: Array = path[-1] if path.size() > 0 else [end.hit.x, end.hit.y]
+		var ep := cam.unproject_position(Vector3(e[0], Phys.R, e[1]))
+		var d := maxf(1.0, (ctr - ep).length())
+		at = ep + (ctr - ep) / d * Vector2(minf(d, tw / 2 + 20 * CSS), minf(d, 30 * CSS))
+	var tl := cam.unproject_position(Vector3(0, Phys.R, 0))
+	var br := cam.unproject_position(Vector3(Phys.W, Phys.R, Phys.H))
+	at.x = clampf(at.x, tl.x + tw / 2 + 4, br.x - tw / 2 - 4)
+	at.y = clampf(at.y, tl.y + 15 * CSS, br.y - 15 * CSS)
+	hud.show_tag(tag, col, at)
+
+## app syncPotRacks: potted balls beside the table in practice — 9-ball always, 8-ball / Red & Yellow on the
+## Medium table (the full one has no room), never snooker. Your group on the left, the rest on the right.
+func _sync_pot_racks() -> void:
+	var show := mode == "practice" and game != "snooker" and (game == "nine" or _medium()) and not editing
+	if not show:
+		hud.pot_left.visible = false
+		hud.pot_right.visible = false
+		return
+	var left := []
+	var right := []
+	var mine = match_state.get("groups", {}).get("human") if match_state.get("groups") is Dictionary else null
+	for b in objects:
+		if b.get("active", true) != false:
+			continue
+		var id := int(b.id)
+		var grp = ("stripes" if id >= 9 else ("solids" if id <= 7 else null)) if Rules.eight_like(game) else null
+		if grp != null and grp == mine:
+			left.append(id)
+		else:
+			right.append(id)
+	var tl := cam.unproject_position(Vector3(0, Phys.R, 0))
+	var br := cam.unproject_position(Vector3(Phys.W, Phys.R, Phys.H))
+	var fpx: float = (cam.unproject_position(Vector3(table.frame_w, Phys.R, 0)) - cam.unproject_position(Vector3(0, Phys.R, 0))).x
+	var cy := (tl.y + br.y) / 2
+	# medium table: in the free space beside the frame; full 9-ball table: on the frame wood
+	var off := fpx + 30 if _medium() else fpx * 0.5
+	hud.pot_left.set_balls(left, game, Vector2(tl.x - off, cy))
+	hud.pot_right.set_balls(right, game, Vector2(br.x + off, cy))
+
+# ---------------------------------------------------------------- online with a friend (app onOnline / processOnline /
+# applyState / sendState / showRemoteAim / reconnect overlay / showOnlineResult). The shooter's phone is the referee:
+# it sends the shot at the strike (with where its balls ended) and its rules state after; the other phone replays the
+# shot, snaps to the shooter's table and takes the state. Zero trust: everything was checked in net_check.gd.
+const NC := preload("res://core/net_check.gd")
+const TURN_AWAY := 30.0
+const GAME_AWAY := 90.0
+const EMOTE_WIRE := [0, 1, 2, 3, 4, 8, 5, 6, 7, 9, 10]   # hud EMOTES index -> the app's emo:N (new ones 8+: 🤣 🙌 🏃; 11 was 🧎 and 12 was 🙋, both retired, so never reuse them; the WebView app ignores 8+)
+const NET_TEXT := {"weak": "slow", "bad": "poor", "off": "lost"}
+var online := {}
+var on_queue: Array = []
+var on_pending = null
+var remote_shot := false
+var state_v := 0
+var awaiting_state := 0.0      # waiting (until this time) for their rules state after their shot
+var awaiting_resync := 0.0     # after a reconnect: their state is welcome until this time
+var local_verdict = null
+var gone_at := 0.0
+var their_rtt_at := 0.0
+var ping_at := 0.0
+var my_rtt := 0
+var net_t := 0.0
+var aim_t := 0.0
+var last_aim := ""
+var net_level := {"human": "", "cpu": ""}
+var offline_since := 0.0
+var last_contact := 0.0
+var rematch = null
+var rematch_until := 0.0
+var recorded := false
+var emote_at := 0.0
+var remote_emote_at := 0.0
+var rc_panel: PanelContainer
+var rc_label: Label
+
+func _now() -> float:
+	return Time.get_ticks_msec() / 1000.0
+
+## Net.toast lands in the message box while a game is open.
+func net_toast(text: String) -> void:
+	hud.toast(text)
+
+func _ball_state(b: Dictionary) -> Dictionary:
+	return {"id": int(b.id), "x": snappedf(float(b.x), 0.01), "y": snappedf(float(b.y), 0.01), "active": b.get("active", true) != false}
+
+func _reset_online() -> void:
+	last_contact = _now()
+	state_v = 0
+	gone_at = 0.0
+	on_queue = []
+	on_pending = null
+	remote_shot = false
+	awaiting_state = 0.0
+	awaiting_resync = _now() + 10.0 if online.get("resumed", false) else 0.0
+	local_verdict = null
+	last_aim = ""
+	ping_at = 0.0
+	their_rtt_at = 0.0
+	recorded = false
+	rematch = null
+	rematch_until = 0.0
+	if not online.get("resumed", false):
+		Net.seq = 0
+		Net.last_remote = -1
+	online.resumed = false
+
+func _build_reconnect_banner() -> void:
+	rc_panel = PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.04, 0.1, 0.08, 0.9)
+	sb.set_corner_radius_all(26)
+	sb.border_color = Color("#d9c498")
+	sb.set_border_width_all(2)
+	sb.content_margin_left = 36
+	sb.content_margin_right = 36
+	sb.content_margin_top = 16
+	sb.content_margin_bottom = 16
+	rc_panel.add_theme_stylebox_override("panel", sb)
+	rc_label = UI.label("", 28, UI.TEXT, true)
+	rc_label.autowrap_mode = TextServer.AUTOWRAP_OFF   # one line: "24 s" never splits (user 2026-12-11)
+	rc_panel.add_child(rc_label)
+	rc_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rc_panel.visible = false
+	var layer := CanvasLayer.new()
+	layer.layer = 5
+	add_child(layer)
+	layer.add_child(rc_panel)
+
+func _banner(text: String) -> void:
+	if text == "":
+		rc_panel.visible = false
+		return
+	rc_label.text = text
+	rc_panel.visible = true
+	rc_panel.reset_size()
+	var vp := get_viewport().get_visible_rect().size
+	rc_panel.position = Vector2((vp.x - rc_panel.size.x) / 2, 110)
+
+func _send_emote(i: int) -> void:
+	var now := _now()
+	if now - emote_at < 1.2:
+		return
+	emote_at = now
+	hud.float_emote(i, false)
+	if mode == "online" and not Net.room.is_empty():
+		Net.send_move({"kind": "choice", "call": "emo:%d" % EMOTE_WIRE[i]})
+
+func _set_net(who: String, level: String) -> void:
+	if net_level[who] == level:
+		return
+	var was: String = net_level[who]
+	net_level[who] = level
+	if match_state.get("winner") != null or was == "":
+		return
+	var them: String = opponent.name
+	if level == "good":
+		hud.toast("Connection back to normal" if who == "human" else them + " is back to normal")
+		return
+	if who == "human":
+		hud.toast("Offline · reconnecting…" if level == "off" else "Your connection is " + NET_TEXT[level])
+	else:
+		hud.toast(them + " is offline · waiting" if level == "off" else "%s's connection is %s" % [them, NET_TEXT[level]])
+
+static func _level_for(ms: float) -> String:
+	return "good" if ms < 300 else ("weak" if ms < 900 else "bad")
+
+func _got_pong() -> void:
+	last_contact = _now()
+	if ping_at == 0:
+		return
+	my_rtt = int((_now() - ping_at) * 1000)
+	ping_at = 0.0
+	_set_net("human", _level_for(my_rtt))
+	if match_state.get("winner") == null:
+		Net.send_live({"kind": "net", "call": "rtt:%d" % mini(99999, my_rtt)})
+
+func _peer_back() -> void:
+	gone_at = 0.0
+
+func _start_forfeit(from := -1.0) -> void:
+	if gone_at > 0 or match_state.get("winner") != null:
+		return
+	gone_at = _now() if from < 0 else from
+
+func _mark_resync() -> void:
+	awaiting_resync = _now() + 10.0
+
+## The other phone came back: anything sent into its dead connection may be lost, so send the table and rules again
+## once our own shot has settled.
+func _resync_peer(tries := 0) -> void:
+	if match_state.get("winner") != null:
+		return
+	if (playing or awaiting_state > 0) and tries < 40:
+		get_tree().create_timer(0.25).timeout.connect(func(): _resync_peer(tries + 1))
+		return
+	_send_state(false)
+
+func _send_state(bump := true) -> void:
+	if bump:
+		state_v += 1
+	var m := {}
+	for k in NC.STATE_FIELDS:
+		if match_state.has(k):
+			m[k] = match_state[k]
+	var st = NC.clean_state(m)
+	var d := {"kind": "state", "end": [_ball_state(cue)] + objects.map(_ball_state)}
+	if st != null:
+		st.v = state_v
+		d.m = st
+	Net.send_move(d)
+
+## Our shot is theirs to replay: if the phones ever disagree, the shooter's table wins.
+func _snap_to_theirs() -> void:
+	var theirs = on_pending.get("end") if on_pending != null else null
+	on_pending = null
+	if theirs == null:
+		return
+	for r in theirs:
+		var mine = cue if int(r.id) == 0 else null
+		if mine == null:
+			for o in objects:
+				if int(o.id) == int(r.id):
+					mine = o
+		if mine != null and mine.get("active", true) != false and r.active and Vector2(mine.x - r.x, mine.y - r.y).length() > .5:
+			mine.x = float(r.x)
+			mine.y = float(r.y)
+
+## Ball in hand: their cue ball only on a legal free spot.
+func _legal_remote_cue(c):
+	if c == null:
+		return null
+	var R: float = Phys.R
+	var p := {"x": clampf(float(c.x), R, Phys.W - R), "y": clampf(float(c.y), R, Phys.H - R)}
+	if match_state.get("placement") == "head" and p.x > Phys.W / 4:
+		return null
+	if game == "snooker" and not Rules.in_d(p):
+		return null
+	for b in _active():
+		if Vector2(b.x - p.x, b.y - p.y).length() <= 2 * R - .01:
+			return null
+	return p
+
+func _show_remote_aim(d: Dictionary) -> void:
+	if match_state.get("winner") != null or match_state.get("turn") != "cpu" or playing or not on_queue.is_empty():
+		return
+	angle = float(d.angle)
+	power = float(d.power)
+	charging = d.get("call") == "pull"
+	if d.has("top"):
+		top = float(d.top)
+	if d.has("side"):
+		side = float(d.side)
+	if match_state.get("ballInHand", false):
+		var p = _legal_remote_cue(d.get("cue"))
+		if p != null:
+			cue.x = p.x
+			cue.y = p.y
+			table.set_ball(cue)
+	_schedule()
+
+func _process_online() -> void:
+	while not on_queue.is_empty():
+		if playing or _paused() or mode != "online":
+			return
+		var d: Dictionary = on_queue.pop_front()
+		if match_state.get("winner") != null and d.kind != "state":
+			continue
+		if int(d.n) <= Net.last_remote:
+			continue
+		if d.kind == "state":
+			if awaiting_state == 0 and awaiting_resync == 0 and match_state.get("turn") != "cpu":
+				continue
+			Net.last_remote = int(d.n)
+			_apply_state(d)
+			continue
+		if match_state.get("turn") != "cpu":
+			continue   # not their turn: ignore
+		Net.last_remote = int(d.n)
+		if d.kind == "choice" and d.get("call") == "timeout":
+			_apply_timeout(true)
+			return
+		if d.kind != "shot":
+			continue
+		if match_state.get("ballInHand", false):
+			var p = _legal_remote_cue(d.get("cue"))
+			if p != null:
+				cue = {"x": p.x, "y": p.y, "id": 0, "active": true}
+		if game == "snooker" and str(d.get("call", "")) != "":
+			var parts: PackedStringArray = str(d.call).split(":")
+			if parts.size() == 2 and parts[1].is_valid_int():
+				var id := parts[1].to_int()
+				if _active().any(func(b): return int(b.id) == id):
+					if parts[0] == "nom" and match_state.get("phase") == "colour" and id >= 16:
+						match_state.nomination = id
+					if parts[0] == "free" and match_state.get("freeBallAvailable", false) and not (id in Rules.legal_targets(match_state, objects)):
+						match_state.freeBall = id
+		angle = float(d.angle)
+		power = float(d.power)
+		top = float(d.get("top", 0.0))
+		side = float(d.get("side", 0.0))
+		charging = false
+		on_pending = d
+		remote_shot = true
+		Net.save_progress()
+		_execute_shot()
+		if not playing:
+			remote_shot = false
+		return
+
+## Their rules state after their shot (or a resync). Unsolicited frames and forged wins are refused.
+func _apply_state(d: Dictionary) -> void:
+	var m = NC.clean_state(d.get("m"))
+	if m == null:
+		return
+	var sw := NC.swap_sides(m)
+	var v: int = int(m.v) if m.has("v") else state_v + 1
+	var why := ""
+	if awaiting_state == 0 and awaiting_resync == 0 and match_state.get("turn") != "cpu":
+		why = "my turn, not waiting"
+	elif sw.get("winner") == "cpu" and awaiting_resync == 0 and (local_verdict == null or local_verdict.get("winner") != "cpu"):
+		why = "their win not confirmed"
+	elif v < state_v:
+		why = "older"
+	elif v == state_v and (online.get("role") == "host" or (sw.get("turn") == match_state.get("turn") and sw.get("winner") == match_state.get("winner"))):
+		why = "same"
+	Net._log("state in v=%d mine=%d turn=%s->%s groups=%s->%s wait=%.0f resync=%.0f %s" % [v, state_v, match_state.get("turn"), sw.get("turn"),
+		str(match_state.get("groups")), str(sw.get("groups")), awaiting_state, awaiting_resync, ("IGNORED " + why) if why != "" else "applied"])
+	if why != "":
+		return
+	sw.erase("v")
+	state_v = v
+	awaiting_state = 0.0
+	awaiting_resync = 0.0
+	local_verdict = null
+	var R: float = Phys.R
+	for r in d.get("end", []):
+		var cx := clampf(float(r.x), R, Phys.W - R)
+		var cy := clampf(float(r.y), R, Phys.H - R)
+		if int(r.id) == 0:
+			if r.active:
+				cue = {"x": cx, "y": cy, "id": 0, "active": true}
+			continue
+		for o in objects:
+			if int(o.id) == int(r.id):
+				o.x = cx
+				o.y = cy
+				o.active = r.active
+	var had = match_state.get("winner")
+	var my_foul = match_state.get("foul") if match_state.get("ballInHand", false) else null
+	for k in NC.STATE_FIELDS:
+		match_state.erase(k)
+	match_state.merge(sw, true)
+	# both phones replay the shot; the short network codes drop the foul sentence, so keep ours when both agree
+	if not match_state.get("foul") and my_foul and match_state.get("ballInHand", false) and match_state.get("winner") == null:
+		match_state.foul = my_foul
+	var them: String = opponent.name
+	if match_state.get("winner") != null:
+		match_state.message = "You win!" if match_state.winner == "human" else them + " wins."
+	else:
+		match_state.message = ("Foul: %s. " % match_state.foul if match_state.get("foul") else "") + ("Your" if match_state.turn == "human" else them + "'s") + " turn" + (" — ball in hand" if match_state.get("ballInHand", false) else "") + "."
+	clock_left = 0.0
+	clock_turn = null
+	_place_balls()
+	_sync_hud()
+	_schedule()
+	hud.toast(short_text(str(match_state.message)))
+	if match_state.get("winner") != null and had == null:
+		_show_result.call_deferred()
+
+## Messages for this game from net.gd (app onOnline, game part).
+func _on_net(m: Dictionary) -> void:
+	if mode != "online":
+		return
+	if str(m.get("t")) != "move" or str(m.get("d", {}).get("kind", "")) not in ["aim", "net"]:
+		Net._log("game msg %s %s" % [m.get("t"), str(m.get("d", {}).get("kind", "")) if typeof(m.get("d")) == TYPE_DICTIONARY else ""])
+	var them: String = opponent.name
+	match m.t:
+		"move":
+			var d: Dictionary = m.d
+			var call := str(d.get("call", ""))
+			if d.kind == "choice" and call.begins_with("char:"):
+				return   # face-off characters: not in this build
+			if d.kind == "choice" and call.begins_with("emo:"):
+				var w := call.substr(4)
+				if w.is_valid_int() and EMOTE_WIRE.has(w.to_int()) and _now() - remote_emote_at >= 1.0:
+					remote_emote_at = _now()
+					hud.float_emote(EMOTE_WIRE.find(w.to_int()), true)
+				return
+			if d.kind == "choice" and call == "rematch":
+				if rematch != null:
+					rematch.theirs = true
+					if rematch.mine:
+						_start_rematch()
+					else:
+						_result_line(them + " wants to play again · tap Play again")
+				return
+			if d.kind == "aim":
+				_show_remote_aim(d)
+				return
+			if d.kind == "net":
+				their_rtt_at = _now()
+				_set_net("cpu", _level_for(call.substr(4).to_float()))
+				_peer_back()
+				return
+			if match_state.get("winner") == null or d.kind == "state":
+				on_queue.append(d)
+		"left":
+			Net.lost(them + " left the game." if match_state.get("winner") == null else "Your friend left.", "human")
+		"resumed":
+			their_rtt_at = _now()
+			if m.here:
+				_peer_back()
+			else:
+				_start_forfeit()
+			if match_state.get("winner") == null:
+				_mark_resync()
+				hud.toast("Reconnected." if m.here else "Reconnected · waiting for " + them)
+				if m.here:
+					_resync_peer()
+			elif m.here:
+				_send_state(false)   # decided while they were away (forfeit): tell them, or they wait on a game that is over
+		"away":
+			_set_net("cpu", "off")
+			if match_state.get("winner") == null:
+				hud.toast(them + " is offline")
+				_start_forfeit()
+		"back":
+			_set_net("cpu", "good")
+			_peer_back()
+			their_rtt_at = _now()
+			if match_state.get("winner") == null:
+				_mark_resync()
+				hud.toast(them + " is back.")
+				_resync_peer()
+			else:
+				_send_state(false)   # same: the final result for a phone that comes back after the game was decided
+		"error":
+			if m.e == "gone":
+				Net.lost("The game code expired. The match result could not be confirmed.")
+		"_lost":
+			if match_state.get("winner") == null:
+				hud.toast("Connection lost. Reconnecting…")
+		"_ended":
+			# the room is gone: a running frame goes to the one still here (or ends), a finished one just says so
+			if rematch != null:
+				rematch = null
+				_result_line(str(m.message))
+			if match_state.get("winner") == null:
+				playing = false
+				if m.winner != null:
+					match_state.winner = m.winner
+					match_state.message = str(m.message)
+					_sync_hud()
+					_show_result()
+				else:
+					hud.toast(str(m.message))
+					Net.duel_live = false
+					App.to_menu()
+
+## Every frame (also while a pop-up is open): their moves, our aim for their screen, the link check, the away clock.
+func _online_tick(dt: float) -> void:
+	var now := _now()
+	if awaiting_state > 0 and now >= awaiting_state:
+		awaiting_state = 0.0
+	if awaiting_resync > 0 and now >= awaiting_resync:
+		awaiting_resync = 0.0
+	if rematch != null and now >= rematch_until:
+		rematch = null
+		Net.end_online()
+		_result_line("The room has closed.")
+	if not playing and not _paused():
+		_process_online()
+	if match_state.get("winner") != null or Net.room.is_empty():
+		_banner("")
+		return
+	# our aim, for their screen (live only, 0.22 s)
+	aim_t += dt
+	if aim_t >= 0.22:
+		aim_t = 0.0
+		if not playing and match_state.get("turn") == "human" and Net.connected():
+			var k := "%.3f,%d,%d,%d,%s,%.2f,%.2f" % [angle, roundi(cue.x * 4), roundi(cue.y * 4), roundi(power), charging, top, side]
+			if k != last_aim:
+				last_aim = k
+				var d := {"kind": "aim", "angle": snappedf(angle, 0.0001), "power": roundi(power), "top": snappedf(top, 0.01), "side": snappedf(side, 0.01),
+					"cue": {"x": snappedf(cue.x, 0.01), "y": snappedf(cue.y, 0.01)}}
+				if charging:
+					d.call = "pull"
+				Net.send_live(d)
+	# connection quality (6 s): our ping, and theirs from their rtt reports
+	net_t += dt
+	if net_t >= 6.0:
+		net_t = 0.0
+		if not Net.connected():
+			_set_net("human", "off")
+			ping_at = 0.0   # a ping lost with the old link must not condemn the next one (it closed a fresh link)
+		elif ping_at > 0 and now - ping_at > 12.0:
+			_set_net("human", "off")
+			ping_at = 0.0
+			Net.close_link()   # dead link: reconnect
+		else:
+			if ping_at > 0 and now - ping_at > 3.5:
+				_set_net("human", "bad")
+			if ping_at == 0:
+				ping_at = now
+				Net.send({"a": "ping"})
+			if their_rtt_at > 0 and now - their_rtt_at > 18.0 and net_level.cpu != "off":
+				_set_net("cpu", "bad")
+	# reconnecting screen: ours (turn held 30 s, game 90 s), or a banner while theirs is down
+	var me_down: bool = not Net.connected() or net_level.human == "off"
+	if me_down:
+		if offline_since == 0:
+			offline_since = last_contact if last_contact > 0 and now - last_contact < 20.0 else now
+		var el := now - offline_since
+		var turn_left := ceili(TURN_AWAY - el)
+		var game_left := maxi(0, ceili(GAME_AWAY - el))
+		_banner("Reconnecting… Your game is saved and your turn is held for %d s." % turn_left if turn_left > 0 else (
+			"Still getting you back in · your turn has passed, the game is held for %d s." % game_left if game_left > 0 else "Still trying to get you back in…"))
+		return
+	offline_since = 0.0
+	last_contact = now
+	if gone_at == 0 and their_rtt_at > 0 and now - their_rtt_at > 15.0:
+		_set_net("cpu", "off")
+		_start_forfeit(their_rtt_at)
+	if gone_at > 0:
+		var el := now - gone_at
+		if el >= GAME_AWAY:
+			_banner("")
+			_award_forfeit()
+			return
+		# away past 30 s: whenever it is their turn, take it (ball in hand to us)
+		if el >= TURN_AWAY and match_state.get("turn") == "cpu" and not playing and awaiting_state == 0 and on_queue.is_empty():
+			_apply_timeout(false, true)
+			hud.toast(opponent.name + " lost their turn")
+		var turn_left := ceili(TURN_AWAY - el)
+		var game_left := ceili(GAME_AWAY - el)
+		_banner("%s is reconnecting… %d s" % [opponent.name, turn_left] if turn_left > 0 else "%s lost their turn · %d s left" % [opponent.name, game_left])
+		return
+	_banner("")
+
+func _award_forfeit() -> void:
+	playing = false
+	awaiting_state = 0.0
+	match_state.winner = "human"
+	match_state.message = opponent.name + " left the game"
+	_send_state()   # the server holds it for them if they are away, so they learn the result when they come back
+	_sync_hud()
+	_show_result()
+
+func _result_line(t: String) -> void:
+	if _result_popup != null and is_instance_valid(_result_popup):
+		_result_popup.set_line(t)
+
+## app showOnlineResult: the card with head to head; Play again asks the friend for a new frame in the same room.
+func _show_online_result() -> void:
+	var won: bool = match_state.get("winner") == "human"
+	var them: String = opponent.name
+	var me := App.profile_name if App.profile_name != "You" else "You"
+	Net.finish_soon()
+	rematch = {"mine": false, "theirs": false}
+	rematch_until = _now() + 120.0
+	var rec := {}
+	if not recorded:
+		recorded = true
+		rec = Net.record(them, won)
+		App.record_result(won, activity_id)   # app showOnlineResult: online frames count for streaks too
+	else:
+		rec = Net.record_of(them)
+	var detail: String = Rules.GAME_NAMES[game] + " · online"
+	if game == "snooker" and match_state.get("scores") is Dictionary:
+		detail += " · %d – %d" % [int(match_state.scores.get("human", 0)), int(match_state.scores.get("cpu", 0))]
+	var msg := str(match_state.get("message", ""))
+	var layer := CanvasLayer.new()
+	layer.layer = 10
+	add_child(layer)
+	_result_popup = RESULT.open(layer, {won = won, title = "You win the frame!" if won else them + " wins the frame", detail = detail,
+		avatar = App.profile_avatar if won else str(opponent.get("avatar", "p0")),
+		reward = "Head to head: %s %d – %d %s" % [me, int(rec.get("me", 0)), int(rec.get("them", 0)), them] if not rec.is_empty() else "",
+		line = msg if "left the game" in msg else ""})
+	if not recorded_ad:
+		recorded_ad = true
+		Shop.finish_match()   # app eco.finishFriendGame
+		Shop.end_session()
+	# leaving to the menu may show a due between-games ad; Play again never waits on one (the friend is waiting)
+	_result_popup.home.connect(func():
+		rematch = null
+		Net.end_online()
+		Shop.between_games("match", App.to_menu))
+	_result_popup.again.connect(func():
+		if rematch != null and not Net.room.is_empty():
+			rematch.mine = true
+			Net.send_move({"kind": "choice", "call": "rematch"})
+			if rematch.theirs:
+				_start_rematch()
+			else:
+				_result_line("Waiting for %s to tap Play again…" % them)
+			return
+		Net.end_online()
+		App.to_menu())
+	if won:
+		Sfx.turn_cue()
+
+func _start_rematch() -> void:
+	rematch = null
+	if Net.room.is_empty():
+		return
+	if _result_popup != null and is_instance_valid(_result_popup):
+		_result_popup.get_parent().queue_free()
+	_result_popup = null
+	online.frame = int(online.get("frame", 0)) + 1
+	Net.frame = online.frame
+	new_game(game, "online", difficulty)
+	hud.toast("New frame · your break" if match_state.get("turn") == "human" else "New frame · %s breaks" % opponent.name)
+	Net.save_progress()

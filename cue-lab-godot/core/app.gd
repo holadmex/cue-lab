@@ -1,0 +1,203 @@
+extends Node
+## App-wide state: what the menu asked the game to start, and the small saved profile
+## (sound, win streak). Saved to user://profile.cfg on the device; nothing is sent anywhere.
+
+const VERSION := "Godot test 0.1"
+const SAVE := "user://profile.cfg"
+const GAME_NAMES := {"eight": "8-ball", "nine": "9-ball", "uk": "UK 8-ball", "snooker": "Snooker", "empty": "Clear table"}
+const LEVEL_NAMES := {"easy": "Easy", "medium": "Medium", "pro": "Professional"}
+
+var launch := {"game": "eight", "mode": "practice", "level": "medium", "cue": "oak"}
+var sound_on := true
+var profile_name := "You"   # app profile.name (username, up to 16 letters)
+var profile_avatar := "p0"  # app profile.avatar (p0..p11, avatars.gd)
+var vibrate_on := true     # app: "Vibrate on your turn"
+var cloth := "baize"       # app: Table colour (ivory = Snow, baize = Grass green, blue, red)
+var board_size := "full"   # app: Table size Full / Medium (pool games; snooker is always full)
+const CLOTH_NAMES := {"ivory": "Snow", "baize": "Grass green", "blue": "Blue", "red": "Red"}
+const PRIVACY_URL := "https://cuelab.holadmex.online/privacy.html"
+## Cues (app.mjs cueSkins): tiers differ only in how far the object-ball line reaches (OBJECT_LINE 14 / 32.5 / 65 cm).
+const CUES := {
+	"oak": {"name": "Oak", "aim": 0, "price": "", "art": "res://assets/art/cue-oak.jpg"},
+	"carbon": {"name": "Carbon", "aim": 1, "price": "$1.99", "art": "res://assets/art/cue-carbon.jpg"},
+	"diamond": {"name": "Diamond", "aim": 2, "price": "$4.99", "art": "res://assets/art/cue-diamond.jpg"},
+}
+const GUIDE_WORD := ["Short", "Medium", "Long"]
+const OBJECT_LINE_CM := [14, 32.5, 65]
+var owned_cues := ["oak"]   # bought cues come from Shop (Google Play Billing)
+## Local test build only (like cue-lab-local's "Tester: unlock all cues"): every cue unlocked, on by default.
+## MUST be false in any store build (Play / App Store policy: no hidden tester unlocks).
+const LOCAL_BUILD := true
+var unlock_all := LOCAL_BUILD
+
+func owns(id: String) -> bool:
+	return owned_cues.has(id) or (LOCAL_BUILD and unlock_all and CUES.has(id)) or Shop.owns_cue(id) or timed_cue(id) or Shop.pass_available(id)
+
+## Carbon for 24 h from a 5-win streak reward (app timedCue).
+func timed_cue(id: String) -> bool:
+	return id == "carbon" and Progress.carbon_active(progress)
+
+func set_unlock_all(on: bool) -> void:
+	unlock_all = on and LOCAL_BUILD
+	if not owns(launch.get("cue", "oak")):
+		launch.cue = "oak"
+	save()
+## Streaks, trophies and the Carbon reward (core/progress.gd, app progression.mjs), saved in user://progress.json.
+var progress: Dictionary = Progress.fresh()
+const PROGRESS_SAVE := "user://progress.json"
+var wins := 0
+var games := 0
+
+func _ready() -> void:
+	if FileAccess.file_exists(PROGRESS_SAVE):
+		progress = Progress.clean(JSON.parse_string(FileAccess.get_file_as_string(PROGRESS_SAVE)))
+	var c := ConfigFile.new()
+	if c.load(SAVE) == OK:
+		sound_on = c.get_value("settings", "sound", true)
+		vibrate_on = c.get_value("settings", "vibrate", true)
+		profile_name = str(c.get_value("profile", "name", "You")).substr(0, 16)
+		if profile_name.strip_edges() == "":
+			profile_name = "You"
+		profile_avatar = str(c.get_value("profile", "avatar", "p0"))
+		if not preload("res://core/avatars.gd").ids().has(profile_avatar):
+			profile_avatar = "p0"
+		cloth = c.get_value("settings", "cloth", "baize")
+		if not CLOTH_NAMES.has(cloth):
+			cloth = "baize"
+		board_size = "medium" if c.get_value("settings", "size", "full") == "medium" else "full"
+		if not FileAccess.file_exists(PROGRESS_SAVE):
+			# before 11 Dec 2026 only the win streak was kept here: carried into the progress record once
+			progress.winStreak = int(c.get_value("stats", "streak", 0))
+			progress.bestWins = int(c.get_value("stats", "best_streak", 0))
+		wins = c.get_value("stats", "wins", 0)
+		games = c.get_value("stats", "games", 0)
+		unlock_all = LOCAL_BUILD and c.get_value("settings", "unlock_all", true)
+		var cue_id: String = c.get_value("settings", "cue", "oak")
+		launch.cue = cue_id if owns(cue_id) else "oak"
+	Sfx.enabled = sound_on
+
+func save() -> void:
+	var c := ConfigFile.new()
+	c.set_value("settings", "sound", sound_on)
+	c.set_value("settings", "vibrate", vibrate_on)
+	c.set_value("profile", "name", profile_name)
+	c.set_value("profile", "avatar", profile_avatar)
+	c.set_value("settings", "cloth", cloth)
+	c.set_value("settings", "size", board_size)
+	c.set_value("settings", "cue", launch.get("cue", "oak"))
+	c.set_value("settings", "unlock_all", unlock_all)
+	c.set_value("stats", "wins", wins)
+	c.set_value("stats", "games", games)
+	c.save(SAVE)
+	save_progress()
+
+func save_progress() -> void:
+	var f := FileAccess.open(PROGRESS_SAVE, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(progress))
+
+func set_cue(id: String) -> void:
+	if owns(id):
+		launch.cue = id
+		save()
+
+func set_sound(on: bool) -> void:
+	sound_on = on
+	Sfx.enabled = on
+	if not on:
+		Sfx.silence(true)
+		Sfx.silenced = false
+	save()
+
+func set_profile(name: String, avatar: String) -> void:
+	var n := name.strip_edges().substr(0, 16)
+	profile_name = n if n != "" else "You"
+	if preload("res://core/avatars.gd").ids().has(avatar):
+		profile_avatar = avatar
+	save()
+
+func set_vibrate(on: bool) -> void:
+	vibrate_on = on
+	save()
+	if on:
+		buzz(40)
+
+func set_cloth(c: String) -> void:
+	if CLOTH_NAMES.has(c):
+		cloth = c
+		save()
+
+func set_board_size(s: String) -> void:
+	board_size = "medium" if s == "medium" else "full"
+	save()
+
+## Short vibration (app sound.mjs buzz), only when "Vibrate on your turn" is on.
+func buzz(ms := 60) -> void:
+	if vibrate_on and OS.has_feature("mobile"):
+		Input.vibrate_handheld(ms)
+
+## A 1-on-1 match finished (id: once only). reward_eligible: not Easy (app: never Easy farming for Carbon).
+func record_result(won: bool, id: String, reward_eligible := true) -> void:
+	if not Progress.record(progress, id, won, true, reward_eligible):
+		return
+	games += 1
+	if won:
+		wins += 1
+	save()
+
+## Leaving a started computer match breaks the win streak (app quitBreaksStreak).
+func break_streak() -> void:
+	if int(progress.winStreak) > 0:
+		progress.winStreak = 0
+		save_progress()
+
+## The waiting Carbon reward becomes 24 h of Carbon (the store app asks for a rewarded ad first).
+func claim_carbon() -> bool:
+	var ok := Progress.unlock_carbon(progress)
+	if ok:
+		save_progress()
+	return ok
+
+func start(game: String, mode: String, level := "medium") -> void:
+	launch = {"game": game, "mode": mode, "level": level, "cue": launch.get("cue", "oak")}
+	get_tree().change_scene_to_file("res://scenes/game/game.tscn")
+
+## An online frame with a friend (Net: challenge accepted, or back in after a reconnect).
+func start_online(info: Dictionary) -> void:
+	launch = {"game": info.game, "mode": "online", "level": "medium", "cue": launch.get("cue", "oak"), "online": info}
+	get_tree().change_scene_to_file("res://scenes/game/game.tscn")
+
+func to_menu() -> void:
+	Sfx.silence(true)
+	Sfx.silenced = false
+	get_tree().change_scene_to_file("res://scenes/menu/menu.tscn")
+
+## Phone back button / app sent to background: stop the sound like the WebView app.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		var scene := get_tree().current_scene
+		if scene != null and scene.has_method("back"):
+			scene.back()
+		return
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		Sfx.silence(true)
+	elif what == NOTIFICATION_APPLICATION_RESUMED or what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		Sfx.silenced = false
+
+# ---------------------------------------------------------------- test-build memory log (logcat tag godot)
+var _mem_t := 0.0
+func _process(dt: float) -> void:
+	if dt > 0.06:
+		print("CUELAB_HITCH %d ms scene=%s" % [int(dt * 1000), get_tree().current_scene.name if get_tree().current_scene else "-"])
+	_mem_t += dt
+	if _mem_t < 5.0:
+		return
+	_mem_t = 0.0
+	print("CUELAB_MEM scene=%s static=%.1fMB video=%.1fMB tex=%.1fMB buf=%.1fMB objs=%d nodes=%d fps=%d" % [
+		get_tree().current_scene.name if get_tree().current_scene else "-",
+		Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0,
+		Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0,
+		Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) / 1048576.0,
+		Performance.get_monitor(Performance.RENDER_BUFFER_MEM_USED) / 1048576.0,
+		Performance.get_monitor(Performance.OBJECT_COUNT), Performance.get_monitor(Performance.OBJECT_NODE_COUNT),
+		Performance.get_monitor(Performance.TIME_FPS)])

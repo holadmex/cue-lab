@@ -1,0 +1,1107 @@
+extends Control
+## Home menu, mockup option B "Depth 3D": the menu photo with lamp light rays, five thick leaning slab
+## tiles with live 3D objects popping out of them, the "Win 5 in a row" banner, Today's cue card, and the
+## right-hand glass column. Layout is in the 1920 x 864 design space (stretch mode canvas_items / expand).
+
+const Prop := preload("res://scenes/menu/prop3d.gd")
+const TILES := [
+	["quick", "Quick Play", "8-ball · 9-ball · Snooker", "eight", true],
+	["friends", "Friends Hangout", "See friends online", "nine_five", false],
+	["tournament", "Tournament", "Play for the cup", "trophy", false],
+	["practice", "Practice", "Racks · Clear table", "three", false],
+	["store", "Store", "Pro · No ads", "bag", false],
+]
+
+var _popup = null
+
+func _ready() -> void:
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	# app showMenu: a one-session pass or the 24-hour Carbon reward has ended: back to Oak
+	if not App.owns(App.launch.get("cue", "oak")):
+		App.set_cue("oak")
+	var bg := TextureRect.new()
+	bg.texture = preload("res://assets/art/menu.jpg")
+	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(bg)
+	var rays := Rays.new()
+	rays.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(rays)
+	var shade := Shade.new()
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(shade)
+	_logo()
+	_top_right()
+	var x := 66.0
+	for i in TILES.size():
+		var t: Array = TILES[i]
+		var tile := Tile.new()
+		tile.title = t[1]
+		tile.sub = t[2]
+		tile.gold = t[4]
+		tile.position = Vector2(x, 196)
+		tile.size = Vector2(312, 146)
+		tile.pressed.connect(_open.bind(t[0]))
+		add_child(tile)
+		var prop := Prop.new()
+		prop.setup(t[3], Vector2(220, 170))
+		prop.position = Vector2(x + 156 - 110, 196 - 118)
+		add_child(prop)
+		tile.prop = prop
+		if t[0] == "store" and Shop.launch_offer_active() and not Shop.has_all_pro():
+			# app mmStore has-offer: the Pro launch price, only in a player's first week
+			var d := Shop.launch_days_left()
+			var badge := UI.shell(UI.label("LAST DAY" if d <= 1 else "50% OFF", 17, Color("#2a1c06")), UI.GOLD, 14, 12, 2)
+			badge.position = Vector2(x + 196, 186)
+			add_child(badge)
+		x += 326
+	_banner()
+	_todays_cue()
+	_rail()
+	var v := UI.label(App.VERSION, 20, Color(1, 1, 1, 0.55), false, HORIZONTAL_ALIGNMENT_LEFT)
+	v.position = Vector2(28, 822)
+	add_child(v)
+	Sfx.silenced = false
+
+# ---------------------------------------------------------------- header
+func _logo() -> void:
+	var holder := Panel.new()
+	var sb := StyleBoxFlat.new()
+	sb.set_corner_radius_all(18)
+	sb.bg_color = Color.WHITE
+	holder.add_theme_stylebox_override("panel", sb)
+	holder.clip_children = CanvasItem.CLIP_CHILDREN_ONLY
+	holder.position = Vector2(54, 44)
+	holder.size = Vector2(78, 78)
+	var tex := TextureRect.new()
+	tex.texture = preload("res://assets/art/logo.png")
+	tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	tex.set_anchors_preset(Control.PRESET_FULL_RECT)
+	holder.add_child(tex)
+	add_child(holder)
+	var spaced := FontVariation.new()
+	spaced.base_font = UI.bold()
+	spaced.spacing_glyph = 16
+	var title := UI.label("CUE LAB", 46, UI.TEXT, true, HORIZONTAL_ALIGNMENT_LEFT)
+	title.add_theme_font_override("font", spaced)
+	title.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.6))
+	title.add_theme_constant_override("shadow_offset_y", 3)
+	title.position = Vector2(152, 52)
+	add_child(title)
+
+func _pill(text: String, icon: String, x: float, w: float, accent := "") -> Button:
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.position = Vector2(x, 32)
+	b.size = Vector2(w, 82)
+	var sb := UI.slab(Color("#173c2f"), 41, 5, Color("#0b2219"))
+	b.add_theme_stylebox_override("normal", sb)
+	b.add_theme_stylebox_override("hover", sb)
+	var sp := sb.duplicate()
+	sp.bg_color = Color("#1d4a3a")
+	b.add_theme_stylebox_override("pressed", sp)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 14)
+	row.set_anchors_preset(Control.PRESET_FULL_RECT)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ic := Icon.new()
+	ic.kind = icon
+	ic.custom_minimum_size = Vector2(42, 42)
+	row.add_child(_vcenter(ic))
+	row.add_child(UI.label(text, 34, UI.TEXT))
+	if accent != "":
+		row.add_child(UI.label(accent, 34, UI.GOLD))
+	b.add_child(row)
+	add_child(b)
+	return b
+
+static func _vcenter(c: Control) -> Control:
+	var v := CenterContainer.new()
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(c)
+	return v
+
+func _top_right() -> void:
+	var w := get_viewport_rect().size.x
+	_pill("Profile", "avatar", w - 262, 206).pressed.connect(_open.bind("profile"))
+	# app mmStreakPill: "🔥 3d · 2W" (daily streak, win streak), or "Streaks"; opens Streaks & trophies
+	var d := Progress.current_daily(App.progress)
+	var ws := int(App.progress.winStreak)
+	_pill("%dd · %dW" % [d, ws] if d > 0 or ws > 0 else "Streaks", "flame", w - 520, 236).pressed.connect(_open.bind("streaks"))
+
+# ---------------------------------------------------------------- middle / bottom cards
+func _banner() -> void:
+	var p := Panel.new()
+	var sb := UI.slab(Color("#173c2fee"), 48, 5, Color("#0b2219"))
+	sb.border_width_top = 2
+	sb.border_color = Color("#0b2219")
+	p.add_theme_stylebox_override("panel", sb)
+	p.position = Vector2(720, 352)
+	p.size = Vector2(480, 98)
+	p.mouse_filter = Control.MOUSE_FILTER_STOP
+	p.gui_input.connect(func(e): if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT: _open("streaks"))
+	add_child(p)
+	var ready := Progress.carbon_pending(App.progress) > 0
+	var t := UI.label("5 wins in a row!" if ready else "Win 5 in a row", 32, UI.GOLD)
+	t.position = Vector2(0, 10)
+	t.size = Vector2(480, 40)
+	p.add_child(t)
+	var s := UI.label("Claim your Carbon ›" if ready else "Earn Carbon for 24 h", 22, UI.TEXT, true, HORIZONTAL_ALIGNMENT_LEFT)
+	s.position = Vector2(34, 54)
+	p.add_child(s)
+	var bars := Bars.new()
+	bars.filled = 5 if ready else int(App.progress.winStreak) % 5
+	bars.position = Vector2(270, 66)
+	bars.size = Vector2(150, 10)
+	p.add_child(bars)
+	var n := UI.label("%d/5" % (5 if ready else int(App.progress.winStreak) % 5), 22, UI.TEXT, true, HORIZONTAL_ALIGNMENT_LEFT)
+	n.position = Vector2(428, 54)
+	p.add_child(n)
+
+func _todays_cue() -> void:
+	var p := Panel.new()
+	p.add_theme_stylebox_override("panel", UI.slab(Color("#173c2ff2"), 56, 7, Color("#0b2219")))
+	p.position = Vector2(596, 668)
+	p.size = Vector2(730, 142)
+	add_child(p)
+	var cue := CueStroke.new()
+	cue.position = Vector2(-30, 20)
+	cue.size = Vector2(290, 100)
+	p.add_child(cue)
+	var a := UI.label("TODAY'S CUE", 20, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT)
+	a.add_theme_constant_override("outline_size", 0)
+	a.position = Vector2(270, 22)
+	p.add_child(a)
+	# app featuredCue: a paid cue you don't own yet, changing daily; else the cue you use
+	var paid := App.CUES.keys().filter(func(id): return App.CUES[id].price != "" and not Shop.owns_cue(id))
+	var fid: String = paid[int(Time.get_unix_time_from_system() / 86400) % paid.size()] if paid.size() else App.launch.get("cue", "oak")
+	var fk: Dictionary = App.CUES[fid]
+	if paid.is_empty():
+		a.text = "YOUR CUE"
+	p.add_child(_at(UI.label(fk.name + (" · " + Shop.price_of(Shop.CUE_PRODUCT[fid]) if Shop.CUE_PRODUCT.has(fid) and not Shop.owns_cue(fid) else ""), 34, UI.TEXT, true, HORIZONTAL_ALIGNMENT_LEFT), Vector2(270, 48)))
+	p.add_child(_at(UI.label(App.GUIDE_WORD[fk.aim] + " object-ball line", 22, UI.TEXT, false, HORIZONTAL_ALIGNMENT_LEFT), Vector2(270, 94)))
+	var v := UI.button("View ›", "gold", 30)
+	v.position = Vector2(560, 36)
+	v.pressed.connect(_open.bind("shop"))
+	p.add_child(v)
+
+static func _at(c: Control, pos: Vector2) -> Control:
+	c.position = pos
+	return c
+
+func _rail() -> void:
+	var w := get_viewport_rect().size.x
+	var p := Panel.new()
+	var sb := UI.slab(Color("#16372bdd"), 52, 5, Color("#0b2219"))
+	p.add_theme_stylebox_override("panel", sb)
+	p.position = Vector2(w - 200, 150)
+	p.size = Vector2(114, 530)
+	add_child(p)
+	var items := [["watch", "Watch", "eye"], ["shop", "Cue Shop", "cue"], ["settings", "Settings", "gear"], ["guide", "Guide", "play"], ["rules", "Rules", "doc"]]
+	var y := 14.0
+	for it in items:
+		var b := Button.new()
+		b.flat = false
+		b.focus_mode = Control.FOCUS_NONE
+		b.position = Vector2(7, y)
+		b.size = Vector2(100, 88)
+		# each item is its own raised cell inside the column (user: they should not run together)
+		var cell := UI.slab(Color("#1f4a39"), 22, 4, Color("#0b2219"))
+		cell.border_color = Color(1, 1, 1, 0.10)
+		cell.set_border_width_all(1)
+		cell.border_width_bottom = 4
+		cell.border_color = Color("#0b2219")
+		cell.shadow_size = 6
+		cell.shadow_offset = Vector2(0, 3)
+		var down := UI.slab(Color("#2a5c48"), 22, 1, UI.GOLD)
+		b.add_theme_stylebox_override("normal", cell)
+		b.add_theme_stylebox_override("hover", cell)
+		b.add_theme_stylebox_override("pressed", down)
+		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		var ic := Icon.new()
+		ic.kind = it[2]
+		ic.position = Vector2(34, 9)
+		ic.size = Vector2(32, 32)
+		b.add_child(ic)
+		var l := UI.label(it[1], 21 if it[1].length() <= 8 else 18)
+		l.position = Vector2(0, 46)
+		l.size = Vector2(100, 30)
+		b.add_child(l)
+		b.pressed.connect(_open.bind(it[0]))
+		p.add_child(b)
+		if false:   # the launch badge belongs on the Store tile (app mmStore), not Watch
+			var badge := PanelContainer.new()
+			var bs := StyleBoxFlat.new()
+			bs.bg_color = UI.GOLD
+			bs.set_corner_radius_all(12)
+			bs.content_margin_left = 8
+			bs.content_margin_right = 8
+			badge.add_theme_stylebox_override("panel", bs)
+			badge.add_child(UI.label("50% OFF", 15, Color("#2a1c06")))
+			badge.position = Vector2(17, y + 78)
+			p.add_child(badge)
+			y += 16
+		y += 98
+
+# ---------------------------------------------------------------- pop-ups
+func _close() -> void:
+	_purchase_cb = Callable()
+	Net.found = {}   # a search is only for this visit to Friends Hangout
+	for sig in [[Net.friends_changed, "_fr_render"], [Net.note_changed, "_fr_note"]]:
+		var cb = get(sig[1])
+		if cb != null and sig[0].is_connected(cb):
+			sig[0].disconnect(cb)
+	if _popup != null:
+		_popup.root.queue_free()
+		_popup = null
+
+func _open(what: String) -> void:
+	_close()
+	match what:
+		"quick":
+			_game_picker("Quick Play", true)
+		"practice":
+			_game_picker("Practice", false)
+		"settings":
+			_settings()
+		"profile":
+			_profile()
+		"streaks":
+			_streaks()
+		"store":
+			_store()
+		"shop":
+			_cue_shop()
+		"guide":
+			_guide()
+		"friends":
+			_friends()
+		_:
+			var names := {"friends": "Friends Hangout", "tournament": "Tournament", "watch": "Watch", "store": "Store", "guide": "Guide", "rules": "Rules"}
+			_popup = UI.popup(self, names.get(what, what), 900, _close)
+			var l := UI.label("Coming in the next test build.\nThis build is for checking the new table, aiming, shots and sound:\nplay Quick Play against the computer or Practice.", 27, UI.MUTED, false)
+			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			_popup.box.add_child(l)
+			var ok := UI.button("OK", "go", 34, 300)
+			ok.pressed.connect(_close)
+			_popup.box.add_child(UI.row([ok]))
+
+## Guide: how to play in a few lines, and the Privacy policy (moved here from Settings, user 2026-12-11).
+func _guide() -> void:
+	_popup = UI.popup(self, "Guide", 1100, _close)
+	var tips := [["Aim", "Drag anywhere on the table to turn the cue. Small moves turn it a little for fine aim."],
+		["Shoot", "Pull the power bar on the left down, then let go. The guide follows how hard you pull."],
+		["Spin", "SPIN: tap the white ball to hit low (draw), high (follow) or to the side."],
+		["Guide · Bank · TCP", "GUIDE shows where the balls go, BANK the cushion shots, TCP the contact point on the object ball."],
+		["Friends Hangout", "Add a friend with their tag ID, then Challenge them when they are online."]]
+	for t in tips:
+		var head := UI.label(t[0], 28, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT)
+		var body := UI.label(t[1], 24, UI.TEXT, false, HORIZONTAL_ALIGNMENT_LEFT)
+		body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		body.custom_minimum_size.x = 980
+		_popup.box.add_child(head)
+		_popup.box.add_child(body)
+	_popup.box.add_child(UI.divider())
+	var priv := UI.button("Privacy policy", "dark", 30, 300)
+	priv.pressed.connect(func(): OS.shell_open(App.PRIVACY_URL))
+	var ok := UI.button("OK", "go", 30, 260)
+	ok.pressed.connect(_close)
+	_popup.box.add_child(UI.row([priv, ok], 26))
+
+## Friends Hangout (app #mmPageFriends + #friendsDialog): pick the game, your tag ID, friend requests, your friends
+## (online first, Challenge / Remove), add a friend by tag. Everything goes through net.gd.
+var _fr_render = null
+var _fr_note = null
+var _fr_filter := "on"
+
+func _friends() -> void:
+	_popup = UI.popup(self, "Friends Hangout", 1500, _close)
+	var box: VBoxContainer = _popup.box
+	box.add_theme_constant_override("separation", 14)
+	if not Net.valid_name():
+		var l := UI.label("Create a username first: friends find you by it.", 28, UI.TEXT, false)
+		box.add_child(l)
+		var make := UI.button("Create username", "go", 30, 360)
+		make.pressed.connect(func(): _profile(true))
+		box.add_child(UI.row([make]))
+		return
+	# Layout (user 2026-12-11 "looks confusing and lost"): search on top (the keyboard rises from the bottom),
+	# then two cards side by side: you (tag ID + game to play) on the left, your friends in row cards on the right.
+	var add_edit := LineEdit.new()
+	add_edit.placeholder_text = "Find a friend by username or tag ID"
+	add_edit.max_length = 22
+	add_edit.custom_minimum_size = Vector2(900, 64)
+	add_edit.add_theme_font_size_override("font_size", 28)
+	add_edit.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_DEFAULT
+	var add := UI.button("Search", "go", 28, 180)
+	var do_add := func():
+		Net.find_player(add_edit.text)
+	add.pressed.connect(do_add)
+	add_edit.text_submitted.connect(func(_t): do_add.call())
+	UI.round_input(add_edit)
+	box.add_child(UI.row([add_edit, add], 16))
+	var note := UI.label(Net.note, 22, UI.GOLD, false)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.custom_minimum_size.x = 1380
+	note.visible = Net.note != ""
+	box.add_child(note)
+	var body := HBoxContainer.new()
+	body.add_theme_constant_override("separation", 24)
+	box.add_child(body)
+	# left card: you
+	var me_box := VBoxContainer.new()
+	me_box.add_theme_constant_override("separation", 10)
+	me_box.add_child(UI.label("YOUR TAG ID", 20, UI.MUTED, true, HORIZONTAL_ALIGNMENT_LEFT))
+	_fr_tag = UI.label("connecting…", 34, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT)
+	var copy := UI.button("Copy", "dark", 22)
+	copy.pressed.connect(func():
+		var me = Net.friends.me
+		if me != null:
+			DisplayServer.clipboard_set(me.tag)
+			Net.set_note("Tag ID copied: " + me.tag))
+	var tag_row := HBoxContainer.new()
+	tag_row.add_theme_constant_override("separation", 14)
+	_fr_tag.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tag_row.add_child(_fr_tag)
+	tag_row.add_child(copy)
+	me_box.add_child(tag_row)
+	var hint := UI.label("Friends who don’t know your username can add you with it.", 19, UI.MUTED, false, HORIZONTAL_ALIGNMENT_LEFT)
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	me_box.add_child(hint)
+	var gap := Control.new()
+	gap.custom_minimum_size.y = 10
+	me_box.add_child(gap)
+	me_box.add_child(UI.label("GAME TO PLAY", 20, UI.MUTED, true, HORIZONTAL_ALIGNMENT_LEFT))
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	var gg := ButtonGroup.new()
+	for g in ["eight", "uk", "nine", "snooker"]:
+		var c := UI.chip(Net.GAME_NAMES[g], gg, 22)
+		c.button_pressed = g == Net.online_game
+		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		c.pressed.connect(func(): Net.online_game = g)
+		grid.add_child(c)
+	me_box.add_child(grid)
+	var left := UI.shell(me_box, Color("#173f31"), 30, 28, 22)
+	left.custom_minimum_size.x = 400
+	left.size_flags_vertical = Control.SIZE_FILL
+	body.add_child(left)
+	# right card: friends
+	var dyn := VBoxContainer.new()
+	dyn.add_theme_constant_override("separation", 12)
+	var right := UI.shell(dyn, Color("#173f31"), 30, 24, 18)
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.add_child(right)
+	_fr_note = func(t: String):
+		if is_instance_valid(note):
+			note.text = t
+			note.visible = t != ""
+			if t.begins_with("Friend request sent"):
+				add_edit.text = ""
+	Net.note_changed.connect(_fr_note)
+	_fr_render = func(): _render_friends(dyn)
+	Net.friends_changed.connect(_fr_render)
+	_render_friends(dyn)
+	if not Net.connected():
+		Net.online_connect()   # creates the account the first time, then opens the link
+
+var _fr_tag: Label = null
+const LIST_H := 330.0
+
+## A friend list row inside its own card: dot, name with status under it, then the buttons.
+func _fr_row(lead: Control, title: String, sub: String, sub_col: Color, actions: Array) -> PanelContainer:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 16)
+	if lead != null:
+		h.add_child(lead)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 0)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_child(UI.label(title, 28, UI.TEXT, true, HORIZONTAL_ALIGNMENT_LEFT))
+	if sub != "":
+		v.add_child(UI.label(sub, 19, sub_col, false, HORIZONTAL_ALIGNMENT_LEFT))
+	h.add_child(v)
+	for a in actions:
+		a.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(a)
+	return UI.shell(h, Color("#235a47"), 20, 20, 10)
+
+func _fr_scroll(dyn: VBoxContainer) -> VBoxContainer:
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(0, LIST_H)
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL   # fill the card down to its bottom edge
+	UI.round_scroll(scroll)
+	var rows := VBoxContainer.new()
+	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rows.add_theme_constant_override("separation", 10)
+	var gap := MarginContainer.new()   # keep the row cards clear of the scroll bar
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gap.add_theme_constant_override("margin_right", 18)
+	gap.add_child(rows)
+	scroll.add_child(gap)
+	dyn.add_child(scroll)
+	return rows
+
+func _render_friends(dyn: VBoxContainer) -> void:
+	if not is_instance_valid(dyn):
+		return
+	for c in dyn.get_children():
+		c.queue_free()
+	var me = Net.friends.me
+	if is_instance_valid(_fr_tag):
+		_fr_tag.text = me.tag if me != null else "connecting…"
+	if not Net.found.is_empty() and not Net.found.list.is_empty():
+		_render_found(dyn)
+		return
+	var all: Array = Net.friends.list.duplicate()
+	var order := {"menu": 0, "game": 1}
+	all.sort_custom(func(a, b):
+		var oa: int = order.get(a.on, 2)
+		var ob: int = order.get(b.on, 2)
+		return oa < ob if oa != ob else a.name.naturalnocasecmp_to(b.name) < 0)
+	var onl := all.filter(func(f): return f.on != null)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 12)
+	var title := UI.label("Your friends", 30, UI.TEXT, true, HORIZONTAL_ALIGNMENT_LEFT)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(title)
+	var fg := ButtonGroup.new()
+	var fon := UI.chip("Online (%d)" % onl.size(), fg, 22)
+	var fall := UI.chip("All (%d)" % all.size(), fg, 22)
+	(fon if _fr_filter == "on" else fall).button_pressed = true
+	fon.pressed.connect(func(): _fr_filter = "on"; _render_friends(dyn))
+	fall.pressed.connect(func(): _fr_filter = "all"; _render_friends(dyn))
+	head.add_child(fon)
+	head.add_child(fall)
+	dyn.add_child(head)
+	var rows := _fr_scroll(dyn)
+	# friend requests first, in a gold-edged card
+	for r in Net.friends.reqs:
+		var req: Dictionary = r
+		var yes := UI.button("Accept", "go", 22)
+		var no := UI.button("Decline", "dark", 22)
+		yes.pressed.connect(func(): Net.answer_friend(req.tag, req.name, true))
+		no.pressed.connect(func(): Net.answer_friend(req.tag, req.name, false))
+		rows.add_child(_fr_row(UI.dot(UI.GOLD), req.name, "Wants to be friends · " + req.tag, UI.GOLD, [yes, no]))
+	var list: Array = onl if _fr_filter == "on" else all
+	if list.is_empty():
+		var t := "Loading…" if Net.connected() and not Net.friends.ready else ("Offline · friends show when you’re connected." if not Net.friends.ready else
+			("None of your friends is online right now · tap All." if not all.is_empty() else "No friends yet. Search for a friend’s username above."))
+		var l := UI.label(t, 24, UI.MUTED, false)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		rows.add_child(l)
+		return
+	for f0 in list:
+		var f: Dictionary = f0
+		var col := Color("#5fe3a4") if f.on == "menu" else (Color("#e7c77d") if f.on == "game" else Color(1, 1, 1, 0.25))
+		var play := UI.button("Challenge", "go", 22)
+		play.disabled = f.on != "menu" or Net.busy()
+		play.pressed.connect(func(): Net.challenge(f))
+		var del := UI.button("×", "dark", 22)
+		del.pressed.connect(func():
+			if del.has_meta("sure"):
+				Net.remove_friend(f.tag)
+				return
+			del.set_meta("sure", true)
+			del.text = "Remove?"
+			get_tree().create_timer(3.0).timeout.connect(func():
+				if is_instance_valid(del):
+					del.remove_meta("sure")
+					del.text = "×"))
+		rows.add_child(_fr_row(UI.dot(col), f.name, Net.ON_WORDS.get(f.on, "Offline"), col if f.on != null else UI.MUTED, [play, del]))
+
+## "Find a friend" results: name + tag, and Add / Accept / Sent / Friends for each.
+func _render_found(dyn: VBoxContainer) -> void:
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 12)
+	var title := UI.label("Players called “%s”" % Net.found.q, 30, UI.TEXT, true, HORIZONTAL_ALIGNMENT_LEFT)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(title)
+	var close := UI.button("✕  Back to friends", "dark", 22)
+	close.pressed.connect(func(): Net.clear_found())
+	head.add_child(close)
+	dyn.add_child(head)
+	var rows := _fr_scroll(dyn)
+	for r0 in Net.found.list:
+		var r: Dictionary = r0
+		var act: Control
+		if r.get("friend", false) or Net.friends.list.any(func(f): return f.tag == r.tag):
+			act = UI.label("Friends ✓", 22, UI.GOLD, false)
+		elif r.get("asked", false) or Net.friends.reqs.any(func(q): return q.tag == r.tag):
+			var acc := UI.button("Accept", "go", 22)
+			acc.pressed.connect(func(): Net.answer_friend(r.tag, r.name, true))
+			act = acc
+		elif r.get("sent", false):
+			act = UI.label("Request sent", 22, UI.MUTED, false)
+		else:
+			var add := UI.button("Add friend", "go", 22)
+			add.pressed.connect(func(): Net.add_friend(r.tag))
+			act = add
+		rows.add_child(_fr_row(null, str(r.name), "Tag ID " + str(r.tag), UI.MUTED, [act]))
+
+## Online account deleted on the server: ask for a new username (net.gd sync_account "gone").
+func account_removed() -> void:
+	App.set_profile("", App.profile_avatar)
+	_profile(true)
+
+## Cue Shop (the app's cue panel): every cue with its picture, object-ball line and price; use the ones you own.
+func _cue_shop(note := "") -> void:
+	_popup = UI.popup(self, "Cue Shop", 1560, _close)
+	var cards := []
+	for id in App.CUES:
+		var k: Dictionary = App.CUES[id]
+		var owned: bool = App.owns(id)
+		var in_use: bool = App.launch.get("cue", "oak") == id
+		var card := PanelContainer.new()
+		var sb := UI.slab(Color("#173c2f") if not in_use else Color("#2b5a46"), 34, 6, UI.GOLD if in_use else Color("#0b2219"))
+		sb.content_margin_left = 22
+		sb.content_margin_right = 22
+		sb.content_margin_top = 18
+		sb.content_margin_bottom = 22
+		if in_use:
+			sb.border_width_top = 3
+			sb.border_width_left = 3
+			sb.border_width_right = 3
+		card.add_theme_stylebox_override("panel", sb)
+		card.custom_minimum_size = Vector2(440, 0)
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 10)
+		card.add_child(v)
+		var pic := TextureRect.new()
+		pic.texture = load(k.art)
+		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		pic.custom_minimum_size = Vector2(380, 230)
+		v.add_child(pic)
+		v.add_child(UI.label(k.name, 40))
+		v.add_child(UI.label("%s object-ball line · %s cm" % [App.GUIDE_WORD[k.aim], str(App.OBJECT_LINE_CM[k.aim])], 22, UI.MUTED, false))
+		var b: Control
+		if in_use:
+			b = UI.label("✓  In use", 32, UI.GOLD)
+			b.custom_minimum_size = Vector2(300, 66)
+			b.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		elif owned:
+			b = UI.button("Use this cue", "go", 30, 300)
+			b.pressed.connect(func():
+				App.set_cue(id)
+				_close()
+				_cue_shop(k.name + " cue in use"))
+		else:
+			b = UI.button("Buy · " + Shop.price_of(Shop.CUE_PRODUCT[id]), "gold", 30, 300)
+			b.pressed.connect(func():
+				var msg := Shop.buy(Shop.CUE_PRODUCT[id])
+				if msg != "":
+					_close()
+					_cue_shop(msg))
+		v.add_child(UI.row([b]))
+		# how you have it: bought, a 24-hour reward, a one-session pass from an ad (app renderCueShop)
+		var how := ""
+		if Shop.owns_cue(id) or (App.LOCAL_BUILD and App.unlock_all):
+			how = "Owned" if k.price != "" else "Free"
+		elif App.timed_cue(id):
+			how = "24-hour reward · %d h left" % ceili((int(App.progress.carbonUntil) - Time.get_unix_time_from_system()) / 3600.0)
+		elif Shop.pass_available(id):
+			how = "One-session pass"
+		elif Shop.ads_available():
+			var t := UI.button("▶ Try with an ad · 1 session", "dark", 22, 300)
+			t.pressed.connect(func():
+				Shop.rewarded_ad(func():
+					Shop.rent_cue(id)
+					App.set_cue(id)
+					_close()
+					_cue_shop(k.name + " ready for one match or practice session."),
+					func(m: String):
+						_close()
+						_cue_shop(m)))
+			v.add_child(UI.row([t]))
+		if how != "":
+			v.add_child(UI.label(how, 20, UI.MINT, false))
+		cards.append(card)
+	_popup.box.add_child(UI.row(cards, 28))
+	var n := UI.label(note if note != "" else "Every cue gets the full aim line; better cues reach further with the object-ball line.", 24, UI.GOLD if note != "" else UI.MUTED, false)
+	_popup.box.add_child(n)
+	if not Shop.has_all_pro():
+		var pro := UI.button(_pro_text(), "go", 26)
+		pro.pressed.connect(func():
+			var msg := Shop.buy(Shop.pro_product())
+			if msg != "":
+				n.text = msg)
+		_popup.box.add_child(UI.row([pro]))
+	_watch_purchases(func(): _cue_shop(_last_purchase_note))
+
+func _game_picker(title: String, vs_cpu: bool) -> void:
+	_popup = UI.popup(self, title, 1060, _close)
+	var gg := ButtonGroup.new()
+	var games := ["eight", "nine", "uk", "snooker"] if vs_cpu else ["eight", "nine", "uk", "snooker", "empty"]
+	var chips := []
+	for g in games:
+		var c := UI.chip(App.GAME_NAMES[g], gg, 30)
+		c.set_meta("v", g)
+		chips.append(c)
+	var last: String = App.launch.get("game", "eight")
+	chips[maxi(0, games.find(last))].button_pressed = true
+	_popup.box.add_child(UI.row(chips, 14))
+	_popup.box.add_child(UI.divider())
+	var lg := ButtonGroup.new()
+	if vs_cpu:
+		var levels := ["easy", "medium", "pro"]
+		var lchips := []
+		for lv in levels:
+			var c2 := UI.chip(App.LEVEL_NAMES[lv], lg, 28)
+			c2.set_meta("v", lv)
+			lchips.append(c2)
+		lchips[maxi(0, levels.find(App.launch.get("level", "medium")))].button_pressed = true
+		_popup.box.add_child(UI.label("Computer level", 24, UI.MUTED, false))
+		_popup.box.add_child(UI.row(lchips, 14))
+		_popup.box.add_child(UI.divider())
+	var note := UI.label("Race to 1 · you break" if vs_cpu else "Drag any ball to set up a shot · Clear table: place any balls you like", 24, UI.MUTED, false)
+	_popup.box.add_child(note)
+	_popup.box.add_child(UI.divider())
+	var cancel := UI.button("Cancel", "dark", 34, 300)
+	cancel.pressed.connect(_close)
+	var play := UI.button("Play", "go", 34, 300)
+	play.pressed.connect(func():
+		var g: String = gg.get_pressed_button().get_meta("v")
+		var lv: String = lg.get_pressed_button().get_meta("v") if vs_cpu else App.launch.get("level", "medium")
+		App.start(g, "cpu" if vs_cpu else "practice", lv))
+	_popup.box.add_child(UI.row([cancel, play], 26))
+
+func _settings() -> void:
+	_popup = preload("res://scenes/ui/settings.gd").open(self, _close, func(_k): pass, func():
+		_close()
+		_cue_shop(), false, func(): _profile(false))
+
+## Player profile (scenes/ui/profile.gd), also opened from Settings.
+func _profile(editing := false) -> void:
+	_close()
+	_popup = preload("res://scenes/ui/profile.gd").open(self, _close, _profile, editing)
+
+# ---------------------------------------------------------------- Store (app #mmPageStore, renderStore)
+var _last_purchase_note := ""
+var _purchase_cb := Callable()
+
+## While a store pop-up is open, a purchase result (or new prices) redraws it with the result line.
+func _watch_purchases(redraw: Callable) -> void:
+	_purchase_cb = redraw
+	if not Shop.purchase_done.is_connected(_on_purchase):
+		Shop.purchase_done.connect(_on_purchase)
+		Shop.restore_done.connect(func(_st, msg): _on_purchase("", "", msg))
+		Shop.changed.connect(func():
+			if _popup != null and _purchase_cb.is_valid():
+				var cb := _purchase_cb
+				_close()
+				cb.call())
+
+func _on_purchase(_id: String, _state: String, msg: String) -> void:
+	_last_purchase_note = msg
+	if _popup != null and _purchase_cb.is_valid():
+		var cb := _purchase_cb
+		_close()
+		cb.call()
+	_last_purchase_note = ""
+
+func _pro_text() -> String:
+	var id := Shop.pro_product()
+	var d := Shop.launch_days_left()
+	return ("Cue Lab Pro · everything · %s · launch week, %d day%s left" % [Shop.price_of(id), d, "" if d == 1 else "s"]) if id == "cue_lab_pro_launch" else "Cue Lab Pro · everything · " + Shop.price_of(id)
+
+## Store icons (app STORE_ICONS), drawn white then tinted.
+const STORE_ICONS := {
+	"pro": '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 17 2.5 8l5.5 3.5L12 5l4 6.5L21.5 8 20 17Z" fill="#fff"/><rect x="4" y="18.5" width="16" height="2.2" rx="1.1" fill="#fff"/></svg>',
+	"ads": '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="#fff" stroke-width="2"/><path d="M6.2 6.2 17.8 17.8" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>',
+	"pack": '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 16 11 6l5 6 5-6" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/><circle cx="19" cy="17" r="3" fill="none" stroke="#fff" stroke-width="2"/></svg>',
+	"bank": '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 18 12 6l8 12" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="6" r="2.4" fill="#fff"/></svg>',
+	"tcp": '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5" fill="none" stroke="#fff" stroke-width="2"/><circle cx="12" cy="12" r="2.2" fill="#fff"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>',
+}
+
+static func _svg_icon(key: String, px: int, col: Color) -> TextureRect:
+	var img := Image.new()
+	img.load_svg_from_string(STORE_ICONS[key], px / 24.0)
+	var t := TextureRect.new()
+	t.texture = ImageTexture.create_from_image(img)
+	t.custom_minimum_size = Vector2(px, px)
+	t.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	t.modulate = col
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return t
+
+## A round badge holding an icon (the item rows and the Pro crown).
+static func _icon_disc(key: String, d: int, bg: Color, fg: Color) -> Control:
+	var c := CenterContainer.new()
+	c.custom_minimum_size = Vector2(d, d)
+	var disc := Panel.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.set_corner_radius_all(d / 2)
+	disc.add_theme_stylebox_override("panel", sb)
+	disc.custom_minimum_size = Vector2(d, d)
+	disc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.add_child(disc)
+	var ic := _svg_icon(key, int(d * .56), fg)
+	c.add_child(ic)
+	return c
+
+## app #mmPageStore: a featured Cue Lab Pro panel on the left (everything included, launch price), the single items
+## as a list on the right, Restore / Browse cues / Privacy choices underneath. Prices from Google Play.
+func _store(note := "") -> void:
+	_close()
+	_popup = UI.popup(self, "Store", 1720, _close)
+	var box: VBoxContainer = _popup.box
+	box.add_theme_constant_override("separation", 12)
+	var all_pro := Shop.has_all_pro()
+	var pro_id := Shop.pro_product()
+	var days := Shop.launch_days_left()
+	var launch := pro_id == "cue_lab_pro_launch" and not all_pro
+	var note_l := UI.label(note, 22, UI.GOLD, false)
+	note_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if App.LOCAL_BUILD and App.unlock_all and note == "":
+		note_l.text = "Test build: \"Unlock all cues\" is on in Settings, so everything already works. Turn it off to try the store."
+	note_l.visible = note_l.text != ""
+	box.add_child(note_l)
+	var buy := func(id: String):
+		var msg := Shop.buy(id)
+		if msg != "":
+			note_l.text = msg
+			note_l.visible = true
+	# ---- left: Cue Lab Pro
+	var hero := VBoxContainer.new()
+	hero.add_theme_constant_override("separation", 10)
+	var badge_text := ("LAST CHANCE · %d DAY%s LEFT" % [days, "" if days == 1 else "S"] if days <= 2 else "50%% OFF · LAUNCH WEEK · %d DAYS LEFT" % days) if launch else ("YOU HAVE EVERYTHING" if all_pro else "BEST VALUE")
+	var badge := UI.shell(UI.label(badge_text, 18, Color("#2a1c06")), UI.GOLD, 16, 16, 4)
+	badge.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	hero.add_child(badge)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 18)
+	head.add_child(_icon_disc("pro", 84, Color("#3a2c0c"), UI.GOLD))
+	var hv := VBoxContainer.new()
+	hv.add_theme_constant_override("separation", 0)
+	hv.add_child(UI.label("Cue Lab Pro", 46, UI.TEXT, true, HORIZONTAL_ALIGNMENT_LEFT))
+	hv.add_child(UI.label("Everything in Cue Lab, for good", 22, UI.MUTED, false, HORIZONTAL_ALIGNMENT_LEFT))
+	head.add_child(hv)
+	hero.add_child(head)
+	var checks := VBoxContainer.new()
+	checks.add_theme_constant_override("separation", 4)
+	for line in [["ads", "No ads between games"], ["bank", "Bank guide in every game"], ["tcp", "TCP · exact contact point"], ["carbon", "Carbon cue · medium line"], ["diamond", "Diamond cue · longest line"]]:
+		var r := HBoxContainer.new()
+		r.add_theme_constant_override("separation", 12)
+		var have := Shop.has(line[0])
+		r.add_child(UI.label("✓", 26, UI.MINT))
+		r.add_child(UI.label(line[1] + ("  · yours" if have and not all_pro else ""), 24, UI.TEXT, false, HORIZONTAL_ALIGNMENT_LEFT))
+		checks.add_child(r)
+	hero.add_child(checks)
+	var spacer := Control.new()
+	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	hero.add_child(spacer)
+	var price_row := HBoxContainer.new()
+	price_row.add_theme_constant_override("separation", 16)
+	if all_pro:
+		price_row.add_child(UI.label("Owned ✓", 44, UI.MINT, true, HORIZONTAL_ALIGNMENT_LEFT))
+	else:
+		price_row.add_child(UI.label(Shop.price_of(pro_id), 54, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT))
+		if launch:
+			var was := RichTextLabel.new()
+			was.bbcode_enabled = true
+			was.fit_content = true
+			was.scroll_active = false
+			was.autowrap_mode = TextServer.AUTOWRAP_OFF
+			was.custom_minimum_size = Vector2(96, 0)
+			was.add_theme_font_size_override("normal_font_size", 26)
+			was.add_theme_color_override("default_color", UI.MUTED)
+			was.text = "[s]%s[/s]" % Shop.price_of("cue_lab_pro")
+			price_row.add_child(_vcenter(was))
+			price_row.add_child(_vcenter(UI.label("Half price", 22, UI.MINT, false)))
+	hero.add_child(price_row)
+	if not all_pro:
+		var cta := UI.button("Get Cue Lab Pro", "go", 34)
+		cta.custom_minimum_size = Vector2(0, 84)
+		cta.pressed.connect(buy.bind(pro_id))
+		hero.add_child(cta)
+	var hero_box := PanelContainer.new()
+	var hs := UI.slab(Color("#1f4c3b"), 34, 6, Color("#0b2219"))
+	hs.border_color = UI.GOLD
+	hs.set_border_width_all(3)
+	hs.border_width_bottom = 6
+	hs.content_margin_left = 34
+	hs.content_margin_right = 34
+	hs.content_margin_top = 24
+	hs.content_margin_bottom = 26
+	hero_box.add_theme_stylebox_override("panel", hs)
+	hero_box.custom_minimum_size = Vector2(720, 0)
+	hero_box.add_child(hero)
+	# ---- right: the single items
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 12)
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var pack_hint := ""
+	if Shop.has("bank") and not Shop.has("tcp"):
+		pack_hint = "You own Bank guide · TCP alone is cheaper"
+	elif Shop.has("tcp") and not Shop.has("bank"):
+		pack_hint = "You own TCP · Bank guide alone is cheaper"
+	for it in [["remove_ads", "ads", "Remove ads", "No more ads between games", bool(Shop.wallet.adsRemoved), ""],
+			["training_pack", "pack", "Training Pack", "Bank guide and TCP together", Shop.has("bank") and Shop.has("tcp"), pack_hint],
+			["bank_guide", "bank", "Bank guide", "Bank path, rail point and angles", Shop.has("bank"), ""],
+			["tcp", "tcp", "TCP", "Pick the exact contact point on the ball", Shop.has("tcp"), ""]]:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 18)
+		row.add_child(_icon_disc(it[1], 66, Color("#0f2e23"), UI.MINT))
+		var tv := VBoxContainer.new()
+		tv.add_theme_constant_override("separation", 0)
+		tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tv.add_child(UI.label(it[2], 30, UI.TEXT, true, HORIZONTAL_ALIGNMENT_LEFT))
+		tv.add_child(UI.label(it[5] if it[5] != "" else it[3], 20, UI.MINT if it[5] != "" else UI.MUTED, false, HORIZONTAL_ALIGNMENT_LEFT))
+		tv.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.add_child(tv)
+		var b: Control
+		if it[4]:
+			b = UI.label("Owned ✓", 26, UI.MINT)
+			b.custom_minimum_size = Vector2(190, 0)
+		else:
+			b = UI.button(Shop.price_of(it[0]), "gold", 28, 190)
+			b.pressed.connect(buy.bind(it[0]))
+		row.add_child(_vcenter(b))
+		var card := UI.shell(row, Color("#173f31"), 26, 20, 12)
+		list.add_child(card)
+	var foot := []
+	var cues := UI.button("Browse cues ›", "dark", 24)
+	cues.pressed.connect(_open.bind("shop"))
+	foot.append(cues)
+	var rest := UI.button("Restore purchases", "dark", 24)
+	rest.pressed.connect(func():
+		note_l.text = Shop.restore()
+		note_l.visible = true)
+	foot.append(rest)
+	if Shop.privacy_required():
+		var priv := UI.button("Privacy choices", "dark", 24)
+		priv.pressed.connect(Shop.show_privacy_options)
+		foot.append(priv)
+	var fr := UI.row(foot, 14)
+	fr.alignment = BoxContainer.ALIGNMENT_END
+	list.add_child(fr)
+	var main := HBoxContainer.new()
+	main.add_theme_constant_override("separation", 24)
+	main.add_child(hero_box)
+	main.add_child(list)
+	box.add_child(main)
+	box.add_child(UI.label("Prices are set by Google Play in your currency. One-time purchases: no subscription, no in-game coins.", 18, UI.MUTED, false))
+	_watch_purchases(func(): _store(_last_purchase_note))
+
+func _streaks() -> void:
+	_close()
+	# a Carbon claim changes the Win-5 card, so the menu is rebuilt after one
+	_popup = preload("res://scenes/ui/streaks.gd").open(self, _close, func(): get_tree().reload_current_scene())
+
+## Phone Back: close the pop-up, or leave the app from the home menu.
+func back() -> void:
+	if _popup != null:
+		_close()
+	else:
+		get_tree().quit()
+
+func _unhandled_input(e: InputEvent) -> void:
+	# Phone back button closes a pop-up first.
+	if e.is_action_pressed("ui_cancel") and _popup != null:
+		_close()
+		get_viewport().set_input_as_handled()
+
+# ---------------------------------------------------------------- drawn pieces
+## Raised rounded tile (the app's straight shape). Gold for the main action.
+class Tile extends Control:
+	signal pressed
+	var title := ""
+	var sub := ""
+	var gold := false
+	var prop: Control
+	var _down := false
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_STOP
+		var t := UI.label(title, 40, Color("#2a1c06") if gold else UI.TEXT)
+		var fs := 40
+		while fs > 26 and UI.bold().get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > size.x - 44:
+			fs -= 2
+		t.add_theme_font_size_override("font_size", fs)
+		t.set_meta("title", true)
+		t.position = Vector2(0, 52)
+		t.size = Vector2(size.x, 50)
+		add_child(t)
+		var s := UI.label(sub, 22, Color("#5a4214") if gold else Color("#dfe7df"))
+		s.position = Vector2(0, 100)
+		s.size = Vector2(size.x, 30)
+		add_child(s)
+
+	## Straight rounded tile, the app's own shape (not leaning), raised on a lip.
+	func _face(dy: float) -> PackedVector2Array:
+		var w := size.x
+		var h := size.y
+		var r := 26.0
+		var pts := PackedVector2Array()
+		var corners := [Vector2(w - r, r), Vector2(w - r, h - r), Vector2(r, h - r), Vector2(r, r)]
+		for k in 4:
+			for i in 9:
+				var a := -PI / 2 + (k + i / 8.0) * PI / 2
+				pts.append(corners[k] + Vector2(cos(a), sin(a)) * r + Vector2(0, dy))
+		return pts
+
+	func _draw() -> void:
+		var push := 5.0 if _down else 0.0
+		var lip := 4.0 if _down else 10.0
+		var top := Color("#f0d48a") if gold else Color("#21543f")
+		var bottom := Color("#cfa553") if gold else Color("#163d2e")
+		var edge := Color("#8f6b26") if gold else Color("#0c261c")
+		draw_colored_polygon(_face(lip + 12), Color(0, 0, 0, 0.35))
+		draw_colored_polygon(_face(push + lip), edge)
+		var f := _face(push)
+		var cols := PackedColorArray()
+		for v in f:
+			cols.append(top.lerp(bottom, clampf((v.y - push) / size.y, 0, 1)))
+		draw_polygon(f, cols)
+		var hi := PackedVector2Array()
+		for i in range(27, 36):
+			hi.append(f[i])
+		for i in range(0, 9):
+			hi.append(f[i])
+		draw_polyline(hi, Color(1, 1, 1, 0.28 if gold else 0.12), 2.0, true)
+		for c in get_children():
+			if c is Label:
+				c.position.y = (52.0 if c.has_meta("title") else 100.0) + push
+
+	static func _offset(p: PackedVector2Array, d: Vector2) -> PackedVector2Array:
+		var o := PackedVector2Array()
+		for v in p:
+			o.append(v + d)
+		return o
+
+	func _gui_input(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+			if e.pressed:
+				_down = true
+			elif _down:
+				_down = false
+				pressed.emit()
+			queue_redraw()
+			if prop != null:
+				prop.position.y = 78.0 + (5.0 if _down else 0.0)
+		elif e is InputEventScreenDrag or (e is InputEventMouseMotion and _down and not Rect2(Vector2.ZERO, size).has_point(e.position)):
+			if _down and not Rect2(Vector2.ZERO, size).has_point(e.position):
+				_down = false
+				queue_redraw()
+
+## Soft additive light cones under the three lamps and the two wall sconces of menu.jpg.
+class Rays extends Control:
+	var _t := 0.0
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var m := CanvasItemMaterial.new()
+		m.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+		material = m
+	func _process(dt: float) -> void:
+		_t += dt
+		queue_redraw()
+	func _draw() -> void:
+		var s := size
+		# menu.jpg is 1600 x 900 shown "cover": map image coordinates to the screen.
+		var k := maxf(s.x / 1600.0, s.y / 900.0)
+		var off := (s - Vector2(1600, 900) * k) / 2
+		for lamp in [[527.0, 128.0, 1.0], [801.0, 128.0, 1.0], [1075.0, 128.0, 1.0]]:
+			var c: Vector2 = off + Vector2(lamp[0], lamp[1]) * k
+			var flick := 0.9 + 0.1 * sin(_t * 1.3 + lamp[0])
+			var a := 0.13 * flick
+			var top_w := 64.0 * k
+			var bot_w := 300.0 * k
+			var h := 330.0 * k
+			draw_polygon(PackedVector2Array([c + Vector2(-top_w, 0), c + Vector2(top_w, 0), c + Vector2(bot_w, h), c + Vector2(-bot_w, h)]),
+				PackedColorArray([Color(1, 0.86, 0.55, a), Color(1, 0.86, 0.55, a), Color(1, 0.86, 0.55, 0), Color(1, 0.86, 0.55, 0)]))
+
+## Gentle darkening at the top and bottom so the cards read over the photo.
+class Shade extends Control:
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+	func _draw() -> void:
+		var s := size
+		var clear := Color(0, 0.03, 0.02, 0)
+		var dark := Color(0, 0.03, 0.02, 0.35)
+		draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(s.x, 0), Vector2(s.x, s.y * 0.25), Vector2(0, s.y * 0.25)]), PackedColorArray([dark, dark, clear, clear]))
+		draw_polygon(PackedVector2Array([Vector2(0, s.y * 0.75), Vector2(s.x, s.y * 0.75), s, Vector2(0, s.y)]), PackedColorArray([clear, clear, dark, dark]))
+
+class Bars extends Control:
+	var filled := 0
+	func _draw() -> void:
+		var w := (size.x - 4 * 8) / 5.0
+		for i in 5:
+			draw_rect(Rect2(Vector2(i * (w + 8), 0), Vector2(w, size.y)), UI.GOLD if i < filled else Color(1, 1, 1, 0.22))
+
+## The carbon cue drawn across the Today's cue card.
+class CueStroke extends Control:
+	func _draw() -> void:
+		var a := Vector2(10, size.y - 6)
+		var b := Vector2(size.x, 8)
+		var d := (b - a).normalized()
+		var n := d.orthogonal()
+		var L := (b - a).length()
+		var segs := [[0.0, 0.42, 4.5, 3.4, Color("#2a2d33")], [0.42, 0.44, 3.4, 3.3, Color("#d6dde4")], [0.44, 0.97, 3.3, 1.8, Color("#4a4f57")], [0.97, 0.99, 1.8, 1.8, Color("#efe9dc")], [0.99, 1.0, 1.8, 1.8, Color("#3a7bd5")]]
+		for sgm in segs:
+			var p0: Vector2 = a + d * L * sgm[0]
+			var p1: Vector2 = a + d * L * sgm[1]
+			draw_colored_polygon(PackedVector2Array([p0 + n * sgm[2], p1 + n * sgm[3], p1 - n * sgm[3], p0 - n * sgm[2]]), sgm[4])
+		for i in 3:
+			var p: Vector2 = a + d * L * (0.47 + i * 0.03)
+			draw_line(p + n * 3.4, p - n * 3.4, Color("#e05a5a"), 2.0)
+
+## Simple line icons for the right column and the header pills.
+class Icon extends Control:
+	var kind := "eye"
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+	func _draw() -> void:
+		var s := size.x
+		var c := Vector2(s, s) / 2
+		var col := UI.TEXT
+		var w := maxf(2.0, s * 0.07)
+		match kind:
+			"eye":
+				var pts := PackedVector2Array()
+				for i in 33:
+					var t := TAU * i / 32.0
+					pts.append(c + Vector2(cos(t) * s * 0.45, sin(t) * s * 0.26))
+				draw_polyline(pts, col, w, true)
+				draw_circle(c, s * 0.13, col)
+			"bag":
+				draw_rect(Rect2(Vector2(s * 0.18, s * 0.34), Vector2(s * 0.64, s * 0.56)), col, false, w)
+				draw_arc(Vector2(c.x, s * 0.34), s * 0.17, PI, TAU, 16, col, w, true)
+			"cue":
+				var a := Vector2(s * 0.12, s * 0.88)
+				var b := Vector2(s * 0.88, s * 0.12)
+				draw_line(a, a.lerp(b, 0.42), col, w * 1.9)
+				draw_line(a.lerp(b, 0.42), b, col, w * 1.1)
+				draw_circle(b, w * 0.75, UI.GOLD)
+			"gear":
+				draw_arc(c, s * 0.2, 0, TAU, 24, col, w, true)
+				for i in 8:
+					var t := TAU * i / 8.0
+					draw_line(c + Vector2.from_angle(t) * s * 0.28, c + Vector2.from_angle(t) * s * 0.44, col, w * 1.3)
+			"play":
+				draw_arc(c, s * 0.44, 0, TAU, 32, col, w, true)
+				draw_colored_polygon(PackedVector2Array([c + Vector2(-s * 0.1, -s * 0.17), c + Vector2(s * 0.19, 0), c + Vector2(-s * 0.1, s * 0.17)]), col)
+			"doc":
+				draw_rect(Rect2(Vector2(s * 0.22, s * 0.1), Vector2(s * 0.56, s * 0.8)), col, false, w)
+				for i in 3:
+					draw_line(Vector2(s * 0.34, s * (0.34 + i * 0.16)), Vector2(s * 0.66, s * (0.34 + i * 0.16)), col, w * 0.8)
+			"flame":
+				var f := PackedVector2Array()
+				for i in 25:
+					var t := float(i) / 24.0
+					var ang := PI * 2 * t
+					var r := s * 0.32 * (1.0 - 0.55 * pow(maxf(0.0, -sin(ang)), 2.0))
+					f.append(c + Vector2(cos(ang) * r * 0.9, sin(ang) * r + s * 0.08) + Vector2(0, -s * 0.22 * pow(maxf(0.0, -sin(ang)), 6.0)))
+				draw_polyline(f, UI.GOLD, w, true)
+			"avatar":
+				# the player's own profile picture (app setAvatar)
+				draw_texture_rect(preload("res://core/avatars.gd").texture(App.profile_avatar, 96), Rect2(Vector2.ZERO, Vector2(s, s)), false)

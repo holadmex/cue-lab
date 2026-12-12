@@ -1,0 +1,25 @@
+// Cue Lab's Godot Android plugin (v2): Google Play Billing + AdMob, ported from cue-lab-prod's Store.java.
+// Builds an AAR into ../addons/cuelab_store/bin; the editor export plugin adds it and its Maven dependencies.
+plugins { id 'com.android.library' version '9.5.2' }
+
+android {
+    namespace 'com.cuelab.store'
+    compileSdk 36
+    defaultConfig { minSdk 24 }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+
+dependencies {
+    // Godot's own library is provided by the game's APK at run time.
+    compileOnly files('../android/build/libs/release/godot-lib.template_release.aar')
+    // Same versions as the Play Store app (cue-lab-prod/android/build.gradle). The app gets them via the export plugin.
+    compileOnly 'com.android.billingclient:billing:8.3.0'
+    compileOnly 'com.google.android.gms:play-services-ads:25.5.0'
+    compileOnly 'com.google.android.ump:user-messaging-platform:4.0.0'
+}
+
+tasks.register('copyAar', Copy) {
+    dependsOn 'assembleRelease'
+    from layout.buildDirectory.file('outputs/aar/cuelab-store-release.aar')
+    into '../addons/cuelab_store/bin'
+}

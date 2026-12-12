@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/rail_sweep.gd" id="1"]
+
+[node name="RailSweep" type="Node"]
+script = ExtResource("1")

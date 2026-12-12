@@ -1,0 +1,387 @@
+package com.cuelab.store;
+
+import android.app.Activity;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.Log;
+
+import androidx.annotation.NonNull;
+
+import com.android.billingclient.api.AcknowledgePurchaseParams;
+import com.android.billingclient.api.BillingClient;
+import com.android.billingclient.api.BillingClientStateListener;
+import com.android.billingclient.api.BillingFlowParams;
+import com.android.billingclient.api.BillingResult;
+import com.android.billingclient.api.PendingPurchasesParams;
+import com.android.billingclient.api.ProductDetails;
+import com.android.billingclient.api.Purchase;
+import com.android.billingclient.api.PurchasesUpdatedListener;
+import com.android.billingclient.api.QueryProductDetailsParams;
+import com.android.billingclient.api.QueryPurchasesParams;
+import com.google.android.gms.ads.AdError;
+import com.google.android.gms.ads.AdRequest;
+import com.google.android.gms.ads.FullScreenContentCallback;
+import com.google.android.gms.ads.LoadAdError;
+import com.google.android.gms.ads.MobileAds;
+import com.google.android.gms.ads.interstitial.InterstitialAd;
+import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback;
+import com.google.android.gms.ads.rewarded.RewardedAd;
+import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback;
+import com.google.android.ump.ConsentInformation;
+import com.google.android.ump.ConsentRequestParameters;
+import com.google.android.ump.UserMessagingPlatform;
+
+import org.godotengine.godot.Godot;
+import org.godotengine.godot.plugin.GodotPlugin;
+import org.godotengine.godot.plugin.SignalInfo;
+import org.godotengine.godot.plugin.UsedByGodot;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/**
+ * Google Play Billing (one-time products) and AdMob (interstitial + rewarded, behind Google's consent form) for the
+ * Godot game. A port of cue-lab-prod's Store.java: the same products, acknowledgement, restore and ad rules. Results go
+ * back to GDScript (core/shop.gd) as one signal, store_event(kind, json), with kind one of products, owned, purchase,
+ * restore, ad_finished, refresh — the WebView app's window.cueLab* callbacks. Only the listed product IDs can ever be
+ * queried or bought.
+ */
+public class CueLabStore extends GodotPlugin implements PurchasesUpdatedListener {
+    static final Set<String> PRODUCTS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
+            "remove_ads", "bank_guide", "tcp", "training_pack", "cue_carbon", "cue_diamond", "cue_lab_pro", "cue_lab_pro_launch")));
+    private static final String TAG = "CueLabStore";
+    private static final SignalInfo EVENT = new SignalInfo("store_event", String.class, String.class);
+
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private BillingClient billing;
+    private final Map<String, ProductDetails> details = new HashMap<>();
+    private volatile boolean billingReady;
+    private volatile boolean destroyed;
+    private final AtomicBoolean started = new AtomicBoolean(false);
+
+    private String interstitialId = "", rewardedId = "";
+    private ConsentInformation consent;
+    private final AtomicBoolean adsStarted = new AtomicBoolean(false);
+    private volatile InterstitialAd interstitial;
+    private volatile RewardedAd rewarded;
+    private final AtomicBoolean adShowing = new AtomicBoolean(false);
+    private final Set<String> acknowledging = Collections.synchronizedSet(new HashSet<>());
+    private int interstitialRetry, rewardedRetry;
+
+    public CueLabStore(Godot godot) { super(godot); }
+
+    @NonNull @Override public String getPluginName() { return "CueLabStore"; }
+
+    @NonNull @Override public Set<SignalInfo> getPluginSignals() { return Collections.singleton(EVENT); }
+
+    /** Called once by the game: the ad unit IDs (Google's test IDs in test builds), then billing and consent start. */
+    @UsedByGodot
+    public void start(String interstitialUnit, String rewardedUnit) {
+        if (!started.compareAndSet(false, true)) return;
+        interstitialId = interstitialUnit == null ? "" : interstitialUnit;
+        rewardedId = rewardedUnit == null ? "" : rewardedUnit;
+        main.post(() -> {
+            Activity activity = getActivity();
+            if (activity == null || destroyed) return;
+            billing = BillingClient.newBuilder(activity)
+                    .setListener(this)
+                    .enablePendingPurchases(PendingPurchasesParams.newBuilder().enableOneTimeProducts().build())
+                    .build();
+            connectBilling();
+            startConsentAndAds(activity);
+        });
+    }
+
+    /** When the app was first installed (ms), so the launch week can't restart by clearing data. */
+    @UsedByGodot
+    public long firstInstallTime() {
+        try {
+            Activity a = getActivity();
+            return a == null ? 0 : a.getPackageManager().getPackageInfo(a.getPackageName(), 0).firstInstallTime;
+        } catch (Exception e) { return 0; }
+    }
+
+    // ---------------- Billing ----------------
+
+    private void connectBilling() {
+        if (destroyed || billing == null) return;
+        billing.startConnection(new BillingClientStateListener() {
+            @Override public void onBillingSetupFinished(@NonNull BillingResult result) {
+                billingReady = result.getResponseCode() == BillingClient.BillingResponseCode.OK;
+                Log.i(TAG, "Billing setup: " + result.getResponseCode());
+                if (billingReady) { queryProducts(); restore(""); }
+            }
+            @Override public void onBillingServiceDisconnected() {
+                billingReady = false;
+                main.postDelayed(() -> connectBilling(), 5000);
+            }
+        });
+    }
+
+    @UsedByGodot
+    public boolean billingReady() { return billingReady; }
+
+    private static ProductDetails.OneTimePurchaseOfferDetails firstOffer(ProductDetails d) {
+        if (d == null) return null;
+        List<ProductDetails.OneTimePurchaseOfferDetails> list = d.getOneTimePurchaseOfferDetailsList();
+        if (list != null && !list.isEmpty()) return list.get(0);
+        return d.getOneTimePurchaseOfferDetails();
+    }
+
+    private void queryProducts() {
+        if (!billingReady) return;
+        List<QueryProductDetailsParams.Product> list = new ArrayList<>();
+        for (String id : PRODUCTS) list.add(QueryProductDetailsParams.Product.newBuilder().setProductId(id).setProductType(BillingClient.ProductType.INAPP).build());
+        billing.queryProductDetailsAsync(QueryProductDetailsParams.newBuilder().setProductList(list).build(), (result, found) -> {
+            if (result.getResponseCode() != BillingClient.BillingResponseCode.OK || found == null) { Log.w(TAG, "Product query: " + result.getResponseCode()); return; }
+            JSONObject prices = new JSONObject();
+            try {
+                synchronized (details) {
+                    for (ProductDetails d : found.getProductDetailsList()) {
+                        if (!PRODUCTS.contains(d.getProductId())) continue;
+                        details.put(d.getProductId(), d);
+                        ProductDetails.OneTimePurchaseOfferDetails offer = firstOffer(d);
+                        if (offer != null) prices.put(d.getProductId(), new JSONObject().put("price", offer.getFormattedPrice()));
+                    }
+                }
+            } catch (Exception error) { Log.w(TAG, "Prices", error); }
+            Log.i(TAG, "Products found: " + prices.length());
+            send("products", prices.toString());
+        });
+    }
+
+    /** Opens Google Play's purchase sheet for one product. */
+    @UsedByGodot
+    public void buy(String id) {
+        if (!PRODUCTS.contains(id)) return;
+        main.post(() -> {
+            ProductDetails d;
+            synchronized (details) { d = details.get(id); }
+            Activity activity = getActivity();
+            if (!billingReady || d == null || activity == null) {
+                purchaseResult(id, "error", billingReady ? "This item is not available yet" : "Google Play is not available");
+                if (billingReady) queryProducts();
+                return;
+            }
+            List<BillingFlowParams.ProductDetailsParams> items = new ArrayList<>();
+            BillingFlowParams.ProductDetailsParams.Builder item = BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(d);
+            ProductDetails.OneTimePurchaseOfferDetails offer = firstOffer(d);
+            if (offer != null && offer.getOfferToken() != null && !offer.getOfferToken().isEmpty()) item.setOfferToken(offer.getOfferToken());
+            items.add(item.build());
+            BillingResult r = billing.launchBillingFlow(activity, BillingFlowParams.newBuilder().setProductDetailsParamsList(items).build());
+            if (r.getResponseCode() == BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED) { purchaseResult(id, "owned", ""); restore(""); }
+            else if (r.getResponseCode() != BillingClient.BillingResponseCode.OK) purchaseResult(id, "error", "Google Play error " + r.getResponseCode());
+        });
+    }
+
+    @Override public void onPurchasesUpdated(@NonNull BillingResult result, List<Purchase> purchases) {
+        int code = result.getResponseCode();
+        if (code == BillingClient.BillingResponseCode.OK && purchases != null) {
+            for (Purchase p : purchases) handle(p);
+        } else if (code == BillingClient.BillingResponseCode.USER_CANCELED) {
+            purchaseResult("", "cancel", "");
+        } else if (code == BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED) {
+            purchaseResult("", "owned", "");
+            restore("");
+        } else {
+            purchaseResult("", "error", "Google Play error " + code);
+            // An error can arrive after Google Play took the payment: check owned purchases now so it unlocks at once.
+            restore("");
+        }
+    }
+
+    /** A purchase unlocks only once PURCHASED, and is acknowledged so Google does not refund it. */
+    private void handle(Purchase p) {
+        for (String id : p.getProducts()) {
+            if (!PRODUCTS.contains(id)) continue;
+            if (p.getPurchaseState() == Purchase.PurchaseState.PURCHASED) {
+                if (!p.isAcknowledged()) acknowledge(p, 0);
+                purchaseResult(id, "ok", "");
+            } else if (p.getPurchaseState() == Purchase.PurchaseState.PENDING) {
+                purchaseResult(id, "pending", "");
+            }
+        }
+    }
+
+    private void acknowledge(Purchase p, int attempt) {
+        if (destroyed) return;
+        final String token = p.getPurchaseToken();
+        if (attempt == 0 && !acknowledging.add(token)) return;
+        billing.acknowledgePurchase(AcknowledgePurchaseParams.newBuilder().setPurchaseToken(token).build(), r -> {
+            int code = r.getResponseCode();
+            Log.i(TAG, "Acknowledge (try " + (attempt + 1) + "): " + code);
+            if (code == BillingClient.BillingResponseCode.OK) acknowledging.remove(token);
+            else if (!destroyed && attempt < 5) main.postDelayed(() -> acknowledge(p, attempt + 1), 2000L << attempt);
+            else acknowledging.remove(token);
+        });
+    }
+
+    /** requestId "" = the startup sync (kind owned); otherwise an explicit Restore purchases (kind restore). */
+    @UsedByGodot
+    public void restore(String requestId) {
+        final boolean explicit = requestId != null && !requestId.isEmpty();
+        if (!billingReady) { if (explicit) restoreResult(requestId, "error", null); return; }
+        billing.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.INAPP).build(), (result, purchases) -> {
+            if (result.getResponseCode() != BillingClient.BillingResponseCode.OK || purchases == null) {
+                Log.w(TAG, "Restore: " + result.getResponseCode());
+                if (explicit) restoreResult(requestId, "error", null);
+                return;
+            }
+            JSONArray owned = new JSONArray();
+            Set<String> seen = new HashSet<>();
+            for (Purchase p : purchases) {
+                if (p.getPurchaseState() != Purchase.PurchaseState.PURCHASED) continue;
+                if (!p.isAcknowledged()) acknowledge(p, 0);
+                for (String id : p.getProducts()) if (PRODUCTS.contains(id) && seen.add(id)) owned.put(id);
+            }
+            if (explicit) restoreResult(requestId, "ok", owned);
+            else send("owned", owned.toString());
+        });
+    }
+
+    private void restoreResult(String requestId, String state, JSONArray owned) {
+        try {
+            JSONObject v = new JSONObject().put("requestId", requestId).put("state", state);
+            if (owned != null) v.put("owned", owned);
+            send("restore", v.toString());
+        } catch (Exception error) { Log.w(TAG, "Restore response", error); }
+    }
+
+    private void purchaseResult(String id, String state, String message) {
+        try { send("purchase", new JSONObject().put("id", id).put("state", state).put("message", message).toString()); }
+        catch (Exception ignored) { }
+    }
+
+    // ---------------- Ads ----------------
+
+    /** Google's consent form (EEA/UK) first; ads are only requested once consent allows it. */
+    private void startConsentAndAds(Activity activity) {
+        consent = UserMessagingPlatform.getConsentInformation(activity);
+        consent.requestConsentInfoUpdate(activity, new ConsentRequestParameters.Builder().build(),
+                () -> UserMessagingPlatform.loadAndShowConsentFormIfRequired(activity, formError -> {
+                    if (formError != null) Log.w(TAG, "Consent form: " + formError.getMessage());
+                    if (consent.canRequestAds()) startAds();
+                    send("refresh", "{}");
+                }),
+                error -> Log.w(TAG, "Consent update: " + error.getMessage()));
+        if (consent.canRequestAds()) startAds();
+    }
+
+    private void startAds() {
+        Activity activity = getActivity();
+        if (destroyed || activity == null || !adsStarted.compareAndSet(false, true)) return;
+        new Thread(() -> MobileAds.initialize(activity, status -> main.post(() -> { loadInterstitial(); loadRewarded(); }))).start();
+    }
+
+    @UsedByGodot
+    public boolean privacyOptionsRequired() {
+        return consent != null && consent.getPrivacyOptionsRequirementStatus() == ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED;
+    }
+
+    @UsedByGodot
+    public void showPrivacyOptions() {
+        main.post(() -> {
+            Activity activity = getActivity();
+            if (activity == null || consent == null) return;
+            UserMessagingPlatform.showPrivacyOptionsForm(activity, error -> {
+                if (error != null) Log.w(TAG, "Privacy options: " + error.getMessage());
+                if (consent.canRequestAds()) startAds();
+            });
+        });
+    }
+
+    private void loadInterstitial() {
+        Activity activity = getActivity();
+        if (destroyed || activity == null || interstitialId.isEmpty()) return;
+        InterstitialAd.load(activity, interstitialId, new AdRequest.Builder().build(), new InterstitialAdLoadCallback() {
+            @Override public void onAdLoaded(@NonNull InterstitialAd ad) { interstitial = ad; interstitialRetry = 0; Log.i(TAG, "Interstitial ready"); }
+            @Override public void onAdFailedToLoad(@NonNull LoadAdError error) {
+                interstitial = null; Log.w(TAG, "Interstitial load: " + error.getCode());
+                main.postDelayed(() -> loadInterstitial(), Math.min(300000, 15000L << Math.min(5, interstitialRetry++)));
+            }
+        });
+    }
+
+    private void loadRewarded() {
+        Activity activity = getActivity();
+        if (destroyed || activity == null || rewardedId.isEmpty()) return;
+        RewardedAd.load(activity, rewardedId, new AdRequest.Builder().build(), new RewardedAdLoadCallback() {
+            @Override public void onAdLoaded(@NonNull RewardedAd ad) { rewarded = ad; rewardedRetry = 0; Log.i(TAG, "Rewarded ready"); }
+            @Override public void onAdFailedToLoad(@NonNull LoadAdError error) {
+                rewarded = null; Log.w(TAG, "Rewarded load: " + error.getCode());
+                main.postDelayed(() -> loadRewarded(), Math.min(300000, 15000L << Math.min(5, rewardedRetry++)));
+            }
+        });
+    }
+
+    @UsedByGodot
+    public boolean adReady(String kind) {
+        return "rewarded".equals(kind) ? rewarded != null : "interstitial".equals(kind) && interstitial != null;
+    }
+
+    /** Shows a loaded ad. False straight away when none is ready; otherwise the game hears back through ad_finished. */
+    @UsedByGodot
+    public boolean showAd(String kind) {
+        final boolean isRewarded = "rewarded".equals(kind);
+        if (!isRewarded && !"interstitial".equals(kind)) return false;
+        if (isRewarded ? rewarded == null : interstitial == null) return false;
+        if (!adShowing.compareAndSet(false, true)) return false;
+        main.post(() -> {
+            Activity activity = getActivity();
+            final boolean[] earned = {false};
+            FullScreenContentCallback done = new FullScreenContentCallback() {
+                @Override public void onAdDismissedFullScreenContent() { finishAd(isRewarded, earned[0]); }
+                @Override public void onAdFailedToShowFullScreenContent(@NonNull AdError error) { Log.w(TAG, "Show: " + error.getCode()); finishAd(isRewarded, false); }
+            };
+            try {
+                if (activity == null) { finishAd(isRewarded, false); return; }
+                if (isRewarded) {
+                    RewardedAd ad = rewarded; rewarded = null;
+                    if (ad == null) { finishAd(true, false); return; }
+                    ad.setFullScreenContentCallback(done);
+                    ad.show(activity, reward -> earned[0] = true);
+                } else {
+                    InterstitialAd ad = interstitial; interstitial = null;
+                    if (ad == null) { finishAd(false, false); return; }
+                    ad.setFullScreenContentCallback(done);
+                    ad.show(activity);
+                }
+            } catch (Exception error) {
+                Log.w(TAG, "Ad show exception", error);
+                finishAd(isRewarded, false);
+            }
+        });
+        return true;
+    }
+
+    private void finishAd(boolean wasRewarded, boolean earned) {
+        adShowing.set(false);
+        Log.i(TAG, (wasRewarded ? "Rewarded" : "Interstitial") + " ad finished, reward earned: " + earned);
+        send("ad_finished", earned ? "true" : "false");
+        if (wasRewarded) loadRewarded(); else loadInterstitial();
+    }
+
+    // ---------------- Shared ----------------
+
+    /** To GDScript on Godot's own thread, with JSON built here (never from game text). */
+    private void send(String kind, String json) {
+        if (destroyed) return;
+        runOnRenderThread(() -> { if (!destroyed) emitSignal(EVENT.getName(), kind, json); });
+    }
+
+    @Override public void onMainDestroy() {
+        destroyed = true;
+        main.removeCallbacksAndMessages(null);
+        if (billing != null && billing.isReady()) billing.endConnection();
+        super.onMainDestroy();
+    }
+}
