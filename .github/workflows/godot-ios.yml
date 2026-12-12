@@ -27,7 +27,7 @@ jobs:
           sudo xcode-select -s "$APP/Contents/Developer"
       - name: Install SCons
         run: brew install scons
-      - name: Build, export and run on the iPhone simulator
+      - name: Build and export for iPhone
         id: build
         env:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
