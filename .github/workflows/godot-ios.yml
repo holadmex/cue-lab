@@ -1,7 +1,7 @@
 name: Cue Lab Godot iPhone build
 on:
   push:
-    branches: [codex/ios-preview]
+    branches: [ios-preview]
     paths:
       - 'cue-lab-godot/**'
       - '.github/workflows/godot-ios.yml'
@@ -61,8 +61,8 @@ jobs:
             'runUrl':os.environ['GITHUB_SERVER_URL']+'/'+os.environ['GITHUB_REPOSITORY']+'/actions/runs/'+os.environ['GITHUB_RUN_ID']
           },indent=2))
           PY
-          git config user.name 'Cue Lab build'
-          git config user.email 'build@users.noreply.github.com'
+          git config user.name 'holadmex'
+          git config user.email 'ojewumidimeji@gmail.com'
           RESULT_DIR="$RUNNER_TEMP/godot-ios-results"
           # a fresh single commit each run (force-pushed), so old builds never pile up in history
           git worktree add --detach "$RESULT_DIR" HEAD
@@ -76,4 +76,4 @@ jobs:
           done
           git -C "$RESULT_DIR" add -A
           git -C "$RESULT_DIR" commit -m 'Latest Godot iPhone build'
-          git -C "$RESULT_DIR" push -f origin HEAD:refs/heads/codex/godot-ios-results
+          git -C "$RESULT_DIR" push -f origin HEAD:refs/heads/ios-build-results

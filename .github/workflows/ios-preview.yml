@@ -1,7 +1,7 @@
 name: Cue Lab iPhone preview
 on:
   push:
-    branches: [codex/ios-preview]
+    branches: [ios-preview]
   workflow_dispatch:
 permissions:
   contents: write
@@ -46,10 +46,10 @@ jobs:
             'runUrl':os.environ['GITHUB_SERVER_URL']+'/'+os.environ['GITHUB_REPOSITORY']+'/actions/runs/'+os.environ['GITHUB_RUN_ID']
           },indent=2))
           PY
-          git config user.name 'Cue Lab build'
-          git config user.email 'build@users.noreply.github.com'
+          git config user.name 'holadmex'
+          git config user.email 'ojewumidimeji@gmail.com'
           RESULT_DIR="$RUNNER_TEMP/cuelab-ios-results"
-          if git fetch origin codex/ios-preview-results; then
+          if git fetch origin ios-preview-results; then
             git worktree add -B ios-results "$RESULT_DIR" FETCH_HEAD
           else
             git worktree add --detach "$RESULT_DIR" HEAD
@@ -59,4 +59,4 @@ jobs:
           cp -R cue-lab-ios/artifacts/. "$RESULT_DIR/"
           git -C "$RESULT_DIR" add -A
           git -C "$RESULT_DIR" commit -m 'Latest iPhone simulator preview'
-          git -C "$RESULT_DIR" push origin HEAD:refs/heads/codex/ios-preview-results
+          git -C "$RESULT_DIR" push origin HEAD:refs/heads/ios-preview-results
