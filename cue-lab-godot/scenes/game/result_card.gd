@@ -30,7 +30,7 @@ func set_line(t: String) -> void:
 	line_label.text = t
 	line_label.visible = t != ""
 
-## info: {won, title, detail, avatar, reward?, line?}
+## info: {won, title, detail, avatar, reward?, line?, ribbon?, again_text?, no_home?, loss_ribbon?}
 static func open(parent: Node, info: Dictionary) -> Control:
 	var r: Control = load("res://scenes/game/result_card.gd").new()
 	r.won = info.get("won", false)
@@ -90,10 +90,10 @@ func _build(info: Dictionary) -> void:
 	box.add_theme_constant_override("separation", int(6 * S))
 	card.add_child(box)
 
-	if won:   # ribbon (hidden on a loss, like the app's .lost .result-ribbon)
+	if won or str(info.get("loss_ribbon", "")) != "":   # ribbon (hidden on a loss, like the app's .lost .result-ribbon; a tournament exit shows ELIMINATED)
 		var rib := PanelContainer.new()
 		var rs := StyleBoxFlat.new()
-		rs.bg_color = BRASS_L
+		rs.bg_color = BRASS_L if won else Color("#6b2a2a")
 		rs.set_corner_radius_all(60)
 		rs.content_margin_left = 18 * S
 		rs.content_margin_right = 18 * S
@@ -103,7 +103,8 @@ func _build(info: Dictionary) -> void:
 		rs.shadow_size = 12
 		rib.add_theme_stylebox_override("panel", rs)
 		rib.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		var rl := UI.label("C O N G R A T U L A T I O N S", int(12 * S), Color("#1e1404"))
+		var rt := str(info.get("ribbon", "CONGRATULATIONS")) if won else str(info.loss_ribbon)
+		var rl := UI.label(" ".join(rt.split("")), int(12 * S), Color("#1e1404") if won else CREAM)
 		rib.add_child(rl)
 		box.add_child(rib)
 
@@ -146,7 +147,7 @@ func _build(info: Dictionary) -> void:
 	line_label.visible = line_label.text != ""
 	box.add_child(line_label)
 
-	var play := UI.button("Play again", "gold", int(15 * S), int(120 * S))
+	var play := UI.button(str(info.get("again_text", "Play again")), "gold", int(15 * S), int(120 * S))
 	var homeb := UI.button("Home", "dark", int(15 * S), int(120 * S))
 	var hs := StyleBoxFlat.new()
 	hs.bg_color = Color(CREAM, 0.1)
@@ -161,7 +162,7 @@ func _build(info: Dictionary) -> void:
 		homeb.add_theme_color_override(k, CREAM)
 	play.pressed.connect(func(): again.emit())
 	homeb.pressed.connect(func(): home.emit())
-	var row := UI.row([play, homeb], int(10 * S))
+	var row := UI.row([play] if info.get("no_home", false) else [play, homeb], int(10 * S))
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.add_child(row)
 

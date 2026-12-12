@@ -18,6 +18,7 @@ func game(launch: Dictionary) -> Node3D:
 	for c in get_children():
 		c.queue_free()
 	await get_tree().process_frame
+	preload("res://scenes/game/game.gd").no_intro = true
 	App.launch = launch
 	var g: Node3D = load("res://scenes/game/game.tscn").instantiate()
 	add_child(g)

@@ -22,6 +22,7 @@
 **/dist/tutorials/*.mp4
 # Face-off and ceremony videos (large; kept out of the repo like all mp4s)
 **/dist/faceoff/videos/
+cue-lab-godot/assets/faceoff/videos/
 
 # QA screenshots and screen recordings
 **/qa/**/*.png

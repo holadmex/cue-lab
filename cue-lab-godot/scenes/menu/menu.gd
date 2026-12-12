@@ -66,6 +66,11 @@ func _ready() -> void:
 	v.position = Vector2(28, 822)
 	add_child(v)
 	Sfx.silenced = false
+	# back from a tournament round's result card: straight to the bracket (app openTournament after finishMatch)
+	if App.open_on_menu != "":
+		var what := App.open_on_menu
+		App.open_on_menu = ""
+		_open.call_deferred(what)
 	# app: a first-time player goes straight to creating a username (it never came up in the Godot build, user 2026-12-12)
 	if not Net.valid_name():
 		get_tree().create_timer(0.4).timeout.connect(func():
@@ -292,6 +297,8 @@ func _open(what: String) -> void:
 			_watch()
 		"rules":
 			_rules()
+		"tournament":
+			_tournament()
 		_:
 			var names := {"friends": "Friends Hangout", "tournament": "Tournament", "watch": "Watch", "store": "Store", "guide": "Guide", "rules": "Rules"}
 			_popup = UI.popup(self, names.get(what, what), 900, _close)
@@ -705,6 +712,183 @@ func _watch() -> void:
 	var go := UI.button("Watch", "go", 34, 300)
 	go.pressed.connect(func(): App.start(gg.get_pressed_button().get_meta("v"), "cpu", "pro", true))
 	_popup.box.add_child(UI.row([cancel, go], 26))
+
+# ---------------------------------------------------------------- Tournament (app openTournament / renderBracket)
+## No tournament: choose the game and level, Create. A tournament: the bracket of 8 (you and 7 computer
+## players), Start / Proceed to <round>; once it is over, New tournament (same game and level).
+## Back only before the first round is played. A short ad may come before the final (not with Remove ads).
+func _tournament(pick_game := "", pick_level := "") -> void:
+	var t = App.progress.get("tournament")
+	var ended: bool = t is Dictionary and str(t.status) in ["won", "lost"]
+	var reset := func():
+		App.progress.tournament = null
+		App.save_progress()
+	if not (t is Dictionary):
+		_popup = UI.popup(self, "Tournament", 1180, _close)
+		_popup.box.add_child(UI.label("You and 7 computer players · Quarter-final, Semi-final, Final", 26, UI.MUTED, false))
+		var gg := ButtonGroup.new()
+		var games := ["eight", "nine", "uk", "snooker"]
+		var gchips := []
+		for g in games:
+			var c := UI.chip(App.GAME_NAMES[g], gg, 30)
+			c.set_meta("v", g)
+			gchips.append(c)
+		gchips[maxi(0, games.find(pick_game if pick_game != "" else App.launch.get("game", "eight")))].button_pressed = true
+		_popup.box.add_child(UI.label("Game", 26, UI.TEXT, true, HORIZONTAL_ALIGNMENT_LEFT))
+		_popup.box.add_child(UI.row(gchips, 14))
+		var lg := ButtonGroup.new()
+		var lchips := []
+		for l in Progress.LEVELS:
+			var c := UI.chip(App.LEVEL_NAMES[l], lg, 30)
+			c.set_meta("v", l)
+			lchips.append(c)
+		lchips[maxi(0, Progress.LEVELS.find(pick_level if pick_level != "" else "easy"))].button_pressed = true
+		_popup.box.add_child(UI.label("Level", 26, UI.TEXT, true, HORIZONTAL_ALIGNMENT_LEFT))
+		_popup.box.add_child(UI.row(lchips, 14))
+		var note := UI.label("Win the cup on Medium or Professional to unlock the Carbon cue for 24 hours.", 23, UI.MUTED, false)
+		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_popup.box.add_child(note)
+		_popup.box.add_child(UI.divider())
+		var cancel := UI.button("Cancel", "dark", 34, 300)
+		cancel.pressed.connect(_close)
+		var create := UI.button("Create", "go", 34, 300)
+		create.pressed.connect(func():
+			App.progress.tournament = Progress.new_tournament(gg.get_pressed_button().get_meta("v"), lg.get_pressed_button().get_meta("v"),
+				App.profile_name if App.profile_name != "" else "You", App.character if App.character != "" else null)
+			App.save_progress()
+			_close()
+			_tournament())
+		_popup.box.add_child(UI.row([cancel, create], 26))
+		return
+	Progress.complete_bracket(t)
+	_popup = UI.popup(self, "Tournament", 1620, func():
+		if ended:
+			reset.call()
+		_close())
+	var tag := "%s · Level: %s" % [App.GAME_NAMES.get(t.game, t.game), App.LEVEL_NAMES.get(t.level, t.level)]
+	if ended:
+		tag = ("Tournament champion" if t.status == "won" else "You are out of the tournament") + " · " + tag
+	_popup.box.add_child(UI.label(tag, 28, UI.GOLD if t.get("status") == "won" else UI.MUTED, false))
+	var br := Bracket.new()
+	br.t = t
+	br.custom_minimum_size = Vector2(1500, 450)
+	_popup.box.add_child(br)
+	if not ended and int(t.round) == 2 and not Shop.wallet.get("adsRemoved", false) and Shop.enabled:
+		_popup.box.add_child(UI.label("A short ad may appear before the final.", 22, UI.MUTED, false))
+	var row := []
+	if int(t.round) == 0 and t.status == "ready" and t.history.is_empty():
+		var back := UI.button("Back", "dark", 34, 300)
+		back.pressed.connect(func():
+			var g: String = t.game
+			var l: String = t.level
+			reset.call()
+			_close()
+			_tournament(g, l))
+		row.append(back)
+	if ended:
+		var fresh := UI.button("New tournament", "go", 34, 340)
+		fresh.pressed.connect(func():
+			App.progress.tournament = Progress.new_tournament(t.game, t.level, App.profile_name if App.profile_name != "" else "You", App.character if App.character != "" else null)
+			App.save_progress()
+			_close()
+			_tournament())
+		row.append(fresh)
+	else:
+		var go := UI.button(("Proceed to " + Progress.ROUNDS[int(t.round)]) if int(t.round) > 0 else "Start", "go", 34, 380)
+		go.pressed.connect(func():
+			go.disabled = true
+			var due := Progress.final_ad_due(t, Shop.wallet.get("adsRemoved", false))
+			if int(t.round) == 2:
+				t.finalAdHandled = true
+				App.save_progress()
+			if due and Shop.enabled and Shop.run_ad("interstitial", App.start_round):
+				return
+			App.start_round())
+		row.append(go)
+	_popup.box.add_child(UI.row(row, 26))
+
+## The bracket drawn like the app's cup tree: quarter-finals at both edges, the cup in the middle.
+class Bracket extends Control:
+	var t: Dictionary
+	var _cup: Texture2D = preload("res://core/faceoff.gd").trophy()   # kept here: a texture loaded inside _draw is freed before it is drawn
+	const POS := [[[7, [22, 44, 66, 88]], [93, [22, 44, 66, 88]]], [[22, [33, 77]], [78, [33, 77]]], [[36, [55]], [64, [55]]]]
+	func _winners(stage: int) -> Array:
+		return t.history[stage].winners if t.history.size() > stage else []
+	func _pt(x: float, y: float) -> Vector2:
+		return Vector2(x / 100.0 * size.x, y / 100.0 * size.y)
+	func _avatar(name: String) -> Texture2D:
+		var AVS := preload("res://core/avatars.gd")
+		if name == str(t.get("entrants", t.players)[0]):
+			return AVS.texture(App.profile_avatar, 96)
+		var meta = Progress.opponent_meta(name)
+		return AVS.texture(meta.avatar if meta != null else "p2", 96)
+	func _draw() -> void:
+		var stages: Array = Progress.bracket_stages(t)
+		var font := UI.bold()
+		var gold := Color("#d9c498")
+		var dim := Color(1, 1, 1, 0.25)
+		var r := 26.0
+		var nodes := []
+		for stage in 3:
+			for side in 2:
+				var pos: Array = POS[stage][side]
+				var x: float = pos[0]
+				var ys: Array = pos[1]
+				draw_string(font, _pt(x, 4) + Vector2(-110, 10), Progress.ROUNDS[stage], HORIZONTAL_ALIGNMENT_CENTER, 220, 22, UI.MUTED)
+				for i in ys.size():
+					var index: int = side * ys.size() + i
+					var name: String = str(stages[stage][index]) if stages[stage].size() > index else ""
+					var wl: Array = _winners(stage)
+					var winner: String = str(wl[index / 2]) if wl.size() > index / 2 else ""
+					var won := name != "" and name == winner
+					var lost := name != "" and winner != "" and not won
+					var y: float = ys[i]
+					var sx: float = x + (-5 if side else 5)
+					var tx: float
+					var ty: float
+					if stage < 2:
+						var tgt: Array = POS[stage + 1][side]
+						tx = tgt[0] + (5 if side else -5)
+						ty = tgt[1][i / 2]
+					else:
+						tx = 55 if side else 45
+						ty = 55
+					var mx := (sx + tx) / 2
+					var col := gold if won else dim
+					draw_polyline(PackedVector2Array([_pt(sx, y), _pt(mx, y), _pt(mx, ty), _pt(tx, ty)]), col, 4.0 if won else 2.5, true)
+					nodes.append([name, _pt(x, y), won, lost])
+		var champ: String = str(_winners(2)[0]) if _winners(2).size() > 0 else ""
+		for n in nodes:
+			_node(n[0], n[1], n[2], n[3], r, font)
+		# the cup in the middle
+		var c := _pt(50, 55)
+		var tro := _cup
+		if tro != null:
+			var h := 120.0
+			var w: float = h * tro.get_width() / tro.get_height()
+			draw_texture_rect(tro, Rect2(c + Vector2(-w / 2, -h - 30), Vector2(w, h)), false, Color.WHITE if champ != "" else Color(1, 1, 1, 0.55))
+		draw_string(font, c + Vector2(-150, -10), "CHAMPION" if champ != "" else "THE CUP", HORIZONTAL_ALIGNMENT_CENTER, 300, 26, gold)
+		if champ != "":
+			_node(champ, c + Vector2(0, 50), true, false, r, font)
+		else:
+			draw_circle(c + Vector2(0, 50), r, Color(0, 0, 0, 0.3))
+			draw_string(font, c + Vector2(-r, 60), "?", HORIZONTAL_ALIGNMENT_CENTER, r * 2, 30, UI.MUTED)
+			draw_string(font, c + Vector2(-150, 50 + r + 28), "Winner", HORIZONTAL_ALIGNMENT_CENTER, 300, 22, UI.MUTED)
+	func _node(name: String, p: Vector2, won: bool, lost: bool, r: float, font: Font) -> void:
+		var ring := Color("#d9c498") if won else (Color(1, 1, 1, 0.2) if lost else Color(1, 1, 1, 0.5))
+		draw_circle(p, r + 5, ring)
+		if name == "":
+			draw_circle(p, r, Color("#123528"))
+			draw_string(font, p + Vector2(-r, 10), "?", HORIZONTAL_ALIGNMENT_CENTER, r * 2, 28, UI.MUTED)
+			draw_string(font, p + Vector2(-110, r + 24), "TBD", HORIZONTAL_ALIGNMENT_CENTER, 220, 18, UI.MUTED)
+			return
+		var tex := _avatar(name)
+		draw_texture_rect(tex, Rect2(p - Vector2(r, r), Vector2(r, r) * 2), false, Color(1, 1, 1, 0.45) if lost else Color.WHITE)
+		var me := name == str(t.get("entrants", t.players)[0])
+		draw_string(font, p + Vector2(-110, r + 24), name, HORIZONTAL_ALIGNMENT_CENTER, 220, 19, Color("#d9c498") if me else (Color(1, 1, 1, 0.45) if lost else UI.TEXT))
+		if won:
+			draw_circle(p + Vector2(r * .75, -r * .75), 13, Color("#2e8b57"))
+			draw_string(font, p + Vector2(r * .75 - 13, -r * .75 + 8), "✓", HORIZONTAL_ALIGNMENT_CENTER, 26, 18, Color.WHITE)
 
 ## Rules (app #mmPageRules): each game in plain words with an example, as in the app.
 const RULES := [

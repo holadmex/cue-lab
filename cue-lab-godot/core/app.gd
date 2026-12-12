@@ -12,6 +12,8 @@ var sound_on := true
 var profile_name := "You"   # app profile.name (username, up to 16 letters)
 var profile_avatar := "p0"  # app profile.avatar (p0..p11, avatars.gd)
 var vibrate_on := true     # app: "Vibrate on your turn"
+var character := ""        # face-off character the player picked (app 'cue-lab-character'); "" until chosen
+var open_on_menu := ""     # a menu page to open when the menu comes back (e.g. "tournament" after a round)
 var cloth := "baize"       # app: Table colour (ivory = Snow, baize = Grass green, blue, red)
 var board_size := "full"   # app: Table size Full / Medium (pool games; snooker is always full)
 const CLOTH_NAMES := {"ivory": "Snow", "baize": "Grass green", "blue": "Blue", "red": "Red"}
@@ -59,6 +61,9 @@ func _ready() -> void:
 		if profile_name.strip_edges() == "":
 			profile_name = "You"
 		profile_avatar = str(c.get_value("profile", "avatar", "p0"))
+		character = str(c.get_value("profile", "character", ""))
+		if not (character in preload("res://core/faceoff.gd").CHARS):
+			character = ""
 		if not preload("res://core/avatars.gd").ids().has(profile_avatar):
 			profile_avatar = "p0"
 		cloth = c.get_value("settings", "cloth", "baize")
@@ -82,6 +87,7 @@ func save() -> void:
 	c.set_value("settings", "vibrate", vibrate_on)
 	c.set_value("profile", "name", profile_name)
 	c.set_value("profile", "avatar", profile_avatar)
+	c.set_value("profile", "character", character)
 	c.set_value("settings", "cloth", cloth)
 	c.set_value("settings", "size", board_size)
 	c.set_value("settings", "cue", launch.get("cue", "oak"))
@@ -94,7 +100,7 @@ func save() -> void:
 func save_progress() -> void:
 	var f := FileAccess.open(PROGRESS_SAVE, FileAccess.WRITE)
 	if f != null:
-		f.store_string(JSON.stringify(progress))
+		f.store_string(JSON.stringify(Progress.for_saving(progress)))
 
 func set_cue(id: String) -> void:
 	if owns(id):
@@ -115,6 +121,11 @@ func set_profile(name: String, avatar: String) -> void:
 	if preload("res://core/avatars.gd").ids().has(avatar):
 		profile_avatar = avatar
 	save()
+
+func set_character(c: String) -> void:
+	if c in preload("res://core/faceoff.gd").CHARS:
+		character = c
+		save()
 
 func set_vibrate(on: bool) -> void:
 	vibrate_on = on
@@ -160,6 +171,16 @@ func claim_carbon() -> bool:
 
 func start(game: String, mode: String, level := "medium", watch := false) -> void:
 	launch = {"game": game, "mode": mode, "level": level, "cue": launch.get("cue", "oak"), "watch": watch}
+	get_tree().change_scene_to_file("res://scenes/game/game.tscn")
+
+## The next round of the tournament against t.players[1] (app continueTournament start).
+func start_round() -> void:
+	var t = progress.get("tournament")
+	if not (t is Dictionary) or t.status in ["won", "lost"]:
+		return
+	t.status = "playing"
+	save_progress()
+	launch = {"game": t.game, "mode": "cpu", "level": t.level, "cue": launch.get("cue", "oak"), "tournament": {"id": t.id, "round": int(t.round), "opponent": t.players[1]}}
 	get_tree().change_scene_to_file("res://scenes/game/game.tscn")
 
 ## An online frame with a friend (Net: challenge accepted, or back in after a reconnect).

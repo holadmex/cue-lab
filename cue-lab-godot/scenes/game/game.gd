@@ -98,6 +98,11 @@ var before_angle := 0.0
 var opponent := {"name": "Alex", "avatar": "p4"}   # Quick Play opponent (app pickCpuOpponent)
 const RESULT := preload("res://scenes/game/result_card.gd")
 const AV := preload("res://core/avatars.gd")
+const FO := preload("res://core/faceoff.gd")
+var faceoff_view = null        # the face-off / ceremony overlay while it plays (scenes/game/faceoff_view.gd)
+var peer_char := ""            # online: the friend's face-off character (their "char:" choice)
+var tour = null                # this match is a tournament round: {id, round, opponent} (App.launch.tournament)
+static var no_intro := false   # tests: start matches without the face-off video
 
 # shot clock (app SHOT_TIME / startClock / applyTimeout) — Quick Play only
 const SHOT_TIME := 45.0
@@ -226,6 +231,7 @@ func new_game(g: String, play_mode := "", level := "", breaker := "human") -> vo
 	Stage.light(self, Phys.W, Phys.H)
 	_build_cue_stick()
 	var rack: Dictionary
+	var resumed: bool = mode == "online" and online.get("resumed", false)
 	if mode == "online":
 		# both phones rack the same table from the room code (app seededRandom); host breaks frame 0, then alternate
 		var fr := int(online.get("frame", 0))
@@ -240,8 +246,14 @@ func new_game(g: String, play_mode := "", level := "", breaker := "human") -> vo
 	objects = rack.objects
 	match_state = Rules.create_match(_rules_level(), g, breaker if _duel() else "human")
 	match_state.solo = mode == "practice"
-	if mode == "cpu":
-		opponent = AV.pick_opponent(App.profile_name)
+	tour = App.launch.get("tournament") if mode == "cpu" and not watching else null
+	if tour != null:
+		# tournament round: the bracket's opponent with its portrait (app continueTournament start)
+		var meta = Progress.opponent_meta(str(tour.opponent))
+		opponent = {"name": str(tour.opponent), "avatar": meta.avatar if meta != null else "p2"}
+		match_state.opponentName = opponent.name
+	elif mode == "cpu":
+		opponent = AV.pick_opponent(App.profile_name, App.character)
 		match_state.opponentName = opponent.name
 		if watching:
 			player_a = AV.pick_opponent(str(opponent.name))
@@ -302,8 +314,76 @@ func new_game(g: String, play_mode := "", level := "", breaker := "human") -> vo
 	_place_balls()
 	_sync_hud()
 	_schedule()
+	_face_off(resumed)
+
+## The computer's first shot waits for the face-off (app faceOff(queueComputer)).
+func _play_on() -> void:
 	if _cpu_due(match_state):
 		_cpu_turn.call_deferred()
+
+# ---------------------------------------------------------------- face-off and trophy ceremony (app faceOff, playCeremony)
+## Before a match with the computer (Quick Play, Watch, a tournament round) or a friend: the handshake video.
+## Not in practice or lessons, and not when an online game is picked up again after a drop.
+func _face_off(resumed := false) -> void:
+	if faceoff_view != null:
+		faceoff_view.finish()
+	if not _duel() or resumed or no_intro:
+		_play_on()
+		return
+	if mode == "online":
+		# tell the friend's phone who I am, then wait a moment for theirs (app: 650 ms)
+		Net.send_move({"kind": "choice", "call": "char:" + (App.character if App.character != "" else "alex")})
+		faceoff_view = Control.new()   # holds the table still while we wait
+		get_tree().create_timer(0.65).timeout.connect(func():
+			faceoff_view = null
+			_run_face_off())
+		return
+	if not watching and App.character == "":
+		# first match: the player picks their own character once (editable under Profile)
+		faceoff_view = Control.new()
+		preload("res://scenes/ui/character.gd").open(_modal_host(), func(c: String):
+			faceoff_view = null
+			if c == "":
+				_play_on()
+				return
+			if tour == null and FO.opponent_char(str(opponent.name), null) == c:
+				opponent = AV.pick_opponent(App.profile_name, c)
+				match_state.opponentName = opponent.name
+				_sync_hud()
+			_run_face_off())
+		return
+	_run_face_off()
+
+func _run_face_off() -> void:
+	var outfit := "snooker" if game == "snooker" else "pool"
+	var g: String = Rules.GAME_NAMES.get(game, "Match")
+	var mode_text: String = ("Tournament · " + Progress.ROUNDS[int(tour.round)]) if tour != null else (g + " · Friend" if mode == "online" else (g + " · Watch" if watching else g + " · 1 on 1"))
+	var left_name: String = str(player_a.get("name", "Player")) if watching else App.profile_name
+	var right_name: String = str(opponent.get("name", "Opponent"))
+	var left_c: String = FO.opponent_char(left_name, null) if watching else (App.character if App.character != "" else "alex")
+	var right_c: String = peer_char if mode == "online" and peer_char in FO.CHARS else FO.opponent_char(right_name, left_c)
+	var clip: Dictionary = FO.clip(left_c, right_c, outfit)
+	var layer := CanvasLayer.new()
+	layer.layer = 20
+	add_child(layer)
+	faceoff_view = preload("res://scenes/game/faceoff_view.gd").play(layer, {"src": clip.src, "flip": clip.flip, "mode": mode_text,
+		"left_name": left_name, "left_char": left_c, "right_name": right_name, "right_char": right_c, "max_ms": 5600}, func():
+			faceoff_view = null
+			layer.queue_free()
+			_play_on())
+
+## Tournament champion: the trophy ceremony video, then the result card (app playCeremony).
+func _ceremony(next: Callable) -> void:
+	var c := App.character if App.character != "" else "alex"
+	var layer := CanvasLayer.new()
+	layer.layer = 20
+	add_child(layer)
+	faceoff_view = preload("res://scenes/game/faceoff_view.gd").play(layer, {"src": FO.ceremony_clip(c, "snooker" if game == "snooker" else "pool"),
+		"mode": "Tournament champion · Trophy ceremony", "left_name": "🏆 " + (App.profile_name if App.profile_name != "You" else "Champion"),
+		"left_char": c, "max_ms": 9000, "ceremony": true}, func():
+			faceoff_view = null
+			layer.queue_free()
+			next.call())
 
 func _break_angle() -> float:
 	var target := Vector2(Phys.W * (0.75 if game == "snooker" else 0.68), Phys.H / 2)
@@ -381,7 +461,7 @@ func _preview(live: bool) -> void:
 	_redraw_guide()
 
 func _paused() -> bool:
-	return bg_paused or modal != null
+	return bg_paused or modal != null or faceoff_view != null
 
 func _process(dt: float) -> void:
 	if mode == "online":
@@ -900,7 +980,9 @@ var _result_popup = null
 
 ## Phone Back in a game: back to the home menu.
 func back() -> void:
-	if modal != null:
+	if faceoff_view != null and faceoff_view.has_method("finish"):
+		faceoff_view.finish()
+	elif modal != null:
 		_close_modal()
 	elif hud.spin_panel.visible or hud.tcp_panel.visible or hud.emote_panel.visible:
 		hud.spin_panel.visible = false
@@ -932,6 +1014,9 @@ func _show_result() -> void:
 		_show_watch_result()
 		return
 	var won: bool = match_state.get("winner") == "human"
+	if tour != null:
+		_show_tournament_result(won)
+		return
 	var solo := mode != "cpu"
 	if not solo:
 		App.record_result(won, activity_id, difficulty != "easy")
@@ -963,6 +1048,41 @@ func _show_result() -> void:
 			go.call())
 	if won:
 		Sfx.turn_cue()
+
+## A tournament round finished (app finishMatch with a tournament): the bracket moves on; the champion
+## sees the trophy ceremony first. Next round goes back to the bracket on Home; out/champion: View tournament.
+func _show_tournament_result(won: bool) -> void:
+	var p: Dictionary = App.progress
+	Progress.finish_round(p, won, true)
+	App.save_progress()
+	var t = p.get("tournament")
+	var status: String = str(t.status) if t is Dictionary else "lost"
+	var champion := status == "won"
+	var lvl: String = str(Rules.DIFFICULTY_NAMES.get(_rules_level(), difficulty))
+	var info := {won = won, avatar = App.profile_avatar if won else str(opponent.get("avatar", "p0")),
+		detail = "Tournament level: " + lvl,
+		ribbon = "TOURNAMENT CHAMPION" if champion else "ROUND WON", loss_ribbon = "ELIMINATED",
+		title = "You won the tournament!" if champion else ("You advance to the " + Progress.ROUNDS[int(t.round)] if won and t is Dictionary else "Sorry, you are out of the tournament"),
+		line = ("Congratulations! Trophy earned · Carbon cue reward: 24 hours." if difficulty != "easy" else "Congratulations! Your tournament trophy is earned.") if champion else ("One step closer to the cup." if won else "View the bracket to see who won the cup."),
+		again_text = "Next round" if status == "ready" else "View tournament", no_home = status == "ready"}
+	var show := func():
+		var layer := CanvasLayer.new()
+		layer.layer = 10
+		add_child(layer)
+		_result_popup = RESULT.open(layer, info)
+		Shop.finish_match()
+		Shop.end_session()
+		var to_bracket := func():
+			App.open_on_menu = "tournament"
+			Shop.between_games("match", App.to_menu)
+		_result_popup.again.connect(to_bracket)
+		_result_popup.home.connect(func(): Shop.between_games("match", App.to_menu))
+		if won:
+			Sfx.turn_cue()
+	if champion:
+		_ceremony(show)
+	else:
+		show.call()
 
 ## app showWatchResult: "FRAME OVER", the winner's name and photo, no streak or trophy; counts for Watch ad pacing.
 func _show_watch_result() -> void:
@@ -1104,7 +1224,7 @@ func _sync_hud() -> void:
 	var names := {"eight": "8-BALL", "uk": "RED & YELLOW", "nine": "9-BALL", "snooker": "SNOOKER"}
 	var vs_cpu := _duel()
 	hud.status_game.text = "CLEAR TABLE" if editing else ((names.get(game, game) + " LESSON") if lessons != null and lessons.active() else names.get(game, game) + ("" if vs_cpu else " PRACTICE"))
-	hud.subtitle.text = ("FRIENDS · ONLINE" if mode == "online" else (("WATCH · " if watching else "QUICK PLAY · ") + App.LEVEL_NAMES.get(difficulty, difficulty).to_upper())) if vs_cpu else "PRACTICE"
+	hud.subtitle.text = ("TOURNAMENT · " + Progress.ROUNDS[int(tour.round)].to_upper()) if tour != null else ("FRIENDS · ONLINE" if mode == "online" else (("WATCH · " if watching else "QUICK PLAY · ") + App.LEVEL_NAMES.get(difficulty, difficulty).to_upper())) if vs_cpu else "PRACTICE"
 	hud.undo_button.visible = not vs_cpu
 	hud.set_coach_mode(ai.allowed(), mode == "online" and coach_net != "on")
 	if mode == "online" and coach_net != "on":
@@ -1846,14 +1966,21 @@ func _leave() -> void:
 	if modal != null:
 		return
 	var breaks := shots > 0 and int(App.progress.winStreak) > 0
-	var pop := UI.popup(_modal_host(), "Leave this match?", 860, _close_modal)
+	var pop := UI.popup(_modal_host(), "Leave tournament?" if tour != null else "Leave this match?", 860, _close_modal)
 	modal = pop
-	var why := ("Leaving counts as a loss against %s." % opponent.name) if mode == "online" else ("This match will end and won't count." + (" Your win streak of %d resets." % int(App.progress.winStreak) if breaks else ""))
+	var why := "Leaving forfeits this round and ends your tournament." if tour != null else ("Leaving counts as a loss against %s." % opponent.name) if mode == "online" else ("This match will end and won't count." + (" Your win streak of %d resets." % int(App.progress.winStreak) if breaks else ""))
 	pop.box.add_child(UI.label(why, 26, UI.MUTED, false))
 	var stay := UI.button("Keep playing", "dark", 30, 300)
 	stay.pressed.connect(_close_modal)
-	var go := UI.button("Leave match", "go", 30, 300)
+	var go := UI.button("Leave tournament" if tour != null else "Leave match", "go", 30, 300)
 	go.pressed.connect(func():
+		if tour != null:
+			# app leaveTournament: the round is lost (not counted for streaks/rewards) and the tournament ends
+			Progress.finish_round(App.progress, false, false)
+			App.progress.tournament = null
+			App.save_progress()
+			App.to_menu()
+			return
 		if mode == "online":
 			if not recorded:
 				recorded = true
@@ -2904,7 +3031,10 @@ func _on_net(m: Dictionary) -> void:
 			var d: Dictionary = m.d
 			var call := str(d.get("call", ""))
 			if d.kind == "choice" and call.begins_with("char:"):
-				return   # face-off characters: not in this build
+				var c := call.substr(5)
+				if c in FO.CHARS:
+					peer_char = c   # the friend's own face-off character (app onlinePeerChar)
+				return
 			if d.kind == "choice" and call.begins_with("coach:"):
 				_coach_answer_in(call.substr(6))
 				return

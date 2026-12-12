@@ -3,6 +3,7 @@ extends Node
 var shots := 0
 func _ready() -> void:
 	print("step menu")
+	preload("res://scenes/game/game.gd").no_intro = true
 	var m: Control = load("res://scenes/menu/menu.tscn").instantiate()
 	add_child(m)
 	await get_tree().create_timer(1.0).timeout

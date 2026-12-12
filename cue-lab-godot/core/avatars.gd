@@ -67,9 +67,10 @@ static func texture(id: String, px := 128) -> Texture2D:
 	return tex
 
 ## app pickCpuOpponent: any opponent not sharing the player's name.
-static func pick_opponent(exclude_name: String) -> Dictionary:
+## exclude_char: the player's own face-off character, so the handshake shows two different people.
+static func pick_opponent(exclude_name: String, exclude_char := "") -> Dictionary:
 	var ex := exclude_name.strip_edges().to_lower()
-	var pool := OPPONENTS.filter(func(o): return o.name.to_lower() != ex)
+	var pool := OPPONENTS.filter(func(o): return o.name.to_lower() != ex and (exclude_char == "" or preload("res://core/faceoff.gd").opponent_char(o.name, null) != exclude_char))
 	if pool.is_empty():
 		pool = OPPONENTS
 	return pool[randi() % pool.size()]

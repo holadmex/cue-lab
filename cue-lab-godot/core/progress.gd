@@ -1,12 +1,29 @@
 extends RefCounted
 class_name Progress
 ## Streaks, trophies and the Carbon reward: a port of the app's progression.mjs (fresh, load, activeDay,
-## currentDaily, record, carbon reward, weekActivity, dailyMatches). Tournament parts come with the Tournament port.
+## currentDaily, record, carbon reward, weekActivity, dailyMatches) and the Tournament (newTournament, finishRound,
+## completeBracket, bracketStages, finalAdDue). Godot's top level is "pro" where the app says "hard".
 ## The record is a plain Dictionary kept by App (user://progress.json), on the device only.
 
 const MAX_CARBON_STACK_S := 48 * 3600
 const GAMES := ["eight", "uk", "nine", "snooker"]
-const LEVELS := ["easy", "medium", "hard"]
+const LEVELS := ["easy", "medium", "pro"]
+const ROUNDS := ["Quarter-final", "Semi-final", "Final"]
+## The computer opponents, each with the face-off character that matches them and a portrait (app OPPONENTS).
+const OPPONENTS := [
+	{"name": "Alex", "character": "alex", "avatar": "p4"}, {"name": "Marcus", "character": "marcus", "avatar": "p6"},
+	{"name": "Victor", "character": "victor", "avatar": "p9"}, {"name": "Arthur", "character": "victor", "avatar": "p9"},
+	{"name": "David", "character": "david", "avatar": "p2"}, {"name": "Daniel", "character": "david", "avatar": "p2"},
+	{"name": "Sam", "character": "alex", "avatar": "p0"}, {"name": "Amara", "character": "amara", "avatar": "p8"},
+	{"name": "Sofia", "character": "sofia", "avatar": "p1"}, {"name": "Claire", "character": "sofia", "avatar": "p3"},
+	{"name": "George", "character": "victor", "avatar": "p2"}, {"name": "Chloe", "character": "amara", "avatar": "p1"}]
+
+static func opponent_meta(name: String):
+	var key := name.strip_edges().to_lower()
+	for o in OPPONENTS:
+		if o.name.to_lower() == key:
+			return o
+	return null
 
 static func fresh() -> Dictionary:
 	return {"matchDay": 0, "dayMatches": 0, "carbonUntil": 0, "rewardDay": 0, "daily": 0, "bestDaily": 0, "lastDay": 0,
@@ -41,7 +58,7 @@ static func clean(p) -> Dictionary:
 				days.append(int(d))
 	out.days = days.slice(-366)
 	out.seen = p.seen.filter(func(s): return s is String and s.length() <= 120).slice(-200)
-	var re := RegEx.create_from_string("^(eight|uk|nine|snooker):(easy|medium|hard)$")
+	var re := RegEx.create_from_string("^(eight|uk|nine|snooker):(easy|medium|hard|pro)$")
 	for k in p.titles:
 		if k is String and re.search(k) != null and _nat(p.titles[k], 100000) > 0:
 			out.titles[k] = _nat(p.titles[k], 100000)
@@ -51,7 +68,118 @@ static func clean(p) -> Dictionary:
 	for k in ["streakRewards", "notifiedStreakRewards"]:
 		if _nat(p.get(k), 100000) > 0:
 			out[k] = _nat(p.get(k), 100000)
+	# an unfinished tournament survives closing the app (app load: ready or playing only)
+	var t = clean_tournament(p.get("tournament"))
+	if t != null and t.status in ["ready", "playing"]:
+		out.tournament = t
 	return out
+
+static func _names(list, mx := 8) -> Array:
+	if not (list is Array):
+		return []
+	return list.filter(func(s): return s is String and s.strip_edges() != "").map(func(s): return s.strip_edges().substr(0, 24)).slice(0, mx)
+
+static func clean_tournament(t):
+	if not (t is Dictionary):
+		return null
+	if not (t.get("id") is String) or t.id == "" or t.id.length() > 80 or not (t.get("game") in GAMES) or not (t.get("level") in LEVELS):
+		return null
+	var players := _names(t.get("players"))
+	var entrants := _names(t.get("entrants"))
+	if players.size() < 2 or entrants.size() != 8:
+		return null
+	var st = t.get("status")
+	var status: String = ("ready" if st == "playing" else st) if st in ["ready", "playing", "won", "lost"] else "ready"
+	var history := []
+	if t.get("history") is Array:
+		for h in t.history.slice(0, 3):
+			if not (h is Dictionary):
+				continue
+			var e := {"round": str(h.get("round", "")).substr(0, 24), "players": _names(h.get("players")), "winners": _names(h.get("winners"), 4),
+				"results": (h.get("results") if h.get("results") is Array else []).filter(func(s): return s is String).map(func(s): return s.substr(0, 80)).slice(0, 4)}
+			if h.get("simulated", false):
+				e.simulated = true
+			history.append(e)
+	var out := {"id": t.id, "game": t.game, "level": t.level, "round": _nat(t.get("round"), 2), "players": players, "entrants": entrants,
+		"history": history, "status": status, "finalAdHandled": t.get("finalAdHandled", false) == true}
+	if t.get("champion") is String and t.champion.strip_edges() != "":
+		out.champion = t.champion.strip_edges().substr(0, 24)
+	if t.get("portraits") is Dictionary:
+		out.portraits = t.portraits
+	return out
+
+## A finished tournament (won / lost) is not kept once the app closes (app save).
+static func for_saving(p: Dictionary) -> Dictionary:
+	var out := p.duplicate(true)
+	var t = p.get("tournament")
+	out.tournament = clean_tournament(t) if t is Dictionary and not (t.get("status") in ["won", "lost"]) else null
+	return out
+
+## app newTournament: you and 7 computer players (never one with your character), shuffled.
+static func new_tournament(game: String, level: String, name := "You", exclude_char = null) -> Dictionary:
+	var ex := name.strip_edges().to_lower()
+	var names := OPPONENTS.filter(func(o): return o.name.to_lower() != ex and (exclude_char == null or o.character != exclude_char)).map(func(o): return o.name)
+	names.shuffle()
+	var players := [name] + names.slice(0, 7)
+	return {"id": "%x-%x" % [int(Time.get_unix_time_from_system() * 1000), randi()], "game": game, "level": level, "round": 0,
+		"players": players.duplicate(), "entrants": players.duplicate(), "history": [], "status": "ready", "finalAdHandled": false}
+
+## app finishRound: your match decides your pair; the other pairs are decided by a coin.
+static func finish_round(p: Dictionary, won: bool, qualifies := true) -> bool:
+	var t = p.get("tournament")
+	if not (t is Dictionary) or t.status != "playing":
+		return false
+	if not record(p, "%s:%d" % [t.id, int(t.round)], won, qualifies, t.level != "easy"):
+		return false
+	var winners := [t.players[0 if won else 1]]
+	var results := ["%s beat %s" % [t.players[0 if won else 1], t.players[1 if won else 0]]]
+	var i := 2
+	while i < t.players.size():
+		var j := i if randf() < .5 else i + 1
+		winners.append(t.players[j])
+		results.append("%s beat %s" % [t.players[j], t.players[i + 1 if j == i else i]])
+		i += 2
+	t.history.append({"round": ROUNDS[t.round], "players": t.players.duplicate(), "winners": winners.duplicate(), "results": results})
+	if not won:
+		t.status = "lost"
+		complete_bracket(t)
+	elif int(t.round) == 2:
+		t.status = "won"
+		var key: String = t.game + ":" + t.level
+		p.titles[key] = int(p.titles.get(key, 0)) + 1
+		if t.level != "easy":
+			_add_carbon_reward(p)
+			p.professionalRewardId = t.id
+	else:
+		t.players = winners
+		t.round = int(t.round) + 1
+		t.status = "ready"
+	return true
+
+static func final_ad_due(t, ads_removed: bool) -> bool:
+	return t is Dictionary and int(t.get("round", 0)) == 2 and not t.get("finalAdHandled", false) and not ads_removed
+
+## The 8 entrants, the 4 semi-finalists, the 2 finalists (app bracketStages).
+static func bracket_stages(t: Dictionary) -> Array:
+	var w := func(i: int) -> Array: return t.history[i].winners if t.history.size() > i else []
+	return [t.get("entrants", t.players), w.call(0), w.call(1)]
+
+## Out of the tournament: the rest of the bracket is played out by coin, keeping every pairing (app completeBracket).
+static func complete_bracket(t: Dictionary) -> void:
+	if t.get("status") != "lost":
+		return
+	while t.history.size() < 3:
+		var players: Array = t.history[-1].winners
+		var winners := []
+		var results := []
+		var i := 0
+		while i < players.size():
+			var j := i if randf() < .5 else i + 1
+			winners.append(players[j])
+			results.append("%s beat %s" % [players[j], players[i + 1 if j == i else i]])
+			i += 2
+		t.history.append({"round": ROUNDS[t.history.size()], "players": players.duplicate(), "winners": winners, "results": results, "simulated": true})
+	t.champion = t.history[2].winners[0]
 
 static func active_day(p: Dictionary, day: int) -> bool:
 	if day <= p.lastDay:

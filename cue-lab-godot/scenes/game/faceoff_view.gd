@@ -1,0 +1,133 @@
+extends Control
+## The pre-match face-off (handshake video) and the tournament trophy ceremony (port of the app's playOverlayVideo,
+## prod 1.0.13). A dark arena curtain, the video, the mode line on top and the two players' badges below.
+## Without the video file (an iPhone build from GitHub carries no videos) it shows the two characters facing each
+## other for a moment instead. Back on the phone ends it; it never holds a match up for long (max_ms).
+
+const FO := preload("res://core/faceoff.gd")
+const GOLD := Color("#e7c77a")
+
+var done := Callable()
+var _over := false
+var _video: VideoStreamPlayer
+var _curtain: ColorRect
+var _shown := 0.0
+var max_s := 5.6
+
+## info: src, flip, mode, left_name, left_char, right_name, right_char, max_ms, ceremony
+static func play(parent: Node, info: Dictionary, on_done: Callable) -> Control:
+	var v: Control = load("res://scenes/game/faceoff_view.gd").new()
+	v.done = on_done
+	v.set_anchors_preset(Control.PRESET_FULL_RECT)
+	v.mouse_filter = Control.MOUSE_FILTER_STOP
+	parent.add_child(v)
+	v._build(info)
+	return v
+
+func _build(info: Dictionary) -> void:
+	max_s = float(info.get("max_ms", 5600)) / 1000.0
+	var ceremony: bool = info.get("ceremony", false)
+	_curtain = ColorRect.new()
+	_curtain.color = Color("#05100c")
+	_curtain.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_curtain.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_curtain)
+	var vp := get_viewport().get_visible_rect().size
+	var src: String = info.get("src", "")
+	if src != "" and ResourceLoader.exists(src):
+		_video = VideoStreamPlayer.new()
+		_video.stream = load(src)
+		_video.expand = true
+		# cover the screen at 16:9, centred (the clips are 16:9; phones are wider)
+		var w := maxf(vp.x, vp.y * 16.0 / 9.0)
+		var h := w * 9.0 / 16.0
+		_video.size = Vector2(w, h)
+		_video.position = (vp - _video.size) / 2
+		if info.get("flip", false) and not ceremony:
+			_video.pivot_offset = _video.size / 2
+			_video.scale = Vector2(-1, 1)
+		_video.volume_db = 0.0 if App.sound_on else -80.0
+		_video.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_video.finished.connect(finish)
+		add_child(_video)
+		_video.play()
+	else:
+		_still(info, vp)
+	# the mode line on top (app #foMode)
+	var mode := UI.label(str(info.get("mode", "")).to_upper(), 30, GOLD)
+	var pill := UI.shell(mode, Color(0, 0, 0, .55), 30, 30, 10)
+	pill.position = Vector2((vp.x - 760) / 2, 26)
+	pill.custom_minimum_size.x = 760
+	add_child(pill)
+	# the players' badges below (app #foNames)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 60)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_child(_badge(str(info.get("left_name", "You")), str(info.get("left_char", "alex"))))
+	if not ceremony:
+		var vs := UI.label("VS", 44, GOLD)
+		row.add_child(vs)
+		row.add_child(_badge(str(info.get("right_name", "Opponent")), str(info.get("right_char", "marcus"))))
+	row.size = Vector2(vp.x, 120)
+	row.position = Vector2(0, vp.y - 150)
+	add_child(row)
+	modulate.a = 0.0
+	create_tween().tween_property(self, "modulate:a", 1.0, 0.42)
+
+func _badge(name: String, c: String) -> Control:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 16)
+	var t := FO.head(c)
+	if t != null:
+		var r := TextureRect.new()
+		r.texture = t
+		r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		r.custom_minimum_size = Vector2(84, 84)
+		h.add_child(r)
+	h.add_child(UI.label(name, 34))
+	return UI.shell(h, Color(0, 0, 0, .55), 46, 22, 8)
+
+## No video: the two characters facing each other (or the winner with the cup) on the dark arena.
+func _still(info: Dictionary, vp: Vector2) -> void:
+	max_s = minf(max_s, 3.0)
+	var ceremony: bool = info.get("ceremony", false)
+	var box := HBoxContainer.new()
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", 80)
+	box.size = Vector2(vp.x, vp.y * .7)
+	box.position = Vector2(0, vp.y * .12)
+	add_child(box)
+	var pics: Array = [FO.preview(str(info.get("left_char", "alex")))]
+	pics.append(FO.trophy() if ceremony else FO.preview(str(info.get("right_char", "marcus"))))
+	for i in pics.size():
+		if pics[i] == null:
+			continue
+		var r := TextureRect.new()
+		r.texture = pics[i]
+		r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		r.custom_minimum_size = Vector2(vp.y * .42, vp.y * .7)
+		r.flip_h = i == 1 and not ceremony   # facing each other
+		box.add_child(r)
+
+func _process(dt: float) -> void:
+	_shown += dt
+	if not _over and _shown >= max_s:
+		finish()
+
+## The end (video over, time up, or Back): fade out, then the match starts.
+func finish() -> void:
+	if _over:
+		return
+	_over = true
+	var tw := create_tween()
+	tw.tween_property(self, "modulate:a", 0.0, 0.42)
+	tw.tween_callback(func():
+		if _video != null:
+			_video.stop()
+		var d := done
+		done = Callable()
+		queue_free()
+		if d.is_valid():
+			d.call())

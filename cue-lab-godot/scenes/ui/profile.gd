@@ -43,6 +43,21 @@ static func open(parent: Node, on_close: Callable, reopen: Callable, editing := 
 		stats.append(v)
 	box.add_child(UI.row(stats, 10))
 	box.add_child(UI.divider())
+	# Face-off character (app profile row "Character"): the player chooses it, never guessed from the name
+	var FO := preload("res://core/faceoff.gd")
+	var cimg := TextureRect.new()
+	cimg.texture = FO.head(App.character) if App.character != "" else null
+	cimg.custom_minimum_size = Vector2(76, 76)
+	cimg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	cimg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	var ctext := ("Character: %s (%s)" % [FO.META[App.character].name, FO.META[App.character].role]) if App.character != "" else "Character: not chosen yet"
+	var cbtn := UI.button("Change" if App.character != "" else "Choose", "dark", 24)
+	cbtn.pressed.connect(func():
+		preload("res://scenes/ui/character.gd").open(parent, func(c):
+			if c != "":
+				reopen.call(false)))
+	box.add_child(UI.row([cimg, UI.label(ctext, 26, UI.TEXT, false), cbtn], 22))
+	box.add_child(UI.divider())
 	var ok := UI.button("Done", "go", 32, 280)
 	ok.pressed.connect(on_close)
 	var row := [ok]
