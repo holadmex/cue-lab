@@ -283,6 +283,10 @@ func _open(what: String) -> void:
 			_guide()
 		"friends":
 			_friends()
+		"watch":
+			_watch()
+		"rules":
+			_rules()
 		_:
 			var names := {"friends": "Friends Hangout", "tournament": "Tournament", "watch": "Watch", "store": "Store", "guide": "Guide", "rules": "Rules"}
 			_popup = UI.popup(self, names.get(what, what), 900, _close)
@@ -675,6 +679,83 @@ func _game_picker(title: String, vs_cpu: bool) -> void:
 		var lv: String = lg.get_pressed_button().get_meta("v") if vs_cpu else App.launch.get("level", "medium")
 		App.start(g, "cpu" if vs_cpu else "practice", lv))
 	_popup.box.add_child(UI.row([cancel, play], 26))
+
+## Watch (app mmWatch → startWatch): pick a game, then two Professional computer players play a frame.
+func _watch() -> void:
+	_popup = UI.popup(self, "Watch", 1060, _close)
+	var gg := ButtonGroup.new()
+	var games := ["eight", "nine", "uk", "snooker"]
+	var chips := []
+	for g in games:
+		var c := UI.chip(App.GAME_NAMES[g], gg, 30)
+		c.set_meta("v", g)
+		chips.append(c)
+	chips[maxi(0, games.find(App.launch.get("game", "eight")))].button_pressed = true
+	_popup.box.add_child(UI.row(chips, 14))
+	_popup.box.add_child(UI.divider())
+	_popup.box.add_child(UI.label("Two Professional computer players · one frame", 24, UI.MUTED, false))
+	_popup.box.add_child(UI.divider())
+	var cancel := UI.button("Cancel", "dark", 34, 300)
+	cancel.pressed.connect(_close)
+	var go := UI.button("Watch", "go", 34, 300)
+	go.pressed.connect(func(): App.start(gg.get_pressed_button().get_meta("v"), "cpu", "pro", true))
+	_popup.box.add_child(UI.row([cancel, go], 26))
+
+## Rules (app #mmPageRules): each game in plain words with an example, as in the app.
+const RULES := [
+	["8-ball", [
+		["The balls", "Balls 1 to 7 are solids (one colour). Balls 9 to 15 are stripes (white with a coloured band). The 8 is the black ball."],
+		["Break", "Place the white ball behind the line, then hit the pack. The break must pot a ball or knock at least 4 balls into a cushion."],
+		["Your balls", "After the break, the first player to pot a ball gets that kind. Example: you pot the 3, so solids are yours and stripes are your opponent's."],
+		["Every shot", "The white must hit one of your balls first (before solids and stripes are decided, any ball except the 8). Then a ball must go in, or any ball must touch a cushion."],
+		["Fouls", "Hitting the wrong ball first, potting the white or hitting nothing. After a normal foul, your opponent gets ball in hand anywhere on the table. A foul on the break may restrict placement behind the line. After an illegal break, this app gives the incoming player the table as it lies."],
+		["Winning", "Pot all your balls, then pot the 8. Pot the 8 too early, or pot the white along with the 8, and you lose. If the 8 goes in on the break, it is put back on the table."]]],
+	["UK 8-ball", [
+		["The balls", "7 reds, 7 yellows and the black. It is played like 8-ball: reds and yellows take the place of solids and stripes."],
+		["Every shot, fouls and winning", "The same as 8-ball. Pot all your colour, then the black."]]],
+	["9-ball", [
+		["Every shot", "The white must first hit the lowest number on the table. Example: if 3, 5 and 9 are left, hit the 3 first."],
+		["Winning", "Pot the 9. It can go in at any time, even off another ball. Example: hit the 3 first and it knocks the 9 in: you win."],
+		["Push out", "On the shot just after the break, you may tap the white to a better spot instead. Your opponent then chooses whether to play from there or make you play."],
+		["Fouls", "Your opponent gets ball in hand. Three fouls in a row lose the game."]]],
+	["Snooker", [
+		["Points", "Red 1, yellow 2, green 3, brown 4, blue 5, pink 6, black 7."],
+		["Order", "Pot a red, then a colour of your choice (the first colour you hit counts as your choice), then a red again, and so on. A potted colour comes back to its spot while reds are left."],
+		["The end", "When the reds are gone, pot the colours in order: yellow, green, brown, blue, pink, black."],
+		["Fouls", "Hitting the wrong ball first, potting the white or hitting nothing. Your opponent gets at least 4 points, or more if a higher ball was involved. Example: hitting the pink when a red was on gives 6."],
+		["After a foul", "The other player can play from where the balls are, or make the fouler play again. After a miss they can also have the balls put back."],
+		["White in a pocket", "The next player places it in the D, the half circle at the end of the table. A cushion does not need to be touched in snooker."]]]]
+
+func _rules() -> void:
+	_popup = UI.popup(self, "Rules", 1500, _close)
+	var gg := ButtonGroup.new()
+	var chips := []
+	for i in RULES.size():
+		var c := UI.chip(RULES[i][0], gg, 28)
+		c.set_meta("v", i)
+		chips.append(c)
+	_popup.box.add_child(UI.row(chips, 14))
+	var dyn := VBoxContainer.new()
+	dyn.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_popup.box.add_child(dyn)
+	var foot := UI.label("The game calls fouls for you. Jump shots are not part of this game.", 22, UI.MUTED, false)
+	_popup.box.add_child(foot)
+	var show := func(i: int):
+		for k in dyn.get_children():
+			k.queue_free()
+		var rows := _fr_scroll(dyn)
+		for item in RULES[i][1]:
+			var head := UI.label(item[0], 27, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT)
+			var body := UI.label(item[1], 24, UI.TEXT, false, HORIZONTAL_ALIGNMENT_LEFT)
+			body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			body.custom_minimum_size.x = 1300
+			rows.add_child(head)
+			rows.add_child(body)
+	for c in chips:
+		c.pressed.connect(func(): show.call(c.get_meta("v")))
+	var start: int = {"eight": 0, "uk": 1, "nine": 2, "snooker": 3}.get(App.launch.get("game", "eight"), 0)
+	chips[start].button_pressed = true
+	show.call(start)
 
 func _settings() -> void:
 	_popup = preload("res://scenes/ui/settings.gd").open(self, _close, func(_k): pass, func():

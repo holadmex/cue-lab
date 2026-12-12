@@ -146,6 +146,10 @@ func create_match(difficulty := "medium", game := "eight", breaker := "human") -
 		"message": "Your break." if breaker == "human" else "Opponent breaks."}
 	if game == "snooker" and difficulty == "hard":
 		m.proChanceAt = pro_chance_points()
+	if difficulty == "hard":
+		# how many chances Professional gives this frame, drawn per frame so there is no pattern to read
+		# (user 2026-12-11): pool none or one, snooker one or two
+		m.proChances = (1 + (1 if randf() < .6 else 0)) if game == "snooker" else (1 if randf() < .65 else 0)
 	return m
 
 static func _live(objects: Array) -> Array:

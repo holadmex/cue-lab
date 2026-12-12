@@ -158,8 +158,8 @@ func claim_carbon() -> bool:
 		save_progress()
 	return ok
 
-func start(game: String, mode: String, level := "medium") -> void:
-	launch = {"game": game, "mode": mode, "level": level, "cue": launch.get("cue", "oak")}
+func start(game: String, mode: String, level := "medium", watch := false) -> void:
+	launch = {"game": game, "mode": mode, "level": level, "cue": launch.get("cue", "oak"), "watch": watch}
 	get_tree().change_scene_to_file("res://scenes/game/game.tscn")
 
 ## An online frame with a friend (Net: challenge accepted, or back in after a reconnect).

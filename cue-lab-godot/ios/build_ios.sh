@@ -1,7 +1,7 @@
 #!/bin/bash
 # Builds the Godot game for iPhone on a Mac (GitHub Actions macos runner):
 # native physics for device + simulator (xcframework), Godot iOS export (Xcode project),
-# an unsigned arm64 simulator app packaged as an .ipa for AWS Device Farm, and a simulator smoke run.
+# an unsigned x86_64 simulator app (Godot 4.7.2 ships its simulator engine for Intel only; the Mac runs it under Rosetta) packaged as an .ipa for AWS Device Farm, and a simulator smoke run.
 set -euo pipefail
 GODOT_VERSION=4.7.2
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -17,9 +17,9 @@ fi
 cd "$GAME/native"
 for T in template_debug template_release; do
   scons -j"$(sysctl -n hw.ncpu)" platform=ios arch=arm64 target=$T > "$OUT/scons-$T-device.log" 2>&1
-  scons -j"$(sysctl -n hw.ncpu)" platform=ios arch=arm64 ios_simulator=yes target=$T > "$OUT/scons-$T-sim.log" 2>&1
+  scons -j"$(sysctl -n hw.ncpu)" platform=ios arch=x86_64 ios_simulator=yes target=$T > "$OUT/scons-$T-sim.log" 2>&1
   DEV=$(ls "$GAME"/bin/libcuesim.ios.$T.arm64.dylib)
-  SIM=$(ls "$GAME"/bin/libcuesim.ios.$T.arm64.simulator.dylib)
+  SIM=$(ls "$GAME"/bin/libcuesim.ios.$T.x86_64.simulator.dylib)
   rm -rf "$GAME/bin/libcuesim.ios.$T.xcframework"
   xcodebuild -create-xcframework -library "$DEV" -library "$SIM" -output "$GAME/bin/libcuesim.ios.$T.xcframework"
 done
@@ -49,14 +49,15 @@ mkdir -p build/ios
 "$GODOT" --headless --path . --export-release "iOS" build/ios/CueLab.ipa > "$OUT/godot-export.log" 2>&1 || { tail -50 "$OUT/godot-export.log"; exit 1; }
 ls build/ios | tee "$OUT/export-files.txt"
 
-# 4. Unsigned arm64 simulator app (Device Farm "iPhone Simulator" sessions take this .ipa).
+# 4. Unsigned x86_64 simulator app (Device Farm "iPhone Simulator" sessions take this .ipa).
 xcodebuild -project build/ios/CueLab.xcodeproj -scheme CueLab -configuration Release \
   -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build/xcode \
-  CODE_SIGNING_ALLOWED=NO ARCHS=arm64 ONLY_ACTIVE_ARCH=NO build > "$OUT/xcode-build.log" 2>&1 || { tail -80 "$OUT/xcode-build.log"; exit 1; }
+  CODE_SIGNING_ALLOWED=NO ARCHS=x86_64 ONLY_ACTIVE_ARCH=NO build > "$OUT/xcode-build.log" 2>&1 || { tail -80 "$OUT/xcode-build.log"; exit 1; }
 APP=$(ls -d build/xcode/Build/Products/Release-iphonesimulator/*.app | head -1)
 rm -rf build/package && mkdir -p build/package/Payload
 cp -R "$APP" build/package/Payload/
 (cd build/package && zip -qry "$OUT/Cue-Lab-Godot-iOS-Simulator.ipa" Payload)
 
+softwareupdate --install-rosetta --agree-to-license > /dev/null 2>&1 || true
 # 5. Smoke run on the Mac's own iPhone simulator: launch, let it run, screenshots + console + video.
 python3 "$GAME/ios/simulator_smoke.py" "$APP"

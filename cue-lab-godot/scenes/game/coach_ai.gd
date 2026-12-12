@@ -56,7 +56,7 @@ static func use_one() -> void:
 # ---------------------------------------------------------------- when COACH may help
 func allowed() -> bool:
 	# vs the computer and in practice; friend games wait for the request/accept design (memory 10 Dec)
-	return G.mode != "online" and not G.editing
+	return G.mode != "online" and not G.editing and not G.watching   # Watch: nobody to coach
 
 func my_turn() -> bool:
 	return G.match_state.get("winner") == null and (not G._duel() or G._human_to_play())

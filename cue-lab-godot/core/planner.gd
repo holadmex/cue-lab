@@ -369,7 +369,8 @@ func choose_shot(state: Dictionary, m: Dictionary) -> Dictionary:
 			score += (my1 - my0) * (250 if aimed else 60)
 		else:
 			score += (1000 if aimed else (150 if potted.size() else 0)) - maxi(0, potted.size() - 1) * 120
-		if m.game == "snooker" and outcome.get("foul") != null:
+		# no intentional fouls (user 2026-12-11): a foul ranks below any legal shot in every game, not only snooker
+		if outcome.get("foul") != null:
 			score -= 2500
 		if candidate.has("rail") and not candidate.has("contact"):
 			score -= 450
@@ -543,24 +544,18 @@ func choose_shot(state: Dictionary, m: Dictionary) -> Dictionary:
 		if safe.size() and safe[0].safety >= 450:
 			chosen = safe[0].merged({"safetyReason": "no pot"}, true)
 	var budgeted: bool = pro and not m.get("watch", false)
-	var spare := maxi(0, PRO_CHANCES.get(m.game, 1) - maxi(m.get("cpuMisses", 0), m.get("cpuLost", 0))) if budgeted else 0
+	var budget: int = int(m.get("proChances", PRO_CHANCES.get(m.game, 1)))
+	var spare := maxi(0, budget - maxi(m.get("cpuMisses", 0), m.get("cpuLost", 0))) if budgeted else 0
 	var plain_pot: bool = chosen.get("pots", false) and chosen.get("pocket") != null and not chosen.has("contact") and not chosen.has("rail")
 	var chance_at: Array = m.proChanceAt if m.get("proChanceAt") is Array else [30, 50]
 	var used: int = m.get("cpuMisses", 0)
 	var cpu_score: float = m.get("scores", {}).get("cpu", 0) if m.get("scores") is Dictionary else 0.0
-	var snooker_due: bool = used < PRO_CHANCES.snooker and cpu_score >= (float(chance_at[used]) if used < chance_at.size() else INF)
+	var snooker_due: bool = used < budget and cpu_score >= (float(chance_at[used]) if used < chance_at.size() else INF)
 	var give_chance: bool = budgeted and plain_pot and not chosen.get("wins", false) and (snooker_due if m.game == "snooker" else (spare > 0 and rng.call() < minf(1.0, float(spare) / pots_left(state, m))))
-	if chosen.get("pots", false) and not chosen.has("contact") and not chosen.get("wins", false) and not budgeted and rng.call() < (.025 if pro else (.045 if medium else .05)):
-		for dp in [1.2, 1.4, 1.65]:
-			for da in [0, .2, -.2, .45, -.45]:
-				for tp in [chosen.get("top", 0.0), .7, -.7]:
-					var t: Dictionary = chosen.merged({"angle": chosen.angle + da, "power": minf(100, chosen.power * dp), "top": float(tp)}, true)
-					var r := _simulate(state, t)
-					if r.events.any(func(e): return e.type == "scratch"):
-						return t.merged({"checked": checked, "inOff": true, "planMiss": budgeted}, true)
+	# the old deliberate in-off (2.5–5 % of pots below Professional) is gone: the computer never fouls on purpose (user 2026-12-11)
 	var bank: bool = chosen.has("rail") and not chosen.has("contact")
 	var accuracy := (.5 if pro else (.35 if medium else .2)) if bank else (.85 if pro else (.65 if medium else .35))
-	var left := maxi(0, PRO_CHANCES.snooker - used) if m.game == "snooker" else spare
+	var left := maxi(0, budget - used) if m.game == "snooker" else spare
 	var d: float = chosen.get("diff", 0.0)
 	var natural: bool = budgeted and not give_chance and plain_pot and not chosen.get("wins", false) and left > 0 and rng.call() < .55 * pow(d, 1.6)
 	var clean: bool = not (give_chance or natural) if budgeted else rng.call() < accuracy * (1 - (.55 if pro else (.6 if medium else .7)) * pow(d, 1.4))
@@ -568,6 +563,14 @@ func choose_shot(state: Dictionary, m: Dictionary) -> Dictionary:
 	if clean or not chosen.get("pots", false):
 		return shot
 	var dir := -1.0 if rng.call() < .5 else 1.0
+	# Professional's chance is not always the same rattle in the jaws (user 2026-12-11: "it could be anything at all"):
+	# some are a plain missed pot, some under-hit and stop short. Each is checked to be legal: never a foul.
+	if budgeted:
+		var style: float = rng.call()
+		if style < .5:
+			var v = _varied_miss(state, m, chosen, style < .22, dir)
+			if v != null:
+				return v.merged({"checked": checked, "planMiss": true}, true)
 	if not budgeted:
 		for off in [.45, .7, 1, 1.4, 2, 2.8, 3.8, 5]:
 			for sgn in [dir, -dir]:
@@ -626,6 +629,31 @@ func choose_shot(state: Dictionary, m: Dictionary) -> Dictionary:
 		if near <= 3.2 * R:
 			return miss.merged({"nearPocket": near / R}, true)
 	return shot
+
+## A legal miss of the chosen pot that leaves the table to the opponent: under-hit (short) or a clearer miss of the
+## pocket (wide). null when no such shot is found (the caller falls back to the jaw near-miss).
+func _varied_miss(state: Dictionary, m: Dictionary, chosen: Dictionary, short: bool, dir: float):
+	var me: String = "human" if m.turn == "human" else "cpu"
+	var tries := []
+	if short:
+		for f in [.5, .42, .35, .29, .24, .6]:
+			tries.append(chosen.merged({"power": maxf(6.0, chosen.power * f), "top": 0.0}, true))
+	else:
+		var base: float = 1.4 + rng.call() * 1.4
+		for k in [1.0, 1.3, 1.7, .8, 2.2]:
+			for sgn in [dir, -dir]:
+				tries.append(chosen.merged({"angle": chosen.angle + sgn * base * k}, true))
+	for t in tries:
+		var res := _simulate(state, t)
+		var first = _first_contact(res)
+		if first == null or not Guide._has(first, int(chosen.ball)):
+			continue
+		if res.events.any(func(e): return e.type == "pot" or e.type == "scratch"):
+			continue
+		var o: Dictionary = Rules.resolve_shot(m, state.objects, res)
+		if o.get("foul") == null and o.get("winner") == null and o.get("turn") != me:
+			return t.merged({"missKind": "short" if short else "wide"}, true)
+	return null
 
 ## Where to put the cue ball with ball in hand, then the shot: same as computerShot().
 func computer_shot(state: Dictionary, m: Dictionary) -> Dictionary:

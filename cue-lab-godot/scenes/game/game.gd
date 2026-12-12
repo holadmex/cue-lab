@@ -80,6 +80,9 @@ var pot_pocket := {}      # ball id -> pocket index, from this shot's pot/scratc
 var ai                     # COACH on this screen (scenes/game/coach_ai.gd)
 var mode := "practice"   # "practice", "cpu" (Quick Play) or "online" (a friend, net.gd)
 var difficulty := "medium"
+## Watch (app startWatch): two computer players, Professional, nobody to touch the table. player_a takes the "human" side.
+var watching := false
+var player_a := {}
 var thinking := false
 var cpu_job := 0
 var cpu_anim = null       # running stick animation (look-around or stroke)
@@ -181,6 +184,7 @@ func _ready() -> void:
 		Net.game_message.connect(_on_net)
 		Net.pong.connect(_got_pong)
 		_build_reconnect_banner()
+	watching = (args.get("watch", "1" if L.get("watch", false) else "") != "") and args.get("mode", L.mode) == "cpu"
 	new_game(args.get("game", L.game), args.get("mode", L.mode), args.get("level", L.level), args.get("breaker", "human"))
 	get_viewport().size_changed.connect(_frame)
 
@@ -190,7 +194,7 @@ func new_game(g: String, play_mode := "", level := "", breaker := "human") -> vo
 	activity_id = "%d-%d" % [Time.get_unix_time_from_system() * 1000, randi()]
 	recorded_ad = false
 	match_pass = {}
-	Shop.begin_session("practice" if (play_mode if play_mode != "" else mode) == "practice" else "match")
+	Shop.begin_session("practice" if (play_mode if play_mode != "" else mode) == "practice" else ("watch" if watching else "match"))
 	if ai != null and ai.on:
 		ai.set_on(false)
 	if clear_table:
@@ -222,11 +226,15 @@ func new_game(g: String, play_mode := "", level := "", breaker := "human") -> vo
 	cue.id = 0
 	cue.active = true
 	objects = rack.objects
-	match_state = Rules.create_match(difficulty, g, breaker if _duel() else "human")
+	match_state = Rules.create_match(_rules_level(), g, breaker if _duel() else "human")
 	match_state.solo = mode == "practice"
 	if mode == "cpu":
 		opponent = AV.pick_opponent(App.profile_name)
 		match_state.opponentName = opponent.name
+		if watching:
+			player_a = AV.pick_opponent(str(opponent.name))
+			match_state.watch = true
+			match_state.playerAName = player_a.name
 	elif mode == "online":
 		var pool: Array = AV.ids().filter(func(a): return a != App.profile_avatar)
 		if opponent.get("name") != online.get("opponent") or not pool.has(opponent.get("avatar")):
@@ -238,6 +246,8 @@ func new_game(g: String, play_mode := "", level := "", breaker := "human") -> vo
 			match_state.message += " · You %d – %d %s" % [int(rec.get("me", 0)), int(rec.get("them", 0)), opponent.name]
 		Net.duel_live = true
 	hud.set_match_mode(_duel())
+	hud.clock.get_parent().visible = not watching   # app: no shot clock in Watch
+	hud.react_button.visible = _duel() and not watching
 	hud.hide_foul()
 	_foul_key = ""
 	clock_left = 0.0
@@ -280,7 +290,7 @@ func new_game(g: String, play_mode := "", level := "", breaker := "human") -> vo
 	_place_balls()
 	_sync_hud()
 	_schedule()
-	if mode == "cpu" and match_state.turn == "cpu":
+	if _cpu_due(match_state):
 		_cpu_turn.call_deferred()
 
 func _break_angle() -> float:
@@ -577,9 +587,9 @@ func _execute_shot() -> void:
 	clock_left = 0.0
 	clock_turn = null
 	hud.hide_foul()
-	if not remote_shot and not (_duel() and match_state.get("turn") == "cpu"):
+	if not remote_shot and not _cpu_has_table():
 		ai.shot_taken()
-	_tcp_shot_start(_duel() and match_state.get("turn") == "cpu")
+	_tcp_shot_start(_cpu_has_table())
 	var call := ""
 	if game == "snooker":
 		if match_state.get("freeBall") != null:
@@ -805,7 +815,7 @@ func _after_rules() -> void:
 		var key := str(m.get("message", "")) + "|" + str(shots)
 		if key != _foul_key:
 			_foul_key = key
-			var t: String = short_text(str(m.get("message", "")).trim_prefix("Foul: ").trim_prefix("foul: "))
+			var t: String = short_text(_watch_text(str(m.get("message", ""))).trim_prefix("Foul: ").trim_prefix("foul: "))
 			hud.show_foul(t)
 			hud.toast(t)   # the message box itself carries the foul line while its ring blinks
 	if m.get("winner") != null and before_match.get("winner") == null:
@@ -818,14 +828,14 @@ func _after_rules() -> void:
 		m.foulChoice = false
 		return
 	if m.get("pushChoice", false) or m.get("foulChoice", false):
-		if m.get("turn") == "cpu":
+		if m.get("turn") == "cpu" or watching:
 			# the computer simply plays on
 			m.pushChoice = false
 			m.foulChoice = false
 		else:
 			_open_rule_choice()
 			return
-	if m.get("turn") == "cpu" and mode == "cpu":
+	if _cpu_due(m):
 		_cpu_turn()
 
 var _result_popup = null
@@ -860,13 +870,16 @@ func _show_result() -> void:
 	if mode == "online":
 		_show_online_result()
 		return
+	if watching:
+		_show_watch_result()
+		return
 	var won: bool = match_state.get("winner") == "human"
 	var solo := mode != "cpu"
 	if not solo:
 		App.record_result(won, activity_id, difficulty != "easy")
 	var them: String = str(opponent.get("name", "Computer"))
 	var title := ("You cleared the table!" if solo else "You win the frame!") if won else ("Frame over" if solo else them + " wins the frame")
-	var detail: String = (Rules.GAME_NAMES[game] + " practice") if solo else ("Game Level: " + str(Rules.DIFFICULTY_NAMES.get(difficulty, difficulty)))
+	var detail: String = (Rules.GAME_NAMES[game] + " practice") if solo else ("Game Level: " + str(Rules.DIFFICULTY_NAMES.get(_rules_level(), difficulty)))
 	if game == "snooker" and match_state.get("scores") is Dictionary:
 		var sc: Dictionary = match_state.scores
 		detail += " · %d – %d" % [int(sc.get("human", 0)), int(sc.get("cpu", 0))]
@@ -892,6 +905,26 @@ func _show_result() -> void:
 			go.call())
 	if won:
 		Sfx.turn_cue()
+
+## app showWatchResult: "FRAME OVER", the winner's name and photo, no streak or trophy; counts for Watch ad pacing.
+func _show_watch_result() -> void:
+	var a_won: bool = match_state.get("winner") == "human"
+	var w: Dictionary = player_a if a_won else opponent
+	var detail: String = Rules.GAME_NAMES[game] + " · Watch"
+	if game == "snooker" and match_state.get("scores") is Dictionary:
+		detail += " · %d – %d" % [int(match_state.scores.get("human", 0)), int(match_state.scores.get("cpu", 0))]
+	var layer := CanvasLayer.new()
+	layer.layer = 10
+	add_child(layer)
+	_result_popup = RESULT.open(layer, {won = false, title = str(w.get("name", "Computer")) + " wins the frame", detail = detail, avatar = str(w.get("avatar", "p0"))})
+	Shop.finish_watch()
+	Shop.end_session()
+	_result_popup.home.connect(func(): Shop.between_games("watch", App.to_menu))
+	_result_popup.again.connect(func():
+		Shop.between_games("watch", func():
+			layer.queue_free()
+			_result_popup = null
+			new_game(game, mode, difficulty)))
 
 func _head_spot() -> Dictionary:
 	var R: float = Phys.R
@@ -1013,16 +1046,16 @@ func _sync_hud() -> void:
 	var names := {"eight": "8-BALL", "uk": "RED & YELLOW", "nine": "9-BALL", "snooker": "SNOOKER"}
 	var vs_cpu := _duel()
 	hud.status_game.text = "CLEAR TABLE" if editing else names.get(game, game) + ("" if vs_cpu else " PRACTICE")
-	hud.subtitle.text = ("FRIENDS · ONLINE" if mode == "online" else ("QUICK PLAY · " + App.LEVEL_NAMES.get(difficulty, difficulty).to_upper())) if vs_cpu else "PRACTICE"
+	hud.subtitle.text = ("FRIENDS · ONLINE" if mode == "online" else (("WATCH · " if watching else "QUICK PLAY · ") + App.LEVEL_NAMES.get(difficulty, difficulty).to_upper())) if vs_cpu else "PRACTICE"
 	hud.undo_button.visible = not vs_cpu
 	hud.set_coach_mode(ai.allowed())
 	hud.practice_button.visible = not vs_cpu
 	var msg: String = match_state.get("message", "")
-	if mode == "cpu" and match_state.get("winner") == null and match_state.get("turn") == "cpu" and not playing:
-		msg = "Computer is thinking…"
+	if _cpu_due(match_state) and not playing:
+		msg = _thinking_text()
 	elif match_state.get("breaking", false) and match_state.get("turn") == "human":
 		msg = "Your break"
-	hud.set_message(short_text(msg) if msg != "" else "Your shot")
+	hud.set_message(short_text(_watch_text(msg if msg != "" else "Your shot")))
 	if game == "snooker" and vs_cpu:
 		var sc: Dictionary = match_state.get("scores", {})
 		hud.potted.text = "YOU %d · CPU %d" % [sc.get("human", 0), sc.get("cpu", 0)]
@@ -1043,8 +1076,9 @@ func _sync_hud() -> void:
 	if vs_cpu:
 		for who in ["human", "cpu"]:
 			var chip = hud.human_chip if who == "human" else hud.cpu_chip
-			chip.who = (App.profile_name if who == "human" else str(opponent.name))
-			chip.avatar = (App.profile_avatar if who == "human" else str(opponent.avatar))
+			var side: Dictionary = (player_a if watching else {"name": App.profile_name, "avatar": App.profile_avatar}) if who == "human" else opponent
+			chip.who = str(side.name)
+			chip.avatar = str(side.avatar)
 			chip.game = game
 			chip.active = match_state.get("turn") == who and match_state.get("winner") == null
 			chip.first_on = false
@@ -1297,7 +1331,26 @@ static func Guide_draw_y(level: int) -> float:
 const CPU_PACE := .99
 
 func _cpu_has_table() -> bool:
-	return _duel() and match_state.get("turn") == "cpu"
+	return _duel() and (match_state.get("turn") == "cpu" or watching)
+
+## The computer steps up next: its turn in Quick Play, or either turn in Watch.
+func _cpu_due(m: Dictionary) -> bool:
+	return mode == "cpu" and m.get("winner") == null and (m.get("turn") == "cpu" or watching)
+
+## The rules' level: the menu's Professional is "hard" to the rules and the planner (app difficulty names).
+func _rules_level() -> String:
+	return "hard" if difficulty == "pro" else difficulty
+
+## app watchText: in Watch the "You" lines name the first computer player, "Opponent" the second.
+func _watch_text(t: String) -> String:
+	if not watching or t == "":
+		return t
+	var a: String = str(player_a.get("name", "Player"))
+	for r in [["\\bYour break\\b", a + "'s break"], ["\\bYour turn\\b", a + "'s turn"], ["\\bYour shot\\b", a + "'s shot"],
+			["\\bYou win the frame!", a + " wins the frame!"], ["\\bYou win!", a + " wins!"], ["\\bYour\\b", a + "'s"], ["\\bYou\\b", a],
+			["\\bOpponent\\b", str(opponent.get("name", "Opponent"))]]:
+		t = RegEx.create_from_string(r[0]).sub(t, r[1], true)
+	return t
 
 ## A frame against someone (the computer in Quick Play, or a friend online).
 func _duel() -> bool:
@@ -1312,13 +1365,15 @@ func _cpu_turn() -> void:
 	thinking = true
 	cpu_job += 1
 	var job := cpu_job
-	hud.set_message("Opponent is thinking…")
+	hud.set_message(_thinking_text())
 	# app queueComputer: a short beat (350 ms) before the computer steps up, so it never looks robotic
 	await get_tree().create_timer(0.35).timeout
 	if job != cpu_job:
 		return
 	var state := {"game": game, "cue": cue.duplicate(), "objects": objects.duplicate(true)}
 	var m: Dictionary = match_state.duplicate(true)
+	if m.get("turn") == "human":
+		m = NC.swap_sides(m)   # Watch: the planner always plays as "cpu" (app swapSides), so both sides play to win
 	# the early plan made while the balls rolled, only if this exact table and match came about (app queueComputer)
 	var pp = pre_plan
 	pre_plan = null
@@ -1362,7 +1417,7 @@ func _pre_plan_after_strike() -> void:
 	var result: Dictionary = shot.duplicate()
 	result.startCue = start_cue
 	var next: Dictionary = Rules.resolve_shot(before_match, before_objects, result)
-	if next.get("winner") != null or next.get("turn") != "cpu":
+	if next.get("winner") != null or not _cpu_due(next):
 		return
 	next.pushChoice = false
 	next.foulChoice = false
@@ -1379,7 +1434,7 @@ func _pre_plan_after_strike() -> void:
 	pre_plan = pp
 	var p := Planner.new()
 	p.slice_ms = 4
-	var res = await p.computer_shot(st, next)
+	var res = await p.computer_shot(st, NC.swap_sides(next) if next.get("turn") == "human" else next)
 	pp.done = true
 	pp.result = res
 
@@ -1437,7 +1492,7 @@ func _cpu_stroke(job: int, plan: Dictionary) -> void:
 	var pull_s := CPU_PACE * .65
 	var hold_s := CPU_PACE * .16
 	var st := {"el": 0.0, "pv": 0.0}
-	hud.set_message("Opponent's shot")
+	hud.set_message(_thinking_text().replace(" is thinking…", "'s shot") if watching else "Opponent's shot")
 	cpu_anim = func(dt: float):
 		if job != cpu_job:
 			return
@@ -1469,11 +1524,16 @@ func _input_blocked() -> bool:
 	return playing or thinking or match_state.get("winner") != null or _cpu_has_table() or modal != null
 
 func _human_to_play() -> bool:
-	return match_state.get("turn") == "human"
+	return match_state.get("turn") == "human" and not watching
+
+func _thinking_text() -> String:
+	if not watching:
+		return "Computer is thinking…"
+	return str((player_a if match_state.get("turn") == "human" else opponent).get("name", "Computer")) + " is thinking…"
 
 # ---------------------------------------------------------------- shot clock (app startClock / setInterval / applyTimeout)
 func _run_clock(dt: float) -> void:
-	if not _duel() or match_state.get("winner") != null or playing or awaiting_state > 0 or match_state.get("foulChoice", false) or match_state.get("pushChoice", false):
+	if not _duel() or watching or match_state.get("winner") != null or playing or awaiting_state > 0 or match_state.get("foulChoice", false) or match_state.get("pushChoice", false):
 		if clock_left != 0.0:
 			clock_left = 0.0
 			clock_turn = null
@@ -1683,7 +1743,7 @@ func _rule_decision(action: String) -> void:
 	_place_balls()
 	_sync_hud()
 	_schedule()
-	if m.get("turn") == "cpu" and mode == "cpu":
+	if _cpu_due(m):
 		_cpu_turn()
 
 ## Snooker: nominate the colour you are on, or the free ball (app #nominationDialog).
@@ -1718,7 +1778,7 @@ func _open_nominate() -> void:
 
 ## Leave: practice goes straight back; a match asks first, and quitting a started match resets the win streak.
 func _leave() -> void:
-	if not _duel() or match_state.get("winner") != null:
+	if not _duel() or match_state.get("winner") != null or watching:   # app: Watch leaves straight away
 		if mode == "online":
 			Net.end_online()
 		App.to_menu()
