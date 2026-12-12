@@ -10,6 +10,9 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
+    # Mac minutes are costly (10x): a push builds only when its commit message has [ios-preview] or [testflight];
+    # otherwise the job is skipped (no minutes). Run workflow on GitHub still works any time.
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[ios-preview]') || contains(github.event.head_commit.message, '[testflight]')
     runs-on: macos-15
     timeout-minutes: 25
     steps:

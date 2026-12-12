@@ -36,7 +36,8 @@ remote_list=$(mktemp)
 trap 'rm -f "$local_list" "$remote_list"' EXIT
 find . -type f | sed 's#^\./##' | sort > "$local_list"
 aws s3api list-objects-v2 --bucket "$B" --query 'Contents[].Key' --output text | tr '\t' '\n' | grep -v '^None$' | sort > "$remote_list" || true
-comm -23 "$remote_list" "$local_list" | while read -r stale; do
+# media/ holds files the apps download (Godot iPhone face-off videos), uploaded on their own: never removed here.
+comm -23 "$remote_list" "$local_list" | grep -v '^media/' | while read -r stale; do
   [ -n "$stale" ] && aws s3 rm "s3://$B/$stale" --only-show-errors
 done
 aws cloudfront create-invalidation --distribution-id "$D" --paths '/*' --query 'Invalidation.Status' --output text
