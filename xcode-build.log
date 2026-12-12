@@ -1,0 +1,446 @@
+Command line invocation:
+    /Applications/Xcode_26.3.app/Contents/Developer/usr/bin/xcodebuild -project build/ios/CueLab.xcodeproj -scheme CueLab -configuration Release -sdk iphonesimulator -destination "generic/platform=iOS Simulator" -derivedDataPath build/xcode CODE_SIGNING_ALLOWED=NO ARCHS=x86_64 ONLY_ACTIVE_ARCH=NO build
+
+Build settings from command line:
+    ARCHS = x86_64
+    CODE_SIGNING_ALLOWED = NO
+    ONLY_ACTIVE_ARCH = NO
+    SDKROOT = iphonesimulator26.2
+
+ComputePackagePrebuildTargetDependencyGraph
+
+Prepare packages
+
+CreateBuildRequest
+
+SendProjectDescription
+
+CreateBuildOperation
+
+ComputeTargetDependencyGraph
+note: Building targets in dependency order
+note: Target dependency graph (1 target)
+    Target 'CueLab' in project 'CueLab' (no dependencies)
+
+GatherProvisioningInputs
+
+CreateBuildDescription
+
+ExecuteExternalTool /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -v -E -dM -arch x86_64 -isysroot /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.2.sdk -x c++ -c /dev/null
+
+ExecuteExternalTool /Applications/Xcode_26.3.app/Contents/Developer/usr/bin/ibtool --version --output-format xml1
+
+ExecuteExternalTool /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -v -E -dM -isysroot /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.2.sdk -x c -c /dev/null
+
+ExecuteExternalTool /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -v -E -dM -arch x86_64 -isysroot /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.2.sdk -x c -c /dev/null
+
+ExecuteExternalTool /Applications/Xcode_26.3.app/Contents/Developer/usr/bin/actool --print-asset-tag-combinations --output-format xml1 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios/CueLab/Images.xcassets
+
+ExecuteExternalTool /Applications/Xcode_26.3.app/Contents/Developer/usr/bin/actool --version --output-format xml1
+
+ExecuteExternalTool /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc --version
+
+ExecuteExternalTool /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/ld -version_details
+
+Build description signature: 7153e5ead500bcdae8916efd401016d3
+Build description path: /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/XCBuildData/7153e5ead500bcdae8916efd401016d3.xcbuilddata
+ClangStatCache /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang-stat-cache /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.2.sdk /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/SDKStatCaches.noindex/iphonesimulator26.2-23C57-dc75598d0054f22ec865fa860f139d72e244bd9a5feaf902f95f61bf06266e52.sdkstatcache
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios/CueLab.xcodeproj
+    /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang-stat-cache /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.2.sdk -o /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/SDKStatCaches.noindex/iphonesimulator26.2-23C57-dc75598d0054f22ec865fa860f139d72e244bd9a5feaf902f95f61bf06266e52.sdkstatcache
+
+CreateBuildDirectory /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios/CueLab.xcodeproj
+    builtin-create-build-directory /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products
+
+CreateBuildDirectory /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios/CueLab.xcodeproj
+    builtin-create-build-directory /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex
+
+CreateBuildDirectory /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios/CueLab.xcodeproj
+    builtin-create-build-directory /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator
+
+WriteAuxiliaryFile /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab-456c3963d5aeda264800e2cc5e0ad5db-VFS-iphonesimulator/all-product-headers.yaml
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios/CueLab.xcodeproj
+    write-file /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab-456c3963d5aeda264800e2cc5e0ad5db-VFS-iphonesimulator/all-product-headers.yaml
+
+CreateBuildDirectory /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios/CueLab.xcodeproj
+    builtin-create-build-directory /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules
+
+ProcessXCFramework /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios/MoltenVK.xcframework /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/libMoltenVK.a ios simulator
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios/CueLab.xcodeproj
+    builtin-process-xcframework --xcframework /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios/MoltenVK.xcframework --platform ios --environment simulator --target-path /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator
+
+ProcessXCFramework /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios/CueLab/dylibs/bin/libcuesim.ios.template_release.xcframework /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/libcuesim.ios.template_release.x86_64.simulator.framework ios simulator
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios/CueLab.xcodeproj
+    builtin-process-xcframework --xcframework /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios/CueLab/dylibs/bin/libcuesim.ios.template_release.xcframework --platform ios --environment simulator --target-path /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator
+
+ProcessXCFramework /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios/CueLab.xcframework /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/libgodot.a ios simulator
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios/CueLab.xcodeproj
+    builtin-process-xcframework --xcframework /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios/CueLab.xcframework --platform ios --environment simulator --target-path /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator
+
+CreateBuildDirectory /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/ExplicitPrecompiledModules
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios/CueLab.xcodeproj
+    builtin-create-build-directory /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/ExplicitPrecompiledModules
+
+CreateBuildDirectory /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/EagerLinkingTBDs/Release-iphonesimulator
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios/CueLab.xcodeproj
+    builtin-create-build-directory /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/EagerLinkingTBDs/Release-iphonesimulator
+
+WriteAuxiliaryFile /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/Objects-normal/x86_64/CueLab_const_extract_protocols.json (in target 'CueLab' from project 'CueLab')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios
+    write-file /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/Objects-normal/x86_64/CueLab_const_extract_protocols.json
+
+WriteAuxiliaryFile /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/Objects-normal/x86_64/CueLab.LinkFileList (in target 'CueLab' from project 'CueLab')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios
+    write-file /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/Objects-normal/x86_64/CueLab.LinkFileList
+
+WriteAuxiliaryFile /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/Objects-normal/x86_64/CueLab.SwiftFileList (in target 'CueLab' from project 'CueLab')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios
+    write-file /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/Objects-normal/x86_64/CueLab.SwiftFileList
+
+WriteAuxiliaryFile /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/Objects-normal/x86_64/CueLab.SwiftConstValuesFileList (in target 'CueLab' from project 'CueLab')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios
+    write-file /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/Objects-normal/x86_64/CueLab.SwiftConstValuesFileList
+
+WriteAuxiliaryFile /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/Objects-normal/x86_64/CueLab-OutputFileMap.json (in target 'CueLab' from project 'CueLab')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios
+    write-file /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/Objects-normal/x86_64/CueLab-OutputFileMap.json
+
+WriteAuxiliaryFile /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/Objects-normal/x86_64/82b82416624d2658e5098eb0a28c15c5-common-args.resp (in target 'CueLab' from project 'CueLab')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios
+    write-file /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/Objects-normal/x86_64/82b82416624d2658e5098eb0a28c15c5-common-args.resp
+-target x86_64-apple-ios15.0-simulator '-std=gnu++11' '-stdlib=libc++' -fmodules -fno-cxx-modules -gmodules '-fmodules-cache-path=/Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex' -fpascal-strings -Os -isysroot /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.2.sdk -fasm-blocks -g '-fvisibility=hidden' -fvisibility-inlines-hidden -iquote /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/CueLab-generated-files.hmap -I/Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/CueLab-own-target-headers.hmap -I/Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/CueLab-all-target-headers.hmap -iquote /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/CueLab-project-headers.hmap -I/Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/include -I/Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/DerivedSources-normal/x86_64 -I/Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/DerivedSources/x86_64 -I/Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/DerivedSources -F/Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator -F. -FCueLab -FCueLab.xcframework -FMoltenVK.xcframework -Flibgodot_camera.visionos.debug.xcframework -Flibgodot_camera.visionos.release.xcframework -FCueLab/dylibs -FCueLab.xcframework/ios-arm64 -FCueLab.xcframework/ios-arm64_x86_64-simulator -FMoltenVK.xcframework/ios-arm64 -FMoltenVK.xcframework/ios-arm64_x86_64-simulator -Flibgodot_camera.visionos.debug.xcframework/xros-arm64 -Flibgodot_camera.visionos.debug.xcframework/xros-arm64-simulator -Flibgodot_camera.visionos.release.xcframework/xros-arm64 -Flibgodot_camera.visionos.release.xcframework/xros-arm64-simulator -FCueLab/dylibs/bin -FCueLab/dylibs/bin/libcuesim.ios.template_release.xcframework -FCueLab/dylibs/bin/libcuesim.ios.template_release.xcframework/ios-arm64 -FCueLab/dylibs/bin/libcuesim.ios.template_release.xcframework/ios-x86_64-simulator
+
+WriteAuxiliaryFile /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/CueLab.hmap (in target 'CueLab' from project 'CueLab')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios
+    write-file /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/CueLab.hmap
+
+WriteAuxiliaryFile /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/CueLab.DependencyStaticMetadataFileList (in target 'CueLab' from project 'CueLab')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios
+    write-file /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/CueLab.DependencyStaticMetadataFileList
+
+WriteAuxiliaryFile /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/CueLab.DependencyMetadataFileList (in target 'CueLab' from project 'CueLab')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios
+    write-file /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/CueLab.DependencyMetadataFileList
+
+WriteAuxiliaryFile /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/CueLab-project-headers.hmap (in target 'CueLab' from project 'CueLab')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios
+    write-file /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/CueLab-project-headers.hmap
+
+WriteAuxiliaryFile /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/CueLab-own-target-headers.hmap (in target 'CueLab' from project 'CueLab')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios
+    write-file /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/CueLab-own-target-headers.hmap
+
+WriteAuxiliaryFile /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/CueLab-generated-files.hmap (in target 'CueLab' from project 'CueLab')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios
+    write-file /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/CueLab-generated-files.hmap
+
+WriteAuxiliaryFile /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/CueLab-all-target-headers.hmap (in target 'CueLab' from project 'CueLab')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios
+    write-file /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/CueLab-all-target-headers.hmap
+
+WriteAuxiliaryFile /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/CueLab-all-non-framework-target-headers.hmap (in target 'CueLab' from project 'CueLab')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios
+    write-file /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/CueLab-all-non-framework-target-headers.hmap
+
+MkDir /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/CueLab.app/Frameworks (in target 'CueLab' from project 'CueLab')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios
+    /bin/mkdir -p /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/CueLab.app/Frameworks
+
+MkDir /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/CueLab.app (in target 'CueLab' from project 'CueLab')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios
+    /bin/mkdir -p /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/CueLab.app
+
+MkDir /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/assetcatalog_output/unthinned (in target 'CueLab' from project 'CueLab')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios
+    /bin/mkdir -p /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/assetcatalog_output/unthinned
+
+MkDir /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/assetcatalog_output/thinned (in target 'CueLab' from project 'CueLab')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios
+    /bin/mkdir -p /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/assetcatalog_output/thinned
+
+GenerateAssetSymbols /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios/CueLab/Images.xcassets (in target 'CueLab' from project 'CueLab')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios
+    /Applications/Xcode_26.3.app/Contents/Developer/usr/bin/actool /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios/CueLab/Images.xcassets --compile /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/CueLab.app --output-format human-readable-text --notices --warnings --export-dependency-info /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/assetcatalog_dependencies --output-partial-info-plist /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/assetcatalog_generated_info.plist --app-icon AppIcon --compress-pngs --enable-on-demand-resources YES --development-region en --target-device iphone --target-device ipad --minimum-deployment-target 15.0 --platform iphonesimulator --bundle-identifier com.holadmex.cuelab --generate-swift-asset-symbol-extensions NO --generate-swift-asset-symbols /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/DerivedSources/GeneratedAssetSymbols.swift --generate-objc-asset-symbols /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/DerivedSources/GeneratedAssetSymbols.h --generate-asset-symbol-index /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/DerivedSources/GeneratedAssetSymbols-Index.plist
+/* com.apple.actool.compilation-results */
+/Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/DerivedSources/GeneratedAssetSymbols-Index.plist
+/Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/DerivedSources/GeneratedAssetSymbols.h
+/Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/DerivedSources/GeneratedAssetSymbols.swift
+
+
+CpResource /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/CueLab.app/PrivacyInfo.xcprivacy /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios/PrivacyInfo.xcprivacy (in target 'CueLab' from project 'CueLab')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -strip-unsigned-binaries -strip-deterministic -strip-tool /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/strip -resolve-src-symlinks /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios/PrivacyInfo.xcprivacy /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/CueLab.app
+
+CpResource /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/CueLab.app/CueLab.pck /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios/CueLab.pck (in target 'CueLab' from project 'CueLab')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -strip-unsigned-binaries -strip-deterministic -strip-tool /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/strip -resolve-src-symlinks /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios/CueLab.pck /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/CueLab.app
+
+CopyStringsFile /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/CueLab.app/en.lproj/InfoPlist.strings /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios/CueLab/en.lproj/InfoPlist.strings (in target 'CueLab' from project 'CueLab')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios
+    builtin-copyStrings --validate --outputencoding binary --outfilename InfoPlist.strings --outdir /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/CueLab.app/en.lproj -- /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios/CueLab/en.lproj/InfoPlist.strings
+/Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios/CueLab/en.lproj/InfoPlist.strings:1:1: note: detected encoding of input file as Unicode (UTF-8) (in target 'CueLab' from project 'CueLab')
+
+CompileStoryboard /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios/CueLab/Launch\ Screen.storyboard (in target 'CueLab' from project 'CueLab')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios
+    /Applications/Xcode_26.3.app/Contents/Developer/usr/bin/ibtool --errors --warnings --notices --module CueLab --output-partial-info-plist /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/Launch\ Screen-SBPartialInfo.plist --auto-activate-custom-fonts --target-device iphone --target-device ipad --minimum-deployment-target 15.0 --output-format human-readable-text /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios/CueLab/Launch\ Screen.storyboard --compilation-directory /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build
+
+CompileAssetCatalogVariant thinned /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/CueLab.app /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios/CueLab/Images.xcassets (in target 'CueLab' from project 'CueLab')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios
+    /Applications/Xcode_26.3.app/Contents/Developer/usr/bin/actool /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios/CueLab/Images.xcassets --compile /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/assetcatalog_output/thinned --output-format human-readable-text --notices --warnings --export-dependency-info /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/assetcatalog_dependencies_thinned --output-partial-info-plist /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/assetcatalog_generated_info.plist_thinned --app-icon AppIcon --compress-pngs --enable-on-demand-resources YES --development-region en --target-device iphone --target-device ipad --minimum-deployment-target 15.0 --platform iphonesimulator
+/* com.apple.actool.compilation-results */
+/Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/assetcatalog_generated_info.plist_thinned
+/Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/assetcatalog_output/thinned/AppIcon60x60@2x.png
+/Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/assetcatalog_output/thinned/AppIcon76x76@2x~ipad.png
+/Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/assetcatalog_output/thinned/Assets.car
+
+
+SwiftDriver CueLab normal x86_64 com.apple.xcode.tools.swift.compiler (in target 'CueLab' from project 'CueLab')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios
+    builtin-SwiftDriver -- /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name CueLab -O -enforce-exclusivity\=checked @/Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/Objects-normal/x86_64/CueLab.SwiftFileList -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.2.sdk -target x86_64-apple-ios15.0-simulator -g -module-cache-path /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex -Xfrontend -serialize-debugging-options -swift-version 5 -I /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator -F /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator -F . -F CueLab -F CueLab.xcframework -F MoltenVK.xcframework -F libgodot_camera.visionos.debug.xcframework -F libgodot_camera.visionos.release.xcframework -F CueLab/dylibs -F CueLab.xcframework/ios-arm64 -F CueLab.xcframework/ios-arm64_x86_64-simulator -F MoltenVK.xcframework/ios-arm64 -F MoltenVK.xcframework/ios-arm64_x86_64-simulator -F libgodot_camera.visionos.debug.xcframework/xros-arm64 -F libgodot_camera.visionos.debug.xcframework/xros-arm64-simulator -F libgodot_camera.visionos.release.xcframework/xros-arm64 -F libgodot_camera.visionos.release.xcframework/xros-arm64-simulator -F CueLab/dylibs/bin -F CueLab/dylibs/bin/libcuesim.ios.template_release.xcframework -F CueLab/dylibs/bin/libcuesim.ios.template_release.xcframework/ios-arm64 -F CueLab/dylibs/bin/libcuesim.ios.template_release.xcframework/ios-x86_64-simulator -c -j3 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/SDKStatCaches.noindex/iphonesimulator26.2-23C57-dc75598d0054f22ec865fa860f139d72e244bd9a5feaf902f95f61bf06266e52.sdkstatcache -output-file-map /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/Objects-normal/x86_64/CueLab-OutputFileMap.json -use-frontend-parseable-output -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex -sdk-module-cache-path /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex -serialize-diagnostics -emit-dependencies -emit-module -emit-module-path /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/Objects-normal/x86_64/CueLab.swiftmodule -validate-clang-modules-once -clang-build-session-file /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/Session.modulevalidation -Xcc -I/Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/swift-overrides.hmap -emit-const-values -Xfrontend -const-gather-protocols-file -Xfrontend /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/Objects-normal/x86_64/CueLab_const_extract_protocols.json -Xcc -iquote -Xcc /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/CueLab-generated-files.hmap -Xcc -I/Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/CueLab-own-target-headers.hmap -Xcc -I/Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/CueLab-all-target-headers.hmap -Xcc -iquote -Xcc /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/CueLab-project-headers.hmap -Xcc -I/Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/include -Xcc -I/Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/DerivedSources-normal/x86_64 -Xcc -I/Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/DerivedSources/x86_64 -Xcc -I/Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/DerivedSources -emit-objc-header -emit-objc-header-path /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/Objects-normal/x86_64/CueLab-Swift.h -import-objc-header /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios/CueLab/dummy.h -working-directory /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios -experimental-emit-module-separately -disable-cmo
+
+LinkStoryboards (in target 'CueLab' from project 'CueLab')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios
+    /Applications/Xcode_26.3.app/Contents/Developer/usr/bin/ibtool --errors --warnings --notices --module CueLab --target-device iphone --target-device ipad --minimum-deployment-target 15.0 --output-format human-readable-text --link /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/CueLab.app /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/Launch\ Screen.storyboardc
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/SwiftShims-ER7C3UFKXS6YE9NRS84WHNGH3.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/_SwiftConcurrencyShims-220XDUT3AKC8UR0QK2BWJXH6I.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/_Builtin_stdbool-6PGWOZKCP6QQ1KADE6UW63XDI.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/_Builtin_stddef-E2A4D4JQYVSYVOC68IYQORUC9.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/_AvailabilityInternal-EPX2NC5YR3GD8WSD15MRCEDTF.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/DeveloperToolsSupport-6FMOUL1FZ5KJ08MR12MM9ZQRG.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/_Builtin_stdarg-JGQCTEW0IGNYZI1587MRD2JB.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/ptrcheck-2TI3TYF580W1LFDJ46GT1WCQY.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/ptrauth-EWFMS7DXLJDJ3RRCYDJQBJGPD.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/_Builtin_float-CJ97NCJDYXWR7UO8IIH29R7QY.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/_DarwinFoundation1-67W6SE8A96CYH3DP38PMRX6O1.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/_Builtin_limits-86GJCNEQ0KOSQB74XC5PHW3CT.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/_DarwinFoundation2-85JGY545JHERFLL95HP3NMT3W.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/sys_types-4LY9133RMRHLX859QZB3II8HM.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/_Builtin_stdint-6OFMGGSWETAVCYJ997MDBWFKZ.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/_Builtin_tgmath-C28HFUGKMES54PRESR9YHF2WU.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/_Builtin_stdatomic-DRO7CREBD7SR0IY73KBQA7TP5.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/_DarwinFoundation3-44UBUH8N7Q2VN5KCLUGB2OZX.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/_Builtin_intrinsics-5P70RP3Q24MV2EW9JAOCZ84D2.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/_Builtin_inttypes-2F2M7D7W5Q9WGU7WGAKDCFUYY.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/Darwin-31CQWZ4KGRJNPMG4BRL3F5B6E.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/simd-AGC6HTIW9Y3N9ULIAXRRYF2P.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/MachO-4LXI2OYZO4DF86KVCFDIE21CB.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/ObjectiveC-C4JVRY0I5JBACROWZZWYL1VQ9.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/os_object-6571B7ODAI6FSQC6PRRDO2ESM.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/os_workgroup-C4U7B5ZBACMCAIFQLB7I0V1L2.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/Dispatch-AN297A79EOPE0GLXYC2D0NQKJ.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/XPC-103899G4QQSIQK7KXFZSRTBSU.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/CoreFoundation-8ICJ5V23EX1HRMWFJNL0J4I3.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/Spatial-4OK6W78AA8YMAA9DP6L22M563.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/os-2SRNZWOU6JNMYJK68N22VAS8I.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/Security-1CVTECQ11481D3M9VXP1KKZ1.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/CFNetwork-50BSJ2IBRPFL9O432H90P5TNA.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/CoreGraphics-1Q4P99T2QGL2K5SR2AVQ1LNE4.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/Foundation-5ZRUR34VV2A7OP4YO96CFG6BM.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/CoreText-1EZLZ7QQ2GZDBNFNY23Q125WG.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/ImageIO-2OCZNZ5DMNI4APGSA5JMKOX5L.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/FileProvider-8A9GY5BYF38UCF6ZIYQNDXD4W.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/CoreData-36GOTKOAEWEO09N24PERNRFU9.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/CoreTransferable-BOMC28RXNRVWCXNU4Z1Z3TVD1.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/UniformTypeIdentifiers-7D6060O4Q1RWH0NAQBLDYZ1L5.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/Accessibility-BW8S0XIQBGB8GV4EFNCA2TIMY.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/OpenGLES-ACC1Q6L910S5CM6XCISLKZBQR.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/OSLog-ETPITEKD5YFNDB16RMR5PHEML.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/Symbols-723QAA5W2CYB6O9J5AAPELBXU.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/IOSurface-EZBF03RVNEFM9LZN5DEHRRJ2E.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/DataDetection-1CEJ5XCTL0ERQOZY2ZI38H8PH.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/UserNotifications-D6PZLENXYZ1D8E4Z6I6HKZ3G6.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/UIUtilities-306292J07LYFZUOXD1JKMQYKV.pcm
+
+LinkAssetCatalog /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios/CueLab/Images.xcassets (in target 'CueLab' from project 'CueLab')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios
+    builtin-linkAssetCatalog --thinned /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/assetcatalog_output/thinned --thinned-dependencies /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/assetcatalog_dependencies_thinned --thinned-info-plist-content /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/assetcatalog_generated_info.plist_thinned --unthinned /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/assetcatalog_output/unthinned --unthinned-dependencies /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/assetcatalog_dependencies_unthinned --unthinned-info-plist-content /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/assetcatalog_generated_info.plist_unthinned --output /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/CueLab.app --plist-output /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/assetcatalog_generated_info.plist
+note: Emplaced /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/CueLab.app/Assets.car (in target 'CueLab' from project 'CueLab')
+note: Emplaced /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/CueLab.app/AppIcon60x60@2x.png (in target 'CueLab' from project 'CueLab')
+note: Emplaced /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/CueLab.app/AppIcon76x76@2x~ipad.png (in target 'CueLab' from project 'CueLab')
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/Metal-DUD1OYDP299Y5VOO29SW8ESN7.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/CoreVideo-DJ6IWHBQI400QVSFI3ZIMNAPU.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/CoreImage-735PFZIIKB9I45M5H6HTWIJTX.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/QuartzCore-A6JCJDAIFN7NHFKI0RBSXRU4Q.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/SwiftUICore-1XDMOS4Q9R49L49CE5GJLLHMN.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/UIKit-2IB92RGSTD8JZNZZZNU7ZQ471.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/SwiftUI-2BKJYSB6QQGNN652X75L6QMX7.pcm
+
+SwiftGeneratePch normal x86_64 Compiling\ bridging\ header (in target 'CueLab' from project 'CueLab')
+1 warning generated.
+/Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios/CueLab/dummy.h:31:9: warning: #pragma once in main file
+29 | /**************************************************************************/
+30 | 
+31 | #pragma once
+   |         `- warning: #pragma once in main file
+32 | 
+33 | // #import <Foundation/Foundation.h>
+
+SwiftDriverJobDiscovery normal x86_64 Compiling bridging header (in target 'CueLab' from project 'CueLab')
+
+SwiftEmitModule normal x86_64 Emitting\ module\ for\ CueLab (in target 'CueLab' from project 'CueLab')
+
+EmitSwiftModule normal x86_64 (in target 'CueLab' from project 'CueLab')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios
+    
+
+SwiftCompile normal x86_64 Compiling\ GeneratedAssetSymbols.swift /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/DerivedSources/GeneratedAssetSymbols.swift (in target 'CueLab' from project 'CueLab')
+SwiftCompile normal x86_64 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/DerivedSources/GeneratedAssetSymbols.swift (in target 'CueLab' from project 'CueLab')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios
+    
+
+SwiftCompile normal x86_64 Compiling\ dummy.swift /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios/CueLab/dummy.swift (in target 'CueLab' from project 'CueLab')
+
+SwiftCompile normal x86_64 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios/CueLab/dummy.swift (in target 'CueLab' from project 'CueLab')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios
+    
+
+SwiftDriverJobDiscovery normal x86_64 Compiling dummy.swift (in target 'CueLab' from project 'CueLab')
+
+SwiftDriverJobDiscovery normal x86_64 Emitting module for CueLab (in target 'CueLab' from project 'CueLab')
+
+SwiftDriver\ Compilation\ Requirements CueLab normal x86_64 com.apple.xcode.tools.swift.compiler (in target 'CueLab' from project 'CueLab')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios
+    builtin-Swift-Compilation-Requirements -- /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name CueLab -O -enforce-exclusivity\=checked @/Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/Objects-normal/x86_64/CueLab.SwiftFileList -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.2.sdk -target x86_64-apple-ios15.0-simulator -g -module-cache-path /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex -Xfrontend -serialize-debugging-options -swift-version 5 -I /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator -F /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator -F . -F CueLab -F CueLab.xcframework -F MoltenVK.xcframework -F libgodot_camera.visionos.debug.xcframework -F libgodot_camera.visionos.release.xcframework -F CueLab/dylibs -F CueLab.xcframework/ios-arm64 -F CueLab.xcframework/ios-arm64_x86_64-simulator -F MoltenVK.xcframework/ios-arm64 -F MoltenVK.xcframework/ios-arm64_x86_64-simulator -F libgodot_camera.visionos.debug.xcframework/xros-arm64 -F libgodot_camera.visionos.debug.xcframework/xros-arm64-simulator -F libgodot_camera.visionos.release.xcframework/xros-arm64 -F libgodot_camera.visionos.release.xcframework/xros-arm64-simulator -F CueLab/dylibs/bin -F CueLab/dylibs/bin/libcuesim.ios.template_release.xcframework -F CueLab/dylibs/bin/libcuesim.ios.template_release.xcframework/ios-arm64 -F CueLab/dylibs/bin/libcuesim.ios.template_release.xcframework/ios-x86_64-simulator -c -j3 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/SDKStatCaches.noindex/iphonesimulator26.2-23C57-dc75598d0054f22ec865fa860f139d72e244bd9a5feaf902f95f61bf06266e52.sdkstatcache -output-file-map /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/Objects-normal/x86_64/CueLab-OutputFileMap.json -use-frontend-parseable-output -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex -sdk-module-cache-path /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex -serialize-diagnostics -emit-dependencies -emit-module -emit-module-path /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/Objects-normal/x86_64/CueLab.swiftmodule -validate-clang-modules-once -clang-build-session-file /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/Session.modulevalidation -Xcc -I/Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/swift-overrides.hmap -emit-const-values -Xfrontend -const-gather-protocols-file -Xfrontend /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/Objects-normal/x86_64/CueLab_const_extract_protocols.json -Xcc -iquote -Xcc /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/CueLab-generated-files.hmap -Xcc -I/Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/CueLab-own-target-headers.hmap -Xcc -I/Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/CueLab-all-target-headers.hmap -Xcc -iquote -Xcc /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/CueLab-project-headers.hmap -Xcc -I/Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/include -Xcc -I/Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/DerivedSources-normal/x86_64 -Xcc -I/Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/DerivedSources/x86_64 -Xcc -I/Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/DerivedSources -emit-objc-header -emit-objc-header-path /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/Objects-normal/x86_64/CueLab-Swift.h -import-objc-header /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios/CueLab/dummy.h -working-directory /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios -experimental-emit-module-separately -disable-cmo
+
+SwiftMergeGeneratedHeaders /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/DerivedSources/CueLab-Swift.h /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/Objects-normal/x86_64/CueLab-Swift.h (in target 'CueLab' from project 'CueLab')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios
+    builtin-swiftHeaderTool -arch x86_64 /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/Objects-normal/x86_64/CueLab-Swift.h -o /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/DerivedSources/CueLab-Swift.h
+
+Copy /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/CueLab.swiftmodule/x86_64-apple-ios-simulator.swiftmodule /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/Objects-normal/x86_64/CueLab.swiftmodule (in target 'CueLab' from project 'CueLab')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -strip-unsigned-binaries -strip-deterministic -strip-tool /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/strip -resolve-src-symlinks -rename /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/Objects-normal/x86_64/CueLab.swiftmodule /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/CueLab.swiftmodule/x86_64-apple-ios-simulator.swiftmodule
+
+Copy /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/CueLab.swiftmodule/x86_64-apple-ios-simulator.swiftdoc /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/Objects-normal/x86_64/CueLab.swiftdoc (in target 'CueLab' from project 'CueLab')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -strip-unsigned-binaries -strip-deterministic -strip-tool /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/strip -resolve-src-symlinks -rename /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/Objects-normal/x86_64/CueLab.swiftdoc /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/CueLab.swiftmodule/x86_64-apple-ios-simulator.swiftdoc
+
+Copy /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/CueLab.swiftmodule/x86_64-apple-ios-simulator.abi.json /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/Objects-normal/x86_64/CueLab.abi.json (in target 'CueLab' from project 'CueLab')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -strip-unsigned-binaries -strip-deterministic -strip-tool /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/strip -resolve-src-symlinks -rename /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/Objects-normal/x86_64/CueLab.abi.json /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/CueLab.swiftmodule/x86_64-apple-ios-simulator.abi.json
+
+Copy /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/CueLab.swiftmodule/Project/x86_64-apple-ios-simulator.swiftsourceinfo /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/Objects-normal/x86_64/CueLab.swiftsourceinfo (in target 'CueLab' from project 'CueLab')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -strip-unsigned-binaries -strip-deterministic -strip-tool /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/strip -resolve-src-symlinks -rename /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/Objects-normal/x86_64/CueLab.swiftsourceinfo /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/CueLab.swiftmodule/Project/x86_64-apple-ios-simulator.swiftsourceinfo
+
+CompileC /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/Objects-normal/x86_64/dummy-6a4fb65b403a915a7243f7b23c93e25d.o /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios/CueLab/dummy.cpp normal x86_64 c++ com.apple.compilers.llvm.clang.1_0.compiler (in target 'CueLab' from project 'CueLab')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios
+    
+    Using response file: /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/Objects-normal/x86_64/82b82416624d2658e5098eb0a28c15c5-common-args.resp
+    
+    /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -x c++ -ivfsstatcache /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/SDKStatCaches.noindex/iphonesimulator26.2-23C57-dc75598d0054f22ec865fa860f139d72e244bd9a5feaf902f95f61bf06266e52.sdkstatcache -fmessage-length\=0 -fdiagnostics-show-note-include-stack -fmacro-backtrace-limit\=0 -fno-color-diagnostics -fmodules-prune-interval\=86400 -fmodules-prune-after\=345600 -fbuild-session-file\=/Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/Session.modulevalidation -fmodules-validate-once-per-build-session -Wnon-modular-include-in-framework-module -Werror\=non-modular-include-in-framework-module -Wno-trigraphs -Wno-missing-field-initializers -Wno-missing-prototypes -Werror\=return-type -Werror\=deprecated-objc-isa-usage -Werror\=objc-root-class -Wno-non-virtual-dtor -Wno-overloaded-virtual -Wno-exit-time-destructors -Wno-missing-braces -Wparentheses -Wswitch -Wunused-function -Wno-unused-label -Wno-unused-parameter -Wunused-variable -Wunused-value -Wempty-body -Wuninitialized -Wno-unknown-pragmas -Wno-shadow -Wno-four-char-constants -Wno-conversion -Wconstant-conversion -Wint-conversion -Wbool-conversion -Wenum-conversion -Wno-float-conversion -Wno-non-literal-null-conversion -Wno-objc-literal-conversion -Wshorten-64-to-32 -Wno-newline-eof -Wno-c++11-extensions -Wno-implicit-fallthrough -fstrict-aliasing -Wdeprecated-declarations -Winvalid-offsetof -Wno-sign-conversion -Wno-infinite-recursion -Wno-move -Wno-comma -Wno-block-capture-autoreleasing -Wno-strict-prototypes -Wno-range-loop-analysis -Wno-semicolon-before-method-body @/Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/Objects-normal/x86_64/82b82416624d2658e5098eb0a28c15c5-common-args.resp -MMD -MT dependencies -MF /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/Objects-normal/x86_64/dummy-6a4fb65b403a915a7243f7b23c93e25d.d --serialize-diagnostics /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/Objects-normal/x86_64/dummy-6a4fb65b403a915a7243f7b23c93e25d.dia -c /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios/CueLab/dummy.cpp -o /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/Objects-normal/x86_64/dummy-6a4fb65b403a915a7243f7b23c93e25d.o
+
+SwiftDriverJobDiscovery normal x86_64 Compiling GeneratedAssetSymbols.swift (in target 'CueLab' from project 'CueLab')
+
+SwiftDriver\ Compilation CueLab normal x86_64 com.apple.xcode.tools.swift.compiler (in target 'CueLab' from project 'CueLab')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios
+    builtin-Swift-Compilation -- /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name CueLab -O -enforce-exclusivity\=checked @/Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/Objects-normal/x86_64/CueLab.SwiftFileList -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.2.sdk -target x86_64-apple-ios15.0-simulator -g -module-cache-path /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex -Xfrontend -serialize-debugging-options -swift-version 5 -I /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator -F /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator -F . -F CueLab -F CueLab.xcframework -F MoltenVK.xcframework -F libgodot_camera.visionos.debug.xcframework -F libgodot_camera.visionos.release.xcframework -F CueLab/dylibs -F CueLab.xcframework/ios-arm64 -F CueLab.xcframework/ios-arm64_x86_64-simulator -F MoltenVK.xcframework/ios-arm64 -F MoltenVK.xcframework/ios-arm64_x86_64-simulator -F libgodot_camera.visionos.debug.xcframework/xros-arm64 -F libgodot_camera.visionos.debug.xcframework/xros-arm64-simulator -F libgodot_camera.visionos.release.xcframework/xros-arm64 -F libgodot_camera.visionos.release.xcframework/xros-arm64-simulator -F CueLab/dylibs/bin -F CueLab/dylibs/bin/libcuesim.ios.template_release.xcframework -F CueLab/dylibs/bin/libcuesim.ios.template_release.xcframework/ios-arm64 -F CueLab/dylibs/bin/libcuesim.ios.template_release.xcframework/ios-x86_64-simulator -c -j3 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/SDKStatCaches.noindex/iphonesimulator26.2-23C57-dc75598d0054f22ec865fa860f139d72e244bd9a5feaf902f95f61bf06266e52.sdkstatcache -output-file-map /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/Objects-normal/x86_64/CueLab-OutputFileMap.json -use-frontend-parseable-output -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex -sdk-module-cache-path /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex -serialize-diagnostics -emit-dependencies -emit-module -emit-module-path /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/Objects-normal/x86_64/CueLab.swiftmodule -validate-clang-modules-once -clang-build-session-file /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/ModuleCache.noindex/Session.modulevalidation -Xcc -I/Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/swift-overrides.hmap -emit-const-values -Xfrontend -const-gather-protocols-file -Xfrontend /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/Objects-normal/x86_64/CueLab_const_extract_protocols.json -Xcc -iquote -Xcc /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/CueLab-generated-files.hmap -Xcc -I/Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/CueLab-own-target-headers.hmap -Xcc -I/Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/CueLab-all-target-headers.hmap -Xcc -iquote -Xcc /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/CueLab-project-headers.hmap -Xcc -I/Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/include -Xcc -I/Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/DerivedSources-normal/x86_64 -Xcc -I/Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/DerivedSources/x86_64 -Xcc -I/Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/DerivedSources -emit-objc-header -emit-objc-header-path /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/Objects-normal/x86_64/CueLab-Swift.h -import-objc-header /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios/CueLab/dummy.h -working-directory /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios -experimental-emit-module-separately -disable-cmo
+
+Ld /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/CueLab.app/CueLab normal (in target 'CueLab' from project 'CueLab')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios
+    /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang++ -Xlinker -reproducible -target x86_64-apple-ios15.0-simulator -isysroot /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.2.sdk -Os -L/Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/EagerLinkingTBDs/Release-iphonesimulator -L/Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator -L. -LCueLab -LCueLab.xcframework -LMoltenVK.xcframework -Llibgodot_camera.visionos.debug.xcframework -Llibgodot_camera.visionos.release.xcframework -LCueLab/dylibs -LCueLab.xcframework/ios-arm64 -LCueLab.xcframework/ios-arm64_x86_64-simulator -LMoltenVK.xcframework/ios-arm64 -LMoltenVK.xcframework/ios-arm64_x86_64-simulator -Llibgodot_camera.visionos.debug.xcframework/xros-arm64 -Llibgodot_camera.visionos.debug.xcframework/xros-arm64-simulator -Llibgodot_camera.visionos.release.xcframework/xros-arm64 -Llibgodot_camera.visionos.release.xcframework/xros-arm64-simulator -LCueLab/dylibs/bin -LCueLab/dylibs/bin/libcuesim.ios.template_release.xcframework -LCueLab/dylibs/bin/libcuesim.ios.template_release.xcframework/ios-arm64 -LCueLab/dylibs/bin/libcuesim.ios.template_release.xcframework/ios-x86_64-simulator -F/Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/EagerLinkingTBDs/Release-iphonesimulator -F/Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator -F. -FCueLab -FCueLab.xcframework -FMoltenVK.xcframework -Flibgodot_camera.visionos.debug.xcframework -Flibgodot_camera.visionos.release.xcframework -FCueLab/dylibs -FCueLab.xcframework/ios-arm64 -FCueLab.xcframework/ios-arm64_x86_64-simulator -FMoltenVK.xcframework/ios-arm64 -FMoltenVK.xcframework/ios-arm64_x86_64-simulator -Flibgodot_camera.visionos.debug.xcframework/xros-arm64 -Flibgodot_camera.visionos.debug.xcframework/xros-arm64-simulator -Flibgodot_camera.visionos.release.xcframework/xros-arm64 -Flibgodot_camera.visionos.release.xcframework/xros-arm64-simulator -FCueLab/dylibs/bin -FCueLab/dylibs/bin/libcuesim.ios.template_release.xcframework -FCueLab/dylibs/bin/libcuesim.ios.template_release.xcframework/ios-arm64 -FCueLab/dylibs/bin/libcuesim.ios.template_release.xcframework/ios-x86_64-simulator -filelist /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/Objects-normal/x86_64/CueLab.LinkFileList -Xlinker -rpath -Xlinker /usr/lib/swift -Xlinker -rpath -Xlinker @executable_path/Frameworks -dead_strip -Xlinker -object_path_lto -Xlinker /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/Objects-normal/x86_64/CueLab_lto.o -Xlinker -objc_abi_version -Xlinker 2 -Xlinker -dependency_info -Xlinker /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/Objects-normal/x86_64/CueLab_dependency_info.dat -stdlib\=libc++ -fobjc-link-runtime -L/Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphonesimulator -L/usr/lib/swift -Xlinker -add_ast_path -Xlinker /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/Objects-normal/x86_64/CueLab.swiftmodule @/Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/Objects-normal/x86_64/CueLab-linker-args.resp -Wl,-U,_cuesim_library_init -lMoltenVK -lgodot -framework libcuesim.ios.template_release.x86_64.simulator -o /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/CueLab.app/CueLab
+
+Copy /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/CueLab.app/Frameworks/libcuesim.ios.template_release.x86_64.simulator.framework /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios/CueLab/dylibs/bin/libcuesim.ios.template_release.xcframework/ios-x86_64-simulator/libcuesim.ios.template_release.x86_64.simulator.framework (in target 'CueLab' from project 'CueLab')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -strip-unsigned-binaries -strip-deterministic -strip-tool /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/strip -resolve-src-symlinks -remove-static-executable /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios/CueLab/dylibs/bin/libcuesim.ios.template_release.xcframework/ios-x86_64-simulator/libcuesim.ios.template_release.x86_64.simulator.framework /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/CueLab.app/Frameworks
+/Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/strip -D -S -no_atom_info /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios/CueLab/dylibs/bin/libcuesim.ios.template_release.xcframework/ios-x86_64-simulator/libcuesim.ios.template_release.x86_64.simulator.framework/libcuesim.ios.template_release.x86_64.simulator -o /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/CueLab.app/Frameworks/libcuesim.ios.template_release.x86_64.simulator.framework/libcuesim.ios.template_release.x86_64.simulator
+ProcessInfoPlistFile /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/CueLab.app/Info.plist /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios/CueLab/CueLab-Info.plist (in target 'CueLab' from project 'CueLab')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios
+    builtin-infoPlistUtility /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios/CueLab/CueLab-Info.plist -producttype com.apple.product-type.application -genpkginfo /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/CueLab.app/PkgInfo -expandbuildsettings -format binary -platform iphonesimulator -additionalcontentfile /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/assetcatalog_generated_info.plist -additionalcontentfile /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/Launch\ Screen-SBPartialInfo.plist -scanforprivacyfile /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/CueLab.app/Frameworks/libcuesim.ios.template_release.x86_64.simulator.framework -o /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/CueLab.app/Info.plist
+warning: The value for NSCameraUsageDescription must be a non-empty string. (in target 'CueLab' from project 'CueLab')
+warning: The value for NSPhotoLibraryUsageDescription must be a non-empty string. (in target 'CueLab' from project 'CueLab')
+warning: The value for NSMicrophoneUsageDescription must be a non-empty string. (in target 'CueLab' from project 'CueLab')
+
+ExtractAppIntentsMetadata (in target 'CueLab' from project 'CueLab')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios
+    /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/appintentsmetadataprocessor --toolchain-dir /var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v17.3.7003.10.WwO8P3/Metal.xctoolchain --module-name CueLab --sdk-root /Applications/Xcode_26.3.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.2.sdk --xcode-version 17C529 --platform-family iOS --deployment-target 15.0 --bundle-identifier com.holadmex.cuelab --output /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/CueLab.app --target-triple x86_64-apple-ios15.0-simulator --binary-file /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/CueLab.app/CueLab --dependency-file /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/Objects-normal/x86_64/CueLab_dependency_info.dat --stringsdata-file /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/Objects-normal/x86_64/ExtractedAppShortcutsMetadata.stringsdata --source-file-list /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/Objects-normal/x86_64/CueLab.SwiftFileList --metadata-file-list /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/CueLab.DependencyMetadataFileList --static-metadata-file-list /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/CueLab.DependencyStaticMetadataFileList --swift-const-vals-list /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/Objects-normal/x86_64/CueLab.SwiftConstValuesFileList --compile-time-extraction --deployment-aware-processing --validate-assistant-intents --no-app-shortcuts-localization
+2026-12-12 12:32:33.267 appintentsmetadataprocessor[39001:174883] Starting appintentsmetadataprocessor export
+2026-12-12 12:32:33.277 appintentsmetadataprocessor[39001:174883] warning: Metadata extraction skipped. No AppIntents.framework dependency found.
+
+CopySwiftLibs /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/CueLab.app (in target 'CueLab' from project 'CueLab')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios
+    builtin-swiftStdLibTool --copy --verbose --scan-executable /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/CueLab.app/CueLab --scan-folder /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/CueLab.app/Frameworks --scan-folder /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/CueLab.app/PlugIns --scan-folder /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/CueLab.app/SystemExtensions --scan-folder /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/CueLab.app/Extensions --platform iphonesimulator --toolchain /var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v17.3.7003.10.WwO8P3/Metal.xctoolchain --toolchain /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain --destination /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/CueLab.app/Frameworks --strip-bitcode --strip-bitcode-tool /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/bitcode_strip --emit-dependency-info /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/SwiftStdLibToolInputDependencies.dep --filter-for-swift-os --back-deploy-swift-span
+Ignoring --strip-bitcode because --sign was not passed
+
+GenerateDSYMFile /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/CueLab.app.dSYM /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/CueLab.app/CueLab (in target 'CueLab' from project 'CueLab')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios
+    /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/dsymutil /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/CueLab.app/CueLab -o /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/CueLab.app.dSYM
+
+AppIntentsSSUTraining (in target 'CueLab' from project 'CueLab')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios
+    /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/appintentsnltrainingprocessor --infoplist-path /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/CueLab.app/Info.plist --temp-dir-path /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/ssu --bundle-id com.holadmex.cuelab --product-path /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/CueLab.app --extracted-metadata-path /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/CueLab.app/Metadata.appintents --metadata-file-list /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Intermediates.noindex/CueLab.build/Release-iphonesimulator/CueLab.build/CueLab.DependencyMetadataFileList --archive-ssu-assets
+2026-12-12 12:32:33.324 appintentsnltrainingprocessor[39039:174959] Parsing options for appintentsnltrainingprocessor
+2026-12-12 12:32:33.325 appintentsnltrainingprocessor[39039:174959] No AppShortcuts found - Skipping.
+
+RegisterExecutionPolicyException /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/CueLab.app (in target 'CueLab' from project 'CueLab')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios
+    builtin-RegisterExecutionPolicyException /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/CueLab.app
+
+Validate /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/CueLab.app (in target 'CueLab' from project 'CueLab')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios
+    builtin-validationUtility /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/CueLab.app -validate-for-store -shallow-bundle -infoplist-subpath Info.plist
+
+Touch /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/CueLab.app (in target 'CueLab' from project 'CueLab')
+    cd /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/ios
+    /usr/bin/touch -c /Users/runner/work/cue-lab/cue-lab/cue-lab-godot/build/xcode/Build/Products/Release-iphonesimulator/CueLab.app
+
+** BUILD SUCCEEDED **
+

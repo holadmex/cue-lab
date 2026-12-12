@@ -1,0 +1,8 @@
+CueLab
+CueLab.pck
+CueLab.xcframework
+CueLab.xcodeproj
+libgodot_camera.visionos.debug.xcframework
+libgodot_camera.visionos.release.xcframework
+MoltenVK.xcframework
+PrivacyInfo.xcprivacy

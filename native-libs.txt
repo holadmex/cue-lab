@@ -1,0 +1,9 @@
+total 1720
+drwxr-xr-x   8 runner  staff     256 Dec 12 12:31 .
+drwxr-xr-x  20 runner  staff     640 Dec 12 12:13 ..
+-rwxr-xr-x   1 runner  staff  232640 Dec 12 12:13 libcuesim.ios.template_debug.arm64.dylib
+-rwxr-xr-x   1 runner  staff  204000 Dec 12 12:18 libcuesim.ios.template_debug.x86_64.simulator.dylib
+drwxr-xr-x   5 runner  staff     160 Dec 12 12:18 libcuesim.ios.template_debug.xcframework
+-rwxr-xr-x   1 runner  staff  232616 Dec 12 12:24 libcuesim.ios.template_release.arm64.dylib
+-rwxr-xr-x   1 runner  staff  208080 Dec 12 12:30 libcuesim.ios.template_release.x86_64.simulator.dylib
+drwxr-xr-x   5 runner  staff     160 Dec 12 12:31 libcuesim.ios.template_release.xcframework

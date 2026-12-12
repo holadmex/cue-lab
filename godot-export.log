@@ -1,0 +1,313 @@
+ERROR: No GDExtension library found for current OS and architecture (macos.arm64) in configuration file: res://cuesim.gdextension
+   at: parse_gdextension_file (core/extension/gdextension_library_loader.cpp:369)
+ERROR: GDExtension dynamic library not found: 'res://cuesim.gdextension'.
+   at: open_library (core/extension/gdextension.cpp:810)
+ERROR: Error loading extension: 'res://cuesim.gdextension'.
+   at: load_extensions (core/extension/gdextension_manager.cpp:333)
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[   0% ] [90m[1mfirst_scan_filesystem[22m | Started Project initialization (5 steps)[39m[0m
+[   0% ] [90m[1mfirst_scan_filesystem[22m | Scanning file structure...[39m[0m
+[  16% ] [90m[1mfirst_scan_filesystem[22m | Loading global class names...[39m[0m
+[  33% ] [90m[1mfirst_scan_filesystem[22m | Verifying GDExtensions...[39m[0m
+ERROR: No GDExtension library found for current OS and architecture (macos.arm64) in configuration file: res://cuesim.gdextension
+   at: parse_gdextension_file (core/extension/gdextension_library_loader.cpp:369)
+ERROR: GDExtension dynamic library not found: 'res://cuesim.gdextension'.
+   at: open_library (core/extension/gdextension.cpp:810)
+[  50% ] [90m[1mfirst_scan_filesystem[22m | Creating autoload scripts...[39m[0m
+[  66% ] [90m[1mfirst_scan_filesystem[22m | Initializing plugins...[39m[0m
+[  83% ] [90m[1mfirst_scan_filesystem[22m | Starting file scan...[39m[0m
+[92m[ DONE ][39m [1mfirst_scan_filesystem[22m
+[0m
+ERROR: No GDExtension library found for current OS and architecture (macos.arm64) in configuration file: res://cuesim.gdextension
+   at: parse_gdextension_file (core/extension/gdextension_library_loader.cpp:369)
+ERROR: GDExtension dynamic library not found: 'res://cuesim.gdextension'.
+   at: open_library (core/extension/gdextension.cpp:810)
+[   0% ] [90m[1mexport[22m | Started Exporting for iOS (Project Files Only) (2 steps)[39m[0m
+[   0% ] [90m[1mexport[22m | Making .pck[39m[0m
+[   0% ] [90m[1msavepack[22m | Started Packing (102 steps)[39m[0m
+[   1% ] [90m[1msavepack[22m | Storing File: res://addons/cuelab_store/export_plugin.gdc[39m[0m
+[   2% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/cue-carbon.jpg-396a780db5d1c9291fb46b9cc70b230a.ctex[39m[0m
+[   2% ] [90m[1msavepack[22m | Storing File: res://assets/art/cue-carbon.jpg.import[39m[0m
+[   3% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/cue-diamond.jpg-ded309fa88e4f4e5d6f8ca7136e45f03.ctex[39m[0m
+[   3% ] [90m[1msavepack[22m | Storing File: res://assets/art/cue-diamond.jpg.import[39m[0m
+[   4% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/cue-oak.jpg-a4d9b5a704118a8963a64a77b13b48e4.ctex[39m[0m
+[   4% ] [90m[1msavepack[22m | Storing File: res://assets/art/cue-oak.jpg.import[39m[0m
+[   6% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/icon-192.png-1341079d2585b9d307608ce67030db38.ctex[39m[0m
+[   6% ] [90m[1msavepack[22m | Storing File: res://assets/art/icon-192.png.import[39m[0m
+[   7% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/icon-1024.png-177be2607acf888da2be2e32cb8168bf.ctex[39m[0m
+[   7% ] [90m[1msavepack[22m | Storing File: res://assets/art/icon-1024.png.import[39m[0m
+[   8% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/icon-bg.png-7202d411c9a32e5c6b98d03c4f4b60a7.ctex[39m[0m
+[   8% ] [90m[1msavepack[22m | Storing File: res://assets/art/icon-bg.png.import[39m[0m
+[  10% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/icon-fg.png-5224f190ded35d107b6b7075b9c06823.ctex[39m[0m
+[  10% ] [90m[1msavepack[22m | Storing File: res://assets/art/icon-fg.png.import[39m[0m
+[  11% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/loading.jpg-13e3b5acefeb39615648654e7478cea5.ctex[39m[0m
+[  11% ] [90m[1msavepack[22m | Storing File: res://assets/art/loading.jpg.import[39m[0m
+[  12% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/logo-round.png-2c7b2b19d65dd8b7c1102809c01aded5.ctex[39m[0m
+[  12% ] [90m[1msavepack[22m | Storing File: res://assets/art/logo-round.png.import[39m[0m
+[  13% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/logo.png-7020753331a74b4262bfa0724cacc001.ctex[39m[0m
+[  13% ] [90m[1msavepack[22m | Storing File: res://assets/art/logo.png.import[39m[0m
+[  15% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/menu.jpg-63934b7a05639155cdf91888681ea33a.ctex[39m[0m
+[  15% ] [90m[1msavepack[22m | Storing File: res://assets/art/menu.jpg.import[39m[0m
+[  16% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/splash.png-f688292e769cb4e0548d3b424f09a3bc.ctex[39m[0m
+[  16% ] [90m[1msavepack[22m | Storing File: res://assets/art/splash.png.import[39m[0m
+[  17% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/alex-preview.webp-2ab7dbb18ed4eb1ee19787ff929a6587.ctex[39m[0m
+[  17% ] [90m[1msavepack[22m | Storing File: res://assets/faceoff/alex-preview.webp.import[39m[0m
+[  19% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/alex.webp-0a30b8670f43706d990a0fece6382434.ctex[39m[0m
+[  19% ] [90m[1msavepack[22m | Storing File: res://assets/faceoff/alex.webp.import[39m[0m
+[  20% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/amara-preview.webp-3846e3d2b0005268bff5886f626a09df.ctex[39m[0m
+[  20% ] [90m[1msavepack[22m | Storing File: res://assets/faceoff/amara-preview.webp.import[39m[0m
+[  21% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/amara.webp-a0f61a78e807d171445b5ff67ca0285f.ctex[39m[0m
+[  21% ] [90m[1msavepack[22m | Storing File: res://assets/faceoff/amara.webp.import[39m[0m
+[  23% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/david-preview.webp-388cf7cfb517d75e8d698d512432575b.ctex[39m[0m
+[  23% ] [90m[1msavepack[22m | Storing File: res://assets/faceoff/david-preview.webp.import[39m[0m
+[  24% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/david.webp-9f9ed521f5920d87e449504777512be6.ctex[39m[0m
+[  24% ] [90m[1msavepack[22m | Storing File: res://assets/faceoff/david.webp.import[39m[0m
+[  25% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/marcus-preview.webp-6534ab92b01f058bb3347829e7078c4d.ctex[39m[0m
+[  25% ] [90m[1msavepack[22m | Storing File: res://assets/faceoff/marcus-preview.webp.import[39m[0m
+[  26% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/marcus.webp-97576f9767dd14a1ddf4992c68e585d8.ctex[39m[0m
+[  26% ] [90m[1msavepack[22m | Storing File: res://assets/faceoff/marcus.webp.import[39m[0m
+[  28% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/sofia-preview.webp-9457d085b7ba7b7566305b1eef7936ed.ctex[39m[0m
+[  28% ] [90m[1msavepack[22m | Storing File: res://assets/faceoff/sofia-preview.webp.import[39m[0m
+[  29% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/sofia.webp-7e4cac7033b5faeccae2ee30d37454c5.ctex[39m[0m
+[  29% ] [90m[1msavepack[22m | Storing File: res://assets/faceoff/sofia.webp.import[39m[0m
+[  30% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/trophy.webp-09071558c2bfe99e4f7634a2c261ead4.ctex[39m[0m
+[  30% ] [90m[1msavepack[22m | Storing File: res://assets/faceoff/trophy.webp.import[39m[0m
+[  32% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/victor-preview.webp-ce3f9414e23d5aaf92f2dd5151d2a3c9.ctex[39m[0m
+[  32% ] [90m[1msavepack[22m | Storing File: res://assets/faceoff/victor-preview.webp.import[39m[0m
+[  33% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/victor.webp-0faa7c00e836fb0bcc1c4b89ee012162.ctex[39m[0m
+[  33% ] [90m[1msavepack[22m | Storing File: res://assets/faceoff/victor.webp.import[39m[0m
+[  33% ] [90m[1msavepack[22m | Storing File: res://.godot/imported/ball_numbers.png-d1d76bf9caf253bd845e33b5ad0d7f72.ctex[39m[0m
+[  33% ] [90m[1msavepack[22m | Storing File: res://assets/ball_numbers.png.import[39m[0m
+[  35% ] [90m[1msavepack[22m | Storing File: res://core/app.gdc[39m[0m
+[  36% ] [90m[1msavepack[22m | Storing File: res://core/avatars.gdc[39m[0m
+[  37% ] [90m[1msavepack[22m | Storing File: res://core/bank_window.gdc[39m[0m
+[  38% ] [90m[1msavepack[22m | Storing File: res://core/coach.gdc[39m[0m
+[  40% ] [90m[1msavepack[22m | Storing File: res://core/faceoff.gdc[39m[0m
+[  41% ] [90m[1msavepack[22m | Storing File: res://core/guide.gdc[39m[0m
+[  42% ] [90m[1msavepack[22m | Storing File: res://core/net.gdc[39m[0m
+[  44% ] [90m[1msavepack[22m | Storing File: res://core/net_check.gdc[39m[0m
+[  45% ] [90m[1msavepack[22m | Storing File: res://core/physics.gdc[39m[0m
+[  46% ] [90m[1msavepack[22m | Storing File: res://core/planner.gdc[39m[0m
+[  48% ] [90m[1msavepack[22m | Storing File: res://core/progress.gdc[39m[0m
+[  49% ] [90m[1msavepack[22m | Storing File: res://core/rules.gdc[39m[0m
+[  50% ] [90m[1msavepack[22m | Storing File: res://core/shop.gdc[39m[0m
+[  51% ] [90m[1msavepack[22m | Storing File: res://core/sound.gdc[39m[0m
+[  53% ] [90m[1msavepack[22m | Storing File: res://scenes/boot/boot.gdc[39m[0m
+[  54% ] [90m[1msavepack[22m | Storing File: res://.godot/exported/133200997/export-b9a7aa257e6e7f4363cf6ab9707171b0-boot.scn[39m[0m
+[  55% ] [90m[1msavepack[22m | Storing File: res://scenes/game/ball_icon.gdc[39m[0m
+[  57% ] [90m[1msavepack[22m | Storing File: res://scenes/game/coach_ai.gdc[39m[0m
+[  58% ] [90m[1msavepack[22m | Storing File: res://scenes/game/faceoff_view.gdc[39m[0m
+[  59% ] [90m[1msavepack[22m | Storing File: res://scenes/game/game.gdc[39m[0m
+[  61% ] [90m[1msavepack[22m | Storing File: res://.godot/exported/133200997/export-69e963a49695dd4030e5c61a12b8ddfe-game.scn[39m[0m
+[  62% ] [90m[1msavepack[22m | Storing File: res://scenes/game/guide_draw.gdc[39m[0m
+[  63% ] [90m[1msavepack[22m | Storing File: res://scenes/game/hud.gdc[39m[0m
+[  64% ] [90m[1msavepack[22m | Storing File: res://scenes/game/lessons.gdc[39m[0m
+[  66% ] [90m[1msavepack[22m | Storing File: res://scenes/game/lesson_tables.gdc[39m[0m
+[  66% ] [90m[1msavepack[22m | Storing File: res://scenes/game/result_card.gdc[39m[0m
+[  67% ] [90m[1msavepack[22m | Storing File: res://scenes/game/shot_check.gdc[39m[0m
+[  69% ] [90m[1msavepack[22m | Storing File: res://.godot/exported/133200997/export-e4f4e12d3f30b0b9a8110791e91b8bdd-shot_check.scn[39m[0m
+[  70% ] [90m[1msavepack[22m | Storing File: res://scenes/game/stage.gdc[39m[0m
+[  71% ] [90m[1msavepack[22m | Storing File: res://scenes/menu/menu.gdc[39m[0m
+[  73% ] [90m[1msavepack[22m | Storing File: res://.godot/exported/133200997/export-523ba9f1be4474a87fc09942b9fbb098-menu.scn[39m[0m
+[  74% ] [90m[1msavepack[22m | Storing File: res://scenes/menu/prop3d.gdc[39m[0m
+[  75% ] [90m[1msavepack[22m | Storing File: res://scenes/table/preview.gdc[39m[0m
+[  76% ] [90m[1msavepack[22m | Storing File: res://.godot/exported/133200997/export-119e99dd80b6da40b3fc94c3fca48740-preview.scn[39m[0m
+[  78% ] [90m[1msavepack[22m | Storing File: res://scenes/table/table3d.gdc[39m[0m
+[  79% ] [90m[1msavepack[22m | Storing File: res://scenes/ui/character.gdc[39m[0m
+[  80% ] [90m[1msavepack[22m | Storing File: res://scenes/ui/profile.gdc[39m[0m
+[  82% ] [90m[1msavepack[22m | Storing File: res://scenes/ui/settings.gdc[39m[0m
+[  83% ] [90m[1msavepack[22m | Storing File: res://scenes/ui/streaks.gdc[39m[0m
+[  84% ] [90m[1msavepack[22m | Storing File: res://scenes/ui/ui.gdc[39m[0m
+[  86% ] [90m[1msavepack[22m | Storing File: res://shaders/ball.gdshader[39m[0m
+[  87% ] [90m[1msavepack[22m | Storing File: res://shaders/ball.gdshaderinc[39m[0m
+[  88% ] [90m[1msavepack[22m | Storing File: res://shaders/ball_pot.gdshader[39m[0m
+[  89% ] [90m[1msavepack[22m | Storing File: res://shaders/ball_shadow.gdshader[39m[0m
+[  91% ] [90m[1msavepack[22m | Storing File: res://shaders/cloth.gdshader[39m[0m
+[  92% ] [90m[1msavepack[22m | Storing File: res://shaders/plate.gdshader[39m[0m
+[  93% ] [90m[1msavepack[22m | Storing File: res://shaders/pocket.gdshader[39m[0m
+[  95% ] [90m[1msavepack[22m | Storing File: res://shaders/rail.gdshader[39m[0m
+[  96% ] [90m[1msavepack[22m | Storing File: res://shaders/room.gdshader[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://cuesim.gdextension[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://addons/cuelab_store/export_plugin.gd.remap[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://core/app.gd.remap[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://core/avatars.gd.remap[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://core/bank_window.gd.remap[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://core/coach.gd.remap[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://core/faceoff.gd.remap[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://core/guide.gd.remap[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://core/net.gd.remap[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://core/net_check.gd.remap[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://core/physics.gd.remap[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://core/planner.gd.remap[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://core/progress.gd.remap[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://core/rules.gd.remap[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://core/shop.gd.remap[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://core/sound.gd.remap[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://scenes/boot/boot.gd.remap[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://scenes/boot/boot.tscn.remap[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://scenes/game/ball_icon.gd.remap[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://scenes/game/coach_ai.gd.remap[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://scenes/game/faceoff_view.gd.remap[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://scenes/game/game.gd.remap[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://scenes/game/game.tscn.remap[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://scenes/game/guide_draw.gd.remap[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://scenes/game/hud.gd.remap[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://scenes/game/lessons.gd.remap[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://scenes/game/lesson_tables.gd.remap[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://scenes/game/result_card.gd.remap[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://scenes/game/shot_check.gd.remap[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://scenes/game/shot_check.tscn.remap[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://scenes/game/stage.gd.remap[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://scenes/menu/menu.gd.remap[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://scenes/menu/menu.tscn.remap[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://scenes/menu/prop3d.gd.remap[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://scenes/table/preview.gd.remap[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://scenes/table/preview.tscn.remap[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://scenes/table/table3d.gd.remap[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://scenes/ui/character.gd.remap[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://scenes/ui/profile.gd.remap[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://scenes/ui/settings.gd.remap[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://scenes/ui/streaks.gd.remap[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://scenes/ui/ui.gd.remap[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://.godot/global_script_class_cache.cfg[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://assets/art/icon-192.png[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://assets/art/splash.png[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://.godot/extension_list.cfg[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://.godot/uid_cache.bin[39m[0m
+[  97% ] [90m[1msavepack[22m | Storing File: res://project.binary[39m[0m
+[92m[ DONE ][39m [1msavepack[22m
+[0m
+[  33% ] [90m[1mexport[22m | Extracting and configuring Xcode project[39m[0m
+Static framework: libgodot.ios.release.xcframework
+Unzipping...
+READ: data.pck
+READ: godot_apple_embedded/
+READ: godot_apple_embedded/export_options.plist
+ADDING: CueLab/export_options.plist size: 466
+READ: godot_apple_embedded/godot_apple_embedded-Info.plist
+ADDING: CueLab/CueLab-Info.plist size: 2319
+READ: godot_apple_embedded/godot_apple_embedded.entitlements
+ADDING: CueLab/CueLab.entitlements size: 190
+READ: godot_apple_embedded/Launch Screen.storyboard
+WARNING: Property not found: application/boot_splash/fullsize
+     at: get_setting_with_override_and_custom_features (core/config/project_settings.cpp:409)
+ADDING: CueLab/Launch Screen.storyboard size: 3022
+READ: godot_apple_embedded/dummy.cpp
+ADDING: CueLab/dummy.cpp size: 3029
+READ: godot_apple_embedded/dummy.h
+ADDING: CueLab/dummy.h size: 2285
+READ: godot_apple_embedded/dummy.swift
+ADDING: CueLab/dummy.swift size: 2252
+READ: godot_apple_embedded/dylibs/
+READ: godot_apple_embedded/dylibs/empty
+ADDING: CueLab/dylibs/empty size: 42
+Creating build/ios/CueLab/dylibs
+READ: godot_apple_embedded/en.lproj/
+READ: godot_apple_embedded/en.lproj/InfoPlist.strings
+ADDING: CueLab/en.lproj/InfoPlist.strings size: 44
+Creating build/ios/CueLab/en.lproj
+READ: godot_apple_embedded/Images.xcassets/
+READ: godot_apple_embedded/Images.xcassets/SplashImage.imageset/
+READ: godot_apple_embedded/Images.xcassets/SplashImage.imageset/Contents.json
+ADDING: CueLab/Images.xcassets/SplashImage.imageset/Contents.json size: 343
+Creating build/ios/CueLab/Images.xcassets/SplashImage.imageset
+READ: godot_apple_embedded/Images.xcassets/SplashImage.imageset/splash@2x.png
+ADDING: CueLab/Images.xcassets/SplashImage.imageset/splash@2x.png size: 14701
+READ: godot_apple_embedded/Images.xcassets/SplashImage.imageset/splash@3x.png
+ADDING: CueLab/Images.xcassets/SplashImage.imageset/splash@3x.png size: 14701
+READ: godot_apple_embedded.xcodeproj/
+READ: godot_apple_embedded.xcodeproj/project.pbxproj
+ADDING: CueLab.xcodeproj/project.pbxproj size: 15963
+Creating build/ios/CueLab.xcodeproj
+READ: godot_apple_embedded.xcodeproj/project.xcworkspace/
+READ: godot_apple_embedded.xcodeproj/project.xcworkspace/contents.xcworkspacedata
+ADDING: CueLab.xcodeproj/project.xcworkspace/contents.xcworkspacedata size: 152
+Creating build/ios/CueLab.xcodeproj/project.xcworkspace
+READ: godot_apple_embedded.xcodeproj/xcshareddata/
+READ: godot_apple_embedded.xcodeproj/xcshareddata/xcschemes/
+READ: godot_apple_embedded.xcodeproj/xcshareddata/xcschemes/godot_apple_embedded.xcscheme
+ADDING: CueLab.xcodeproj/xcshareddata/xcschemes/CueLab.xcscheme size: 3420
+Creating build/ios/CueLab.xcodeproj/xcshareddata/xcschemes
+READ: libgodot_camera.ios.debug.xcframework/
+READ: libgodot_camera.ios.debug.xcframework/ios-arm64_x86_64-simulator/
+READ: libgodot_camera.ios.debug.xcframework/ios-arm64_x86_64-simulator/empty
+READ: libgodot_camera.ios.debug.xcframework/ios-arm64_x86_64-simulator/libgodot_camera.a
+READ: libgodot_camera.ios.debug.xcframework/Info.plist
+READ: libgodot_camera.ios.debug.xcframework/ios-arm64/
+READ: libgodot_camera.ios.debug.xcframework/ios-arm64/empty
+READ: libgodot_camera.ios.debug.xcframework/ios-arm64/libgodot_camera.a
+READ: libgodot_camera.ios.release.xcframework/
+READ: libgodot_camera.ios.release.xcframework/Info.plist
+READ: libgodot_camera.ios.release.xcframework/ios-arm64/
+READ: libgodot_camera.ios.release.xcframework/ios-arm64/empty
+READ: libgodot_camera.ios.release.xcframework/ios-arm64/libgodot_camera.a
+READ: libgodot_camera.ios.release.xcframework/ios-arm64_x86_64-simulator/
+READ: libgodot_camera.ios.release.xcframework/ios-arm64_x86_64-simulator/empty
+READ: libgodot_camera.ios.release.xcframework/ios-arm64_x86_64-simulator/libgodot_camera.a
+READ: libgodot_camera.visionos.debug.xcframework/
+READ: libgodot_camera.visionos.debug.xcframework/Info.plist
+ADDING: libgodot_camera.visionos.debug.xcframework/Info.plist size: 1011
+Creating build/ios/libgodot_camera.visionos.debug.xcframework
+READ: libgodot_camera.visionos.debug.xcframework/xros-arm64-simulator/
+READ: libgodot_camera.visionos.debug.xcframework/xros-arm64-simulator/empty
+ADDING: libgodot_camera.visionos.debug.xcframework/xros-arm64-simulator/empty size: 42
+Creating build/ios/libgodot_camera.visionos.debug.xcframework/xros-arm64-simulator
+READ: libgodot_camera.visionos.debug.xcframework/xros-arm64/
+READ: libgodot_camera.visionos.debug.xcframework/xros-arm64/empty
+ADDING: libgodot_camera.visionos.debug.xcframework/xros-arm64/empty size: 42
+Creating build/ios/libgodot_camera.visionos.debug.xcframework/xros-arm64
+READ: libgodot_camera.visionos.release.xcframework/
+READ: libgodot_camera.visionos.release.xcframework/xros-arm64-simulator/
+READ: libgodot_camera.visionos.release.xcframework/xros-arm64-simulator/empty
+ADDING: libgodot_camera.visionos.release.xcframework/xros-arm64-simulator/empty size: 42
+Creating build/ios/libgodot_camera.visionos.release.xcframework/xros-arm64-simulator
+READ: libgodot_camera.visionos.release.xcframework/xros-arm64/
+READ: libgodot_camera.visionos.release.xcframework/xros-arm64/empty
+ADDING: libgodot_camera.visionos.release.xcframework/xros-arm64/empty size: 42
+Creating build/ios/libgodot_camera.visionos.release.xcframework/xros-arm64
+READ: libgodot_camera.visionos.release.xcframework/Info.plist
+ADDING: libgodot_camera.visionos.release.xcframework/Info.plist size: 1011
+READ: libgodot.ios.debug.xcframework/
+READ: libgodot.ios.debug.xcframework/Info.plist
+READ: libgodot.ios.debug.xcframework/ios-arm64_x86_64-simulator/
+READ: libgodot.ios.debug.xcframework/ios-arm64_x86_64-simulator/empty
+READ: libgodot.ios.debug.xcframework/ios-arm64_x86_64-simulator/libgodot.a
+READ: libgodot.ios.debug.xcframework/ios-arm64/
+READ: libgodot.ios.debug.xcframework/ios-arm64/empty
+READ: libgodot.ios.debug.xcframework/ios-arm64/libgodot.a
+READ: libgodot.ios.release.xcframework/
+READ: libgodot.ios.release.xcframework/Info.plist
+ADDING: CueLab.xcframework/Info.plist size: 1028
+Creating build/ios/CueLab.xcframework
+READ: libgodot.ios.release.xcframework/ios-arm64/
+READ: libgodot.ios.release.xcframework/ios-arm64/empty
+READ: libgodot.ios.release.xcframework/ios-arm64/libgodot.a
+ADDING: CueLab.xcframework/ios-arm64/libgodot.a size: 188887256
+Creating build/ios/CueLab.xcframework/ios-arm64
+READ: libgodot.ios.release.xcframework/ios-arm64_x86_64-simulator/
+READ: libgodot.ios.release.xcframework/ios-arm64_x86_64-simulator/empty
+READ: libgodot.ios.release.xcframework/ios-arm64_x86_64-simulator/libgodot.a
+ADDING: CueLab.xcframework/ios-arm64_x86_64-simulator/libgodot.a size: 174700784
+Creating build/ios/CueLab.xcframework/ios-arm64_x86_64-simulator
+READ: MoltenVK.xcframework/
+READ: MoltenVK.xcframework/ios-arm64_x86_64-simulator/
+READ: MoltenVK.xcframework/ios-arm64_x86_64-simulator/libMoltenVK.a
+ADDING: MoltenVK.xcframework/ios-arm64_x86_64-simulator/libMoltenVK.a size: 13712744
+Creating build/ios/MoltenVK.xcframework/ios-arm64_x86_64-simulator
+READ: MoltenVK.xcframework/Info.plist
+ADDING: MoltenVK.xcframework/Info.plist size: 3177
+READ: MoltenVK.xcframework/ios-arm64/
+READ: MoltenVK.xcframework/ios-arm64/libMoltenVK.a
+ADDING: MoltenVK.xcframework/ios-arm64/libMoltenVK.a size: 6917632
+Creating build/ios/MoltenVK.xcframework/ios-arm64
+READ: PrivacyInfo.xcprivacy
+ADDING: PrivacyInfo.xcprivacy size: 990
+Exporting launch screen storyboard
+Exporting additional assets
+Converting to .framework res://bin/libcuesim.ios.template_release.xcframework  ->  build/ios/CueLab/dylibs/bin/libcuesim.ios.template_release.xcframework
+Converting to .framework res://bin/libcuesim.ios.template_release.xcframework/ios-arm64/libcuesim.ios.template_release.arm64.dylib  ->  build/ios/CueLab/dylibs/bin/libcuesim.ios.template_release.xcframework/ios-arm64/libcuesim.ios.template_release.arm64.framework
+Converting to .framework res://bin/libcuesim.ios.template_release.xcframework/ios-x86_64-simulator/libcuesim.ios.template_release.x86_64.simulator.dylib  ->  build/ios/CueLab/dylibs/bin/libcuesim.ios.template_release.xcframework/ios-x86_64-simulator/libcuesim.ios.template_release.x86_64.simulator.framework
+[  66% ] [90m[1mexport[22m | Code-signing dylibs[39m[0m
+[92m[ DONE ][39m [1mexport[22m
+[0m
