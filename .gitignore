@@ -76,3 +76,6 @@ cue-lab-godot/addons/cuelab_store/bin/
 cue-lab-godot/android-plugin/build/
 cue-lab-godot/android-plugin/.gradle/
 cue-lab-godot/android-plugin/local.properties
+
+# Godot iOS export and Xcode output (built on the GitHub Actions Mac)
+cue-lab-godot/build/

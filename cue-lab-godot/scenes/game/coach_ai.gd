@@ -32,7 +32,7 @@ static func _today() -> String:
 	return "%d-%d-%d" % [d.year, d.month, d.day]
 
 static func unlimited() -> bool:
-	return App.LOCAL_BUILD   # test builds: no limit (store builds: 3 free a day until ads / Pro are ported)
+	return App.LOCAL_BUILD or not Shop.enabled   # iPhone (no Pro or ads yet) and test builds: no limit (store builds: 3 free a day until ads / Pro are ported)
 
 static func left_today() -> int:
 	if unlimited():

@@ -1776,7 +1776,7 @@ func _toggle_tcp() -> void:
 ## BANK / TCP in a friend game (app featureAllowed): owned, a pass already used for this match, or one more pass
 ## from a rewarded ad (2 games each); else the unlock pop-up. Elsewhere COACH stands in and they stay free.
 func _feature_ok(k: String) -> bool:
-	if mode != "online" or Shop.features[k].owned or (App.LOCAL_BUILD and App.unlock_all) or match_pass.get(k, false):
+	if mode != "online" or not Shop.enabled or Shop.features[k].owned or (App.LOCAL_BUILD and App.unlock_all) or match_pass.get(k, false):
 		return true
 	if Shop.use_feature_pass(k):
 		match_pass[k] = true

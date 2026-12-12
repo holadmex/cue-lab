@@ -34,9 +34,10 @@ func _ready() -> void:
 	add_child(shade)
 	_logo()
 	_top_right()
-	var x := 66.0
-	for i in TILES.size():
-		var t: Array = TILES[i]
+	var tiles := TILES.filter(func(t): return t[0] != "store" or Shop.enabled)   # iPhone: no Store tile yet
+	var x := 66.0 + (TILES.size() - tiles.size()) * 163.0
+	for i in tiles.size():
+		var t: Array = tiles[i]
 		var tile := Tile.new()
 		tile.title = t[1]
 		tile.sub = t[2]
@@ -58,7 +59,8 @@ func _ready() -> void:
 			add_child(badge)
 		x += 326
 	_banner()
-	_todays_cue()
+	if Shop.enabled:   # iPhone: nothing to buy yet
+		_todays_cue()
 	_rail()
 	var v := UI.label(App.VERSION, 20, Color(1, 1, 1, 0.55), false, HORIZONTAL_ALIGNMENT_LEFT)
 	v.position = Vector2(28, 822)

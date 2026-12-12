@@ -33,6 +33,9 @@ const PACKED_E := 0.5
 func _init() -> void:
 	set_table_profile("eight")
 
+func _ready() -> void:
+	print("CUELAB_NATIVE_SIM ", _native != null)   # build checks: the C++ physics loaded on this platform
+
 func set_table_profile(g: String = "eight") -> void:
 	if g == game and not cushions.is_empty():
 		return

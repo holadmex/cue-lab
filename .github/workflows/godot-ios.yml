@@ -1,0 +1,68 @@
+name: Cue Lab Godot iPhone build
+on:
+  push:
+    branches: [codex/ios-preview]
+    paths:
+      - 'cue-lab-godot/**'
+      - '.github/workflows/godot-ios.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: cue-lab-godot-ios
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode 26
+        run: |
+          APP=$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' | sort -V | tail -1)
+          test -n "$APP"
+          sudo xcode-select -s "$APP/Contents/Developer"
+      - name: Install SCons
+        run: brew install scons
+      - name: Build, export and run on the iPhone simulator
+        id: build
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: bash cue-lab-godot/ios/build_ios.sh
+      - name: Save artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cue-lab-godot-iphone
+          path: cue-lab-godot/build/artifacts/
+          retention-days: 14
+      - name: Publish latest results to the results branch
+        if: always()
+        env:
+          BUILD_OUTCOME: ${{ steps.build.outcome }}
+        run: |
+          mkdir -p cue-lab-godot/build/artifacts
+          python3 - <<'PY'
+          import json,os,pathlib
+          pathlib.Path('cue-lab-godot/build/artifacts/status.json').write_text(json.dumps({
+            'outcome':os.environ['BUILD_OUTCOME'],
+            'sourceCommit':os.environ['GITHUB_SHA'],
+            'runUrl':os.environ['GITHUB_SERVER_URL']+'/'+os.environ['GITHUB_REPOSITORY']+'/actions/runs/'+os.environ['GITHUB_RUN_ID']
+          },indent=2))
+          PY
+          git config user.name 'Cue Lab build'
+          git config user.email 'build@users.noreply.github.com'
+          RESULT_DIR="$RUNNER_TEMP/godot-ios-results"
+          # a fresh single commit each run (force-pushed), so old builds never pile up in history
+          git worktree add --detach "$RESULT_DIR" HEAD
+          git -C "$RESULT_DIR" switch --orphan godot-results
+          find "$RESULT_DIR" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -R cue-lab-godot/build/artifacts/. "$RESULT_DIR/"
+          # GitHub refuses files over 100 MB: the .ipa goes in 45 MB parts (cat Cue-Lab-*.ipa.part-* > app.ipa)
+          for f in "$RESULT_DIR"/*.ipa "$RESULT_DIR"/*.mp4; do
+            [ -f "$f" ] || continue
+            if [ "$(stat -f%z "$f")" -gt 45000000 ]; then split -b 45m "$f" "$f.part-" && rm "$f"; fi
+          done
+          git -C "$RESULT_DIR" add -A
+          git -C "$RESULT_DIR" commit -m 'Latest Godot iPhone build'
+          git -C "$RESULT_DIR" push -f origin HEAD:refs/heads/codex/godot-ios-results

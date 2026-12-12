@@ -55,13 +55,16 @@ var native = null                # the CueLabStore Android plugin, when present
 var _ad_done := Callable()
 var _bought_now := {}            # id -> ms: kept 60 s even if an older restore answers late
 var _restore_id := ""
+## iPhone has no Apple purchases or ads yet (user 2026-12-11: off for TestFlight, added later): no store, no ads,
+## nothing that names Google Play, and every cue and tool simply available since none can be bought.
+var enabled := not OS.has_feature("ios")
 
 func _ready() -> void:
 	_load()
 	if first_seen <= 0:
 		first_seen = _now()
 		_save()
-	if Engine.has_singleton("CueLabStore"):
+	if enabled and Engine.has_singleton("CueLabStore"):
 		native = Engine.get_singleton("CueLabStore")
 		native.store_event.connect(_on_native)
 		var ids: Dictionary = TEST_ADS if App.LOCAL_BUILD else REAL_ADS
@@ -147,6 +150,8 @@ func has(grant: String) -> bool:
 	return grants.has(grant)
 
 func has_all_pro() -> bool:
+	if not enabled:
+		return true
 	return PRO_GRANTS.all(func(g): return grants.has(g))
 
 ## Everything the owned products unlock; Remove ads and the BANK / TCP ownership follow them.
@@ -161,7 +166,7 @@ func _apply() -> void:
 # ---------------------------------------------------------------- buying
 ## Test builds (App.LOCAL_BUILD) grant at once, clearly as a test: Google Play can't sell to this test app.
 func buy(id: String) -> String:
-	if not PRODUCTS.has(id):
+	if not enabled or not PRODUCTS.has(id):
 		return ""
 	if purchases.has(id):
 		return "You already own this."
@@ -174,6 +179,8 @@ func buy(id: String) -> String:
 	return "Purchases are in the Cue Lab app on Google Play."
 
 func restore() -> String:
+	if not enabled:
+		return ""
 	if native == null:
 		return "Restore purchases in the Cue Lab app from Google Play."
 	_restore_id = str(_now())
@@ -251,7 +258,7 @@ func _on_purchase(r: Dictionary) -> void:
 # ---------------------------------------------------------------- ads (economy.mjs)
 ## Full-screen ads only ever show between games, through this check.
 func interstitial_due(kind: String) -> bool:
-	if wallet.adsRemoved:
+	if not enabled or wallet.adsRemoved:
 		return false
 	if _now() - int(wallet.lastAdAt) < AD_POLICY.minGapMs:
 		return false
@@ -277,10 +284,12 @@ func finish_watch() -> void:
 
 ## Ads exist with the Android plugin; test builds without it show a labelled test ad instead.
 func ads_available() -> bool:
-	return native != null or App.LOCAL_BUILD
+	return enabled and (native != null or App.LOCAL_BUILD)
 
 ## Shows an ad; on_done(rewarded: bool) runs when it closes. False when none can show (on_done is not called).
 func run_ad(kind: String, on_done: Callable) -> bool:
+	if not enabled:
+		return false
 	if native != null:
 		_ad_done = on_done
 		var shown := bool(native.showAd(kind))
@@ -301,7 +310,7 @@ func rewarded_ad(on_reward: Callable, on_note: Callable) -> void:
 			on_reward.call()
 		else:
 			on_note.call("Watch the ad to the end to get the reward."))
-	if not ok:
+	if not ok and enabled:
 		on_note.call("No ad is ready yet. Try again in a moment." if native != null else "Ads with rewards are in the Cue Lab app on Google Play.")
 
 ## Between games: shows a due interstitial, then runs next (straight away when none is due).
@@ -364,7 +373,7 @@ func rent_cue(id: String) -> void:
 	changed.emit()
 
 func owns_cue(id: String) -> bool:
-	return id == "oak" or grants.has(id)
+	return id == "oak" or grants.has(id) or not enabled
 
 func pass_available(id: String) -> bool:
 	return session_active.has(id) or int(wallet.rentals.get(id, 0)) > 0
@@ -389,7 +398,7 @@ func end_session() -> void:
 # ---------------------------------------------------------------- BANK / TCP passes
 ## Owned, or a pass from a rewarded ad (2 games). In practice the tools stay free to learn them.
 func feature_access(k: String, match_pass: bool) -> bool:
-	return (App.LOCAL_BUILD and App.unlock_all) or features[k].owned or match_pass or features[k].passes > 0
+	return not enabled or (App.LOCAL_BUILD and App.unlock_all) or features[k].owned or match_pass or features[k].passes > 0
 
 ## Uses one pass for this match; returns true when the tool may be on now.
 func use_feature_pass(k: String) -> bool:
