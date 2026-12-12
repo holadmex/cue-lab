@@ -30,6 +30,7 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: bash cue-lab-godot/ios/build_ios.sh
       - name: Upload to TestFlight (internal testers only)
+        id: testflight
         if: success() && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[testflight]'))
         env:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
@@ -48,12 +49,14 @@ jobs:
         if: always()
         env:
           BUILD_OUTCOME: ${{ steps.build.outcome }}
+          TESTFLIGHT_OUTCOME: ${{ steps.testflight.outcome }}
         run: |
           mkdir -p cue-lab-godot/build/artifacts
           python3 - <<'PY'
           import json,os,pathlib
           pathlib.Path('cue-lab-godot/build/artifacts/status.json').write_text(json.dumps({
             'outcome':os.environ['BUILD_OUTCOME'],
+            'testflight':os.environ.get('TESTFLIGHT_OUTCOME') or 'not run',
             'sourceCommit':os.environ['GITHUB_SHA'],
             'runUrl':os.environ['GITHUB_SERVER_URL']+'/'+os.environ['GITHUB_REPOSITORY']+'/actions/runs/'+os.environ['GITHUB_RUN_ID']
           },indent=2))

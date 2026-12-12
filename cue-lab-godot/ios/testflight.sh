@@ -21,10 +21,12 @@ AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY" -authenticationKey
 PLIST=$(ls build/ios/CueLab/*-Info.plist | head -1)
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${GITHUB_RUN_NUMBER:-1}" "$PLIST"
 
+# archived unsigned: a development profile would need a registered iPhone; the export below signs it for
+# App Store distribution with Apple's cloud-managed certificate (no devices needed)
 xcodebuild -project build/ios/CueLab.xcodeproj -scheme CueLab -configuration Release \
   -sdk iphoneos -destination 'generic/platform=iOS' -archivePath build/CueLab.xcarchive \
-  DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic CODE_SIGN_IDENTITY="Apple Development" \
-  PROVISIONING_PROFILE_SPECIFIER="" PROVISIONING_PROFILE="" "${AUTH[@]}" \
+  DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+  PROVISIONING_PROFILE_SPECIFIER="" PROVISIONING_PROFILE="" \
   archive > "$OUT/xcode-archive.log" 2>&1 || { tail -80 "$OUT/xcode-archive.log"; exit 1; }
 
 cat > build/ExportOptions.plist <<EOF
