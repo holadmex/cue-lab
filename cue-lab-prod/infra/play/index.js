@@ -221,7 +221,8 @@ async function friendList(sub, mine) {
 }
 // Username index for "find a friend": kept fresh on every hello, the old name dropped after a rename.
 const MAX_SAME_NAME = 50, FIND_PER_MIN = 12;
-const nameKey = (n) => 'n#' + String(n).toLowerCase();
+// Capitals, '_' and spaces don't matter: 'samson_damilola' finds 'Samson damilola' (user 2026-12-12).
+const nameKey = (n) => 'n#' + String(n).normalize('NFC').toLowerCase().replace(/[_\s]+/g, ' ').trim();
 async function indexName(sub, tag, name, oldName) {
   if (oldName && nameKey(oldName) !== nameKey(name)) {
     await db.send(new UpdateCommand({ TableName: TABLE, Key: { pk: nameKey(oldName) }, UpdateExpression: 'REMOVE #u.#s', ConditionExpression: 'attribute_exists(#u)', ExpressionAttributeNames: { '#u': 'users', '#s': sub } })).catch(() => {});
