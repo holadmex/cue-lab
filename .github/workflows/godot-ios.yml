@@ -32,7 +32,7 @@ jobs:
         env:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: bash cue-lab-godot/ios/build_ios.sh
-      - name: Upload to TestFlight (internal testers only)
+      - name: Upload to TestFlight (internal and external testers)
         id: testflight
         if: success() && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[testflight]'))
         env:

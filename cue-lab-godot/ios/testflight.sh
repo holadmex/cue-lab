@@ -40,7 +40,7 @@ cat > build/ExportOptions.plist <<EOF
   <key>signingStyle</key><string>automatic</string>
   <key>uploadSymbols</key><true/>
   <key>manageAppVersionAndBuildNumber</key><false/>
-  <key>testFlightInternalTestingOnly</key><true/>
+  <key>testFlightInternalTestingOnly</key><false/>   <!-- external testers too (Beta App Review); true locks a build to internal only -->
 </dict></plist>
 EOF
 xcodebuild -exportArchive -archivePath build/CueLab.xcarchive -exportOptionsPlist build/ExportOptions.plist \
