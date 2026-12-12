@@ -35,6 +35,11 @@ func _init() -> void:
 
 func _ready() -> void:
 	print("CUELAB_NATIVE_SIM ", _native != null)   # build checks: the C++ physics loaded on this platform
+	if OS.has_feature("ios"):
+		# iPhone prints go to the system log, which the simulator check can't read: leave a small status file instead
+		var f := FileAccess.open("user://cuelab_boot.txt", FileAccess.WRITE)
+		if f != null:
+			f.store_string("CUELAB_NATIVE_SIM %s\n" % (_native != null))
 
 func set_table_profile(g: String = "eight") -> void:
 	if g == game and not cushions.is_empty():
