@@ -5,12 +5,20 @@ extends RefCounted
 
 const AV := preload("res://core/avatars.gd")
 
-static func open(parent: Node, on_close: Callable, reopen: Callable, editing := false) -> Dictionary:
-	var pop := UI.popup(parent, "Your player profile", 980, on_close)
+static func open(parent: Node, on_close: Callable, reopen: Callable, editing := false, required := false) -> Dictionary:
+	# required (app openProfile(true)): a first-time player creates a username before playing; no ×, no tap-outside.
+	var pop := UI.popup(parent, "Create your username" if required else "Your player profile", 980, (func(): pass) if required else on_close)
 	var box: VBoxContainer = pop.box
 	box.add_theme_constant_override("separation", 18)
-	if editing:
-		_editor(parent, box, reopen)
+	if required:
+		var head: Node = box.get_child(0)
+		head.get_child(head.get_child_count() - 1).visible = false
+		var why := UI.label("Create a username before you continue. Other players will see it, and you can change it later in Profile.", 22, UI.MUTED, false)
+		why.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		why.custom_minimum_size.x = 860
+		box.add_child(why)
+	if editing or required:
+		_editor(parent, box, reopen, on_close if required else Callable())
 		return pop
 	var pic := TextureRect.new()
 	pic.texture = AV.texture(App.profile_avatar, 160)
@@ -68,7 +76,8 @@ static func open(parent: Node, on_close: Callable, reopen: Callable, editing := 
 		box.add_child(UI.row(row))
 	return pop
 
-static func _editor(parent: Node, box: VBoxContainer, reopen: Callable) -> void:
+static func _editor(parent: Node, box: VBoxContainer, reopen: Callable, done := Callable()) -> void:
+	var required := done.is_valid()
 	var name_edit := LineEdit.new()
 	name_edit.text = "" if App.profile_name == "You" else App.profile_name
 	name_edit.placeholder_text = "Your username"
@@ -110,16 +119,20 @@ static func _editor(parent: Node, box: VBoxContainer, reopen: Callable) -> void:
 	box.add_child(UI.divider())
 	var cancel := UI.button("Cancel", "dark", 30, 260)
 	cancel.pressed.connect(func(): reopen.call(false))
-	var save := UI.button("Save", "go", 30, 260)
+	cancel.visible = not required
+	var save := UI.button("Continue" if required else "Save", "go", 30, 260)
 	save.pressed.connect(func():
 		var n := name_edit.text.strip_edges()
 		# app validUsername: a real name, so friends can find you (not You / Player / Friend / Opponent)
-		if n != "" and not preload("res://core/net_check.gd").valid_username(n):
+		if (n != "" or required) and not preload("res://core/net_check.gd").valid_username(n):
 			warn.text = "2–16 letters or numbers (space . _ - allowed), and not You, Player, Friend or Opponent."
 			warn.visible = true
 			return
 		var renamed := n != App.profile_name
 		App.set_profile(n, chosen[0])
+		if required:
+			done.call()
+			return
 		reopen.call(false)
 		# the Profile pill / player chips show the new picture
 		for c in parent.get_tree().root.find_children("*", "Control", true, false):

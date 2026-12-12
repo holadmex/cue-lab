@@ -813,10 +813,10 @@ func _finish_shot() -> void:
 		m.foulChoice = false
 		if remote_shot:
 			_snap_to_theirs()
+			# A win on our own replay of their shot ends the frame at once (user 2026-12-12 "a win is a win immediately").
+			# It used to wait 5 s for their phone to confirm; when the winner left the app straight after potting, the
+			# confirmation came late, the wait ran out, their turn clock took the table and the frame never ended.
 			local_verdict = {"turn": m.get("turn"), "winner": m.get("winner"), "foul": m.get("foul")}
-			if m.get("winner") != null:   # wait for the shooter's phone to confirm the result
-				m.winner = null
-				m.message = "Checking the result…"
 	match_state = m
 	var theirs := remote_shot
 	remote_shot = false
@@ -2728,6 +2728,8 @@ func _apply_state(d: Dictionary) -> void:
 		why = "my turn, not waiting"
 	elif sw.get("winner") == "cpu" and awaiting_resync == 0 and (local_verdict == null or local_verdict.get("winner") != "cpu"):
 		why = "their win not confirmed"
+	elif match_state.get("winner") != null and sw.get("winner") == null:
+		why = "frame already over"   # a win shown at once is never taken back by a late state
 	elif v < state_v:
 		why = "older"
 	elif v == state_v and (online.get("role") == "host" or (sw.get("turn") == match_state.get("turn") and sw.get("winner") == match_state.get("winner"))):

@@ -66,6 +66,11 @@ func _ready() -> void:
 	v.position = Vector2(28, 822)
 	add_child(v)
 	Sfx.silenced = false
+	# app: a first-time player goes straight to creating a username (it never came up in the Godot build, user 2026-12-12)
+	if not Net.valid_name():
+		get_tree().create_timer(0.4).timeout.connect(func():
+			if is_inside_tree() and not Net.valid_name():
+				_profile_required())
 
 # ---------------------------------------------------------------- header
 func _logo() -> void:
@@ -570,7 +575,7 @@ func _render_found(dyn: VBoxContainer) -> void:
 ## Online account deleted on the server: ask for a new username (net.gd sync_account "gone").
 func account_removed() -> void:
 	App.set_profile("", App.profile_avatar)
-	_profile(true)
+	_profile_required()
 
 ## Cue Shop (the app's cue panel): every cue with its picture, object-ball line and price; use the ones you own.
 func _cue_shop(note := "") -> void:
@@ -780,6 +785,10 @@ func _settings() -> void:
 func _profile(editing := false) -> void:
 	_close()
 	_popup = preload("res://scenes/ui/profile.gd").open(self, _close, _profile, editing)
+
+func _profile_required() -> void:
+	_close()
+	_popup = preload("res://scenes/ui/profile.gd").open(self, _close, _profile, true, true)
 
 # ---------------------------------------------------------------- Store (app #mmPageStore, renderStore)
 var _last_purchase_note := ""
