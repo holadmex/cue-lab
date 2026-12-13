@@ -157,5 +157,67 @@ func _ready() -> void:
 	}
 	check(not CoachAI._verdict_ok(m_eight, obj_p, early_eight_sim, true), "CoachAI._verdict_ok rejects early 8-ball instant loss (even when foul is null)")
 
+	# 11. Ad business logic, pacing, cue passes & BANK/TCP rewarded-ad passes
+	var prev_w: Dictionary = Shop.wallet.duplicate(true)
+	var prev_f: Dictionary = Shop.features.duplicate(true)
+	var prev_p: Array = Shop.purchases.duplicate(true)
+	var prev_en: bool = Shop.enabled
+	Shop.enabled = true
+	Shop.purchases = []
+	Shop.wallet = {"matchesPlayed": 0, "matchesSinceAd": 0, "watchSinceAd": 0, "lastAdAt": 0, "adsRemoved": false, "rentals": {}}
+	Shop.features = {"bank": {"owned": false, "passes": 0}, "tcp": {"owned": false, "passes": 0}}
+	Shop.end_session()
+	# First 3 matches must NEVER show an interstitial
+	Shop.finish_match()
+	check(not Shop.interstitial_due("match"), "No interstitial after match 1 (firstFreeMatches=3)")
+	Shop.finish_match()
+	check(not Shop.interstitial_due("match"), "No interstitial after match 2 (firstFreeMatches=3)")
+	Shop.finish_match()
+	check(Shop.interstitial_due("match"), "Interstitial due after match 3 (matchesPlayed=3, matchesSinceAd=3)")
+	# Showing an ad resets counters & enforces 3-minute minGapMs
+	Shop.ad_shown()
+	check(not Shop.interstitial_due("match"), "Interstitial blocked immediately after ad_shown")
+	Shop.finish_match()
+	Shop.finish_match()
+	check(not Shop.interstitial_due("match"), "Interstitial blocked within 3-min minGapMs even after 2 matches")
+	Shop.wallet.lastAdAt = Shop._now() - (Shop.AD_POLICY.minGapMs + 5000)
+	check(Shop.interstitial_due("match"), "Interstitial due once >=2 matches AND >=3 min gap elapsed")
+	# Watch mode: 1 ad per 3 watched games
+	Shop.wallet.watchSinceAd = 2
+	check(not Shop.interstitial_due("watch"), "Watch mode: no ad after 2 watched games")
+	Shop.finish_watch()
+	check(Shop.interstitial_due("watch"), "Watch mode: ad due after 3 watched games")
+	# Remove Ads blocks interstitials forever
+	Shop.wallet.adsRemoved = true
+	check(not Shop.interstitial_due("match") and not Shop.interstitial_due("watch"), "adsRemoved disables all interstitials")
+	Shop.wallet.adsRemoved = false
+	# Rewarded ad cue rental: 1 ad -> 1 session, also updates lastAdAt so interstitial won't follow immediately
+	Shop.rent_cue("carbon")
+	check(Shop.pass_available("carbon"), "rent_cue grants 1-session Carbon pass")
+	check(not Shop.interstitial_due("match"), "rent_cue updates lastAdAt (no interstitial right after rewarded ad)")
+	var prev_cue := str(App.launch.get("cue", "oak"))
+	var prev_unlock := App.unlock_all
+	App.unlock_all = false
+	App.launch["cue"] = "carbon"
+	Shop.begin_session("match")
+	check(Shop.pass_available("carbon") and int(Shop.wallet.rentals.get("carbon", 0)) == 0, "begin_session consumes rental into active match session")
+	Shop.end_session()
+	check(not Shop.pass_available("carbon"), "end_session expires 1-session cue pass")
+	App.launch["cue"] = prev_cue
+	App.unlock_all = prev_unlock
+	# BANK / TCP rewarded-ad passes (2 games per ad)
+	check(not Shop.use_feature_pass("bank"), "use_feature_pass false with 0 passes")
+	Shop.add_feature_passes("bank", 2)
+	check(Shop.features.bank.passes == 2, "add_feature_passes adds 2 BANK passes")
+	check(Shop.use_feature_pass("bank") and Shop.features.bank.passes == 1, "use_feature_pass consumes 1 BANK pass")
+	check(Shop.use_feature_pass("bank") and Shop.features.bank.passes == 0, "second use_feature_pass consumes last BANK pass")
+	check(not Shop.use_feature_pass("bank"), "third use_feature_pass returns false")
+	# Restore saved Shop state cleanly
+	Shop.wallet = prev_w
+	Shop.features = prev_f
+	Shop.purchases = prev_p
+	Shop.enabled = prev_en
+	Shop._apply()
+
 	print("audit_unit_checks: %d PASS, %d FAIL" % [passes, fails])
 	get_tree().quit(1 if fails > 0 else 0)

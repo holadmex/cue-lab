@@ -110,7 +110,7 @@ func press(v: bool) -> void:
 	Shop.rewarded_ad(func():
 		credits += 3
 		badge()
-		_go(), func(note: String): G.hud.toast(note if note != "" else "Free COACH shots used for today · watch an ad, or get Pro"))
+		_go(), func(note: String): G.hud.toast(note if note != "" else ("Free COACH shots used for today · watch an ad, or get Pro" if Shop.iap_enabled else "Free COACH shots used for today · watch an ad for 3 more shots")))
 
 func _go() -> void:
 	if can_start():

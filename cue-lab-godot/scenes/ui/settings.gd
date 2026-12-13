@@ -51,6 +51,11 @@ static func open(parent: Node, on_close: Callable, on_change: Callable, on_cue: 
 		sw.append(b)
 	box.add_child(_wide(UI.row(sw, 14)))
 	box.add_child(UI.divider())
+	if Shop.privacy_required():
+		var priv := UI.button("Privacy choices", "dark", 28)
+		priv.pressed.connect(Shop.show_privacy_options)
+		box.add_child(UI.row([priv]))
+		box.add_child(UI.divider())
 	if App.LOCAL_BUILD and Shop.enabled:   # local Android test build only, never in a store build or on iPhone
 		box.add_child(_toggle_row("Tester: unlock all cues", App.unlock_all, func(on): App.set_unlock_all(on); on_change.call("cue")))
 		box.add_child(UI.divider())

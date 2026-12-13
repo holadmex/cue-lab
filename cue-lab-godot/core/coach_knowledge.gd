@@ -54,7 +54,7 @@ static func normalise(q: String) -> String:
 		_norm_re.compile("[^a-z0-9 ]")
 	return " ".join(_norm_re.sub(q.to_lower(), " ", true).split(" ", false))
 
-## Builds without a store (iPhone for now, the offline app): answers that would talk about buying or ads.
+## Builds without a store or ads (TestFlight / offline app): answers that would talk about buying or ads.
 const FREE_BUILD := {
 	"carbon": "Every cue, Carbon included, is already yours in this version; pick it in Cue Shop.",
 	"cue shop": "Cue Shop lets you pick any cue; every cue is available in this version.",
@@ -62,6 +62,15 @@ const FREE_BUILD := {
 	"unlock": "COACH, BANK, TCP and every cue are already unlocked in this version.",
 	"lesson": "Open COACH lessons in Practice; every lesson can be played and replayed for free.",
 	"offline": "This help and computer play work offline; Play with Friends needs a connection.",
+}
+## Ads-only builds (iOS v1.0): optional rewarded ads unlock trials/passes/replays; no in-app purchases yet.
+const ADS_ONLY_BUILD := {
+	"carbon": "Carbon can be tried for 1 session with a rewarded ad in Cue Shop, or earned for 24 hours from Streaks and Professional tournaments.",
+	"cue shop": "Cue Shop lets you pick owned cues or try Carbon and Diamond for one session with an optional rewarded ad.",
+	"restore": "There are no in-app purchases in this version, so there is nothing to restore.",
+	"unlock": "Daily COACH shots are free; extra COACH shots, BANK/TCP passes, cue trials, and lesson replays unlock with optional rewarded ads.",
+	"lesson": "Open Lessons in Practice; each lesson's first run is free, and replaying uses an optional rewarded ad.",
+	"offline": "This help and computer play work offline; Play with Friends and rewarded ads need a connection.",
 }
 
 ## The game a question names ("uk 8 ball" is UK, not 8-ball), else the one picked in the help.
@@ -80,11 +89,11 @@ static func game_named(q: String, picked: String) -> String:
 static func answer(question: String, game := "eight") -> String:
 	var q := normalise(question.left(200))
 	game = game_named(q, game)
-	var store: bool = Shop.iap_enabled
-	if not store and "restore" in q:
-		return FREE_BUILD.restore
-	if not store and (" purchase" in " " + q or " buy " in " " + q + " " or " unlock" in " " + q or "rewarded ad" in q or " ads " in " " + q + " "):
-		return FREE_BUILD.unlock
+	var overrides: Dictionary = {} if Shop.iap_enabled else (ADS_ONLY_BUILD if Shop.enabled else FREE_BUILD)
+	if not overrides.is_empty() and "restore" in q:
+		return overrides.restore
+	if not overrides.is_empty() and (" purchase" in " " + q or " buy " in " " + q + " " or " unlock" in " " + q or "rewarded ad" in q or " ads " in " " + q + " "):
+		return overrides.unlock
 	if q.is_empty(): return "Ask about spin, rules, position, unlocks or settings."
 	if "rail" in q or "cushion" in q:
 		if "foul" in q or "must" in q or "no ball" in q:
@@ -106,8 +115,8 @@ static func answer(question: String, game := "eight") -> String:
 			if score > best:
 				best = score
 				text = entry[1]
-				if not store and FREE_BUILD.has(entry[0][0]):
-					text = FREE_BUILD[entry[0][0]]
+				if not overrides.is_empty() and overrides.has(entry[0][0]):
+					text = overrides[entry[0][0]]
 	return text
 
 static func _one_edit(a: String, b: String) -> bool:
