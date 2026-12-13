@@ -219,5 +219,31 @@ func _ready() -> void:
 	Shop.enabled = prev_en
 	Shop._apply()
 
+	# 12. Real-life tournament racking (8-ball, UK 8-ball, 9-ball) & wire-safe foul codes
+	var rng := NetCheck.seeded_random("TESTRACK1")
+	for g_name in ["eight", "uk"]:
+		var r: Dictionary = Rules.make_rack(g_name, rng)
+		var objs: Array = r.objects
+		check(objs.size() == 15, "%s rack has 15 object balls" % g_name)
+		check(int(objs[4].id) == 8, "%s rack places 8-ball dead center (slot 4)" % g_name)
+		var c1 = Rules.group_of(int(objs[10].id))
+		var c2 = Rules.group_of(int(objs[14].id))
+		check(c1 != null and c2 != null and c1 != c2, "%s rack has opposite groups on back corners" % g_name)
+		check(Rules.group_of(int(objs[1].id)) != Rules.group_of(int(objs[2].id)), "%s rack row 1 has opposing groups next to each other" % g_name)
+		check(Rules.group_of(int(objs[3].id)) != Rules.group_of(int(objs[5].id)), "%s rack row 2 flanks 8-ball with opposing groups" % g_name)
+		check(Rules.group_of(int(objs[6].id)) != Rules.group_of(int(objs[7].id)) and Rules.group_of(int(objs[7].id)) != Rules.group_of(int(objs[8].id)) and Rules.group_of(int(objs[8].id)) != Rules.group_of(int(objs[9].id)), "%s rack row 3 strictly alternates opposing groups" % g_name)
+		if g_name == "uk":
+			check(Rules.group_of(int(objs[0].id)) == "solids", "UK 8-ball rack places Red (solid) at apex")
+	var r9: Dictionary = Rules.make_rack("nine", rng)
+	check(r9.objects.size() == 9, "9-ball rack has 9 object balls")
+	check(int(r9.objects[0].id) == 1 and int(r9.objects[4].id) == 9 and int(r9.objects[8].id) == 2, "9-ball rack places 1 at apex, 9 in center, 2 at back tip")
+	# Every foul wire code must satisfy live relay server regex ^[a-z0-9_-]{1,24}$
+	var wire_re := RegEx.new()
+	wire_re.compile("^[a-z0-9_-]{1,24}$")
+	for f_label in NetCheck.FOUL_WIRE.keys():
+		var code: String = str(NetCheck.encode_foul(f_label))
+		check(wire_re.search(code) != null, "Foul wire code server-safe: " + code)
+	check(NetCheck.decode_foul("cue_ball_foul") == "Cue ball foul", "decode_foul restores readable foul text")
+
 	print("audit_unit_checks: %d PASS, %d FAIL" % [passes, fails])
 	get_tree().quit(1 if fails > 0 else 0)

@@ -293,13 +293,13 @@ func _build_top_bar() -> void:
 	undo_button = undo
 	practice_button = practice
 	settings_button = _button("", 28)
-	settings_button.custom_minimum_size = Vector2(80, 64)
+	settings_button.custom_minimum_size = Vector2(68, 64)
 	settings_button.add_theme_stylebox_override("normal", _style(Color("#1f4233"), 18, Color("#3a6e59")))
 	var gear = MENU.Icon.new()
 	gear.kind = "gear"
 	gear.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	gear.position = Vector2(19, 11)
-	gear.size = Vector2(42, 42)
+	gear.position = Vector2(7, 5)
+	gear.size = Vector2(54, 54)
 	settings_button.add_child(gear)
 	settings_button.pressed.connect(func(): settings_pressed.emit())
 	for b in [leave, undo, practice]:
@@ -460,7 +460,7 @@ func _build_right_column() -> void:
 	coach_button = _rail_button("COACH", "coach")
 	coach_button.toggle_mode = true
 	coach_button.toggled.connect(func(on): coach_toggled.emit(on))
-	coach_badge = UI.label("", 17, Color("#1b1205"), true)
+	coach_badge = UI.label("", 19, Color("#1b1205"), true)
 	coach_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	coach_badge.position = Vector2(84, 4)
 	coach_badge.size = Vector2(46, 24)
@@ -1187,6 +1187,24 @@ class PotRack extends Control:
 			BallIcon.draw_ball(self, Vector2(20, 26 + i * 40), 16, int(balls[i]), game)
 
 
+class CoachBallDot extends Control:
+	var ball_id := -1
+	var game_id := "eight"
+	func _init(id: int, g: String, diam := 28.0) -> void:
+		ball_id = id
+		game_id = g
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		custom_minimum_size = Vector2(diam, diam)
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	func _draw() -> void:
+		if ball_id >= 0:
+			var r := minf(size.x, size.y) * 0.48
+			# Subtle rim so dark/black balls pop crisply against the dark emerald card
+			draw_circle(size * 0.5, r + 1.5, Color(1, 1, 1, 0.35))
+			BallIcon.draw_ball(self, size * 0.5, r, ball_id, game_id)
+
+var coach_balls_box: HBoxContainer
+
 # ---------------------------------------------------------------- COACH card and marks
 func _build_coach_card() -> void:
 	coach_card = PanelContainer.new()
@@ -1195,10 +1213,10 @@ func _build_coach_card() -> void:
 	sb.set_corner_radius_all(26)
 	sb.border_color = Color("#e7c77d")
 	sb.set_border_width_all(2)
-	sb.content_margin_left = 16
-	sb.content_margin_right = 10
-	sb.content_margin_top = 2
-	sb.content_margin_bottom = 2
+	sb.content_margin_left = 18
+	sb.content_margin_right = 14
+	sb.content_margin_top = 6
+	sb.content_margin_bottom = 6
 	coach_card.add_theme_stylebox_override("panel", sb)
 	coach_card.mouse_filter = Control.MOUSE_FILTER_PASS
 	var h := HBoxContainer.new()
@@ -1210,29 +1228,43 @@ func _build_coach_card() -> void:
 	coach_text.autowrap_mode = TextServer.AUTOWRAP_OFF
 	coach_text.scroll_active = false
 	coach_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	coach_text.add_theme_font_size_override("normal_font_size", 20)
-	coach_text.add_theme_font_size_override("bold_font_size", 20)
+	coach_text.add_theme_font_size_override("normal_font_size", 24)
+	coach_text.add_theme_font_size_override("bold_font_size", 24)
 	coach_text.add_theme_font_override("bold_font", UI.bold())
 	coach_text.add_theme_color_override("default_color", TEXT)
 	coach_text.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(coach_text)
+	coach_balls_box = HBoxContainer.new()
+	coach_balls_box.add_theme_constant_override("separation", 6)
+	coach_balls_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(coach_balls_box)
 	coach_alts = HBoxContainer.new()
 	coach_alts.add_theme_constant_override("separation", 6)
 	h.add_child(coach_alts)
 	coach_card.visible = false
 	add_child(coach_card)
 
-## The plan card: bbcode text, optional option buttons (practice), centred on a rail point (screen px).
-func show_coach_card(bb: String, at: Vector2, alts := 0, alt_on := 0, ok := false) -> void:
+## The plan card: bbcode text, optional option buttons (practice), optional target/next ball icons, centred on a rail point (screen px).
+func show_coach_card(bb: String, at: Vector2, alts := 0, alt_on := 0, ok := false, ball_ids: Array = [], game_id := "eight") -> void:
 	if coach_card == null:
 		_build_coach_card()
 	coach_text.text = bb
+	for c in coach_balls_box.get_children():
+		coach_balls_box.remove_child(c)
+		c.queue_free()
+	coach_balls_box.visible = not ball_ids.is_empty()
+	for i in ball_ids.size():
+		if i == 1:
+			var arr := UI.label("→", 22, Color("#e7c77d"), true)
+			arr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			coach_balls_box.add_child(arr)
+		coach_balls_box.add_child(CoachBallDot.new(int(ball_ids[i]), game_id, 30.0))
 	for c in coach_alts.get_children():
 		coach_alts.remove_child(c)   # out now, so the card measures without them
 		c.queue_free()
 	for i in alts:
-		var b := UI.button(str(i + 1), "gold" if i == alt_on else "dark", 18)
-		b.custom_minimum_size = Vector2(40, 34)
+		var b := UI.button(str(i + 1), "gold" if i == alt_on else "dark", 22)
+		b.custom_minimum_size = Vector2(44, 38)
 		for st in ["normal", "hover", "pressed", "disabled"]:
 			var bs: StyleBoxFlat = b.get_theme_stylebox(st)
 			bs.content_margin_top = 1
@@ -1261,7 +1293,7 @@ func hide_coach_card() -> void:
 ## Words on the table: [[text, screen position, colour], ...]; the rest of the pool hides.
 func coach_marks(list: Array) -> void:
 	while _coach_marks.size() < list.size():
-		var l := UI.label("", 17, Color.WHITE)
+		var l := UI.label("", 21, Color.WHITE)
 		l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
 		l.add_theme_constant_override("outline_size", 6)
 		add_child(l)

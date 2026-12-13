@@ -102,7 +102,7 @@ static func _swatch(id: String, g: ButtonGroup) -> Button:
 		dot.draw_arc(Vector2(22, 22), 21, 0, TAU, 40, UI.GOLD if b.button_pressed else Color(1, 1, 1, 0.25), 4.0 if b.button_pressed else 1.5, true))
 	b.toggled.connect(func(_on): dot.queue_redraw())
 	b.add_child(dot)
-	var l := UI.label(App.CLOTH_NAMES[id], 18, UI.MUTED, false)
+	var l := UI.label(App.CLOTH_NAMES[id], 21, UI.MUTED, false)
 	l.position = Vector2(0, 50)
 	l.size = Vector2(104, 30)
 	b.add_child(l)

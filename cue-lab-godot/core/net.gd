@@ -305,6 +305,7 @@ func connected() -> bool:
 func send(obj: Dictionary) -> void:
 	if connected():
 		ws.send_text(JSON.stringify(obj))
+		ws.poll()
 
 func _log(t: String) -> void:
 	print("CUELAB_NET %.1f %s" % [_now(), t])

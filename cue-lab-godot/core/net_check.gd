@@ -162,6 +162,48 @@ const STATE_KEYS := ["turn", "breaker", "winner", "pushPlayer", "tieBreaker", "o
 	"pushChoice", "foulChoice", "missWarning", "reSpottedBlack", "placement", "phase", "clearance", "breakScore",
 	"nomination", "freeBall", "missSequence", "v", "foul", "respot"]
 
+const FOUL_WIRE := {
+	"Cue ball foul": "cue_ball_foul",
+	"No object ball hit": "no_object_hit",
+	"Wrong ball hit first": "wrong_ball_first",
+	"No ball reached a cushion after first contact": "no_rail_after_contact",
+	"Illegal break: four object balls must reach cushions": "illegal_break",
+	"Cue ball beyond the break line": "past_break_line",
+	"Lowest ball must be hit first": "lowest_ball_first",
+	"No rail after contact": "no_rail_after_contact",
+	"Break must reach four rails or pot": "illegal_break",
+	"No ball on hit": "no_ball_on_hit",
+	"Wrong ball first": "wrong_ball_first",
+	"Two balls first": "two_balls_first",
+	"Multiple colours potted": "multi_colour_pot",
+	"Ball not on potted": "ball_not_on_pot",
+	"Cue ball outside the D": "outside_d",
+	"Snookered behind nominated free ball": "snookered_free_ball",
+	"Time expired": "time_expired",
+}
+
+static func encode_foul(f) -> Variant:
+	if f == null:
+		return null
+	var s := str(f).strip_edges()
+	if s == "":
+		return null
+	if FOUL_WIRE.has(s):
+		return FOUL_WIRE[s]
+	var slug := _rx("[^a-z0-9_-]").sub(s.to_lower().replace(" ", "_"), "", true).left(24)
+	return slug if slug != "" else "foul"
+
+static func decode_foul(f) -> Variant:
+	if f == null:
+		return null
+	var s := str(f).strip_edges()
+	if s == "":
+		return null
+	for label in FOUL_WIRE:
+		if FOUL_WIRE[label] == s:
+			return label
+	return s.replace("_", " ").capitalize() if _rx("^[a-z0-9_-]{1,24}$").search(s) != null else s
+
 ## The fields the shooter sends after each shot (app STATE_FIELDS).
 const STATE_FIELDS := ["turn", "breaker", "groups", "breaking", "ballInHand", "placement", "winner", "scores", "phase",
 	"clearance", "breakScore", "fouls", "nomination", "freeBall", "freeBallAvailable", "foul", "miss", "fullBallMiss",

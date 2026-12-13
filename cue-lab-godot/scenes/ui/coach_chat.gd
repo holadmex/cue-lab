@@ -65,7 +65,7 @@ func setup(start_game: String, compact := false) -> void:
 	var chip_scroll := ScrollContainer.new()
 	chip_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	chip_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	chip_scroll.custom_minimum_size.y = 48 if compact else 54
+	chip_scroll.custom_minimum_size.y = 54 if compact else 62
 	chip_scroll.scroll_deadzone = 8
 	body.add_child(chip_scroll)
 	_topics = HBoxContainer.new()
@@ -101,10 +101,10 @@ func _header() -> HBoxContainer:
 	var titles := VBoxContainer.new()
 	titles.add_theme_constant_override("separation", 0)
 	titles.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	titles.add_child(UI.label("✦ AI COACH", 28 if _compact else 34, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT))
-	titles.add_child(UI.label("Offline assistant · rules, spin, banks & position", 16 if _compact else 19, UI.MUTED, false, HORIZONTAL_ALIGNMENT_LEFT))
+	titles.add_child(UI.label("✦ AI COACH", 30 if _compact else 38, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT))
+	titles.add_child(UI.label("Offline assistant · rules, spin, banks & position", 20 if _compact else 24, UI.MUTED, false, HORIZONTAL_ALIGNMENT_LEFT))
 	row.add_child(titles)
-	var clr := UI.button("New", "dark", 18 if _compact else 20, 74)
+	var clr := UI.button("New", "dark", 22 if _compact else 24, 92)
 	clr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	clr.pressed.connect(_reset_chat)
 	row.add_child(clr)
@@ -133,7 +133,7 @@ func _game_tabs() -> HBoxContainer:
 	row.add_theme_constant_override("separation", 8)
 	var group := ButtonGroup.new()
 	for id in GAMES:
-		var c := UI.chip(Rules.GAME_NAMES[id], group, 20)
+		var c := UI.chip(Rules.GAME_NAMES[id], group, 24)
 		c.name = "Game_" + id
 		c.button_pressed = id == game
 		c.pressed.connect(func():
@@ -161,9 +161,9 @@ func _composer() -> PanelContainer:
 	input.name = "CoachQuestion"
 	input.placeholder_text = "Message AI COACH…"
 	input.max_length = 200
-	input.custom_minimum_size.y = 50 if not _compact else 44
+	input.custom_minimum_size.y = 56 if not _compact else 48
 	input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	input.add_theme_font_size_override("font_size", 22 if _compact else 24)
+	input.add_theme_font_size_override("font_size", 25 if _compact else 27)
 	input.add_theme_color_override("font_color", UI.TEXT)
 	input.add_theme_color_override("font_placeholder_color", UI.MUTED)
 	for st in ["normal", "focus", "read_only"]:
@@ -187,7 +187,7 @@ func _fill_topics() -> void:
 	if not _compact:
 		list += ["Online play", "Restore purchases" if Shop.iap_enabled else "Cue Shop"]
 	for t in list:
-		var b := UI.button(" " + t + " ", "dark", 18 if _compact else 20)
+		var b := UI.button(" " + t + " ", "dark", 22 if _compact else 24)
 		b.mouse_filter = Control.MOUSE_FILTER_PASS
 		b.pressed.connect(func(): ask(t))
 		_topics.add_child(b)
@@ -257,10 +257,10 @@ func _bubble(text: String, mine: bool) -> HBoxContainer:
 	col.add_theme_constant_override("separation", 3)
 	card.add_child(col)
 	if not mine:
-		var tag := UI.label("✦ COACH", 15 if _compact else 17, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT)
+		var tag := UI.label("✦ COACH", 19 if _compact else 21, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT)
 		tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		col.add_child(tag)
-	var l := UI.label(text, 21 if _compact else 23, UI.TEXT, false, HORIZONTAL_ALIGNMENT_RIGHT if mine else HORIZONTAL_ALIGNMENT_LEFT)
+	var l := UI.label(text, 25 if _compact else 27, UI.TEXT, false, HORIZONTAL_ALIGNMENT_RIGHT if mine else HORIZONTAL_ALIGNMENT_LEFT)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.custom_minimum_size.x = 120

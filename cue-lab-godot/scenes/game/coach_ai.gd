@@ -110,7 +110,8 @@ func press(v: bool) -> void:
 	Shop.rewarded_ad(func():
 		credits += 3
 		badge()
-		_go(), func(note: String): G.hud.toast(note if note != "" else ("Free COACH shots used for today · watch an ad, or get Pro" if Shop.iap_enabled else "Free COACH shots used for today · watch an ad for 3 more shots")))
+		if G.match_state.get("winner") == null:
+			_go(), func(note: String): G.hud.toast(note if note != "" else ("Free COACH shots used for today · watch an ad, or get Pro" if Shop.iap_enabled else "Free COACH shots used for today · watch an ad for 3 more shots")))
 
 func _go() -> void:
 	if can_start():
@@ -352,7 +353,15 @@ func show() -> void:
 		var s = status()
 		ok = s != null and s.aim and s.spin and s.power
 		G.hud.set_coach_targets(plan.power, s != null and s.power, [plan.top, plan.get("side", 0.0)])
-	G.hud.show_coach_card(bb, _dock_point(), alts, alt_on, ok)
+	var ball_ids: Array = []
+	if not busy and plan != null and plan.has("id") and plan.kind in ["pot", "kick", "safety"]:
+		ball_ids.append(int(plan.id))
+		var r2: Array = plan.get("route", [])
+		if plan.kind == "pot" and plan.get("mode") != "combo" and r2.size() > 1:
+			ball_ids.append(int(r2[1]))
+		elif plan.get("mode") == "combo" and plan.has("pot"):
+			ball_ids.append(int(plan.pot))
+	G.hud.show_coach_card(bb, _dock_point(), alts, alt_on, ok, ball_ids, G.game)
 	if G.lessons.active():
 		G.lessons.replace()
 

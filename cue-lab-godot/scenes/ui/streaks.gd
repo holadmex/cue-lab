@@ -22,7 +22,7 @@ static func open(parent: Node, on_close: Callable, reopen: Callable) -> Dictiona
 	mid.set_anchors_preset(Control.PRESET_FULL_RECT)
 	mid.add_child(UI.label("🔥", 28, FLAME))
 	mid.add_child(UI.label("%d-day" % days, 28, UI.TEXT))
-	mid.add_child(UI.label("streak · %d/7" % done, 16, UI.MUTED, false))
+	mid.add_child(UI.label("streak · %d/7" % done, 20, UI.MUTED, false))
 	ring.add_child(mid)
 	# right: today, reward status, the week row
 	var right := VBoxContainer.new()
@@ -37,7 +37,7 @@ static func open(parent: Node, on_close: Callable, reopen: Callable) -> Dictiona
 		status = "You won Carbon for %d h · claim it below" % (24 * pending)
 	else:
 		status = "Play 1 match a day to keep your streak. Win 5 in a row to unlock Carbon for 24 h."
-	var st := UI.label(status, 18, UI.TEXT, false, HORIZONTAL_ALIGNMENT_LEFT)
+	var st := UI.label(status, 22, UI.TEXT, false, HORIZONTAL_ALIGNMENT_LEFT)
 	st.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	st.custom_minimum_size.x = 560
 	right.add_child(st)
@@ -56,7 +56,7 @@ static func open(parent: Node, on_close: Callable, reopen: Callable) -> Dictiona
 			sb.set_border_width_all(2)
 			chip.add_theme_stylebox_override("panel", sb)
 		cell.add_child(chip)
-		cell.add_child(UI.label(names[i], 15, UI.TEXT if d.today else UI.MUTED, d.today))
+		cell.add_child(UI.label(names[i], 19, UI.TEXT if d.today else UI.MUTED, d.today))
 		row.append(cell)
 	right.add_child(UI.row(row, 10))
 	box.add_child(UI.row([ring, UI.shell(right, Color("#173f31"), 20, 18, 12)], 18))
@@ -65,7 +65,7 @@ static func open(parent: Node, on_close: Callable, reopen: Callable) -> Dictiona
 	for line in [["Winning streak", p.winStreak], ["Best win streak", p.bestWins], ["Best daily streak", "%d days" % int(p.bestDaily)], ["Tournament titles", Progress.titles_total(p)]]:
 		var v := VBoxContainer.new()
 		v.add_child(UI.label(str(line[1]), 26, UI.GOLD))
-		v.add_child(UI.label(str(line[0]), 16, UI.MUTED, false))
+		v.add_child(UI.label(str(line[0]), 20, UI.MUTED, false))
 		var c := UI.shell(v, Color("#173f31"), 18, 12, 8)
 		c.custom_minimum_size.x = 200
 		stats.append(c)
@@ -82,8 +82,8 @@ static func open(parent: Node, on_close: Callable, reopen: Callable) -> Dictiona
 		var art := UI.label(b[0] if b[2] else "🔒", 30, UI.TEXT)
 		art.modulate = Color(1, 1, 1, 1.0 if b[2] else .55)
 		v.add_child(art)
-		v.add_child(UI.label(b[1], 17, UI.TEXT if b[2] else UI.MUTED))
-		v.add_child(UI.label("Earned" if b[2] else "Locked", 14, UI.MINT if b[2] else UI.MUTED, false))
+		v.add_child(UI.label(b[1], 21, UI.TEXT if b[2] else UI.MUTED))
+		v.add_child(UI.label("Earned" if b[2] else "Locked", 19, UI.MINT if b[2] else UI.MUTED, false))
 		var c := UI.shell(v, Color("#1d4a39") if b[2] else Color("#123126"), 18, 12, 8)
 		c.custom_minimum_size.x = 200
 		badges.append(c)

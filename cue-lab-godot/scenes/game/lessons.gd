@@ -19,8 +19,8 @@ const BADC := "#ff9b8a"
 const MUTED := "#b9c7bd"
 
 const ORDER := ["contact", "stun", "follow", "draw", "side", "english", "pace", "bank", "position"]
-const SUBS := {"contact": "GUIDE off", "stun": "stop shot", "follow": "follow", "draw": "draw", "side": "left / right",
-	"english": "pocket sides", "pace": "soft · firm", "bank": "cushion", "position": "cushion · side"}
+const SUBS := {"contact": "GUIDE off", "stun": "stop shot", "follow": "follow", "draw": "draw", "side": "left · right",
+	"english": "top/low + side · pockets", "pace": "soft · firm", "bank": "cushion", "position": "cushion · side"}
 
 const LESSONS := {
 	"contact": {"name": "Contact point", "tip": "GUIDE is off. Strike the gold dot on the ball — the side facing away from the pocket.", "shapes": [[35, 0], [42, 0]], "guideOff": true, "phases": [
@@ -37,7 +37,7 @@ const LESSONS := {
 		{"keep": true, "name": "Medium follow", "cut": [3, 9], "d1": [20, 30], "d2": [45, 70], "shapes": [[30, .9]], "sn": [[34, .9]], "tip": "Same pace, higher on the white: it follows further."},
 		{"keep": true, "name": "Long follow", "cut": [3, 9], "d1": [20, 30], "d2": [45, 70], "shapes": [[30, 1.5]], "sn": [[34, 1.5]], "tip": "Same pace, top of the white: it runs a long way after the ball."},
 		{"name": "Follow on a cut", "cut": [18, 30], "shapes": [[40, .8]], "tip": "On a cut, follow bends the white forward of the 90° line."},
-		{"name": "In a game", "game": true, "two": true, "shapes": [[32, .8, 0], [32, .8, -.6], [32, .8, .6], [40, 1.2, 0], [26, .4, 0], [40, .8, -.6], [40, .8, .6]], "tip": "A real layout: plain follow, or follow with left or right english to come off the cushion toward the next ball?"}]},
+		{"name": "In a game", "game": true, "two": true, "shapes": [[32, .8, 0], [32, .8, -.6], [32, .8, .6], [40, 1.2, 0], [26, .4, 0], [40, .8, -.6], [40, .8, .6]], "tip": "A real layout: plain follow, or follow with left or right side spin to come off the cushion toward the next ball?"}]},
 	"draw": {"name": "Draw", "tip": "Below centre: the white spins back after contact. Same pace, lower tip = more draw.", "phases": [
 		{"name": "Small draw", "cut": [0, 4], "d1": [18, 30], "shapes": [[45, -.6]], "sn": [[52, -.6]], "tip": "A small low hit: the white comes back only a little."},
 		{"keep": true, "name": "Medium draw", "cut": [0, 4], "d1": [18, 30], "shapes": [[45, -1]], "sn": [[52, -1]], "tip": "Same pace, lower on the white: more backspin, more draw."},
@@ -49,14 +49,14 @@ const LESSONS := {
 		{"name": "Right side", "cut": [20, 34], "shapes": [[40, 0, .8]], "tip": "Strike right of centre: off the cushion the white is pulled to its right. Same shot, different finish."},
 		{"name": "Side with draw", "cut": [20, 34], "shapes": [[52, -.5, .8], [52, -.5, -.8]], "tip": "Low and side together: the white draws back and then swings off the cushion."},
 		{"name": "In a game", "game": true, "two": true, "shapes": [[40, 0, -.7], [40, 0, .7], [40, 0, 0], [48, .4, -.7], [48, .4, .7], [48, -.4, -.7], [48, -.4, .7]], "tip": "A real layout: which side sends the white off the cushion to the next ball?"}]},
-	"english": {"name": "English & aim", "tip": "Side spin throws the object ball a little off its line. Hit a touch thicker or thinner so it still drops — the gold marks show the adjusted aim.", "phases": [
+	"english": {"name": "Combo spin & aim", "tip": "Combining top/low with side spin changes both the cushion angle and the object ball's line. Adjust aim slightly thicker or thinner — the gold marks show the adjusted aim.", "phases": [
 		{"name": "Top left", "series": "throw", "cut": [15, 30], "d1": [22, 40], "d2": [85, 125], "shapes": [[36, .8, -.8]], "comp": 0, "tip": "High and left of centre: the white follows on and swings left off the cushion."},
 		{"name": "Top right", "series": "throw", "cut": [15, 30], "d1": [22, 40], "d2": [85, 125], "shapes": [[36, .8, .8]], "comp": 0, "tip": "High and right of centre: the white follows on and swings right off the cushion."},
 		{"name": "Low left", "series": "throw", "cut": [15, 30], "d1": [22, 40], "d2": [85, 125], "shapes": [[46, -.8, -.8]], "comp": 0, "tip": "Low and left: the white draws back, then swings left off the cushion."},
 		{"name": "Low right", "series": "throw", "cut": [15, 30], "d1": [22, 40], "d2": [85, 125], "shapes": [[46, -.8, .8]], "comp": 0, "tip": "Low and right: the white draws back, then swings right off the cushion."},
 		{"name": "Pocket’s left side", "cut": [15, 30], "d1": [22, 40], "d2": [85, 125], "shapes": [[36, .4, 0]], "comp": -1, "tip": "Pros use the side of the pocket for position: send the ball into the LEFT side of the pocket."},
 		{"name": "Pocket’s right side", "cut": [15, 30], "d1": [22, 40], "d2": [85, 125], "shapes": [[36, .4, 0]], "comp": 1, "tip": "Same shot, RIGHT side of the pocket: a small aim change sends the white somewhere else."},
-		{"name": "In a game", "game": true, "two": true, "shapes": [[36, .8, -.7], [36, .8, .7], [46, -.8, -.7], [46, -.8, .7], [40, 0, 0], [40, .8, 0], [46, -.8, 0]], "tip": "A real layout: top-left, top-right, low-left or low-right — COACH picks the english for the next ball and shows the others."}]},
+		{"name": "In a game", "game": true, "two": true, "shapes": [[36, .8, -.7], [36, .8, .7], [46, -.8, -.7], [46, -.8, .7], [40, 0, 0], [40, .8, 0], [46, -.8, 0]], "tip": "A real layout: top-left, top-right, low-left or low-right — COACH picks the best combo spin for the next ball and shows the others."}]},
 	"pace": {"name": "Pace control", "tip": "Centre ball: pace alone decides how far the white travels after contact.", "phases": [
 		{"name": "Soft", "cut": [15, 25], "d1": [20, 30], "d2": [40, 60], "shapes": [[22, 0]], "tip": "Soft pace: the white travels only a short way."},
 		{"keep": true, "name": "Medium", "cut": [15, 25], "d1": [20, 30], "d2": [40, 60], "shapes": [[32, 0]], "tip": "Medium pace: the white travels further."},
@@ -244,7 +244,7 @@ func open_picker() -> void:
 	var wrap := CenterContainer.new()
 	wrap.add_child(grid)
 	pop.box.add_child(wrap)
-	var note := UI.label("First run of each lesson is free · every step also grades your position on the next ball", 22, UI.MUTED, false)
+	var note := UI.label("First run of each lesson is free · every step also grades your position on the next ball", 24, UI.MUTED, false)
 	pop.box.add_child(note)
 
 static func _tile(title: String, sub: String, done := false) -> Button:
@@ -263,7 +263,7 @@ static func _tile(title: String, sub: String, done := false) -> Button:
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var t := UI.label(title, 30)
 	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var d := UI.label(sub, 20, UI.GOLD if done else UI.MUTED, false)
+	var d := UI.label(sub, 23, UI.GOLD if done else UI.MUTED, false)
 	d.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(t)
 	v.add_child(d)
@@ -397,7 +397,7 @@ func _lay(lay: Dictionary) -> void:
 func _intro() -> void:
 	var ln: Dictionary = now
 	var sc := ("[i]%s.[/i] " % ln.lay.scene) if ln.lay != null and ln.lay.get("scene") else ""
-	_show("[b]%s · %s[/b] [color=%s](%d/%d)[/color]\n%s%s\n[font_size=21][color=%s]Match the gold marks, then shoot. I’ll tell you what happened.[/color][/font_size]" % [
+	_show("[b]%s · %s[/b] [color=%s](%d/%d)[/color]\n%s%s\n[font_size=24][color=%s]Match the gold marks, then shoot. I’ll tell you what happened.[/color][/font_size]" % [
 		ln.L.name, ln.P.name, MUTED, ln.phase + 1, ln.L.phases.size(), sc, ln.P.tip, MUTED], _acts_basic())
 
 func _acts_basic() -> Array:
@@ -1577,8 +1577,11 @@ func _act(act: String) -> void:
 ## Anchored cleanly in the bottom-left; minimizes into a compact pill that stays out of the way and pops back up on tap.
 var _layer: CanvasLayer
 var _card: PanelContainer
+const BallIcon := preload("res://scenes/game/ball_icon.gd")
+
 var _pill: Button
 var _title_lbl: Label
+var _ball_strip: HBoxContainer
 var _text: RichTextLabel
 var _scroll: ScrollContainer
 var _acts: HFlowContainer
@@ -1614,9 +1617,13 @@ func _ui() -> void:
 	_card.add_child(v)
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 10)
-	_title_lbl = UI.label("✦ COACH LESSON", 24, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT)
+	_title_lbl = UI.label("✦ COACH LESSON", 26, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT)
 	_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(_title_lbl)
+	_ball_strip = HBoxContainer.new()
+	_ball_strip.add_theme_constant_override("separation", 6)
+	_ball_strip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(_ball_strip)
 	_min_btn = UI.button("–", "dark", 28)
 	_min_btn.custom_minimum_size = Vector2(58, 52)
 	_min_btn.pressed.connect(func(): _set_minimized(true))
@@ -1634,8 +1641,8 @@ func _ui() -> void:
 	_text.fit_content = true
 	_text.scroll_active = false
 	_text.custom_minimum_size = Vector2(CARD_W - 60, 0)
-	_text.add_theme_font_size_override("normal_font_size", 25)
-	_text.add_theme_font_size_override("bold_font_size", 27)
+	_text.add_theme_font_size_override("normal_font_size", 26)
+	_text.add_theme_font_size_override("bold_font_size", 28)
 	_text.add_theme_font_override("bold_font", UI.bold())
 	_text.mouse_filter = Control.MOUSE_FILTER_PASS
 	_text.resized.connect(func(): _place.call_deferred())
@@ -1701,6 +1708,30 @@ func _show(bb: String, acts: Array) -> void:
 	_text.text = bb
 	if _title_lbl != null and now != null:
 		_title_lbl.text = "✦ %s · %d/%d" % [now.L.name.to_upper(), int(now.phase) + 1, now.L.phases.size()]
+	if _ball_strip != null and is_instance_valid(_ball_strip):
+		for c in _ball_strip.get_children():
+			_ball_strip.remove_child(c)
+			c.queue_free()
+		if now != null and now.has("ids"):
+			var ids: Dictionary = now.ids
+			var show_ids: Array = []
+			if ids.has("target"):
+				show_ids.append(int(ids.target))
+			if ids.has("second"):
+				show_ids.append(int(ids.second))
+			for idx in show_ids.size():
+				if idx == 1:
+					_ball_strip.add_child(UI.label("→", 22, UI.GOLD, true))
+				var bid: int = show_ids[idx]
+				var gname: String = G.game
+				var dot := Control.new()
+				dot.custom_minimum_size = Vector2(32, 32)
+				dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+				dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				dot.draw.connect(func():
+					dot.draw_circle(Vector2(16, 16), 15.5, Color(1, 1, 1, 0.35))
+					BallIcon.draw_ball(dot, Vector2(16, 16), 14.0, bid, gname))
+				_ball_strip.add_child(dot)
 	for c in _acts.get_children():
 		_acts.remove_child(c)
 		c.queue_free()

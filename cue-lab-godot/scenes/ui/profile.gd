@@ -157,7 +157,7 @@ static func _editor(parent: Node, box: VBoxContainer, reopen: Callable, done := 
 				cb.draw_texture_rect(head_tex, Rect2(Vector2(21, 4), Vector2(76, 76)), false)
 			if cb.button_pressed:
 				cb.draw_arc(Vector2(59, 42), 40, 0, TAU, 48, UI.GOLD, 4.5, true))
-		var cl := UI.label(FO.META[c_id].name, 19, UI.TEXT, true)
+		var cl := UI.label(FO.META[c_id].name, 22, UI.TEXT, true)
 		cl.position = Vector2(0, 82)
 		cl.size = Vector2(118, 24)
 		cl.mouse_filter = Control.MOUSE_FILTER_IGNORE

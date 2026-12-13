@@ -468,6 +468,8 @@ func _preview(live: bool) -> void:
 	_redraw_guide()
 
 func _paused() -> bool:
+	if mode == "online":
+		return bg_paused or faceoff_view != null
 	return bg_paused or modal != null or faceoff_view != null
 
 func _process(dt: float) -> void:
@@ -480,6 +482,8 @@ func _process(dt: float) -> void:
 		_animate(dt)
 		return
 	_run_clock(dt)
+	if mode == "online" and match_state.get("turn") == "cpu":
+		_step_remote_aim(dt)
 	if cpu_anim != null:
 		cpu_anim.call(dt)
 	var now := Time.get_ticks_msec() / 1000.0
@@ -1048,7 +1052,14 @@ func _notification(what: int) -> void:
 			hud.pull = 0
 			hud.power_bar.queue_redraw()
 	elif what == NOTIFICATION_APPLICATION_RESUMED or what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		var was_bg := bg_paused
 		bg_paused = false
+		if was_bg and mode == "online" and match_state.get("winner") == null and not Net.room.is_empty():
+			# Returning from a full-screen rewarded ad or app switch: ask the peer for authoritative state
+			# so a win decided while we were away ends the match immediately instead of leaving the clock running.
+			_mark_resync()
+			if Net.connected():
+				Net.send_move({"kind": "choice", "call": "sync"})
 
 ## End of a match (or a cleared practice rack): result card with Play again / Menu.
 ## app showResult: the #matchResult card (ribbon, trophy, avatar, confetti) instead of a plain pop-up.
@@ -2739,6 +2750,10 @@ var my_rtt := 0
 var net_t := 0.0
 var aim_t := 0.0
 var last_aim := ""
+var _rem_aim_active := false
+var _rem_aim_angle := 0.0
+var _rem_aim_power := 0.0
+var _rem_aim_cue = null
 var net_level := {"human": "", "cpu": ""}
 var offline_since := 0.0
 var last_contact := 0.0
@@ -2771,6 +2786,8 @@ func _reset_online() -> void:
 	awaiting_resync = _now() + 10.0 if online.get("resumed", false) else 0.0
 	local_verdict = null
 	last_aim = ""
+	_rem_aim_active = false
+	_rem_aim_cue = null
 	ping_at = 0.0
 	their_rtt_at = 0.0
 	recorded = false
@@ -2860,7 +2877,7 @@ func _start_forfeit(from := -1.0) -> void:
 	gone_at = _now() if from < 0 else from
 
 func _mark_resync() -> void:
-	awaiting_resync = _now() + 10.0
+	awaiting_resync = _now() + 15.0
 
 ## The other phone came back: anything sent into its dead connection may be lost, so send the table and rules again
 ## once our own shot has settled.
@@ -2878,7 +2895,7 @@ func _send_state(bump := true) -> void:
 	var m := {}
 	for k in NC.STATE_FIELDS:
 		if match_state.has(k):
-			m[k] = match_state[k]
+			m[k] = NC.encode_foul(match_state[k]) if k == "foul" else match_state[k]
 	var st = NC.clean_state(m)
 	var d := {"kind": "state", "end": [_ball_state(cue)] + objects.map(_ball_state)}
 	if st != null:
@@ -2908,9 +2925,9 @@ func _legal_remote_cue(c):
 		return null
 	var R: float = Phys.R
 	var p := {"x": clampf(float(c.x), R, Phys.W - R), "y": clampf(float(c.y), R, Phys.H - R)}
-	if match_state.get("placement") == "head" and p.x > Phys.W / 4:
+	if match_state.get("placement") == "head" and p.x > Phys.W / 4 + 0.05:
 		return null
-	if game == "snooker" and not Rules.in_d(p):
+	if game == "snooker" and match_state.get("placement") == "D" and not Rules.in_d(p):
 		return null
 	for b in _active():
 		if Vector2(b.x - p.x, b.y - p.y).length() <= 2 * R - .01:
@@ -3021,8 +3038,14 @@ func _coach_card_close() -> void:
 func _show_remote_aim(d: Dictionary) -> void:
 	if match_state.get("winner") != null or match_state.get("turn") != "cpu" or playing or not on_queue.is_empty():
 		return
-	angle = float(d.angle)
-	power = float(d.power)
+	var target_a := float(d.angle)
+	var target_p := float(d.power)
+	if not _rem_aim_active:
+		angle = target_a
+		power = target_p
+	_rem_aim_angle = target_a
+	_rem_aim_power = target_p
+	_rem_aim_active = true
 	charging = d.get("call") == "pull"
 	if d.has("top"):
 		top = float(d.top)
@@ -3031,10 +3054,43 @@ func _show_remote_aim(d: Dictionary) -> void:
 	if match_state.get("ballInHand", false):
 		var p = _legal_remote_cue(d.get("cue"))
 		if p != null:
-			cue.x = p.x
-			cue.y = p.y
-			table.set_ball(cue)
+			_rem_aim_cue = p
+	else:
+		_rem_aim_cue = null
+	_place_cue_stick()
 	_schedule()
+
+func _step_remote_aim(dt: float) -> void:
+	if not _rem_aim_active or playing or match_state.get("winner") != null:
+		return
+	var k := clampf(dt * 18.0, 0.0, 1.0)
+	var da := Guide.wrap_angle(_rem_aim_angle - angle)
+	var changed := false
+	if absf(da) > 0.02:
+		angle = Guide.wrap_angle(angle + da * k)
+		changed = true
+	else:
+		angle = _rem_aim_angle
+	if absf(_rem_aim_power - power) > 0.1:
+		power = lerpf(power, _rem_aim_power, k)
+		changed = true
+	else:
+		power = _rem_aim_power
+	if _rem_aim_cue != null and match_state.get("ballInHand", false):
+		var dx: float = float(_rem_aim_cue.x) - float(cue.x)
+		var dy: float = float(_rem_aim_cue.y) - float(cue.y)
+		if absf(dx) > 0.02 or absf(dy) > 0.02:
+			cue.x = float(cue.x) + dx * k
+			cue.y = float(cue.y) + dy * k
+			table.set_ball(cue)
+			changed = true
+		else:
+			cue.x = float(_rem_aim_cue.x)
+			cue.y = float(_rem_aim_cue.y)
+			table.set_ball(cue)
+	if changed:
+		_place_cue_stick()
+		_schedule()
 
 func _process_online() -> void:
 	while not on_queue.is_empty():
@@ -3046,12 +3102,28 @@ func _process_online() -> void:
 		if int(d.n) <= Net.last_remote:
 			continue
 		if d.kind == "state":
-			if awaiting_state == 0 and awaiting_resync == 0 and match_state.get("turn") != "cpu":
+			var m_chk = NC.clean_state(d.get("m"))
+			var sw_chk = NC.swap_sides(m_chk) if m_chk != null else null
+			var is_win: bool = sw_chk != null and sw_chk.get("winner") != null
+			if not is_win and awaiting_state == 0 and awaiting_resync == 0 and match_state.get("turn") != "cpu":
 				continue
 			Net.last_remote = int(d.n)
 			_apply_state(d)
 			continue
 		if match_state.get("turn") != "cpu":
+			# If an earlier state packet in the queue hands the turn to cpu, apply it first instead of dropping their live shot.
+			if d.kind == "shot":
+				var si := -1
+				for idx in on_queue.size():
+					if on_queue[idx].get("kind") == "state" and int(on_queue[idx].get("n", 0)) < int(d.n):
+						si = idx
+						break
+				if si >= 0:
+					var st_pkt: Dictionary = on_queue.pop_at(si)
+					_apply_state(st_pkt)
+					if match_state.get("turn") == "cpu" and match_state.get("winner") == null:
+						on_queue.push_front(d)
+						continue
 			continue   # not their turn: ignore
 		Net.last_remote = int(d.n)
 		if d.kind == "choice" and d.get("call") == "timeout":
@@ -3059,10 +3131,13 @@ func _process_online() -> void:
 			return
 		if d.kind != "shot":
 			continue
-		if match_state.get("ballInHand", false):
+		_rem_aim_active = false
+		_rem_aim_cue = null
+		if d.get("cue") != null:
 			var p = _legal_remote_cue(d.get("cue"))
 			if p != null:
 				cue = {"x": p.x, "y": p.y, "id": 0, "active": true}
+				table.set_ball(cue)
 		if game == "snooker" and str(d.get("call", "")) != "":
 			var parts: PackedStringArray = str(d.call).split(":")
 			if parts.size() == 2 and parts[1].is_valid_int():
@@ -3092,26 +3167,31 @@ func _apply_state(d: Dictionary) -> void:
 		return
 	var sw := NC.swap_sides(m)
 	var v: int = int(m.v) if m.has("v") else state_v + 1
+	var win_resync: bool = sw.get("winner") != null and (awaiting_resync > 0 or v > state_v)
 	var why := ""
-	if awaiting_state == 0 and awaiting_resync == 0 and match_state.get("turn") != "cpu":
+	if not win_resync and awaiting_state == 0 and awaiting_resync == 0 and match_state.get("turn") != "cpu":
 		why = "my turn, not waiting"
-	elif sw.get("winner") == "cpu" and awaiting_resync == 0 and (local_verdict == null or local_verdict.get("winner") != "cpu"):
+	elif sw.get("winner") == "cpu" and awaiting_resync == 0 and v <= state_v and (local_verdict == null or local_verdict.get("winner") != "cpu"):
 		why = "their win not confirmed"
 	elif match_state.get("winner") != null and sw.get("winner") == null:
 		why = "frame already over"   # a win shown at once is never taken back by a late state
 	elif v < state_v:
 		why = "older"
-	elif v == state_v and (online.get("role") == "host" or (sw.get("turn") == match_state.get("turn") and sw.get("winner") == match_state.get("winner"))):
+	elif v == state_v and not win_resync and (online.get("role") == "host" or (sw.get("turn") == match_state.get("turn") and sw.get("winner") == match_state.get("winner"))):
 		why = "same"
 	Net._log("state in v=%d mine=%d turn=%s->%s groups=%s->%s wait=%.0f resync=%.0f %s" % [v, state_v, match_state.get("turn"), sw.get("turn"),
 		str(match_state.get("groups")), str(sw.get("groups")), awaiting_state, awaiting_resync, ("IGNORED " + why) if why != "" else "applied"])
 	if why != "":
 		return
 	sw.erase("v")
+	if sw.get("foul") != null:
+		sw.foul = NC.decode_foul(sw.foul)
 	state_v = v
 	awaiting_state = 0.0
 	awaiting_resync = 0.0
 	local_verdict = null
+	_rem_aim_active = false
+	_rem_aim_cue = null
 	var R: float = Phys.R
 	for r in d.get("end", []):
 		var cx := clampf(float(r.x), R, Phys.W - R)
@@ -3136,15 +3216,23 @@ func _apply_state(d: Dictionary) -> void:
 	var them: String = opponent.name
 	if match_state.get("winner") != null:
 		match_state.message = "You win!" if match_state.winner == "human" else them + " wins."
+		playing = false
+		remote_shot = false
+		on_queue.clear()
+		if ai != null:
+			ai.armed = false
+			ai.set_on(false)
 	else:
 		match_state.message = ("Foul: %s. " % match_state.foul if match_state.get("foul") else "") + ("Your" if match_state.turn == "human" else them + "'s") + " turn" + (" — ball in hand" if match_state.get("ballInHand", false) else "") + "."
 	clock_left = 0.0
 	clock_turn = null
+	_sync_clock()
 	_place_balls()
 	_sync_hud()
 	_schedule()
 	hud.toast(short_text(str(match_state.message)))
 	if match_state.get("winner") != null and had == null:
+		_close_modal()
 		_show_result.call_deferred()
 
 ## Messages for this game from net.gd (app onOnline, game part).
@@ -3172,6 +3260,12 @@ func _on_net(m: Dictionary) -> void:
 					remote_emote_at = _now()
 					hud.float_emote(EMOTE_WIRE.find(w.to_int()), true)
 				return
+			if d.kind == "choice" and call == "sync":
+				if match_state.get("winner") != null:
+					_send_state(false)
+				else:
+					_resync_peer()
+				return
 			if d.kind == "choice" and call == "rematch":
 				if rematch != null:
 					rematch.theirs = true
@@ -3190,6 +3284,7 @@ func _on_net(m: Dictionary) -> void:
 				return
 			if match_state.get("winner") == null or d.kind == "state":
 				on_queue.append(d)
+				on_queue.sort_custom(func(a, b): return int(a.get("n", 0)) < int(b.get("n", 0)))
 		"left":
 			Net.lost(them + " left the game." if match_state.get("winner") == null else "Your friend left.", "human")
 		"resumed":
@@ -3259,12 +3354,12 @@ func _online_tick(dt: float) -> void:
 	if match_state.get("winner") != null or Net.room.is_empty():
 		_banner("")
 		return
-	# our aim, for their screen (live only, 0.22 s)
+	# our aim, for their screen (live only, ~12.5 Hz so aiming & cue-ball placement look real-time)
 	aim_t += dt
-	if aim_t >= 0.22:
+	if aim_t >= 0.08:
 		aim_t = 0.0
 		if not playing and match_state.get("turn") == "human" and Net.connected():
-			var k := "%.3f,%d,%d,%d,%s,%.2f,%.2f" % [angle, roundi(cue.x * 4), roundi(cue.y * 4), roundi(power), charging, top, side]
+			var k := "%.2f,%d,%d,%d,%s,%.2f,%.2f" % [angle, roundi(cue.x * 4), roundi(cue.y * 4), roundi(power), charging, top, side]
 			if k != last_aim:
 				last_aim = k
 				var d := {"kind": "aim", "angle": snappedf(angle, 0.0001), "power": roundi(power), "top": snappedf(top, 0.01), "side": snappedf(side, 0.01),

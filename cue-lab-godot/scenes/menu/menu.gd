@@ -68,7 +68,7 @@ func _ready() -> void:
 		if t[0] == "store" and Shop.launch_offer_active() and not Shop.has_all_pro():
 			# app mmStore has-offer: the Pro launch price, only in a player's first week
 			var d := Shop.launch_days_left()
-			var badge := UI.shell(UI.label("LAST DAY" if d <= 1 else "50% OFF", 17, Color("#2a1c06")), UI.GOLD, 14, 12, 2)
+			var badge := UI.shell(UI.label("LAST DAY" if d <= 1 else "50% OFF", 20, Color("#2a1c06")), UI.GOLD, 14, 12, 3)
 			badge.position = Vector2(x + tile_w - 116.0, 186)
 			add_child(badge)
 		x += step
@@ -193,33 +193,47 @@ func _banner() -> void:
 func _todays_cue() -> void:
 	var vp_w := get_viewport_rect().size.x
 	var rail_x := (vp_w - 140.0) if vp_w < 1760.0 else (vp_w - 200.0)
-	var p := Panel.new()
-	p.add_theme_stylebox_override("panel", UI.slab(Color("#173c2ff2"), 56, 7, Color("#0b2219")))
-	p.position = Vector2(maxf(36.0, (rail_x - 730.0) * 0.5), 668)
-	p.size = Vector2(minf(730.0, rail_x - 72.0), 142)
+	var p := PanelContainer.new()
+	var sb := UI.slab(Color("#173c2ff2"), 38, 6, Color("#0b2219"))
+	sb.set_border_width_all(2)
+	sb.border_color = Color(UI.GOLD, 0.45)
+	sb.content_margin_left = 20
+	sb.content_margin_right = 20
+	sb.content_margin_top = 14
+	sb.content_margin_bottom = 14
+	p.add_theme_stylebox_override("panel", sb)
 	add_child(p)
-	var cue := CueStroke.new()
-	cue.position = Vector2(-30, 20)
-	cue.size = Vector2(290, 100)
-	p.add_child(cue)
-	var a := UI.label("TODAY'S CUE", 20, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 18)
+	p.add_child(row)
+	row.add_child(_vcenter(_icon_disc("pro", 68, Color("#3a2b0d"), UI.GOLD)))
+	var mid := VBoxContainer.new()
+	mid.alignment = BoxContainer.ALIGNMENT_CENTER
+	mid.add_theme_constant_override("separation", 3)
+	var a := UI.label("✦ FEATURED · AI COACH", 19, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT)
 	a.add_theme_constant_override("outline_size", 0)
-	a.position = Vector2(270, 22)
-	p.add_child(a)
-	var name_lbl := UI.label("", 34, UI.TEXT, true, HORIZONTAL_ALIGNMENT_LEFT)
-	p.add_child(_at(name_lbl, Vector2(270, 48)))
-	var sub_lbl := UI.label("", 22, UI.TEXT, false, HORIZONTAL_ALIGNMENT_LEFT)
-	p.add_child(_at(sub_lbl, Vector2(270, 94)))
+	mid.add_child(a)
+	var name_lbl := UI.label("", 28, UI.TEXT, true, HORIZONTAL_ALIGNMENT_LEFT)
+	mid.add_child(name_lbl)
+	var sub_lbl := UI.label("", 20, Color("#e8dfd0"), false, HORIZONTAL_ALIGNMENT_LEFT)
+	mid.add_child(sub_lbl)
+	row.add_child(mid)
 	_feat_tag = a
 	_feat_name = name_lbl
 	_feat_sub = sub_lbl
+	_feat_panel = p
+	_feat_rail_x = rail_x
+	var v := UI.button("View ›", "gold", 26, 134)
+	v.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	v.pressed.connect(func():
+		if Shop.has("coach") or not Shop.iap_enabled:
+			_open("coach")
+		else:
+			_open("store"))
+	row.add_child(v)
 	_refresh_featured()
 	if not Shop.changed.is_connected(_refresh_featured):
 		Shop.changed.connect(_refresh_featured)
-	var v := UI.button("View ›", "gold", 30)
-	v.position = Vector2(560, 36)
-	v.pressed.connect(_open.bind("shop"))
-	p.add_child(v)
 
 static func _at(c: Control, pos: Vector2) -> Control:
 	c.position = pos
@@ -257,11 +271,11 @@ func _rail() -> void:
 		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 		var ic := Icon.new()
 		ic.kind = it[2]
-		ic.position = Vector2(34, 9)
-		ic.size = Vector2(32, 32)
+		ic.position = Vector2(31, 6)
+		ic.size = Vector2(38, 38)
 		b.add_child(ic)
-		var l := UI.label(it[1], 21 if it[1].length() <= 8 else 18)
-		l.position = Vector2(0, 46)
+		var l := UI.label(it[1], 22 if it[1].length() <= 8 else 20)
+		l.position = Vector2(0, 48)
 		l.size = Vector2(100, 30)
 		b.add_child(l)
 		b.pressed.connect(_open.bind(it[0]))
@@ -402,9 +416,9 @@ func _guide() -> void:
 	list.add_theme_constant_override("separation", 8)
 	scroll.add_child(list)
 	for t in tips:
-		var head := UI.label(t[0], 24, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT)
+		var head := UI.label(t[0], 27, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT)
 		head.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var body := UI.label(t[1], 22, UI.TEXT, false, HORIZONTAL_ALIGNMENT_LEFT)
+		var body := UI.label(t[1], 25, UI.TEXT, false, HORIZONTAL_ALIGNMENT_LEFT)
 		body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		body.custom_minimum_size.x = 940
@@ -478,7 +492,7 @@ func _friends() -> void:
 	tag_row.add_child(_fr_tag)
 	tag_row.add_child(copy)
 	me_box.add_child(tag_row)
-	var hint := UI.label("Friends who don’t know your username can add you with it.", 19, UI.MUTED, false, HORIZONTAL_ALIGNMENT_LEFT)
+	var hint := UI.label("Friends who don’t know your username can add you with it.", 22, UI.MUTED, false, HORIZONTAL_ALIGNMENT_LEFT)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	me_box.add_child(hint)
 	var left := UI.shell(me_box, Color("#173f31"), 30, 28, 22)
@@ -518,7 +532,7 @@ func _fr_row(lead: Control, title: String, sub: String, sub_col: Color, actions:
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.add_child(UI.label(title, 28, UI.TEXT, true, HORIZONTAL_ALIGNMENT_LEFT))
 	if sub != "":
-		v.add_child(UI.label(sub, 19, sub_col, false, HORIZONTAL_ALIGNMENT_LEFT))
+		v.add_child(UI.label(sub, 22, sub_col, false, HORIZONTAL_ALIGNMENT_LEFT))
 	h.add_child(v)
 	for a in actions:
 		a.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -705,7 +719,26 @@ func _cue_shop(note := "") -> void:
 		pic.custom_minimum_size = Vector2(380, 230)
 		v.add_child(pic)
 		v.add_child(UI.label(k.name, 40))
-		v.add_child(UI.label("%s object-ball line · %s cm" % [App.GUIDE_WORD[k.aim], str(App.OBJECT_LINE_CM[k.aim])], 22, UI.MUTED, false))
+		var cm := float(App.OBJECT_LINE_CM[k.aim])
+		var ratio := clampf(cm / 65.0, 0.12, 1.0)
+		var mult := "1×" if id == "oak" else ("2.3×" if id == "carbon" else "4.6×")
+		v.add_child(UI.label("%s aim guide · %s cm (%s)" % [App.GUIDE_WORD[k.aim], str(App.OBJECT_LINE_CM[k.aim]), mult], 23, UI.GOLD if id == "diamond" else UI.TEXT, false))
+		var bar := Control.new()
+		bar.custom_minimum_size = Vector2(360, 16)
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var fill_col := UI.GOLD if id == "diamond" else (UI.MINT if id == "carbon" else Color("#9bb8ad"))
+		bar.draw.connect(func():
+			var bg_sb := StyleBoxFlat.new()
+			bg_sb.bg_color = Color("#0c241b")
+			bg_sb.set_corner_radius_all(8)
+			bg_sb.set_border_width_all(1)
+			bg_sb.border_color = Color(1, 1, 1, 0.14)
+			bar.draw_style_box(bg_sb, Rect2(Vector2.ZERO, bar.size))
+			var fg_sb := StyleBoxFlat.new()
+			fg_sb.bg_color = fill_col
+			fg_sb.set_corner_radius_all(8)
+			bar.draw_style_box(fg_sb, Rect2(Vector2.ZERO, Vector2(bar.size.x * ratio, bar.size.y))))
+		v.add_child(UI.row([bar]))
 		var b: Control
 		if in_use:
 			b = UI.label("✓  In use", 32, UI.GOLD)
@@ -798,7 +831,7 @@ func _game_picker(title: String, vs_cpu: bool) -> void:
 		ltxt.add_theme_constant_override("separation", 2)
 		ltxt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		ltxt.add_child(UI.label("✦  COACH lessons", 26, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT))
-		ltxt.add_child(UI.label("9 interactive drills · Bank shot, Draw, Follow, Side spin & Position", 19, UI.TEXT, false, HORIZONTAL_ALIGNMENT_LEFT))
+		ltxt.add_child(UI.label("9 interactive drills · Bank shot, Draw, Follow, Side spin & Position", 22, UI.TEXT, false, HORIZONTAL_ALIGNMENT_LEFT))
 		lrow.add_child(ltxt)
 		var start_l := UI.button("Start ›", "gold", 24, 165)
 		start_l.pressed.connect(func():
@@ -1061,15 +1094,15 @@ func _rules() -> void:
 	var dyn := VBoxContainer.new()
 	dyn.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_popup.box.add_child(dyn)
-	var foot := UI.label("The game calls fouls for you. Jump shots are not part of this game.", 22, UI.MUTED, false)
+	var foot := UI.label("The game calls fouls for you. Jump shots are not part of this game.", 24, UI.MUTED, false)
 	_popup.box.add_child(foot)
 	var show := func(i: int):
 		for k in dyn.get_children():
 			k.queue_free()
 		var rows := _fr_scroll(dyn)
 		for item in RULES[i][1]:
-			var head := UI.label(item[0], 27, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT)
-			var body := UI.label(item[1], 24, UI.TEXT, false, HORIZONTAL_ALIGNMENT_LEFT)
+			var head := UI.label(item[0], 29, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT)
+			var body := UI.label(item[1], 26, UI.TEXT, false, HORIZONTAL_ALIGNMENT_LEFT)
 			body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			body.custom_minimum_size.x = 1300
 			rows.add_child(head)
@@ -1098,16 +1131,19 @@ func _profile_required() -> void:
 var _feat_tag: Label
 var _feat_name: Label
 var _feat_sub: Label
+var _feat_panel: PanelContainer
+var _feat_rail_x := 1720.0
 
 func _refresh_featured() -> void:
 	if _feat_tag == null or not is_instance_valid(_feat_tag):
 		return
-	var paid := App.CUES.keys().filter(func(id): return App.CUES[id].price != "" and not Shop.owns_cue(id))
-	var fid: String = paid[int(Time.get_unix_time_from_system() / 86400) % paid.size()] if paid.size() else App.launch.get("cue", "oak")
-	var fk: Dictionary = App.CUES[fid]
-	_feat_tag.text = "YOUR CUE" if paid.is_empty() else "TODAY'S CUE"
-	_feat_name.text = fk.name + (" · " + Shop.price_of(Shop.CUE_PRODUCT[fid]) if Shop.iap_enabled and Shop.CUE_PRODUCT.has(fid) and not Shop.owns_cue(fid) else "")
-	_feat_sub.text = App.GUIDE_WORD[fk.aim] + " object-ball line"
+	var owned := Shop.has("coach")
+	_feat_tag.text = "✦ AI COACH · UNLOCKED" if owned else "✦ FEATURED · AI COACH"
+	_feat_name.text = "AI COACH · Unlimited" if owned else ("AI COACH · " + Shop.price_of("ai_coach") if Shop.iap_enabled else "AI COACH")
+	_feat_sub.text = "Live shot plans, spin & bank lessons"
+	if _feat_panel != null and is_instance_valid(_feat_panel):
+		_feat_panel.reset_size()
+		_feat_panel.position = Vector2(maxf(36.0, (_feat_rail_x - _feat_panel.size.x) * 0.5), 680)
 
 func _exit_tree() -> void:
 	if Shop.changed.is_connected(_refresh_featured):
@@ -1219,7 +1255,7 @@ func _store(note := "") -> void:
 	var hero := VBoxContainer.new()
 	hero.add_theme_constant_override("separation", 10)
 	var badge_text := ("LAST CHANCE · %d DAY%s LEFT" % [days, "" if days == 1 else "S"] if days <= 2 else "50%% OFF · LAUNCH WEEK · %d DAYS LEFT" % days) if launch else ("YOU HAVE EVERYTHING" if all_pro else "BEST VALUE · ALL-IN-ONE")
-	var badge := UI.shell(UI.label(badge_text, 17, Color("#2a1c06")), UI.GOLD, 14, 14, 4)
+	var badge := UI.shell(UI.label(badge_text, 21, Color("#2a1c06")), UI.GOLD, 14, 14, 4)
 	badge.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	hero.add_child(badge)
 	var head := HBoxContainer.new()
@@ -1228,7 +1264,7 @@ func _store(note := "") -> void:
 	var hv := VBoxContainer.new()
 	hv.add_theme_constant_override("separation", 2)
 	hv.add_child(UI.label("Cue Lab Pro", 44, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT))
-	hv.add_child(UI.label("Every tool, every cue, zero ads", 21, Color("#e8dfd0"), false, HORIZONTAL_ALIGNMENT_LEFT))
+	hv.add_child(UI.label("Every tool, every cue, zero ads", 24, Color("#e8dfd0"), false, HORIZONTAL_ALIGNMENT_LEFT))
 	head.add_child(hv)
 	hero.add_child(head)
 	hero.add_child(UI.divider())
@@ -1238,8 +1274,8 @@ func _store(note := "") -> void:
 		var r := HBoxContainer.new()
 		r.add_theme_constant_override("separation", 10)
 		var have := Shop.has(line[0])
-		r.add_child(UI.label("✦", 22, UI.GOLD))
-		r.add_child(UI.label(line[1] + ("  · owned" if have and not all_pro else ""), 22, UI.TEXT, false, HORIZONTAL_ALIGNMENT_LEFT))
+		r.add_child(UI.label("✦", 24, UI.GOLD))
+		r.add_child(UI.label(line[1] + ("  · owned" if have and not all_pro else ""), 24, UI.TEXT, false, HORIZONTAL_ALIGNMENT_LEFT))
 		checks.add_child(r)
 	hero.add_child(checks)
 	var spacer := Control.new()
@@ -1257,12 +1293,12 @@ func _store(note := "") -> void:
 			was.fit_content = true
 			was.scroll_active = false
 			was.autowrap_mode = TextServer.AUTOWRAP_OFF
-			was.custom_minimum_size = Vector2(92, 0)
-			was.add_theme_font_size_override("normal_font_size", 24)
+			was.custom_minimum_size = Vector2(104, 0)
+			was.add_theme_font_size_override("normal_font_size", 26)
 			was.add_theme_color_override("default_color", UI.MUTED)
 			was.text = "[s]%s[/s]" % Shop.price_of("cue_lab_pro")
 			price_row.add_child(_vcenter(was))
-			price_row.add_child(_vcenter(UI.label("Half price", 21, UI.MINT, false)))
+			price_row.add_child(_vcenter(UI.label("Half price", 24, UI.MINT, false)))
 	hero.add_child(price_row)
 	if not all_pro:
 		var cta := UI.button("Unlock Cue Lab Pro  ·  " + Shop.price_of(pro_id), "gold", 30)
@@ -1298,21 +1334,21 @@ func _store(note := "") -> void:
 		tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var tr := HBoxContainer.new()
 		tr.add_theme_constant_override("separation", 8)
-		tr.add_child(UI.label(title_txt, 25, UI.TEXT, true, HORIZONTAL_ALIGNMENT_LEFT))
+		tr.add_child(UI.label(title_txt, 28, UI.TEXT, true, HORIZONTAL_ALIGNMENT_LEFT))
 		if pill_txt != "" and not owned:
-			tr.add_child(_vcenter(UI.shell(UI.label(pill_txt, 13, Color("#2a1c06")), UI.GOLD, 9, 8, 2)))
+			tr.add_child(_vcenter(UI.shell(UI.label(pill_txt, 18, Color("#2a1c06")), UI.GOLD, 10, 10, 3)))
 		tv.add_child(tr)
-		var sl := UI.label(sub_txt, 18, UI.MUTED, false, HORIZONTAL_ALIGNMENT_LEFT)
+		var sl := UI.label(sub_txt, 22, UI.MUTED, false, HORIZONTAL_ALIGNMENT_LEFT)
 		sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		tv.add_child(sl)
 		top_r.add_child(tv)
 		v.add_child(top_r)
 		var btn: Control
 		if owned:
-			btn = UI.label("Owned ✓", 24, UI.MINT)
+			btn = UI.label("Owned ✓", 26, UI.MINT)
 		else:
-			btn = UI.button(Shop.price_of(pid), "gold" if pill_txt != "" else "dark", 24)
-			btn.custom_minimum_size = Vector2(0, 50)
+			btn = UI.button(Shop.price_of(pid), "gold" if pill_txt != "" else "dark", 27)
+			btn.custom_minimum_size = Vector2(0, 54)
 			btn.pressed.connect(buy.bind(pid))
 		v.add_child(btn)
 		var cs := UI.slab(Color("#133529"), 24, 4, Color("#091c15"))
@@ -1348,14 +1384,14 @@ func _store(note := "") -> void:
 	ptv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var ptr := HBoxContainer.new()
 	ptr.add_theme_constant_override("separation", 10)
-	ptr.add_child(UI.label("Training Pack", 27, UI.TEXT, true, HORIZONTAL_ALIGNMENT_LEFT))
+	ptr.add_child(UI.label("Training Pack", 29, UI.TEXT, true, HORIZONTAL_ALIGNMENT_LEFT))
 	if not pack_owned:
-		ptr.add_child(_vcenter(UI.shell(UI.label("SAVE 25%", 14, Color("#2a1c06")), UI.GOLD, 10, 10, 2)))
+		ptr.add_child(_vcenter(UI.shell(UI.label("SAVE 25%", 19, Color("#2a1c06")), UI.GOLD, 10, 10, 3)))
 	ptv.add_child(ptr)
-	ptv.add_child(UI.label(pack_hint, 19, UI.MINT if pack_hint.begins_with("You own") else UI.MUTED, false, HORIZONTAL_ALIGNMENT_LEFT))
+	ptv.add_child(UI.label(pack_hint, 22, UI.MINT if pack_hint.begins_with("You own") else UI.MUTED, false, HORIZONTAL_ALIGNMENT_LEFT))
 	ptv.alignment = BoxContainer.ALIGNMENT_CENTER
 	prow.add_child(ptv)
-	var pb: Control = UI.label("Owned ✓", 24, UI.MINT) if pack_owned else UI.button(Shop.price_of("training_pack"), "go", 26, 175)
+	var pb: Control = UI.label("Owned ✓", 26, UI.MINT) if pack_owned else UI.button(Shop.price_of("training_pack"), "go", 27, 185)
 	if not pack_owned:
 		(pb as Button).pressed.connect(buy.bind("training_pack"))
 	prow.add_child(_vcenter(pb))
@@ -1377,16 +1413,16 @@ func _store(note := "") -> void:
 	row3.add_child(make_tile_card.call("tcp", "tcp", "TCP", "Exact contact point on object ball", Shop.has("tcp"), "", Color("#2a5e4b")))
 	list.add_child(row3)
 	var foot := []
-	var cues := UI.button("Browse cues ›", "dark", 23)
+	var cues := UI.button("Browse cues ›", "dark", 25)
 	cues.pressed.connect(_open.bind("shop"))
 	foot.append(cues)
-	var rest := UI.button("Restore purchases", "dark", 23)
+	var rest := UI.button("Restore purchases", "dark", 25)
 	rest.pressed.connect(func():
 		note_l.text = Shop.restore()
 		note_l.visible = true)
 	foot.append(rest)
 	if Shop.privacy_required():
-		var priv := UI.button("Privacy choices", "dark", 23)
+		var priv := UI.button("Privacy choices", "dark", 25)
 		priv.pressed.connect(Shop.show_privacy_options)
 		foot.append(priv)
 	var fr := UI.row(foot, 14)
@@ -1397,7 +1433,7 @@ func _store(note := "") -> void:
 	main.add_child(hero_box)
 	main.add_child(list)
 	box.add_child(main)
-	box.add_child(UI.label("Prices are set by %s in your currency. One-time purchases: no subscription, no pay-to-win coins." % Shop.STORE_NAME, 18, UI.MUTED, false))
+	box.add_child(UI.label("Prices are set by %s in your currency. One-time purchases: no subscription, no pay-to-win coins." % Shop.STORE_NAME, 21, UI.MUTED, false))
 	_watch_purchases(func(): _store(_last_purchase_note))
 
 func _streaks() -> void:
@@ -1590,10 +1626,11 @@ class Icon extends Control:
 				draw_line(a.lerp(b, 0.42), b, col, w * 1.1)
 				draw_circle(b, w * 0.75, UI.GOLD)
 			"gear":
-				draw_arc(c, s * 0.2, 0, TAU, 24, col, w, true)
+				draw_arc(c, s * 0.27, 0, TAU, 28, col, w * 1.4, true)
+				draw_arc(c, s * 0.12, 0, TAU, 20, col, w * 0.9, true)
 				for i in 8:
 					var t := TAU * i / 8.0
-					draw_line(c + Vector2.from_angle(t) * s * 0.28, c + Vector2.from_angle(t) * s * 0.44, col, w * 1.3)
+					draw_line(c + Vector2.from_angle(t) * s * 0.30, c + Vector2.from_angle(t) * s * 0.48, col, w * 1.7)
 			"play":
 				draw_arc(c, s * 0.44, 0, TAU, 32, col, w, true)
 				draw_colored_polygon(PackedVector2Array([c + Vector2(-s * 0.1, -s * 0.17), c + Vector2(s * 0.19, 0), c + Vector2(-s * 0.1, s * 0.17)]), col)

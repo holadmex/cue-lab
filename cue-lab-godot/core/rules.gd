@@ -49,9 +49,14 @@ func make_rack(game: String, random: Callable = Callable()) -> Dictionary:
 				objects.append({"x": W * 0.75 + 2 * R + 0.3 + row * (sqrt(3.0) * R + 0.025), "y": H / 2 + (col - row / 2.0) * (2 * R + 0.025), "id": id, "active": true})
 				id += 1
 	elif game == "nine":
-		var order := shuffle([2, 3, 4, 5, 6, 7, 8], random)
-		order.insert(0, 1)
-		order.insert(4, 9)
+		# Official WPA tournament 9-ball diamond: 1 at apex, 9 dead center, 2 at back tip opposite 1,
+		# with remaining low (3-5) and high (6-8) balls alternating across opposing sides of the diamond.
+		var low := shuffle([3, 4, 5], random)
+		var high := shuffle([6, 7, 8], random)
+		var flip: bool = (random.call() if random.is_valid() else randf()) < 0.5
+		var a := high if flip else low
+		var b := low if flip else high
+		var order := [1, a[0], b[0], b[1], 9, a[1], a[2], b[2], 2]
 		var i := 0
 		for row in 5:
 			var n := 3 - absi(2 - row)
@@ -59,12 +64,28 @@ func make_rack(game: String, random: Callable = Callable()) -> Dictionary:
 				objects.append({"x": W * 0.68 + (row - 2) * (sqrt(3.0) * R + 0.035), "y": H / 2 + (col - (n - 1) / 2.0) * (2 * R + 0.04), "id": order[i], "active": true})
 				i += 1
 	else:
+		# Official tournament 8-ball & UK Blackball alternating triangle:
+		# Row 0 (apex): S   | Row 1: T, S   | Row 2: S, 8, T (8 dead center)
+		# Row 3: T, S, T, S | Row 4: S, T, T, S, T (opposite back corners S & T, alternating opposing colours).
 		var solids := shuffle([1, 2, 3, 4, 5, 6, 7], random)
 		var stripes := shuffle([9, 10, 11, 12, 13, 14, 15], random)
-		var order := shuffle(solids.slice(1) + stripes.slice(1), random)
-		order.insert(4, 8)
-		order.insert(10, solids[0])
-		order.append(stripes[0])
+		# In UK 8-ball (World Rules / Blackball) Red (solids) is always at the apex; in US 8-ball apex alternates randomly.
+		var swap_groups: bool = game == "eight" and (random.call() if random.is_valid() else randf()) < 0.5
+		var first := stripes if swap_groups else solids
+		var second := solids if swap_groups else stripes
+		var pattern := ["A", "B", "A", "A", "8", "B", "B", "A", "B", "A", "A", "B", "B", "A", "B"]
+		var order: Array = []
+		var ai := 0
+		var bi := 0
+		for slot in pattern:
+			if slot == "8":
+				order.append(8)
+			elif slot == "A":
+				order.append(first[ai])
+				ai += 1
+			else:
+				order.append(second[bi])
+				bi += 1
 		var i := 0
 		for row in 5:
 			for col in row + 1:
