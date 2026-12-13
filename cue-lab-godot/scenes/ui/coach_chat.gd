@@ -1,7 +1,7 @@
 extends PanelContainer
-## AI COACH chat card: the menu's side drawer and the in-match side panel share it (user 2026-12-12: new layout).
-## Ask box at the top so a phone keyboard (landscape, bottom half) never hides it; newest answer right under it,
-## earlier ones below; topic chips at the bottom. Answers come from core/coach_knowledge.gd (offline, curated).
+## AI COACH chat card (ChatGPT-style): chronological feed with newest messages appending at the bottom,
+## compact single-row suggestion chips, and a sleek bottom composer pill.
+## Answers come from core/coach_knowledge.gd (offline, curated).
 const KB = preload("res://core/coach_knowledge.gd")
 const GAMES := ["eight", "uk", "nine", "snooker"]
 
@@ -12,33 +12,43 @@ var input: LineEdit
 var answer_label: Label          # the newest answer (tests read it)
 var _log: VBoxContainer
 var _scroll: ScrollContainer
-var _topics: HFlowContainer
+var _topics: HBoxContainer
 var _compact := false
 var _asked := 0
 var _last_q := ""
 var _last_game := ""
+var _kb_pad: Control
+
+func _process(_dt: float) -> void:
+	if _kb_pad == null or not is_instance_valid(_kb_pad):
+		return
+	var kb_h := float(DisplayServer.virtual_keyboard_get_height()) if DisplayServer.has_feature(DisplayServer.FEATURE_VIRTUAL_KEYBOARD) else 0.0
+	var scale := get_viewport().get_visible_rect().size.y / maxf(1.0, float(DisplayServer.window_get_size().y))
+	var want := maxf(0.0, kb_h * scale - 24.0) if kb_h > 0.0 else 0.0
+	if absf(_kb_pad.custom_minimum_size.y - want) > 1.0:
+		_kb_pad.custom_minimum_size.y = want
+		call_deferred("_scroll_bottom")
 
 ## compact: the in-match panel (smaller type, no game picker: it answers for the game on the table).
 func setup(start_game: String, compact := false) -> void:
 	game = start_game if start_game in GAMES else "eight"
 	_compact = compact
-	var sb := UI.slab(Color("#173f31f2"), 34, 6, Color("#0b2219"))
+	var sb := UI.slab(Color("#122e24f5"), 32, 6, Color("#091c15"))
 	sb.set_border_width_all(2)
-	sb.border_color = Color(UI.GOLD, 0.55)
-	sb.content_margin_left = 26
-	sb.content_margin_right = 26
-	sb.content_margin_top = 20
-	sb.content_margin_bottom = 20
+	sb.border_color = Color(UI.GOLD, 0.5)
+	sb.content_margin_left = 24
+	sb.content_margin_right = 24
+	sb.content_margin_top = 18
+	sb.content_margin_bottom = 18
 	sb.shadow_size = 30
-	sb.shadow_color = Color(0, 0, 0, 0.55)
+	sb.shadow_color = Color(0, 0, 0, 0.58)
 	add_theme_stylebox_override("panel", sb)
 	var body := VBoxContainer.new()
-	body.add_theme_constant_override("separation", 12 if compact else 16)
+	body.add_theme_constant_override("separation", 10 if compact else 14)
 	add_child(body)
 	body.add_child(_header())
 	if not compact:
 		body.add_child(_game_tabs())
-	body.add_child(_ask_row())
 	_scroll = UI.round_scroll(ScrollContainer.new(), false)
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -50,41 +60,67 @@ func setup(start_game: String, compact := false) -> void:
 	_log.mouse_filter = Control.MOUSE_FILTER_PASS
 	_log.add_theme_constant_override("separation", 12)
 	_scroll.add_child(_log)
-	_log.add_child(_bubble("Hi! Ask me about the rules, spin, position play or anything in the app.%s" % (" The shot clock keeps running." if compact else ""), false))
-	var try := UI.label("Try asking", 18 if compact else 20, UI.MUTED, true, HORIZONTAL_ALIGNMENT_LEFT)
-	body.add_child(try)
-	_topics = HFlowContainer.new()
-	_topics.add_theme_constant_override("h_separation", 10)
-	_topics.add_theme_constant_override("v_separation", 10)
-	body.add_child(_topics)
+	_welcome()
+	# Compact single-row scrollable suggestion pills right above the composer
+	var chip_scroll := ScrollContainer.new()
+	chip_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	chip_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	chip_scroll.custom_minimum_size.y = 48 if compact else 54
+	chip_scroll.scroll_deadzone = 8
+	body.add_child(chip_scroll)
+	_topics = HBoxContainer.new()
+	_topics.mouse_filter = Control.MOUSE_FILTER_PASS
+	_topics.add_theme_constant_override("separation", 8)
+	chip_scroll.add_child(_topics)
 	_fill_topics()
+	# ChatGPT-style composer pill pinned cleanly at the bottom (lifts above mobile soft keyboard when open)
+	body.add_child(_composer())
+	_kb_pad = Control.new()
+	_kb_pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	body.add_child(_kb_pad)
+
+func _welcome() -> void:
+	_log.add_child(_bubble("Hi! I'm your AI COACH. Ask me anything about rules, spin, bank shots, position play, or the app.%s" % (" The shot clock keeps running." if _compact else ""), false))
+
+func _reset_chat() -> void:
+	for c in _log.get_children():
+		c.queue_free()
+	answer_label = null
+	_last_q = ""
+	_last_game = ""
+	_welcome()
+	_scroll_bottom()
 
 func _header() -> HBoxContainer:
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 14)
+	row.add_theme_constant_override("separation", 12)
 	var ic := ChatIcon.new()
-	ic.custom_minimum_size = Vector2(52, 52) if not _compact else Vector2(42, 42)
+	ic.custom_minimum_size = Vector2(46, 46) if not _compact else Vector2(38, 38)
 	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(ic)
 	var titles := VBoxContainer.new()
 	titles.add_theme_constant_override("separation", 0)
 	titles.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	titles.add_child(UI.label("AI COACH", 30 if _compact else 36, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT))
-	titles.add_child(UI.label("Offline help · rules, spin, position and the app", 17 if _compact else 20, UI.MUTED, false, HORIZONTAL_ALIGNMENT_LEFT))
+	titles.add_child(UI.label("✦ AI COACH", 28 if _compact else 34, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT))
+	titles.add_child(UI.label("Offline assistant · rules, spin, banks & position", 16 if _compact else 19, UI.MUTED, false, HORIZONTAL_ALIGNMENT_LEFT))
 	row.add_child(titles)
+	var clr := UI.button("New", "dark", 18 if _compact else 20, 74)
+	clr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	clr.pressed.connect(_reset_chat)
+	row.add_child(clr)
 	var x := Button.new()
 	x.name = "CloseCoach"
 	x.text = "×"
 	x.focus_mode = Control.FOCUS_NONE
-	x.custom_minimum_size = Vector2(56, 56)
+	x.custom_minimum_size = Vector2(52, 52)
 	x.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	x.add_theme_font_size_override("font_size", 36)
+	x.add_theme_font_size_override("font_size", 34)
 	x.add_theme_font_override("font", UI.bold())
 	x.add_theme_color_override("font_color", UI.TEXT)
 	for st in ["normal", "hover", "pressed"]:
 		var xs := StyleBoxFlat.new()
-		xs.bg_color = Color("#0f2a21") if st != "pressed" else Color("#0a1f18")
-		xs.set_corner_radius_all(28)
+		xs.bg_color = Color("#0c241c") if st != "pressed" else Color("#081913")
+		xs.set_corner_radius_all(26)
 		x.add_theme_stylebox_override(st, xs)
 	x.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	x.pressed.connect(func(): closed.emit())
@@ -94,10 +130,10 @@ func _header() -> HBoxContainer:
 func _game_tabs() -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.name = "CoachHelpGame"
-	row.add_theme_constant_override("separation", 10)
+	row.add_theme_constant_override("separation", 8)
 	var group := ButtonGroup.new()
 	for id in GAMES:
-		var c := UI.chip(Rules.GAME_NAMES[id], group, 22)
+		var c := UI.chip(Rules.GAME_NAMES[id], group, 20)
 		c.name = "Game_" + id
 		c.button_pressed = id == game
 		c.pressed.connect(func():
@@ -106,23 +142,40 @@ func _game_tabs() -> HBoxContainer:
 		row.add_child(c)
 	return row
 
-func _ask_row() -> HBoxContainer:
+func _composer() -> PanelContainer:
+	var shell := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color("#0a1e17")
+	sb.set_corner_radius_all(30)
+	sb.set_border_width_all(2)
+	sb.border_color = Color(UI.GOLD, 0.35)
+	sb.content_margin_left = 18
+	sb.content_margin_right = 8
+	sb.content_margin_top = 6
+	sb.content_margin_bottom = 6
+	shell.add_theme_stylebox_override("panel", sb)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
-	input = UI.round_input(LineEdit.new())
+	row.add_theme_constant_override("separation", 10)
+	shell.add_child(row)
+	input = LineEdit.new()
 	input.name = "CoachQuestion"
-	input.placeholder_text = "Ask COACH a question…"
+	input.placeholder_text = "Message AI COACH…"
 	input.max_length = 200
-	input.custom_minimum_size.y = 60 if not _compact else 52
+	input.custom_minimum_size.y = 50 if not _compact else 44
 	input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	input.add_theme_font_size_override("font_size", 24 if _compact else 26)
+	input.add_theme_font_size_override("font_size", 22 if _compact else 24)
+	input.add_theme_color_override("font_color", UI.TEXT)
+	input.add_theme_color_override("font_placeholder_color", UI.MUTED)
+	for st in ["normal", "focus", "read_only"]:
+		input.add_theme_stylebox_override(st, StyleBoxEmpty.new())
 	input.text_submitted.connect(func(_q): ask(input.text))
 	row.add_child(input)
-	var send := UI.button("Ask", "gold", 24 if _compact else 26, 110)
+	var send := UI.button("↑", "gold", 26 if _compact else 28, 52)
 	send.name = "SubmitCoachQuestion"
+	send.custom_minimum_size = Vector2(52, 52) if not _compact else Vector2(46, 46)
 	send.pressed.connect(func(): ask(input.text))
 	row.add_child(send)
-	return row
+	return shell
 
 ## Topic chips for the chosen game (and nothing about buying where there is no store).
 func _fill_topics() -> void:
@@ -132,11 +185,19 @@ func _fill_topics() -> void:
 	list += {"eight": ["8-ball rules"], "uk": ["UK rules"], "nine": ["Push out"], "snooker": ["Snooker points", "Free ball"]}.get(game, [])
 	list += ["Fouls", "Streaks", "Tournament"]
 	if not _compact:
-		list += ["Online play", "Restore purchases" if Shop.enabled else "Cue Shop"]
+		list += ["Online play", "Restore purchases" if Shop.iap_enabled else "Cue Shop"]
 	for t in list:
-		var b := UI.button(" " + t + " ", "dark", 19 if _compact else 21)
+		var b := UI.button(" " + t + " ", "dark", 18 if _compact else 20)
+		b.mouse_filter = Control.MOUSE_FILTER_PASS
 		b.pressed.connect(func(): ask(t))
 		_topics.add_child(b)
+
+func _scroll_bottom() -> void:
+	if not is_instance_valid(_scroll):
+		return
+	await get_tree().process_frame
+	if is_instance_valid(_scroll):
+		_scroll.scroll_vertical = int(_scroll.get_v_scroll_bar().max_value)
 
 func ask(question: String) -> void:
 	var q := question.strip_edges()
@@ -144,7 +205,7 @@ func ask(question: String) -> void:
 		return
 	var norm := q.to_lower()
 	if norm == _last_q and game == _last_game and answer_label != null:
-		_scroll.scroll_vertical = 0
+		call_deferred("_scroll_bottom")
 		input.text = ""
 		input.release_focus()
 		return
@@ -158,50 +219,48 @@ func ask(question: String) -> void:
 	var coach := _bubble(text, false)
 	answer_label = coach.get_meta("text")
 	answer_label.name = "CoachAnswer"
-	# newest pair on top, right under the ask box
+	# Chronological ChatGPT order: append user prompt then COACH reply at the bottom, and auto-scroll down.
 	_log.add_child(you)
 	_log.add_child(coach)
-	_log.move_child(you, 0)
-	_log.move_child(coach, 1)
-	_scroll.scroll_vertical = 0
+	call_deferred("_scroll_bottom")
 	input.text = ""
 	input.release_focus()
 	if DisplayServer.has_feature(DisplayServer.FEATURE_VIRTUAL_KEYBOARD):
 		DisplayServer.virtual_keyboard_hide()
 
-## One chat line: the player's question on the right (mint), COACH's answer on the left (dark, gold name).
+## One chat message: user pill on the right, COACH answer cleanly on the left.
 func _bubble(text: String, mine: bool) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_PASS
 	var pad := Control.new()
 	pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pad.custom_minimum_size.x = 70
+	pad.custom_minimum_size.x = 76 if mine else 32
 	var card := PanelContainer.new()
 	card.mouse_filter = Control.MOUSE_FILTER_PASS
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color("#2f6b55") if mine else Color("#0f2a21")
+	sb.bg_color = Color("#245b47") if mine else Color("#0c241c")
 	sb.set_corner_radius_all(22)
 	if mine:
-		sb.corner_radius_top_right = 6
+		sb.corner_radius_bottom_right = 6
 	else:
-		sb.corner_radius_top_left = 6
+		sb.corner_radius_bottom_left = 6
 		sb.set_border_width_all(1)
-		sb.border_color = Color(UI.GOLD, 0.35)
-	sb.content_margin_left = 20
-	sb.content_margin_right = 20
+		sb.border_color = Color(UI.GOLD, 0.28)
+	sb.content_margin_left = 18
+	sb.content_margin_right = 18
 	sb.content_margin_top = 10
 	sb.content_margin_bottom = 12
 	card.add_theme_stylebox_override("panel", sb)
 	var col := VBoxContainer.new()
 	col.mouse_filter = Control.MOUSE_FILTER_PASS
-	col.add_theme_constant_override("separation", 2)
+	col.add_theme_constant_override("separation", 3)
 	card.add_child(col)
 	if not mine:
-		var tag := UI.label("COACH", 16 if _compact else 18, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT)
+		var tag := UI.label("✦ COACH", 15 if _compact else 17, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT)
 		tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		col.add_child(tag)
-	var l := UI.label(text, 21 if _compact else 24, UI.TEXT, false, HORIZONTAL_ALIGNMENT_RIGHT if mine else HORIZONTAL_ALIGNMENT_LEFT)
+	var l := UI.label(text, 21 if _compact else 23, UI.TEXT, false, HORIZONTAL_ALIGNMENT_RIGHT if mine else HORIZONTAL_ALIGNMENT_LEFT)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.custom_minimum_size.x = 120

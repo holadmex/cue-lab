@@ -274,13 +274,13 @@ public final class CueLabStoreIOS: NSObject {
     private func loadProducts() async {
         do {
             let loaded = try await Product.products(for: Self.productIDs)
-            var priceMap: [String: String] = [:]
+            var priceMap: [String: [String: String]] = [:]
             for p in loaded {
                 self.products[p.id] = p
-                priceMap[p.id] = p.displayPrice
+                priceMap[p.id] = ["price": p.displayPrice]
             }
             if !priceMap.isEmpty {
-                self.sendJSON("prices", priceMap)
+                self.sendJSON("products", priceMap)
             }
         } catch {
             // Keep fallback USD strings in shop.gd until App Store responds
@@ -322,7 +322,7 @@ extension CueLabStoreIOS: FullScreenContentDelegate {
         let kind = pendingAdKind
         pendingAdKind = ""
         rewardEarned = false
-        send("ad", "false")
+        send("ad_finished", "false")
         if kind == "interstitial" { loadInterstitial() }
         else if kind == "rewarded" { loadRewarded() }
     }
@@ -332,7 +332,7 @@ extension CueLabStoreIOS: FullScreenContentDelegate {
         let earned = (kind == "rewarded") ? rewardEarned : true
         pendingAdKind = ""
         rewardEarned = false
-        send("ad", earned ? "true" : "false")
+        send("ad_finished", earned ? "true" : "false")
         if kind == "interstitial" { loadInterstitial() }
         else if kind == "rewarded" { loadRewarded() }
     }

@@ -4,9 +4,8 @@
 Site pages come from infra/site/; the game itself is the Play Store build
 (cue-lab-prod/dist) copied to /play/ and made installable from the browser
 (Add to Home Screen). Nothing here contains secrets."""
-import json, shutil, pathlib, re
+import shutil, pathlib
 INFRA = pathlib.Path(__file__).resolve().parent
-DIST = INFRA.parent / 'dist'
 OUT = INFRA / 'build' / 'web'
 shutil.rmtree(OUT, ignore_errors=True)
 shutil.copytree(INFRA / 'site', OUT)

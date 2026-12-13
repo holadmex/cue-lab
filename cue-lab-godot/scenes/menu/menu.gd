@@ -35,7 +35,7 @@ func _ready() -> void:
 	add_child(shade)
 	_logo()
 	_top_right()
-	var tiles := TILES.filter(func(t): return t[0] != "store" or Shop.enabled)   # iPhone: no Store tile yet
+	var tiles := TILES.filter(func(t): return t[0] != "store" or Shop.iap_enabled)   # iPhone v1.0 (ads-only) / TestFlight: no Store tile yet
 	var vp_w := get_viewport_rect().size.x
 	var rail_x := (vp_w - 140.0) if vp_w < 1760.0 else (vp_w - 200.0)
 	var usable_w := maxf(820.0, rail_x - 84.0)
@@ -73,10 +73,10 @@ func _ready() -> void:
 			add_child(badge)
 		x += step
 	_banner()
-	if Shop.enabled:   # iPhone: nothing to buy yet
+	if Shop.iap_enabled:   # iPhone v1.0 (ads-only) / TestFlight: nothing to buy yet
 		_todays_cue()
 	_rail()
-	var v := UI.label(App.VERSION.replace("test", "local") if App.OFFLINE else App.VERSION, 20, Color(1, 1, 1, 0.55), false, HORIZONTAL_ALIGNMENT_LEFT)
+	var v := UI.label(App.version_label(), 20, Color(1, 1, 1, 0.55), false, HORIZONTAL_ALIGNMENT_LEFT)
 	v.position = Vector2(28, 822)
 	add_child(v)
 	Sfx.silenced = false
@@ -206,14 +206,16 @@ func _todays_cue() -> void:
 	a.add_theme_constant_override("outline_size", 0)
 	a.position = Vector2(270, 22)
 	p.add_child(a)
-	# app featuredCue: a paid cue you don't own yet, changing daily; else the cue you use
-	var paid := App.CUES.keys().filter(func(id): return App.CUES[id].price != "" and not Shop.owns_cue(id))
-	var fid: String = paid[int(Time.get_unix_time_from_system() / 86400) % paid.size()] if paid.size() else App.launch.get("cue", "oak")
-	var fk: Dictionary = App.CUES[fid]
-	if paid.is_empty():
-		a.text = "YOUR CUE"
-	p.add_child(_at(UI.label(fk.name + (" · " + Shop.price_of(Shop.CUE_PRODUCT[fid]) if Shop.CUE_PRODUCT.has(fid) and not Shop.owns_cue(fid) else ""), 34, UI.TEXT, true, HORIZONTAL_ALIGNMENT_LEFT), Vector2(270, 48)))
-	p.add_child(_at(UI.label(App.GUIDE_WORD[fk.aim] + " object-ball line", 22, UI.TEXT, false, HORIZONTAL_ALIGNMENT_LEFT), Vector2(270, 94)))
+	var name_lbl := UI.label("", 34, UI.TEXT, true, HORIZONTAL_ALIGNMENT_LEFT)
+	p.add_child(_at(name_lbl, Vector2(270, 48)))
+	var sub_lbl := UI.label("", 22, UI.TEXT, false, HORIZONTAL_ALIGNMENT_LEFT)
+	p.add_child(_at(sub_lbl, Vector2(270, 94)))
+	_feat_tag = a
+	_feat_name = name_lbl
+	_feat_sub = sub_lbl
+	_refresh_featured()
+	if not Shop.changed.is_connected(_refresh_featured):
+		Shop.changed.connect(_refresh_featured)
 	var v := UI.button("View ›", "gold", 30)
 	v.position = Vector2(560, 36)
 	v.pressed.connect(_open.bind("shop"))
@@ -365,16 +367,20 @@ func _coach_help() -> void:
 	chat.setup(App.launch.get("game", "eight"))
 	chat.closed.connect(_close)
 	var vp := get_viewport_rect().size
-	var w: float = minf(900.0, vp.x - 120)
-	chat.custom_minimum_size = Vector2(w, vp.y - 48)
+	var w: float = minf(1120.0, vp.x - 160.0)
+	var h: float = vp.y - 96.0
+	chat.custom_minimum_size = Vector2(w, h)
 	chat.size = chat.custom_minimum_size
-	chat.position = Vector2(vp.x - w - 24, 24)
+	chat.position = Vector2((vp.x - w) * 0.5, (vp.y - h) * 0.5)
+	chat.pivot_offset = chat.size * 0.5
 	root.add_child(chat)
 	add_child(root)
 	_popup = {"root": root, "box": chat}
-	var to: float = chat.position.x
-	chat.position.x = vp.x
-	root.create_tween().tween_property(chat, "position:x", to, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	chat.modulate.a = 0.0
+	chat.scale = Vector2(0.95, 0.95)
+	var tw := root.create_tween().set_parallel(true)
+	tw.tween_property(chat, "modulate:a", 1.0, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(chat, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 ## Guide: how to play in a few lines, and the Privacy policy (moved here from Settings, user 2026-12-11).
 func _guide() -> void:
@@ -711,13 +717,17 @@ func _cue_shop(note := "") -> void:
 				App.set_cue(id)
 				_close()
 				_cue_shop(k.name + " cue in use"))
-		else:
+		elif Shop.iap_enabled:
 			b = UI.button("Buy · " + Shop.price_of(Shop.CUE_PRODUCT[id]), "gold", 30, 300)
 			b.pressed.connect(func():
 				var msg := Shop.buy(Shop.CUE_PRODUCT[id])
 				if msg != "":
 					_close()
 					_cue_shop(msg))
+		else:
+			b = UI.label("Locked", 26, UI.MUTED)
+			b.custom_minimum_size = Vector2(300, 44)
+			b.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		v.add_child(UI.row([b]))
 		# how you have it: bought, a 24-hour reward, a one-session pass from an ad (app renderCueShop)
 		var how := ""
@@ -745,7 +755,7 @@ func _cue_shop(note := "") -> void:
 	_popup.box.add_child(UI.row(cards, 28))
 	var n := UI.label(note if note != "" else "Every cue gets the full aim line; better cues reach further with the object-ball line.", 24, UI.GOLD if note != "" else UI.MUTED, false)
 	_popup.box.add_child(n)
-	if not Shop.has_all_pro():
+	if Shop.iap_enabled and not Shop.has_all_pro():
 		var pro := UI.button(_pro_text(), "go", 26)
 		pro.pressed.connect(func():
 			var msg := Shop.buy(Shop.pro_product())
@@ -1085,6 +1095,33 @@ func _profile_required() -> void:
 	_popup = preload("res://scenes/ui/profile.gd").open(self, _close, _profile, true, true)
 
 # ---------------------------------------------------------------- Store (app #mmPageStore, renderStore)
+var _feat_tag: Label
+var _feat_name: Label
+var _feat_sub: Label
+
+func _refresh_featured() -> void:
+	if _feat_tag == null or not is_instance_valid(_feat_tag):
+		return
+	var paid := App.CUES.keys().filter(func(id): return App.CUES[id].price != "" and not Shop.owns_cue(id))
+	var fid: String = paid[int(Time.get_unix_time_from_system() / 86400) % paid.size()] if paid.size() else App.launch.get("cue", "oak")
+	var fk: Dictionary = App.CUES[fid]
+	_feat_tag.text = "YOUR CUE" if paid.is_empty() else "TODAY'S CUE"
+	_feat_name.text = fk.name + (" · " + Shop.price_of(Shop.CUE_PRODUCT[fid]) if Shop.iap_enabled and Shop.CUE_PRODUCT.has(fid) and not Shop.owns_cue(fid) else "")
+	_feat_sub.text = App.GUIDE_WORD[fk.aim] + " object-ball line"
+
+func _exit_tree() -> void:
+	if Shop.changed.is_connected(_refresh_featured):
+		Shop.changed.disconnect(_refresh_featured)
+	if Shop.purchase_done.is_connected(_on_purchase):
+		Shop.purchase_done.disconnect(_on_purchase)
+	if Shop.restore_done.is_connected(_on_restore):
+		Shop.restore_done.disconnect(_on_restore)
+	if Shop.changed.is_connected(_on_shop_changed):
+		Shop.changed.disconnect(_on_shop_changed)
+	if _fr_note is Callable and _fr_note.is_valid() and Net.note_changed.is_connected(_fr_note):
+		Net.note_changed.disconnect(_fr_note)
+	if _fr_render is Callable and _fr_render.is_valid() and Net.friends_changed.is_connected(_fr_render):
+		Net.friends_changed.disconnect(_fr_render)
 var _last_purchase_note := ""
 var _purchase_cb := Callable()
 
@@ -1093,12 +1130,19 @@ func _watch_purchases(redraw: Callable) -> void:
 	_purchase_cb = redraw
 	if not Shop.purchase_done.is_connected(_on_purchase):
 		Shop.purchase_done.connect(_on_purchase)
-		Shop.restore_done.connect(func(_st, msg): _on_purchase("", "", msg))
-		Shop.changed.connect(func():
-			if _popup != null and _purchase_cb.is_valid():
-				var cb := _purchase_cb
-				_close()
-				cb.call())
+	if not Shop.restore_done.is_connected(_on_restore):
+		Shop.restore_done.connect(_on_restore)
+	if not Shop.changed.is_connected(_on_shop_changed):
+		Shop.changed.connect(_on_shop_changed)
+
+func _on_restore(_st: String, msg: String) -> void:
+	_on_purchase("", "", msg)
+
+func _on_shop_changed() -> void:
+	if _popup != null and _purchase_cb.is_valid():
+		var cb := _purchase_cb
+		_close()
+		cb.call()
 
 func _on_purchase(_id: String, _state: String, msg: String) -> void:
 	_last_purchase_note = msg

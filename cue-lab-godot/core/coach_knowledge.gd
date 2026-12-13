@@ -80,7 +80,7 @@ static func game_named(q: String, picked: String) -> String:
 static func answer(question: String, game := "eight") -> String:
 	var q := normalise(question.left(200))
 	game = game_named(q, game)
-	var store: bool = Shop.enabled
+	var store: bool = Shop.iap_enabled
 	if not store and "restore" in q:
 		return FREE_BUILD.restore
 	if not store and (" purchase" in " " + q or " buy " in " " + q + " " or " unlock" in " " + q or "rewarded ad" in q or " ads " in " " + q + " "):

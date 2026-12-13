@@ -1,6 +1,0 @@
-import {R,pockets} from './physics.mjs';
-export function wrapAngle(a){return ((a+180)%360+360)%360-180;}
-// Progressive precision damping: small finger steps (<3° per frame) turn ~2.4x finer for tight rail & long cuts,
-// while faster drags ramp smoothly to full rate (0.75x normal, 0.35x bank). Close to the white (<40 units) stays extra steady.
-export function dragAim(start,current,cue,initial,rate=.75){const ax=start.x-cue.x,ay=start.y-cue.y,bx=current.x-cue.x,by=current.y-cue.y,ra=Math.hypot(ax,ay),rb=Math.hypot(bx,by);if(ra<18||rb<18)return initial;const delta=wrapAngle((Math.atan2(by,bx)-Math.atan2(ay,ax))*180/Math.PI),mag=Math.abs(delta),fine=mag<3?.4+.6*(mag/3):1;return wrapAngle(initial+delta*rate*fine*Math.min(1,Math.min(ra,rb)/40));}
-export function contactPlan(cue,ball,pocket,contactAngle){const [px,py]=pockets[pocket],d=Math.hypot(px-ball.x,py-ball.y);if(d<.001)return null;const correct=Math.atan2(ball.y-py,ball.x-px),a=contactAngle??correct,nx=Math.cos(a),ny=Math.sin(a),ghost={x:ball.x+2*R*nx,y:ball.y+2*R*ny},contact={x:ball.x+R*nx,y:ball.y+R*ny},aim=Math.atan2(ghost.y-cue.y,ghost.x-cue.x)*180/Math.PI;const reachable=(ghost.x-cue.x)*(-nx)+(ghost.y-cue.y)*(-ny)>0;return {ghost,contact,aim,correct,offsetCm:R*wrapAngle((a-correct)*180/Math.PI)*Math.PI/180,reachable,correctContact:{x:ball.x+R*Math.cos(correct),y:ball.y+R*Math.sin(correct)}};}

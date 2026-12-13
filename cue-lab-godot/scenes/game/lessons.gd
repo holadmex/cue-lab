@@ -209,29 +209,38 @@ func open_picker() -> void:
 	var games := HBoxContainer.new()
 	games.alignment = BoxContainer.ALIGNMENT_CENTER
 	games.add_theme_constant_override("separation", 16)
-	var grp := ButtonGroup.new()
-	for gk in ["eight", "snooker"]:
-		var b := UI.chip("8-ball" if gk == "eight" else "Snooker", grp, 28)
-		b.button_pressed = pick_game == gk
-		b.pressed.connect(func():
-			pick_game = gk
-			open_picker())
-		games.add_child(b)
-	pop.box.add_child(games)
 	var grid := GridContainer.new()
 	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 18)
 	grid.add_theme_constant_override("v_separation", 18)
-	var done := done_list()
-	for key in ORDER:
-		var L: Dictionary = LESSONS[key]
-		var d: bool = (pick_game + ":" + key) in done
-		var done_sub := "done ✓ · free replay" if (App.OFFLINE or not Shop.enabled) else "done ✓ · 1 ad to replay"
-		var b := _tile(L.name, done_sub if d else str(SUBS[key]), d)
+	var fill_grid := func():
+		for c in grid.get_children():
+			grid.remove_child(c)
+			c.queue_free()
+		var done := done_list()
+		for key in ORDER:
+			var L: Dictionary = LESSONS[key]
+			var d: bool = (pick_game + ":" + key) in done
+			var done_sub := "done ✓ · free replay" if (App.OFFLINE or not Shop.enabled) else "done ✓ · 1 ad to replay"
+			var b := _tile(L.name, done_sub if d else str(SUBS[key]), d)
+			var k: String = key
+			b.pressed.connect(func():
+				G._close_modal()
+				start(k))
+			grid.add_child(b)
+	var grp := ButtonGroup.new()
+	for gk in ["eight", "snooker"]:
+		var b := UI.chip("8-ball" if gk == "eight" else "Snooker", grp, 28)
+		b.button_pressed = pick_game == gk
+		var g_key: String = gk
 		b.pressed.connect(func():
-			G._close_modal()
-			start(key))
-		grid.add_child(b)
+			if pick_game == g_key:
+				return
+			pick_game = g_key
+			fill_grid.call())
+		games.add_child(b)
+	pop.box.add_child(games)
+	fill_grid.call()
 	var wrap := CenterContainer.new()
 	wrap.add_child(grid)
 	pop.box.add_child(wrap)
@@ -392,7 +401,7 @@ func _intro() -> void:
 		ln.L.name, ln.P.name, MUTED, ln.phase + 1, ln.L.phases.size(), sc, ln.P.tip, MUTED], _acts_basic())
 
 func _acts_basic() -> Array:
-	return [["New angle", "next"], ["All lessons", "pick"], ["End lesson", "stop"]]
+	return [["New angle", "next"], ["All lessons", "pick"]]
 
 # ---------------------------------------------------------------- layouts
 func _scene(ids: Dictionary):
@@ -1308,6 +1317,7 @@ func _add_next() -> void:
 func shot_start() -> void:
 	if now == null or busy:
 		return
+	_set_minimized(true)
 	var p = G.ai.plan
 	if not G.ai.on or p == null or not p.has("aim"):
 		now.shot = null
@@ -1345,19 +1355,37 @@ func _feedback(end: Array) -> void:
 		parts.append("✗ " + ("Hit the lesson target first" if wrong_first else str(verdict.get("message", "Cue ball foul"))))
 	var d := _adiff(sh.angle, p.aim)
 	var tol := maxf(p.get("tol", .2), .2)
+	var aim_tol := tol if (ln.P.get("comp") != null and float(ln.P.comp) != 0.0) else maxf(tol, 2.5)
+	var aim_ok := false
 	if wrong_first:
 		pass # The foul line above explains the actual first contact.
-	elif absf(d) <= tol and potted:
-		parts.append("✓ Contact spot on")
+	elif potted and absf(d) <= aim_tol:
+		aim_ok = true
 	elif absf(d) < .05:
-		parts.append("✗ Missed on COACH’s aim: the pace or spin changed the line — match both marks")
+		parts.append("✗ Missed on COACH’s aim: match both spin and pace")
 	elif sh.tgt0 != null:
 		var centre := rad_to_deg(atan2(sh.tgt0.y - sh.cue0.y, sh.tgt0.x - sh.cue0.x))
 		var thick := absf(_adiff(sh.angle, centre)) < absf(_adiff(p.aim, centre))
-		parts.append("✗ %s · %.1f°" % ["Too thick (too full on the ball)" if thick else "Too thin (too fine on the ball)", absf(d)])
+		parts.append("✗ %s · %.1f°" % ["Too thick" if thick else "Too thin", absf(d)])
 	var pside: float = p.get("side", 0.0)
-	parts.append("✓ Spin right" if absf(sh.top - p.top) <= .3 and absf(sh.side - pside) <= .3 else "✗ Spin: aim for %s (you hit %s)" % [spin_words(p.top, pside), spin_words(sh.top, sh.side)])
-	parts.append("✓ Pace right" if absf(sh.power - p.power) <= 4 else "✗ %s: %d%% (try %d%%)" % ["Too soft" if sh.power < p.power else "Too hard", roundi(sh.power), roundi(p.power)])
+	var spin_ok := absf(sh.top - p.top) <= .32 and absf(sh.side - pside) <= .32
+	if absf(p.top) >= .25 and (signf(sh.top) != signf(p.top) or absf(sh.top) < .15):
+		spin_ok = false
+	if absf(pside) >= .25 and (signf(sh.side) != signf(pside) or absf(sh.side) < .15):
+		spin_ok = false
+	var pace_tol := 8.0 if ln.key == "pace" else 10.0
+	var pace_ok := absf(sh.power - p.power) <= pace_tol
+	if aim_ok and spin_ok and pace_ok:
+		parts.append("✓ Aim, spin & pace spot on")
+	else:
+		if aim_ok:
+			parts.append("✓ Contact spot on")
+		if not spin_ok:
+			parts.append("✗ Spin: aim for %s (you hit %s)" % [spin_words(p.top, pside), spin_words(sh.top, sh.side)])
+		if not pace_ok:
+			parts.append("✗ %s: %d%% (try %d%%)" % ["Too soft" if sh.power < p.power else "Too hard", roundi(sh.power), roundi(p.power)])
+		if spin_ok and pace_ok and not aim_ok:
+			parts.append("✓ Spin & pace right")
 	var fam = ln.key if not ln.followUp and ln.key in ["draw", "follow", "stun", "pace"] else null
 	var st: Dictionary = sh.start
 	var shot_o := {"angle": sh.angle, "power": sh.power, "top": sh.top, "side": sh.side}
@@ -1384,48 +1412,40 @@ func _feedback(end: Array) -> void:
 		else:
 			var gt := _turn(plain, got, sh.angle) if plain != null and absf(sh.side) > 1e-6 else 0.0
 			var wt := _turn(want_plain, want, p.aim) if want != null and want_plain != null and absf(pside) > 1e-6 else 0.0
-			var ok_s: bool = signf(roundf(gt / 3)) == signf(roundf(wt / 3)) and absf(gt - wt) <= 8
-			parts.append("%s The white hit the %s cushion and came off %s%s" % ["✓" if ok_s else "✗", got.side, lr.call(gt), (" · target: " + lr.call(wt)) if absf(pside) > 1e-6 else ""])
+			var ok_s: bool = signf(roundf(gt / 3)) == signf(roundf(wt / 3)) and absf(gt - wt) <= 12
+			parts.append("%s Off %s cushion: %s%s" % ["✓" if ok_s else "✗", got.side, lr.call(gt), (" (target: " + lr.call(wt) + ")") if absf(pside) > 1e-6 and not ok_s else ""])
 			if not ok_s:
-				parts.append(_small("For more swing to the left: more LEFT side (and keep the pace)." if wt > 0 else ("For more swing to the right: more RIGHT side (and keep the pace)." if wt < 0 else "No side on this one: hit the white in the middle, left to right.")))
-		var words := []
-		for t in [0.0, -.8, .8]:
-			var r = await _rail(st, shot_o.merged({"side": t}, true))
-			words.append("?" if plain == null else ("no cushion" if r == null else (r.side + " cushion" if t == 0.0 else lr.call(_turn(plain, r, sh.angle)))))
-		parts.append(_small("Same shot off the cushion: no side → %s · left side → %s · right side → %s" % words))
+				parts.append(_small("For more swing left: more LEFT side." if wt > 0 else ("For more swing right: more RIGHT side." if wt < 0 else "Hit centre left-to-right (no side).")))
 	elif fam != null and sh.tgt0 != null:
 		var got = await _white(st, shot_o)
 		var want = await _white(st, plan_o)
 		if got != null and want != null and not want.inn:
-			var ok_d: bool = absf(got.v - want.v) <= maxf(8, absf(want.v) * .2)
-			parts.append("%s The white %s · target: %s" % ["✓" if ok_d else "✗", travel_words(got), travel_words(want)])
+			var ok_d: bool = absf(got.v - want.v) <= maxf(10.0, absf(want.v) * .25)
+			if ln.key == "stun" and absf(want.v) <= 2.0 and absf(got.v) > 6.0:
+				ok_d = false
+			if ln.key == "draw" and want.v <= -4.0 and got.v > -2.0:
+				ok_d = false
+			parts.append("%s White %s%s" % ["✓" if ok_d else "✗", travel_words(got), (" (target: " + travel_words(want) + ")") if not ok_d else ""])
 			if not ok_d:
 				var tip := ""
 				if ln.key == "draw":
-					tip = "For more draw: lower on the white or a bit more pace." if got.v > want.v else "Too much draw: not so low, or softer."
+					tip = "For more draw: lower on the white or firmer." if got.v > want.v else "Less draw: higher or softer."
 				elif ln.key == "stun":
-					tip = "It rolled on too far: hit a little lower." if got.v > want.v else "It came back: hit a little higher, nearer the centre."
+					tip = "Rolled too far: hit a little lower." if got.v > want.v else "Drew back: hit closer to centre."
 				elif got.v < want.v:
-					tip = "Not far enough: " + ("higher on the white or a bit more pace." if ln.key == "follow" else "a bit more pace.")
+					tip = "Not far enough: " + ("higher or firmer." if ln.key == "follow" else "a bit firmer.")
 				else:
-					tip = "Too far: " + ("not so high, or softer." if ln.key == "follow" else "softer.")
+					tip = "Too far: " + ("less high or softer." if ln.key == "follow" else "softer.")
 				parts.append(_small(tip))
 	elif p.get("finish") != null:
 		var off := _hyp(white.x - p.finish.x, white.y - p.finish.y)
-		parts.append("✓ White finished near the target" if off <= finish_tolerance(p, K) else "White finished %d cm from the target · aim for closer position" % roundi(off / K))
+		if off <= finish_tolerance(p, K):
+			parts.append("✓ White finished in the target zone")
+		else:
+			parts.append("White finished %d cm off target" % roundi(off / K))
 	if not ln.followUp and ln.P.get("pair", false):
 		var rails := cue_rail_count(G.shot)
-		parts.append("✓ Two-cushion route" if rails == 2 else "✗ Use two cushions for this position drill (you used %d)" % rails)
-	if not ln.followUp and ln.P.get("rule90", false):
-		var q := []
-		for t in [0.0, -.45, -1.0, 1.0]:
-			var a = await _angle(st, shot_o.merged({"top": t}, true))
-			q.append("?" if a == null else "%d°" % roundi(a))
-		parts.append(_small("Same cut at %d%%: centre (rolling) → %s · stun → %s · draw → %s · follow → %s" % ([roundi(sh.power)] + q)))
-	elif fam != null:
-		parts.append(await _ladder(sh, fam))
-	elif not ln.followUp and ln.key == "side":
-		parts.append(await _side_ladder(sh))
+		parts.append("✓ Two-cushion route" if rails == 2 else "✗ Use 2 cushions (used %d)" % rails)
 	var nb = _find(end, int(ln.ids.second))
 	if nb != null and not _off(nb) and not white_in and not ln.followUp:
 		var pair: bool = ln.P.get("pair", false)
@@ -1450,16 +1470,15 @@ func _feedback(end: Array) -> void:
 	var more: bool = ln.paid or ln.phaseTries < FREE_TRIES
 	var acts := []
 	if potted and not foul and not ln.followUp and nb != null and not _off(nb):
-		acts.append(["Play the next ball ›", "nextball"])
+		acts.append(["Next ball ›", "nextball"])
 	if more:
-		acts.append(["↺ Try again", "again"])
+		acts.append(["↺ Retry", "again"])
 		acts.append(["New angle", "next"])
-	acts.append(["Finish lesson ✓", "finish"] if last else ["Next: %s ›" % ln.L.phases[ln.phase + 1].name, "phase"])
-	acts.append(["All lessons", "pick"])
-	acts.append(["End lesson", "stop"])
+	acts.append(["Finish ✓", "finish"] if last else ["Next step ›", "phase"])
+	acts.append(["Lessons", "pick"])
 	var lines := parts.map(func(t): return _colour_line(str(t)))
-	var head := "Foul" if foul else ("Potted!" if potted else "Missed.")
-	_show("[b]%s[/b]\n%s\n[font_size=20][color=%s]%s: %d/%d clean%s[/color][/font_size]" % [head, "\n".join(lines), MUTED, ln.P.name, ln.clean, ln.tries, "" if more else " · free tries for this step used"], acts)
+	var head := "Foul" if foul else ("✓ Great shot!" if clean else ("Potted — almost!" if potted else "Missed"))
+	_show("[b]%s[/b]  [color=%s](%d/%d clean)[/color]\n%s%s" % [head, MUTED, ln.clean, ln.tries, "\n".join(lines), "" if more else "\n[font_size=19][color=%s]Free tries for this step used[/color][/font_size]" % MUTED], acts)
 	G.match_state.message = "%s · %s · %s" % [ln.L.name, ln.P.name, head.trim_suffix(".").trim_suffix("!")]
 	G._sync_hud()
 
@@ -1554,11 +1573,12 @@ func _act(act: String) -> void:
 		return
 	_drill(act == "again")
 
-# ---------------------------------------------------------------- the lesson card
-## A compact card in whichever corner of the cloth has no balls or COACH marks (the table fills the phone screen, so
-## there is no empty margin); long feedback scrolls; – folds it to its title.
+# ---------------------------------------------------------------- the lesson card (bottom-left dock + compact pill)
+## Anchored cleanly in the bottom-left; minimizes into a compact pill that stays out of the way and pops back up on tap.
 var _layer: CanvasLayer
 var _card: PanelContainer
+var _pill: Button
+var _title_lbl: Label
 var _text: RichTextLabel
 var _scroll: ScrollContainer
 var _acts: HFlowContainer
@@ -1566,8 +1586,8 @@ var _min_btn: Button
 var _body: VBoxContainer
 var _notes := []
 var _base := ""
-var _corner := -1
-const CARD_W := 600
+var _minimized := false
+const CARD_W := 780
 
 func _ui() -> void:
 	if _layer != null and is_instance_valid(_layer):
@@ -1576,74 +1596,122 @@ func _ui() -> void:
 	_layer.layer = 8
 	G.add_child(_layer)
 	_card = PanelContainer.new()
-	var sb := UI.slab(Color(0.07, 0.2, 0.15, 0.93), 26, 4, Color("#0b2219"))
-	sb.content_margin_left = 20
-	sb.content_margin_right = 20
-	sb.content_margin_top = 10
-	sb.content_margin_bottom = 14
-	sb.border_color = Color(UI.GOLD, .55)
+	var sb := UI.slab(Color(0.06, 0.18, 0.14, 0.96), 28, 5, Color("#0b2219"))
+	sb.content_margin_left = 26
+	sb.content_margin_right = 26
+	sb.content_margin_top = 16
+	sb.content_margin_bottom = 20
+	sb.border_color = Color(UI.GOLD, .6)
 	sb.set_border_width_all(2)
+	sb.shadow_size = 26
+	sb.shadow_color = Color(0, 0, 0, 0.55)
 	_card.add_theme_stylebox_override("panel", sb)
 	_card.mouse_filter = Control.MOUSE_FILTER_STOP
 	_card.custom_minimum_size.x = CARD_W
 	_layer.add_child(_card)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 6)
+	v.add_theme_constant_override("separation", 12)
 	_card.add_child(v)
 	var head := HBoxContainer.new()
-	var title := UI.label("✦ COACH LESSON", 20, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT)
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(title)
-	_min_btn = UI.button("–", "dark", 26)
-	_min_btn.custom_minimum_size = Vector2(60, 44)
-	_min_btn.pressed.connect(func():
-		_body.visible = not _body.visible
-		_min_btn.text = "–" if _body.visible else "+"
-		_place.call_deferred())
+	head.add_theme_constant_override("separation", 10)
+	_title_lbl = UI.label("✦ COACH LESSON", 24, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT)
+	_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(_title_lbl)
+	_min_btn = UI.button("–", "dark", 28)
+	_min_btn.custom_minimum_size = Vector2(58, 52)
+	_min_btn.pressed.connect(func(): _set_minimized(true))
 	head.add_child(_min_btn)
 	v.add_child(head)
 	_body = VBoxContainer.new()
-	_body.add_theme_constant_override("separation", 10)
+	_body.add_theme_constant_override("separation", 14)
 	v.add_child(_body)
 	_scroll = ScrollContainer.new()
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.scroll_deadzone = 8
 	_body.add_child(_scroll)
 	_text = RichTextLabel.new()
 	_text.bbcode_enabled = true
 	_text.fit_content = true
 	_text.scroll_active = false
-	_text.custom_minimum_size = Vector2(CARD_W - 52, 0)
-	_text.add_theme_font_size_override("normal_font_size", 22)
-	_text.add_theme_font_size_override("bold_font_size", 23)
+	_text.custom_minimum_size = Vector2(CARD_W - 60, 0)
+	_text.add_theme_font_size_override("normal_font_size", 25)
+	_text.add_theme_font_size_override("bold_font_size", 27)
 	_text.add_theme_font_override("bold_font", UI.bold())
 	_text.mouse_filter = Control.MOUSE_FILTER_PASS
 	_text.resized.connect(func(): _place.call_deferred())
 	_scroll.add_child(_text)
 	_acts = HFlowContainer.new()
-	_acts.add_theme_constant_override("h_separation", 8)
-	_acts.add_theme_constant_override("v_separation", 8)
+	_acts.alignment = FlowContainer.ALIGNMENT_CENTER
+	_acts.add_theme_constant_override("h_separation", 12)
+	_acts.add_theme_constant_override("v_separation", 12)
 	_body.add_child(_acts)
+	# Circular gold message-bubble FAB tucked at the bottom of the tool rail column when minimized
+	_pill = Button.new()
+	_pill.name = "LessonFab"
+	_pill.text = ""
+	_pill.tooltip_text = "Open COACH lesson"
+	_pill.focus_mode = Control.FOCUS_NONE
+	_pill.custom_minimum_size = Vector2(78, 78)
+	_pill.size = Vector2(78, 78)
+	for st in ["normal", "hover", "pressed"]:
+		var fsb := StyleBoxFlat.new()
+		fsb.bg_color = UI.GOLD if st != "pressed" else UI.GOLD_DARK
+		fsb.set_corner_radius_all(39)
+		fsb.set_border_width_all(3)
+		fsb.border_color = Color("#0b2219")
+		fsb.shadow_size = 12
+		fsb.shadow_color = Color(0, 0, 0, 0.5)
+		fsb.anti_aliasing = true
+		_pill.add_theme_stylebox_override(st, fsb)
+	_pill.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	var msg_ic := Control.new()
+	msg_ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	msg_ic.set_anchors_preset(Control.PRESET_FULL_RECT)
+	msg_ic.draw.connect(func():
+		var s := msg_ic.size.x
+		var ink := Color("#241704")
+		var pts := PackedVector2Array([
+			Vector2(0.24, 0.28) * s, Vector2(0.76, 0.28) * s, Vector2(0.76, 0.62) * s,
+			Vector2(0.47, 0.62) * s, Vector2(0.32, 0.76) * s, Vector2(0.32, 0.62) * s,
+			Vector2(0.24, 0.62) * s, Vector2(0.24, 0.28) * s])
+		msg_ic.draw_polyline(pts, ink, 3.6, true)
+		for x in [0.37, 0.50, 0.63]:
+			msg_ic.draw_circle(Vector2(x * s, 0.45 * s), 3.4, ink))
+	_pill.add_child(msg_ic)
+	_pill.visible = false
+	_pill.pressed.connect(func(): _set_minimized(false))
+	_layer.add_child(_pill)
+
+func _pill_text() -> String:
+	return ""
+
+func _set_minimized(m: bool) -> void:
+	_minimized = m
+	if _card != null and is_instance_valid(_card):
+		_card.visible = not m
+	if _pill != null and is_instance_valid(_pill):
+		_pill.text = _pill_text()
+		_pill.visible = m
+	_place.call_deferred()
 
 func _show(bb: String, acts: Array) -> void:
 	_ui()
 	_base = bb
 	_notes = []
 	_text.text = bb
+	if _title_lbl != null and now != null:
+		_title_lbl.text = "✦ %s · %d/%d" % [now.L.name.to_upper(), int(now.phase) + 1, now.L.phases.size()]
 	for c in _acts.get_children():
 		_acts.remove_child(c)
 		c.queue_free()
 	for a in acts:
-		var b := UI.button(a[0], "gold" if a[1] in ["nextball", "phase", "finish"] else "dark", 20)
-		b.custom_minimum_size = Vector2(0, 50)
+		var b := UI.button("  " + a[0] + "  ", "gold" if a[1] in ["nextball", "phase", "finish"] else "dark", 24)
+		b.custom_minimum_size = Vector2(150, 62)
 		var act: String = a[1]
 		b.pressed.connect(func(): _act(act))
 		_acts.add_child(b)
 	_acts.visible = not acts.is_empty()
-	_body.visible = true
-	_min_btn.text = "–"
-	_card.visible = true
-	_corner = -1
-	_place.call_deferred()
+	_set_minimized(false)
 
 func _note(bb: String) -> void:
 	_ui()
@@ -1651,78 +1719,32 @@ func _note(bb: String) -> void:
 	_text.text = _base + "\n\n" + "\n\n".join(_notes)
 	_place.call_deferred()
 
-## COACH's card was redrawn (a new plan): the marks may have moved under the card.
+## COACH's card was redrawn (a new plan): keep bottom-left dock positioned cleanly.
 func replace() -> void:
-	if _card != null and is_instance_valid(_card) and _card.visible:
-		_corner = -1
+	if _card != null and is_instance_valid(_card) and (_card.visible or (_pill != null and _pill.visible)):
 		_place()
 
 func _place() -> void:
-	if _card == null or not is_instance_valid(_card):
+	if _card == null or not is_instance_valid(_card) or not is_instance_valid(G) or G.get_viewport() == null:
 		return
 	var vp: Vector2 = G.get_viewport().get_visible_rect().size
-	# long feedback scrolls instead of running off the screen
-	var cap := vp.y * .62 - (_acts.size.y if _acts.visible else 0.0)
-	_scroll.custom_minimum_size.y = minf(_text.get_content_height(), maxf(160, cap))
+	var cap := vp.y * .56 - (_acts.size.y if _acts.visible else 0.0)
+	_scroll.custom_minimum_size.y = minf(_text.get_content_height(), maxf(110, cap))
 	_card.reset_size()
 	var sz := _card.size
-	var xl := vp.x * .125          # clear of the power bar on the left
-	var xr := vp.x * .89 - sz.x    # clear of the SPIN / GUIDE / COACH rail on the right
-	var yt := vp.y * .09           # under the top bar
-	var yb := vp.y - sz.y - 8
-	var spots := [Vector2(xl, yb), Vector2(xr, yb), Vector2(xl, yt), Vector2(xr, yt)]
-	if _corner < 0:
-		var pts := _points()
-		var best := 0
-		var bn := 1 << 30
-		for i in 4:
-			var r := Rect2(spots[i], sz).grow(24)
-			var n := 0
-			for q in pts:
-				if r.has_point(q):
-					n += 1
-			if n < bn:
-				bn = n
-				best = i
-		_corner = best
-	_card.position = spots[_corner]
-
-## Where the balls and COACH's marks are on the screen.
-func _points() -> Array:
-	var out := []
-	var cam: Camera3D = G.cam
-	if cam == null:
-		return out
-	var add := func(x: float, y: float): out.append(cam.unproject_position(Vector3(x, R, y)))
-	if not G.cue.is_empty() and G.cue.get("active", true) != false:
-		add.call(G.cue.x, G.cue.y)
-	for b in G._active():
-		add.call(b.x, b.y)
-	var p = G.ai.plan if G.ai != null and G.ai.on else null
-	if p != null and p.get("finish") != null:
-		add.call(p.finish.x, p.finish.y)
-	if p != null and p.get("pocket") != null and p.get("id") != null:
-		var b = _find(G.objects, int(p.id))
-		var pk := _pk(int(p.pocket))
-		if b != null:
-			for t in [.33, .66]:
-				add.call(lerpf(b.x, pk[0], t), lerpf(b.y, pk[1], t))
-	# the white's path to the ball
-	if p != null and p.get("id") != null:
-		var b = _find(G.objects, int(p.id))
-		if b != null:
-			for t in [.25, .5, .75]:
-				add.call(lerpf(G.cue.x, b.x, t), lerpf(G.cue.y, b.y, t))
-	# COACH's own one-line card on the rail
-	var cc = G.hud.coach_card
-	if cc != null and cc.visible:
-		var r: Rect2 = cc.get_global_rect()
-		for q in [r.position, r.end, r.get_center(), Vector2(r.position.x, r.end.y), Vector2(r.end.x, r.position.y)]:
-			out.append(q)
-	return out
+	# Centered prominently on screen when expanded (easy to read & tap with big thumbs)
+	_card.position = Vector2((vp.x - sz.x) * 0.5, (vp.y - sz.y) * 0.5)
+	if _pill != null and is_instance_valid(_pill):
+		_pill.size = Vector2(78, 78)
+		var rail = G.hud.rail_panel
+		var cx: float = (rail.position.x + rail.size.x * 0.5) if (rail != null and is_instance_valid(rail)) else (97.0 if App.power_side == "right" else vp.x - 107.0)
+		var py: float = minf(vp.y - 96.0, (rail.position.y + rail.size.y + 16.0) if (rail != null and is_instance_valid(rail)) else (vp.y - 96.0))
+		py = maxf(py, vp.y - 96.0)
+		_pill.position = Vector2(cx - 39.0, py)
 
 func _hide_panel() -> void:
 	if _layer != null and is_instance_valid(_layer):
 		_layer.queue_free()
 	_layer = null
 	_card = null
+	_pill = null

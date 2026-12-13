@@ -6,16 +6,16 @@ extends RefCounted
 const AV := preload("res://core/avatars.gd")
 
 static func open(parent: Node, on_close: Callable, reopen: Callable, editing := false, required := false) -> Dictionary:
-	# required (app openProfile(true)): a first-time player creates a username before playing; no ×, no tap-outside.
-	var pop := UI.popup(parent, "Create your username" if required else "Your player profile", 980, (func(): pass) if required else on_close)
+	# required (app openProfile(true)): a first-time player creates a profile (username + avatar + character) before playing.
+	var pop := UI.popup(parent, "Create your profile" if required else "Your player profile", 1040, (func(): pass) if required else on_close)
 	var box: VBoxContainer = pop.box
-	box.add_theme_constant_override("separation", 18)
+	box.add_theme_constant_override("separation", 12 if (editing or required) else 18)
 	if required:
 		var head: Node = box.get_child(0)
 		head.get_child(head.get_child_count() - 1).visible = false
-		var why := UI.label("Create a username before you continue. Other players will see it, and you can change it later in Profile.", 22, UI.MUTED, false)
+		var why := UI.label("Pick your username, avatar and face-off character. You can change them anytime in Profile.", 21, UI.MUTED, false)
 		why.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		why.custom_minimum_size.x = 860
+		why.custom_minimum_size.x = 920
 		box.add_child(why)
 	if editing or required:
 		_editor(parent, box, reopen, on_close if required else Callable())
@@ -102,35 +102,69 @@ static func _editor(parent: Node, box: VBoxContainer, reopen: Callable, done := 
 	UI.round_input(name_edit, 35)
 	box.add_child(UI.row([UI.label("Username", 28, UI.TEXT), name_edit], 20))
 	var warn := UI.label("", 22, Color("#ffb4a8"), false)
+	warn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	warn.custom_minimum_size.x = 880
 	warn.visible = false
 	box.add_child(warn)
 	box.add_child(UI.divider())
-	box.add_child(UI.label("Choose a picture", 24, UI.MUTED, false))
+	box.add_child(UI.label("Choose a picture", 22, UI.MUTED, false))
 	var chosen := [App.profile_avatar]
 	var grid := GridContainer.new()
 	grid.columns = 6
-	grid.add_theme_constant_override("h_separation", 16)
-	grid.add_theme_constant_override("v_separation", 12)
+	grid.add_theme_constant_override("h_separation", 14)
+	grid.add_theme_constant_override("v_separation", 8)
 	var g := ButtonGroup.new()
 	for id in AV.ids():
 		var b := Button.new()
 		b.toggle_mode = true
 		b.button_group = g
 		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(96, 96)
+		b.custom_minimum_size = Vector2(78, 78)
 		b.button_pressed = id == App.profile_avatar
 		for st in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
 			b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
 		var pic_id: String = id
 		b.draw.connect(func():
-			b.draw_texture_rect(AV.texture(pic_id, 96), Rect2(Vector2(4, 4), Vector2(88, 88)), false)
+			b.draw_texture_rect(AV.texture(pic_id, 96), Rect2(Vector2(4, 4), Vector2(70, 70)), false)
 			if b.button_pressed:
-				b.draw_arc(Vector2(48, 48), 46, 0, TAU, 48, UI.GOLD, 5.0, true))
+				b.draw_arc(Vector2(39, 39), 37, 0, TAU, 48, UI.GOLD, 4.5, true))
 		b.pressed.connect(func(): chosen[0] = pic_id)
 		grid.add_child(b)
 	var wrap := CenterContainer.new()
 	wrap.add_child(grid)
 	box.add_child(wrap)
+	box.add_child(UI.divider())
+	box.add_child(UI.label("Choose your face-off character", 22, UI.MUTED, false))
+	var FO := preload("res://core/faceoff.gd")
+	var chosen_char := [App.character if App.character != "" else FO.CHARS[0]]
+	var cg := ButtonGroup.new()
+	var crow := HBoxContainer.new()
+	crow.alignment = BoxContainer.ALIGNMENT_CENTER
+	crow.add_theme_constant_override("separation", 14)
+	for cid in FO.CHARS:
+		var cb := Button.new()
+		cb.toggle_mode = true
+		cb.button_group = cg
+		cb.focus_mode = Control.FOCUS_NONE
+		cb.custom_minimum_size = Vector2(118, 108)
+		cb.button_pressed = cid == chosen_char[0]
+		for st in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
+			cb.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+		var c_id: String = cid
+		var head_tex: Texture2D = FO.head(c_id)
+		cb.draw.connect(func():
+			if head_tex != null:
+				cb.draw_texture_rect(head_tex, Rect2(Vector2(21, 4), Vector2(76, 76)), false)
+			if cb.button_pressed:
+				cb.draw_arc(Vector2(59, 42), 40, 0, TAU, 48, UI.GOLD, 4.5, true))
+		var cl := UI.label(FO.META[c_id].name, 19, UI.TEXT, true)
+		cl.position = Vector2(0, 82)
+		cl.size = Vector2(118, 24)
+		cl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cb.add_child(cl)
+		cb.pressed.connect(func(): chosen_char[0] = c_id)
+		crow.add_child(cb)
+	box.add_child(crow)
 	box.add_child(UI.divider())
 	var cancel := UI.button("Cancel", "dark", 30, 260)
 	cancel.pressed.connect(func(): reopen.call(false))
@@ -145,6 +179,7 @@ static func _editor(parent: Node, box: VBoxContainer, reopen: Callable, done := 
 			return
 		var renamed := n != App.profile_name
 		App.set_profile(n, chosen[0])
+		App.set_character(chosen_char[0])
 		if required:
 			done.call()
 			return

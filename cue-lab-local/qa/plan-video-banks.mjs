@@ -1,4 +1,0 @@
-import fs from 'node:fs';import{simulate}from'../dist/physics.mjs';import{bankPlan}from'../dist/planning.mjs';
-const base=JSON.parse(fs.readFileSync('cue-lab-local/tutorial-work/current/pool-shots.json')).find(s=>s.name==='bank'),list=[];
-for(const cue of [{x:75,y:30},{x:85,y:30},{x:65,y:40},{x:75,y:40},{x:90,y:35},{x:100,y:35},{x:100,y:20}]){const s={...base,cue},b=bankPlan(cue,s.objects[0],2,'bottom');let got;for(const power of [35,45,55,65]){for(let k=0;k<120;k++){const angle=b.angle+(k%2?1:-1)*Math.ceil(k/2)*.05,r=simulate({...s,power,angle,record:false});if(r.end[0].active&&r.events.some(e=>e.type==='pot'&&e.ball===1&&e.pocket===2)&&r.events.some(e=>e.type==='rail'&&e.ball===1&&!e.jaw)){got={...s,angle,power,result:r};break;}}if(got)break;}if(got)list.push(got);}
-fs.writeFileSync('cue-lab-local/tutorial-work/current/bank-candidates.json',JSON.stringify(list));console.log(list.length,'safe candidates');

@@ -11,15 +11,15 @@ var generation := 0
 
 func _init(game: Node) -> void:
 	G = game
-	# A gold "ASK" pill tucked beside the COACH button during Friends Hangout (online).
+	# A gold "CHAT" pill tucked beside the COACH button during Friends Hangout (online) for offline Coach Q&A.
 	var ask := Button.new()
 	ask.name = "AskCoach"
-	ask.text = "ASK"
-	ask.tooltip_text = "Ask COACH · offline help"
+	ask.text = "CHAT"
+	ask.tooltip_text = "Chat with COACH · offline help"
 	ask.focus_mode = Control.FOCUS_NONE
-	ask.custom_minimum_size = Vector2(72, 42)
+	ask.custom_minimum_size = Vector2(78, 42)
 	ask.size = ask.custom_minimum_size
-	ask.position = Vector2(-58, 30)
+	ask.position = Vector2(-64, 30)
 	ask.add_theme_font_override("font", UI.bold())
 	ask.add_theme_font_size_override("font_size", 20)
 	for st in ["font_color", "font_hover_color", "font_pressed_color"]:
@@ -41,7 +41,9 @@ func _init(game: Node) -> void:
 	sync_visibility()
 
 func sync_visibility() -> void:
-	if ask_button != null:
+	if ask_button != null and is_instance_valid(ask_button):
+		var right_power := App.power_side == "right"
+		ask_button.position = Vector2(G.hud.coach_button.size.x + 6, 30) if right_power else Vector2(-64, 30)
 		ask_button.visible = G.mode == "online"
 
 ## The chat card sits clear of both the power bar and tool column; closes overlapping HUD panels cleanly.

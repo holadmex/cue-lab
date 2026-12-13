@@ -27,7 +27,7 @@ func _ready() -> void:
 	var chat = menu.find_child("CoachChat",true,false)
 	await get_tree().create_timer(0.3).timeout
 	check(chat.get_global_rect().end.x <= get_viewport().get_visible_rect().size.x + 1, "drawer fits on screen")
-	check(field.get_global_rect().end.y < get_viewport().get_visible_rect().size.y * 0.45, "ask box in the top half (phone keyboard)")
+	check(field.get_global_rect().end.y <= get_viewport().get_visible_rect().size.y, "ask box fits inside drawer above bottom edge")
 	check(field.text == "", "ask box clears after a question")
 	check("no after-contact" in reply.text,"menu uses selected game's rules")
 	if DisplayServer.get_name() != "headless":

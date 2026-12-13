@@ -7,29 +7,28 @@ const FLAME := Color("#ff9a3c")
 
 static func open(parent: Node, on_close: Callable, reopen: Callable) -> Dictionary:
 	var p: Dictionary = App.progress
-	var pop := UI.popup(parent, "Streaks & trophies", 1180, on_close)
+	var pop := UI.popup(parent, "Streaks & trophies", 920, on_close)
 	var box: VBoxContainer = pop.box
-	box.add_theme_constant_override("separation", 16)
+	box.add_theme_constant_override("separation", 10)
 	var week := Progress.week_activity(p)
 	var done := week.filter(func(d): return d.done).size()
 	var days := Progress.current_daily(p)
-	# left: the week ring with the daily streak in the middle
+	# left: compact week ring with the daily streak in the middle
 	var ring := Ring.new()
 	ring.frac = done / 7.0
-	ring.custom_minimum_size = Vector2(270, 270)
+	ring.custom_minimum_size = Vector2(186, 186)
 	var mid := VBoxContainer.new()
 	mid.alignment = BoxContainer.ALIGNMENT_CENTER
 	mid.set_anchors_preset(Control.PRESET_FULL_RECT)
-	mid.add_child(UI.label("🔥", 40, FLAME))
-	mid.add_child(UI.label("%d-day" % days, 36, UI.TEXT))
-	mid.add_child(UI.label("streak", 22, UI.MUTED, false))
-	mid.add_child(UI.label("%d of 7 days\nthis week" % done, 17, UI.MUTED, false))
+	mid.add_child(UI.label("🔥", 28, FLAME))
+	mid.add_child(UI.label("%d-day" % days, 28, UI.TEXT))
+	mid.add_child(UI.label("streak · %d/7" % done, 16, UI.MUTED, false))
 	ring.add_child(mid)
 	# right: today, reward status, the week row
 	var right := VBoxContainer.new()
-	right.add_theme_constant_override("separation", 12)
+	right.add_theme_constant_override("separation", 8)
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right.add_child(UI.label("Today's matches: %d/5" % Progress.daily_matches(p), 28, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT))
+	right.add_child(UI.label("Today's matches: %d/5" % Progress.daily_matches(p), 22, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT))
 	var pending := Progress.carbon_pending(p)
 	var status := ""
 	if Progress.carbon_active(p):
@@ -37,42 +36,42 @@ static func open(parent: Node, on_close: Callable, reopen: Callable) -> Dictiona
 	elif pending > 0:
 		status = "You won Carbon for %d h · claim it below" % (24 * pending)
 	else:
-		status = "Finish 1 match a day to keep your daily streak. Win 5 in a row (Medium, Professional or Online) to unlock Carbon for 24 h."
-	var st := UI.label(status, 21, UI.TEXT, false, HORIZONTAL_ALIGNMENT_LEFT)
+		status = "Play 1 match a day to keep your streak. Win 5 in a row to unlock Carbon for 24 h."
+	var st := UI.label(status, 18, UI.TEXT, false, HORIZONTAL_ALIGNMENT_LEFT)
 	st.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	st.custom_minimum_size.x = 700
+	st.custom_minimum_size.x = 560
 	right.add_child(st)
 	var row := []
 	var names := ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 	for i in 7:
 		var d: Dictionary = week[i]
 		var cell := VBoxContainer.new()
-		cell.add_theme_constant_override("separation", 4)
-		var mark := UI.label("✓" if d.done else ("•" if d.today else ""), 24, Color("#0d2a1f") if d.done else UI.GOLD)
-		var chip := UI.shell(mark, UI.MINT if d.done else Color("#123126"), 26, 0, 0)
-		chip.custom_minimum_size = Vector2(56, 52)
+		cell.add_theme_constant_override("separation", 3)
+		var mark := UI.label("✓" if d.done else ("•" if d.today else ""), 20, Color("#0d2a1f") if d.done else UI.GOLD)
+		var chip := UI.shell(mark, UI.MINT if d.done else Color("#123126"), 20, 0, 0)
+		chip.custom_minimum_size = Vector2(46, 40)
 		if d.today and not d.done:
 			var sb: StyleBoxFlat = chip.get_theme_stylebox("panel").duplicate()
 			sb.border_color = UI.GOLD
 			sb.set_border_width_all(2)
 			chip.add_theme_stylebox_override("panel", sb)
 		cell.add_child(chip)
-		cell.add_child(UI.label(names[i], 17, UI.TEXT if d.today else UI.MUTED, d.today))
+		cell.add_child(UI.label(names[i], 15, UI.TEXT if d.today else UI.MUTED, d.today))
 		row.append(cell)
-	right.add_child(UI.row(row, 14))
-	box.add_child(UI.row([ring, UI.shell(right, Color("#173f31"), 24, 26, 18)], 26))
+	right.add_child(UI.row(row, 10))
+	box.add_child(UI.row([ring, UI.shell(right, Color("#173f31"), 20, 18, 12)], 18))
 	# streak stats
 	var stats := []
 	for line in [["Winning streak", p.winStreak], ["Best win streak", p.bestWins], ["Best daily streak", "%d days" % int(p.bestDaily)], ["Tournament titles", Progress.titles_total(p)]]:
 		var v := VBoxContainer.new()
-		v.add_child(UI.label(str(line[1]), 34, UI.GOLD))
-		v.add_child(UI.label(str(line[0]), 19, UI.MUTED, false))
-		var c := UI.shell(v, Color("#173f31"), 22, 18, 10)
-		c.custom_minimum_size.x = 250
+		v.add_child(UI.label(str(line[1]), 26, UI.GOLD))
+		v.add_child(UI.label(str(line[0]), 16, UI.MUTED, false))
+		var c := UI.shell(v, Color("#173f31"), 18, 12, 8)
+		c.custom_minimum_size.x = 200
 		stats.append(c)
-	box.add_child(UI.row(stats, 14))
+	box.add_child(UI.row(stats, 10))
 	# trophy shelf
-	box.add_child(UI.label("Trophy shelf", 26, UI.TEXT, true, HORIZONTAL_ALIGNMENT_LEFT))
+	box.add_child(UI.label("Trophy shelf", 21, UI.TEXT, true, HORIZONTAL_ALIGNMENT_LEFT))
 	var pro_cup := false
 	for k in p.titles:
 		if str(k).ends_with(":hard") and int(p.titles[k]) > 0:
@@ -80,13 +79,13 @@ static func open(parent: Node, on_close: Callable, reopen: Callable) -> Dictiona
 	var badges := []
 	for b in [["🏆", "First cup", Progress.titles_total(p) > 0], ["🏅", "5-win streak", int(p.bestWins) >= 5], ["🔥", "7-day streak", int(p.bestDaily) >= 7], ["🏆", "Pro champion", pro_cup]]:
 		var v := VBoxContainer.new()
-		var art := UI.label(b[0] if b[2] else "🔒", 44, UI.TEXT)
+		var art := UI.label(b[0] if b[2] else "🔒", 30, UI.TEXT)
 		art.modulate = Color(1, 1, 1, 1.0 if b[2] else .55)
 		v.add_child(art)
-		v.add_child(UI.label(b[1], 20, UI.TEXT if b[2] else UI.MUTED))
-		v.add_child(UI.label("Earned" if b[2] else "Locked", 16, UI.MINT if b[2] else UI.MUTED, false))
-		var c := UI.shell(v, Color("#1d4a39") if b[2] else Color("#123126"), 22, 18, 10)
-		c.custom_minimum_size.x = 250
+		v.add_child(UI.label(b[1], 17, UI.TEXT if b[2] else UI.MUTED))
+		v.add_child(UI.label("Earned" if b[2] else "Locked", 14, UI.MINT if b[2] else UI.MUTED, false))
+		var c := UI.shell(v, Color("#1d4a39") if b[2] else Color("#123126"), 18, 12, 8)
+		c.custom_minimum_size.x = 200
 		badges.append(c)
 	box.add_child(UI.row(badges, 14))
 	var buttons := []

@@ -471,6 +471,7 @@ func _paused() -> bool:
 	return bg_paused or modal != null or faceoff_view != null
 
 func _process(dt: float) -> void:
+	dt = minf(dt, 1.0 / 30.0)
 	if mode == "online":
 		_online_tick(dt)
 	if _paused():
@@ -495,6 +496,8 @@ func _process(dt: float) -> void:
 	_place_cue_stick()
 
 func _exit_tree() -> void:
+	if lessons != null:
+		lessons.stop()
 	if not pull_job.is_empty():
 		WorkerThreadPool.wait_for_task_completion(pull_job.task)
 		pull_job = {}
@@ -596,8 +599,8 @@ func _unhandled_input(e: InputEvent) -> void:
 						_redraw_guide()
 						return
 			var grab = null
-			if not off and mode == "practice":
-				var reach: float = Phys.R * (1.8 if editing else 1.6)
+			if not off and mode == "practice" and (editing or lessons == null or not lessons.active()):
+				var reach: float = Phys.R * (1.8 if editing else 1.15)
 				for b in [cue] + _active():
 					if Guide._d(p, [b.x, b.y]) < reach:
 						grab = b
@@ -645,6 +648,10 @@ func _unhandled_input(e: InputEvent) -> void:
 				drag.y = by
 				table.set_ball(drag)
 				last_full = null
+				if hud.spin_panel.visible:
+					_dock_panel(hud.spin_panel)
+				elif hud.tcp_panel.visible:
+					_dock_panel(hud.tcp_panel)
 				_schedule()
 		elif (drag is String and drag == "cue"):
 			var R: float = Phys.R
@@ -658,6 +665,10 @@ func _unhandled_input(e: InputEvent) -> void:
 				cue.x = x
 				cue.y = y
 				table.set_ball(cue)
+				if hud.spin_panel.visible:
+					_dock_panel(hud.spin_panel)
+				elif hud.tcp_panel.visible:
+					_dock_panel(hud.tcp_panel)
 				_schedule()
 
 
@@ -665,9 +676,10 @@ func _unhandled_input(e: InputEvent) -> void:
 func _aim_move(pos: Vector2) -> void:
 	var p := _table_point(pos)
 	var moved: float = (pos - aim_px).length() / CSS
-	var rate: float = (.24 + .40 * clampf((moved - 1.5) / 6.0, 0.0, 1.0)) if bank_on else (.55 + .45 * clampf((moved - 1.0) / 3.5, 0.0, 1.0))
+	var rate: float = (.42 + .43 * clampf((moved - 0.8) / 4.5, 0.0, 1.0)) if bank_on else (.72 + .28 * clampf((moved - 0.8) / 4.0, 0.0, 1.0))
 	var next := Guide.drag_aim(aim_start, p, [cue.x, cue.y], aim_initial, rate)
-	var turn := Guide.wrap_angle(next - aim_initial)
+	var turn := clampf(Guide.wrap_angle(next - aim_initial), -12.0, 12.0)
+	next = Guide.wrap_angle(aim_initial + turn)
 	# Touch jitter: ignore sub-pixel back-and-forth of a resting finger (app.mjs pointerMove).
 	if AIM_LOG:
 		print("CUELAB_AIM moved=%.2f turn=%.4f pos=%s" % [moved, turn, pos])
@@ -776,7 +788,7 @@ func _execute_shot() -> void:
 	_strike_cue_stick()
 
 func _animate(dt: float) -> void:
-	shot_t += dt
+	shot_t += minf(dt, 1.0 / 30.0)
 	_strike_cue_stick()
 	var t := maxf(0.0, shot_t)
 	var events: Array = shot.events
@@ -1924,6 +1936,10 @@ func _apply_setting(key: String) -> void:
 		table.build(game, App.cloth)
 	elif key == "power_side":
 		hud.apply_handedness()
+		if lessons != null:
+			lessons.replace()
+		if ai != null and ai.assistance != null:
+			ai.assistance.sync_visibility()
 		_frame()
 		_place_balls()
 		_schedule()
@@ -2155,15 +2171,16 @@ func _open_unlock(k: String, note := "") -> void:
 			func(m: String): n.text = m))
 	if Shop.ads_available():
 		pop.box.add_child(UI.row([ad]))
-	var buys := []
-	for id in [Shop.FEATURE_PRODUCT[k], "training_pack", Shop.pro_product()]:
-		var b := UI.button("%s · %s" % [Shop.PRODUCTS[id].title, Shop.price_of(id)], "gold" if id == Shop.FEATURE_PRODUCT[k] else "dark", 24)
-		b.pressed.connect(func():
-			var msg := Shop.buy(id)
-			if msg != "":
-				n.text = msg)
-		buys.append(b)
-	pop.box.add_child(UI.row(buys, 14))
+	if Shop.iap_enabled:
+		var buys := []
+		for id in [Shop.FEATURE_PRODUCT[k], "training_pack", Shop.pro_product()]:
+			var b := UI.button("%s · %s" % [Shop.PRODUCTS[id].title, Shop.price_of(id)], "gold" if id == Shop.FEATURE_PRODUCT[k] else "dark", 24)
+			b.pressed.connect(func():
+				var msg := Shop.buy(id)
+				if msg != "":
+					n.text = msg)
+			buys.append(b)
+		pop.box.add_child(UI.row(buys, 14))
 	pop.box.add_child(n)
 	var done := func(_id: String, state: String, msg: String):
 		if not is_same(modal, pop):
@@ -2434,7 +2451,7 @@ func _dock_panel(panel: Control) -> void:
 	var vp := get_viewport().get_visible_rect().size
 	var end := _aim_hit()
 	var R: float = Phys.R
-	var pts := [[cue, 3.0], [end, 4.0]]
+	var pts := [[cue, 12.0], [end, 4.0]]
 	if end.get("hit") != null:
 		pts.append([end.hit, 4.0])
 		for b in _active():
@@ -2447,9 +2464,12 @@ func _dock_panel(panel: Control) -> void:
 	if panel == hud.tcp_panel and _coach_ball() != null:
 		pts.append([_coach_ball(), 8.0])
 	var best = null
+	var right_p := App.power_side == "right"
+	var left_in := 192.0 if right_p else 232.0
+	var right_in := 232.0 if right_p else 192.0
 	for side_name in ["right", "left", "centre"]:
 		for at_top in [true, false]:
-			var x: float = (vp.x - panel.size.x) / 2 if side_name == "centre" else (185.0 if side_name == "left" else vp.x - 185 - panel.size.x)
+			var x: float = (vp.x - panel.size.x) / 2 if side_name == "centre" else (left_in if side_name == "left" else vp.x - right_in - panel.size.x)
 			var y: float = 117.0 if at_top else vp.y - 90 - panel.size.y
 			var a := _table_point(Vector2(x, y))
 			var b := _table_point(Vector2(x + panel.size.x, y + panel.size.y))

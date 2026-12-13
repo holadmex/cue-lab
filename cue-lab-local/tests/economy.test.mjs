@@ -1,9 +1,0 @@
-import test from 'node:test';import assert from 'node:assert/strict';
-import * as eco from '../dist/economy.mjs';
-const MIN=60*1000;
-test('no full-screen ad during a new player\'s first matches',()=>{const w=eco.newWallet();for(let i=0;i<eco.AD_POLICY.firstFreeMatches-1;i++){eco.finishMatch(w,{won:true,difficulty:'medium'});assert.equal(eco.interstitialDue(w,'match',10*MIN*(i+1)),false);}});
-test('first ad after 3 games, then at most one per 2 games, never within 3 minutes',()=>{const w=eco.newWallet();let t=0;const at=[];for(let i=1;i<=20;i++){eco.finishMatch(w,{won:false,difficulty:'hard'});t+=6*MIN;if(eco.interstitialDue(w,'match',t)){at.push(i);eco.adShown(w,t);}}assert.deepEqual(at,[3,5,7,9,11,13,15,17,19]);const v=eco.newWallet();v.matchesPlayed=10;v.matchesSinceAd=9;v.lastAdAt=1000;assert.equal(eco.interstitialDue(v,'match',1000+2*MIN),false);assert.equal(eco.interstitialDue(v,'match',1000+4*MIN),true);});
-test('watch mode: an ad after every 3 watched games',()=>{const w=eco.newWallet();eco.finishWatch(w);eco.finishWatch(w);assert.equal(eco.interstitialDue(w,'watch',60*MIN),false);eco.finishWatch(w);assert.equal(eco.interstitialDue(w,'watch',60*MIN),true);});
-test('remove ads stops every full-screen ad',()=>{const w=eco.newWallet();w.adsRemoved=true;w.matchesPlayed=50;w.matchesSinceAd=50;w.watchSinceAd=50;assert.equal(eco.interstitialDue(w,'match',1e12),false);assert.equal(eco.interstitialDue(w,'watch',1e12),false);});
-test('old wallets with coins load without them',()=>{const store={getItem:()=>JSON.stringify({coins:500,coinAds:{day:'x',count:1},wins:3})};const w=eco.loadWallet(store);assert.equal(w.coins,undefined);assert.equal(w.wins,3);});
-test('Pass & Play games count towards ads but never earn cues',()=>{const w=eco.newWallet();for(let i=0;i<5;i++)eco.finishFriendGame(w);assert.equal(w.wins,0);assert.equal(eco.interstitialDue(w,'match',1e12),true);});

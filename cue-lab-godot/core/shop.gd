@@ -59,8 +59,10 @@ var native = null                # the CueLabStore Android plugin, when present
 var _ad_done := Callable()
 var _bought_now := {}            # id -> ms: kept 60 s even if an older restore answers late
 var _restore_id := ""
-## iOS TestFlight disables store/ads; iOS Production (custom feature "ios_prod") enables full StoreKit 2 + AdMob.
+## iOS TestFlight disables store/ads; iOS Production (custom feature "ios_prod") enables AdMob (+ StoreKit 2 when not "ios_ads_only").
 var enabled := not OS.has_feature("local_offline") and (not OS.has_feature("ios") or OS.has_feature("ios_prod"))
+var iap_enabled: bool:
+	get: return enabled and not OS.has_feature("ios_ads_only")
 var STORE_NAME := "App Store" if OS.has_feature("ios") else "Google Play"
 var ACCOUNT_NAME := "Apple Account" if OS.has_feature("ios") else "Google account"
 

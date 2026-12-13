@@ -3,8 +3,7 @@
 /*
 !/.gitignore
 !/README.md
-!/cue-lab-prod/
-!/cue-lab-local/
+!/infra/
 !/cue-lab-godot/
 !/.github/
 !/.githooks/

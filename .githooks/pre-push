@@ -13,9 +13,9 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   changed+=$(git diff --name-only "$range" 2>/dev/null || git ls-tree -r --name-only "$local_sha")
   changed+=$'\n'
 done
-if grep -qE '^cue-lab-prod/(dist/|infra/site/|infra/build-web\.py|infra/deploy-web\.sh|infra/web-icons/)' <<<"$changed"; then
+if grep -qE '^infra/(site/|build-web\.py|deploy-web\.sh|web-icons/)' <<<"$changed"; then
   echo "pre-push: web code changed - publishing site and invalidating CloudFront…"
-  bash cue-lab-prod/infra/deploy-web.sh
+  bash infra/deploy-web.sh
 else
   echo "pre-push: no web code changes - site not republished"
 fi
