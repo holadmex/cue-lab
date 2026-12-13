@@ -66,6 +66,7 @@ jobs:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          IOS_BUILD_NUM: ${{ github.run_number }}0
         run: bash cue-lab-godot/ios/testflight.sh
       - name: Save TestFlight artifacts
         if: always()
@@ -112,6 +113,7 @@ jobs:
           IOS_UPLOAD: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_to_asc || (github.event_name == 'push' && contains(github.event.head_commit.message, '[ios-prod]')) }}
           IOS_TEST_ADS: ${{ (github.event_name == 'workflow_dispatch' && inputs.use_test_ads) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[ios-devicefarm]')) }}
           IOS_TEST_DEVICE_IDS: ${{ secrets.IOS_TEST_DEVICE_IDS }}
+          IOS_BUILD_NUM: ${{ github.run_number }}1
         run: bash cue-lab-godot/ios/testflight.sh
       - name: Save iOS Production artifacts
         if: always()

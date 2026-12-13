@@ -676,14 +676,20 @@ func _unhandled_input(e: InputEvent) -> void:
 func _aim_move(pos: Vector2) -> void:
 	var p := _table_point(pos)
 	var moved: float = (pos - aim_px).length() / CSS
+	var is_ios := OS.has_feature("ios")
 	var rate: float = (.42 + .43 * clampf((moved - 0.8) / 4.5, 0.0, 1.0)) if bank_on else (.72 + .28 * clampf((moved - 0.8) / 4.0, 0.0, 1.0))
+	if is_ios:
+		# iOS delivers zero-slop 120-240 Hz touch events; dampen rate & per-step turn so fine aiming matches Android.
+		rate *= 0.46
 	var next := Guide.drag_aim(aim_start, p, [cue.x, cue.y], aim_initial, rate)
-	var turn := clampf(Guide.wrap_angle(next - aim_initial), -12.0, 12.0)
+	var max_step := 4.5 if is_ios else 12.0
+	var turn := clampf(Guide.wrap_angle(next - aim_initial), -max_step, max_step)
 	next = Guide.wrap_angle(aim_initial + turn)
 	# Touch jitter: ignore sub-pixel back-and-forth of a resting finger (app.mjs pointerMove).
 	if AIM_LOG:
 		print("CUELAB_AIM moved=%.2f turn=%.4f pos=%s" % [moved, turn, pos])
-	if moved < 1 or (aim_dir != 0 and signf(turn) == -aim_dir and moved < 2.5):
+	var min_move := 1.6 if is_ios else 1.0
+	if moved < min_move or (aim_dir != 0 and signf(turn) == -aim_dir and moved < 2.5):
 		return
 	if absf(turn) > 1e-6:
 		aim_dir = int(signf(turn))

@@ -10,9 +10,10 @@ IOS_TEST_ADS="${IOS_TEST_ADS:-false}"
 IOS_TEST_DEVICE_IDS="${IOS_TEST_DEVICE_IDS:-}"
 cd "$GAME"
 
-# every upload needs a new build number: the workflow run number
+# every upload needs a new build number: unique per stage so parallel TestFlight + ios-prod never collide
+BUILD_NUM="${IOS_BUILD_NUM:-${GITHUB_RUN_NUMBER:-1}}"
 PLIST=$(ls build/ios/CueLab/*-Info.plist | head -1)
-/usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${GITHUB_RUN_NUMBER:-1}" "$PLIST"
+/usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${BUILD_NUM}" "$PLIST"
 if [ "$IOS_TEST_ADS" = "true" ]; then
   /usr/libexec/PlistBuddy -c "Delete :CueLabUseTestAds" "$PLIST" 2>/dev/null || true
   /usr/libexec/PlistBuddy -c "Add :CueLabUseTestAds bool true" "$PLIST"
