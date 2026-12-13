@@ -1805,7 +1805,7 @@ func _thinking_text() -> String:
 
 # ---------------------------------------------------------------- shot clock (app startClock / setInterval / applyTimeout)
 func _run_clock(dt: float) -> void:
-	if not _duel() or watching or match_state.get("winner") != null or playing or awaiting_state > 0 or match_state.get("foulChoice", false) or match_state.get("pushChoice", false):
+	if not _duel() or watching or match_state.get("winner") != null or playing or awaiting_state > 0 or match_state.get("foulChoice", false) or match_state.get("pushChoice", false) or faceoff_view != null:
 		if clock_left != 0.0:
 			clock_left = 0.0
 			clock_turn = null
