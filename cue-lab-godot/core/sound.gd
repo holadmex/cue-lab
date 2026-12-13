@@ -133,6 +133,32 @@ func _build_all() -> void:
 		var t := float(i) / RATE
 		ch[i] = exp(-t / .18) * sin(TAU * 880 * t) * minf(1, t / .003) + (exp(-(t - .13) / .22) * sin(TAU * 1318.5 * (t - .13)) * .9 if t > .13 else 0.0)
 	banks.chime = [_normalise(ch)]
+	# Subtle low two-tone foul buzzer (220 Hz -> 165 Hz)
+	var fl := PackedFloat32Array()
+	fl.resize(ceili(RATE * .28))
+	for i in fl.size():
+		var t := float(i) / RATE
+		var f := 220.0 if t < .12 else 165.0
+		var dt := t if t < .12 else (t - .12)
+		fl[i] = exp(-dt / .09) * (sin(TAU * f * t) + 0.35 * sin(TAU * f * 2.0 * t)) * minf(1, dt / .004)
+	banks.foul = [_normalise(fl)]
+	# Triumphant major arpeggio fanfare (C5 -> E5 -> G5 -> C6) for match & tournament wins
+	var wf := PackedFloat32Array()
+	wf.resize(ceili(RATE * .95))
+	var notes := [[0.0, 523.25, .28, .7], [0.11, 659.25, .28, .75], [0.22, 783.99, .32, .85], [0.34, 1046.5, .55, 1.0]]
+	for i in wf.size():
+		var t := float(i) / RATE
+		var v := 0.0
+		for nt in notes:
+			var start_t: float = float(nt[0])
+			if t >= start_t:
+				var dt: float = t - start_t
+				var freq: float = float(nt[1])
+				var dec: float = float(nt[2])
+				var amp: float = float(nt[3])
+				v += amp * exp(-dt / dec) * (sin(TAU * freq * dt) + 0.25 * sin(TAU * freq * 2.0 * dt)) * minf(1, dt / .005)
+		wf[i] = v
+	banks.fanfare = [_normalise(wf)]
 	for name in banks:
 		streams[name] = banks[name].map(func(d): return _wav(d))
 	for cut in BALL_CUTS:
@@ -259,6 +285,14 @@ func clock_tick(remaining: int) -> void:
 func turn_cue() -> void:
 	if not silenced:
 		play("chime", .5)
+
+func foul_cue() -> void:
+	if not silenced:
+		play("foul", .55)
+
+func win_fanfare() -> void:
+	if not silenced:
+		play("fanfare", .65)
 
 ## Menu open / app in background: stop everything at once.
 func silence(on: bool) -> void:

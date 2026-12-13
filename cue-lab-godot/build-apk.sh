@@ -14,9 +14,10 @@ TRUST="$ROOT/tools/android-build/java/cacerts.p12"
 export JAVA_TOOL_OPTIONS="-Djavax.net.ssl.trustStore=$TRUST -Djavax.net.ssl.trustStorePassword=changeit -Djavax.net.ssl.trustStoreType=PKCS12"
 # the plugin AAR is rebuilt from android-plugin/ each time, so the APK always has the current Java
 (cd "$HERE/android-plugin" && "$ROOT/tools/gradle-9.9.2/bin/gradle" --no-daemon -q copyAar)
-OUT="${1:-$HOME/Desktop/Cue-Lab-Godot-test/cue-lab-godot-test.apk}"
-# second argument: the export preset ("Android local" = the offline Godot local app, com.cuelab.godotlocal)
-PRESET="${2:-Android test}"
+OUT="${1:-$HERE/builds/android-local/cue-lab-local.apk}"
+OUT="$(realpath -m "$OUT")"
+# second argument: export preset ("Android prod" -> .aab, "Android local" -> offline .apk, "Android test" -> test .apk)
+PRESET="${2:-Android local}"
 mkdir -p "$(dirname "$OUT")"
 export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$KEYS/cue-lab.jks"
 export GODOT_ANDROID_KEYSTORE_RELEASE_USER="cuelab"
@@ -25,15 +26,19 @@ export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD
 "$GODOT" --headless --path "$HERE" --import >/dev/null 2>&1 || true
 "$GODOT" --headless --path "$HERE" --export-release "$PRESET" "$OUT" 2>&1 | grep -vE "^\s*$" | tail -40
 [ -s "$OUT" ] || { echo "EXPORT FAILED"; exit 1; }
-# No app icon on Android's own launch screen (user 2026-12-11): the exporter copies the icon into
-# res/drawable/splash_icon.webp, so swap in a transparent one, then realign and re-sign with the same key.
-(cd "$HERE/android-res" && zip -q -0 "$OUT" res/drawable/splash_icon.webp)
-"$BT/zipalign" -f -P 16 4 "$OUT" "$OUT.aligned"
-mv "$OUT.aligned" "$OUT"
-"$BT/apksigner" sign --ks "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH" --ks-key-alias "$GODOT_ANDROID_KEYSTORE_RELEASE_USER" \
-	--ks-pass env:GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD "$OUT"
-rm -f "$OUT.idsig"
-unset GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD
-"$BT/zipalign" -c -P 16 4 "$OUT"
-"$BT/apksigner" verify --print-certs "$OUT" | grep -E 'Signer #1 certificate (DN|SHA-256)'
-echo "APK: $OUT"
+if [[ "$OUT" == *.apk ]]; then
+	# No app icon on Android's own launch screen (user 2026-12-11): swap in a transparent one, then realign and re-sign.
+	(cd "$HERE/android-res" && zip -q -0 "$OUT" res/drawable/splash_icon.webp)
+	"$BT/zipalign" -f -P 16 4 "$OUT" "$OUT.aligned"
+	mv "$OUT.aligned" "$OUT"
+	"$BT/apksigner" sign --ks "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH" --ks-key-alias "$GODOT_ANDROID_KEYSTORE_RELEASE_USER" \
+		--ks-pass env:GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD "$OUT"
+	rm -f "$OUT.idsig"
+	unset GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD
+	"$BT/zipalign" -c -P 16 4 "$OUT"
+	"$BT/apksigner" verify --print-certs "$OUT" | grep -E 'Signer #1 certificate (DN|SHA-256)'
+	echo "APK: $OUT"
+else
+	unset GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD
+	echo "AAB: $OUT"
+fi

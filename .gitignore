@@ -79,3 +79,10 @@ cue-lab-godot/android-plugin/local.properties
 
 # Godot iOS export and Xcode output (built on the GitHub Actions Mac)
 cue-lab-godot/build/
+*.ipa
+*.xcarchive
+cue-lab-godot/builds/
+cue-lab-godot/qa/
+cue-lab-godot/ios-plugin/**/*.os
+cue-lab-godot/ios-plugin/**/*.o
+cue-lab-godot/ios-plugin/.sconsign*

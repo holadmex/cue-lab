@@ -14,8 +14,10 @@ var profile_avatar := "p0"  # app profile.avatar (p0..p11, avatars.gd)
 var vibrate_on := true     # app: "Vibrate on your turn"
 var character := ""        # face-off character the player picked (app 'cue-lab-character'); "" until chosen
 var open_on_menu := ""     # a menu page to open when the menu comes back (e.g. "tournament" after a round)
+var open_lessons := false  # open the 9-lesson COACH picker immediately when Practice starts
 var cloth := "baize"       # app: Table colour (ivory = Snow, baize = Grass green, blue, red)
 var board_size := "full"   # app: Table size Full / Medium (pool games; snooker is always full)
+var power_side := "left"   # power bar side: "left" or "right" (left/right-handed HUD)
 const CLOTH_NAMES := {"ivory": "Snow", "baize": "Grass green", "blue": "Blue", "red": "Red"}
 const PRIVACY_URL := "https://cuelab.holadmex.online/privacy.html"
 ## Cues (app.mjs cueSkins): tiers differ only in how far the object-ball line reaches (OBJECT_LINE 14 / 32.5 / 65 cm).
@@ -27,9 +29,9 @@ const CUES := {
 const GUIDE_WORD := ["Short", "Medium", "Long"]
 const OBJECT_LINE_CM := [14, 32.5, 65]
 var owned_cues := ["oak"]   # bought cues come from Shop (Google Play Billing)
-## Local test build only (like cue-lab-local's "Tester: unlock all cues"): every cue unlocked, on by default.
-## MUST be false in any store build (Play / App Store policy: no hidden tester unlocks).
-const LOCAL_BUILD := true
+## Local test build only (like cue-lab-local's "Tester: unlock all cues"): enabled automatically in editor,
+## local_dev, and local_offline builds — guaranteed FALSE in Play Store / App Store / TestFlight exports.
+var LOCAL_BUILD := OS.has_feature("local_dev") or OS.has_feature("local_offline") or OS.has_feature("editor")
 ## The offline "Godot local" app (export preset "Android local", feature local_offline): no server, no ads, no store.
 var OFFLINE := OS.has_feature("local_offline")
 var unlock_all := LOCAL_BUILD
@@ -72,6 +74,7 @@ func _ready() -> void:
 		if not CLOTH_NAMES.has(cloth):
 			cloth = "baize"
 		board_size = "medium" if c.get_value("settings", "size", "full") == "medium" else "full"
+		power_side = "right" if c.get_value("settings", "power_side", "left") == "right" else "left"
 		if not FileAccess.file_exists(PROGRESS_SAVE):
 			# before 11 Dec 2026 only the win streak was kept here: carried into the progress record once
 			progress.winStreak = int(c.get_value("stats", "streak", 0))
@@ -92,6 +95,7 @@ func save() -> void:
 	c.set_value("profile", "character", character)
 	c.set_value("settings", "cloth", cloth)
 	c.set_value("settings", "size", board_size)
+	c.set_value("settings", "power_side", power_side)
 	c.set_value("settings", "cue", launch.get("cue", "oak"))
 	c.set_value("settings", "unlock_all", unlock_all)
 	c.set_value("stats", "wins", wins)
@@ -143,6 +147,10 @@ func set_cloth(c: String) -> void:
 
 func set_board_size(s: String) -> void:
 	board_size = "medium" if s == "medium" else "full"
+	save()
+
+func set_power_side(side: String) -> void:
+	power_side = "right" if side == "right" else "left"
 	save()
 
 ## Short vibration (app sound.mjs buzz), only when "Vibrate on your turn" is on.

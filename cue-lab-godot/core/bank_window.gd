@@ -76,7 +76,10 @@ func _sim(state: Dictionary, shot: Dictionary, power: float, record := false) ->
 
 ## state {game, cue, objects}, shot {angle, top, side}. Returns {pocket, min, max, power, rails, route, blocked}
 ## (pocket null when there is no dependable window), or null if the ball is gone.
+var stop := false
+
 func compute(state: Dictionary, shot: Dictionary, id: int):
+	stop = false
 	_slice = Time.get_ticks_msec()
 	var ball = null
 	for b in state.objects:
@@ -97,6 +100,8 @@ func compute(state: Dictionary, shot: Dictionary, id: int):
 	var P := powers()
 	var coarse := []
 	for p in P:
+		if stop:
+			return null
 		coarse.append(await at.call(p))
 	var runs := []
 	var i := 0
@@ -111,11 +116,15 @@ func compute(state: Dictionary, shot: Dictionary, id: int):
 		var lo: int = P[i]
 		var hi: int = P[j]
 		while lo > 2:
+			if stop:
+				return null
 			var r: Dictionary = await at.call(lo - 1)
 			if r.pocket != k.pocket or r.rails != k.rails:
 				break
 			lo -= 1
 		while hi < 100:
+			if stop:
+				return null
 			var r: Dictionary = await at.call(hi + 1)
 			if r.pocket != k.pocket or r.rails != k.rails:
 				break

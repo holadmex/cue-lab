@@ -13,6 +13,7 @@ const TILES := [
 ]
 
 var _popup = null
+var _props: Array = []
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -35,7 +36,14 @@ func _ready() -> void:
 	_logo()
 	_top_right()
 	var tiles := TILES.filter(func(t): return t[0] != "store" or Shop.enabled)   # iPhone: no Store tile yet
-	var x := 66.0 + (TILES.size() - tiles.size()) * 163.0
+	var vp_w := get_viewport_rect().size.x
+	var rail_x := (vp_w - 140.0) if vp_w < 1760.0 else (vp_w - 200.0)
+	var usable_w := maxf(820.0, rail_x - 84.0)
+	var gap := 14.0
+	var tile_w := minf(312.0, (usable_w - gap * maxf(0.0, tiles.size() - 1)) / maxf(1.0, float(tiles.size())))
+	var step := tile_w + gap
+	var row_w := tile_w * tiles.size() + gap * maxf(0.0, tiles.size() - 1)
+	var x := maxf(36.0, (rail_x - row_w) * 0.5)
 	for i in tiles.size():
 		var t: Array = tiles[i]
 		var tile := Tile.new()
@@ -43,21 +51,27 @@ func _ready() -> void:
 		tile.sub = t[2]
 		tile.gold = t[4]
 		tile.position = Vector2(x, 196)
-		tile.size = Vector2(312, 146)
+		tile.size = Vector2(tile_w, 146)
 		tile.pressed.connect(_open.bind(t[0]))
 		add_child(tile)
 		var prop := Prop.new()
-		prop.setup(t[3], Vector2(220, 170))
-		prop.position = Vector2(x + 156 - 110, 196 - 118)
+		var is_eight: bool = t[3] == "eight"
+		var is_bag: bool = t[3] == "bag"
+		var pw := minf(178.0 if is_eight else 212.0, tile_w * (0.58 if is_eight else 0.70))
+		var ph := 136.0 if is_eight else 156.0
+		prop.setup(t[3], Vector2(pw, ph))
+		var lift := 82.0 if is_eight else (88.0 if is_bag else 94.0)
+		prop.position = Vector2(x + tile_w * 0.5 - pw * 0.5, 196.0 - lift)
 		add_child(prop)
+		_props.append(prop)
 		tile.prop = prop
 		if t[0] == "store" and Shop.launch_offer_active() and not Shop.has_all_pro():
 			# app mmStore has-offer: the Pro launch price, only in a player's first week
 			var d := Shop.launch_days_left()
 			var badge := UI.shell(UI.label("LAST DAY" if d <= 1 else "50% OFF", 17, Color("#2a1c06")), UI.GOLD, 14, 12, 2)
-			badge.position = Vector2(x + 196, 186)
+			badge.position = Vector2(x + tile_w - 116.0, 186)
 			add_child(badge)
-		x += 326
+		x += step
 	_banner()
 	if Shop.enabled:   # iPhone: nothing to buy yet
 		_todays_cue()
@@ -177,10 +191,12 @@ func _banner() -> void:
 	p.add_child(n)
 
 func _todays_cue() -> void:
+	var vp_w := get_viewport_rect().size.x
+	var rail_x := (vp_w - 140.0) if vp_w < 1760.0 else (vp_w - 200.0)
 	var p := Panel.new()
 	p.add_theme_stylebox_override("panel", UI.slab(Color("#173c2ff2"), 56, 7, Color("#0b2219")))
-	p.position = Vector2(596, 668)
-	p.size = Vector2(730, 142)
+	p.position = Vector2(maxf(36.0, (rail_x - 730.0) * 0.5), 668)
+	p.size = Vector2(minf(730.0, rail_x - 72.0), 142)
 	add_child(p)
 	var cue := CueStroke.new()
 	cue.position = Vector2(-30, 20)
@@ -212,13 +228,14 @@ func _rail() -> void:
 	var p := Panel.new()
 	var sb := UI.slab(Color("#16372bdd"), 52, 5, Color("#0b2219"))
 	p.add_theme_stylebox_override("panel", sb)
-	p.position = Vector2(w - 200, 150)
-	p.size = Vector2(114, 530)
+	p.position = Vector2((w - 140.0) if w < 1760.0 else (w - 200.0), 150)
+	p.size = Vector2(114, 628)
 	add_child(p)
-	var items := [["watch", "Watch", "eye"], ["shop", "Cue Shop", "cue"], ["settings", "Settings", "gear"], ["guide", "Guide", "play"], ["rules", "Rules", "doc"]]
+	var items := [["watch", "Watch", "eye"], ["shop", "Cue Shop", "cue"], ["settings", "Settings", "gear"], ["guide", "Guide", "play"], ["rules", "Rules", "doc"], ["coach", "AI COACH", "coach"]]
 	var y := 14.0
 	for it in items:
 		var b := Button.new()
+		b.name = "Menu_" + str(it[0])
 		b.flat = false
 		b.focus_mode = Control.FOCUS_NONE
 		b.position = Vector2(7, y)
@@ -262,7 +279,17 @@ func _rail() -> void:
 		y += 98
 
 # ---------------------------------------------------------------- pop-ups
+func _set_props_active(active: bool) -> void:
+	var mode := SubViewport.UPDATE_ALWAYS if active else SubViewport.UPDATE_DISABLED
+	for p in _props:
+		if is_instance_valid(p):
+			for ch in p.get_children():
+				if ch is SubViewport:
+					ch.render_target_update_mode = mode
+
 func _close() -> void:
+	_set_props_active(true)
+	if DisplayServer.has_feature(DisplayServer.FEATURE_VIRTUAL_KEYBOARD): DisplayServer.virtual_keyboard_hide()
 	_purchase_cb = Callable()
 	Net.found = {}   # a search is only for this visit to Friends Hangout
 	for sig in [[Net.friends_changed, "_fr_render"], [Net.note_changed, "_fr_note"]]:
@@ -275,6 +302,7 @@ func _close() -> void:
 
 func _open(what: String) -> void:
 	_close()
+	_set_props_active(false)
 	match what:
 		"quick":
 			_game_picker("Quick Play", true)
@@ -296,6 +324,8 @@ func _open(what: String) -> void:
 			_friends()
 		"watch":
 			_watch()
+		"coach":
+			_coach_help()
 		"rules":
 			_rules()
 		"tournament":
@@ -310,25 +340,75 @@ func _open(what: String) -> void:
 			ok.pressed.connect(_close)
 			_popup.box.add_child(UI.row([ok]))
 
+## AI COACH: offline questions in a drawer that slides in from the right, over the menu column (user 2026-12-12:
+## new layout). Tap outside or × to close. Free, no network, separate from COACH's shot plans in a match.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		if _popup != null:
+			_close()
+		else:
+			get_tree().quit()
+
+func _coach_help() -> void:
+	var root := Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_STOP
+	var dim := ColorRect.new()
+	dim.color = Color(0.02, 0.06, 0.05, 0.6)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.gui_input.connect(func(e):
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			_close())
+	root.add_child(dim)
+	var chat = preload("res://scenes/ui/coach_chat.gd").new()
+	chat.name = "CoachChat"
+	chat.setup(App.launch.get("game", "eight"))
+	chat.closed.connect(_close)
+	var vp := get_viewport_rect().size
+	var w: float = minf(900.0, vp.x - 120)
+	chat.custom_minimum_size = Vector2(w, vp.y - 48)
+	chat.size = chat.custom_minimum_size
+	chat.position = Vector2(vp.x - w - 24, 24)
+	root.add_child(chat)
+	add_child(root)
+	_popup = {"root": root, "box": chat}
+	var to: float = chat.position.x
+	chat.position.x = vp.x
+	root.create_tween().tween_property(chat, "position:x", to, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
 ## Guide: how to play in a few lines, and the Privacy policy (moved here from Settings, user 2026-12-11).
 func _guide() -> void:
 	_popup = UI.popup(self, "Guide", 1100, _close)
+	_popup.box.add_theme_constant_override("separation", 12)
 	var tips := [["Aim", "Drag anywhere on the table to turn the cue. Small moves turn it a little for fine aim."],
-		["Shoot", "Pull the power bar on the left down, then let go. The guide follows how hard you pull."],
+		["Shoot", "Pull the power bar down, then let go (or slide sideways off the bar to cancel)."],
 		["Spin", "SPIN: tap the white ball to hit low (draw), high (follow) or to the side."],
-		["Guide · Bank · TCP", "GUIDE shows where the balls go, BANK the cushion shots, TCP the contact point on the object ball."],
+		["Guide · Bank · TCP · AI COACH", "GUIDE shows where balls go, BANK shows 3-cushion shots, TCP shows the contact spot, and AI COACH plans shots."],
 		["Friends Hangout", "Add a friend with their tag ID, then Challenge them when they are online."]]
+	var scroll := UI.round_scroll(ScrollContainer.new(), false)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.scroll_deadzone = 8
+	var max_h := maxf(300.0, get_viewport_rect().size.y - 340.0)
+	scroll.custom_minimum_size = Vector2(980, minf(500.0, max_h))
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.mouse_filter = Control.MOUSE_FILTER_PASS
+	list.add_theme_constant_override("separation", 8)
+	scroll.add_child(list)
 	for t in tips:
-		var head := UI.label(t[0], 28, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT)
-		var body := UI.label(t[1], 24, UI.TEXT, false, HORIZONTAL_ALIGNMENT_LEFT)
+		var head := UI.label(t[0], 24, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT)
+		head.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var body := UI.label(t[1], 22, UI.TEXT, false, HORIZONTAL_ALIGNMENT_LEFT)
+		body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		body.custom_minimum_size.x = 980
-		_popup.box.add_child(head)
-		_popup.box.add_child(body)
+		body.custom_minimum_size.x = 940
+		list.add_child(head)
+		list.add_child(body)
+	_popup.box.add_child(scroll)
 	_popup.box.add_child(UI.divider())
-	var priv := UI.button("Privacy policy", "dark", 30, 300)
+	var priv := UI.button("Privacy policy", "dark", 28, 280)
 	priv.pressed.connect(func(): OS.shell_open(App.PRIVACY_URL))
-	var ok := UI.button("OK", "go", 30, 260)
+	var ok := UI.button("OK", "go", 28, 240)
 	ok.pressed.connect(_close)
 	_popup.box.add_child(UI.row([priv, ok], 26))
 
@@ -395,22 +475,6 @@ func _friends() -> void:
 	var hint := UI.label("Friends who don’t know your username can add you with it.", 19, UI.MUTED, false, HORIZONTAL_ALIGNMENT_LEFT)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	me_box.add_child(hint)
-	var gap := Control.new()
-	gap.custom_minimum_size.y = 10
-	me_box.add_child(gap)
-	me_box.add_child(UI.label("GAME TO PLAY", 20, UI.MUTED, true, HORIZONTAL_ALIGNMENT_LEFT))
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 10)
-	grid.add_theme_constant_override("v_separation", 10)
-	var gg := ButtonGroup.new()
-	for g in ["eight", "uk", "nine", "snooker"]:
-		var c := UI.chip(Net.GAME_NAMES[g], gg, 22)
-		c.button_pressed = g == Net.online_game
-		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		c.pressed.connect(func(): Net.online_game = g)
-		grid.add_child(c)
-	me_box.add_child(grid)
 	var left := UI.shell(me_box, Color("#173f31"), 30, 28, 22)
 	left.custom_minimum_size.x = 400
 	left.size_flags_vertical = Control.SIZE_FILL
@@ -526,7 +590,7 @@ func _render_friends(dyn: VBoxContainer) -> void:
 		var col := Color("#5fe3a4") if f.on == "menu" else (Color("#e7c77d") if f.on == "game" else Color(1, 1, 1, 0.25))
 		var play := UI.button("Challenge", "go", 22)
 		play.disabled = f.on != "menu" or Net.busy()
-		play.pressed.connect(func(): Net.challenge(f))
+		play.pressed.connect(func(): _challenge_picker(f))
 		var del := UI.button("×", "dark", 22)
 		del.pressed.connect(func():
 			if del.has_meta("sure"):
@@ -539,6 +603,37 @@ func _render_friends(dyn: VBoxContainer) -> void:
 					del.remove_meta("sure")
 					del.text = "×"))
 		rows.add_child(_fr_row(UI.dot(col), f.name, Net.ON_WORDS.get(f.on, "Offline"), col if f.on != null else UI.MUTED, [play, del]))
+
+## Pick which game to play when challenging a friend (prevents accidental wrong-game invites).
+func _challenge_picker(f: Dictionary) -> void:
+	var host := Control.new()
+	host.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(host)
+	var close_pick := func():
+		if is_instance_valid(host):
+			host.queue_free()
+	var pop := UI.popup(host, "Challenge " + str(f.get("name", "Friend")), 920, close_pick)
+	pop.box.add_theme_constant_override("separation", 18)
+	pop.box.add_child(UI.label("Choose the game to play:", 24, UI.MUTED, false))
+	var gg := ButtonGroup.new()
+	var chips := []
+	for g in ["eight", "nine", "uk", "snooker"]:
+		var c := UI.chip(Net.GAME_NAMES[g], gg, 28)
+		c.set_meta("v", g)
+		c.button_pressed = g == Net.online_game
+		chips.append(c)
+	pop.box.add_child(UI.row(chips, 14))
+	pop.box.add_child(UI.divider())
+	var cancel := UI.button("Cancel", "dark", 28, 220)
+	cancel.pressed.connect(close_pick)
+	var send_b := UI.button("Send Challenge", "go", 28, 300)
+	send_b.pressed.connect(func():
+		var chosen := gg.get_pressed_button()
+		if chosen != null:
+			Net.online_game = str(chosen.get_meta("v"))
+		close_pick.call()
+		Net.challenge(f))
+	pop.box.add_child(UI.row([cancel, send_b], 20))
 
 ## "Find a friend" results: name + tag, and Add / Accept / Sent / Friends for each.
 func _render_found(dyn: VBoxContainer) -> void:
@@ -686,6 +781,31 @@ func _game_picker(title: String, vs_cpu: bool) -> void:
 		_popup.box.add_child(UI.divider())
 	var note := UI.label("Race to 1 · you break" if vs_cpu else "Drag any ball to set up a shot · Clear table: place any balls you like", 24, UI.MUTED, false)
 	_popup.box.add_child(note)
+	if not vs_cpu:
+		var lrow := HBoxContainer.new()
+		lrow.add_theme_constant_override("separation", 16)
+		var ltxt := VBoxContainer.new()
+		ltxt.add_theme_constant_override("separation", 2)
+		ltxt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ltxt.add_child(UI.label("✦  COACH lessons", 26, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT))
+		ltxt.add_child(UI.label("9 interactive drills · Bank shot, Draw, Follow, Side spin & Position", 19, UI.TEXT, false, HORIZONTAL_ALIGNMENT_LEFT))
+		lrow.add_child(ltxt)
+		var start_l := UI.button("Start ›", "gold", 24, 165)
+		start_l.pressed.connect(func():
+			App.open_lessons = true
+			App.start("eight", "practice", App.launch.get("level", "medium")))
+		lrow.add_child(_vcenter(start_l))
+		var ls := UI.slab(Color("#12382b"), 24, 3, Color("#081d16"))
+		ls.set_border_width_all(2)
+		ls.border_color = Color(UI.GOLD, 0.72)
+		ls.content_margin_left = 22
+		ls.content_margin_right = 18
+		ls.content_margin_top = 12
+		ls.content_margin_bottom = 12
+		var lcard := PanelContainer.new()
+		lcard.add_theme_stylebox_override("panel", ls)
+		lcard.add_child(lrow)
+		_popup.box.add_child(lcard)
 	_popup.box.add_child(UI.divider())
 	var cancel := UI.button("Cancel", "dark", 34, 300)
 	cancel.pressed.connect(_close)
@@ -805,7 +925,7 @@ func _tournament(pick_game := "", pick_level := "") -> void:
 			if int(t.round) == 2:
 				t.finalAdHandled = true
 				App.save_progress()
-			if due and Shop.enabled and Shop.run_ad("interstitial", App.start_round):
+			if due and Shop.enabled and Shop.run_ad("interstitial", func(_r): App.start_round()):
 				return
 			App.start_round())
 		row.append(go)
@@ -1051,126 +1171,189 @@ func _store(note := "") -> void:
 		if msg != "":
 			note_l.text = msg
 			note_l.visible = true
-	# ---- left: Cue Lab Pro
+	# ---- left: VIP Cue Lab Pro Spotlight Card (warm dark gold theme)
 	var hero := VBoxContainer.new()
 	hero.add_theme_constant_override("separation", 10)
-	var badge_text := ("LAST CHANCE · %d DAY%s LEFT" % [days, "" if days == 1 else "S"] if days <= 2 else "50%% OFF · LAUNCH WEEK · %d DAYS LEFT" % days) if launch else ("YOU HAVE EVERYTHING" if all_pro else "BEST VALUE")
-	var badge := UI.shell(UI.label(badge_text, 18, Color("#2a1c06")), UI.GOLD, 16, 16, 4)
+	var badge_text := ("LAST CHANCE · %d DAY%s LEFT" % [days, "" if days == 1 else "S"] if days <= 2 else "50%% OFF · LAUNCH WEEK · %d DAYS LEFT" % days) if launch else ("YOU HAVE EVERYTHING" if all_pro else "BEST VALUE · ALL-IN-ONE")
+	var badge := UI.shell(UI.label(badge_text, 17, Color("#2a1c06")), UI.GOLD, 14, 14, 4)
 	badge.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	hero.add_child(badge)
 	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 18)
-	head.add_child(_icon_disc("pro", 84, Color("#3a2c0c"), UI.GOLD))
+	head.add_theme_constant_override("separation", 16)
+	head.add_child(_icon_disc("pro", 82, Color("#4a370f"), UI.GOLD))
 	var hv := VBoxContainer.new()
-	hv.add_theme_constant_override("separation", 0)
-	hv.add_child(UI.label("Cue Lab Pro", 46, UI.TEXT, true, HORIZONTAL_ALIGNMENT_LEFT))
-	hv.add_child(UI.label("Everything in Cue Lab, for good", 22, UI.MUTED, false, HORIZONTAL_ALIGNMENT_LEFT))
+	hv.add_theme_constant_override("separation", 2)
+	hv.add_child(UI.label("Cue Lab Pro", 44, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT))
+	hv.add_child(UI.label("Every tool, every cue, zero ads", 21, Color("#e8dfd0"), false, HORIZONTAL_ALIGNMENT_LEFT))
 	head.add_child(hv)
 	hero.add_child(head)
+	hero.add_child(UI.divider())
 	var checks := VBoxContainer.new()
-	checks.add_theme_constant_override("separation", 4)
-	for line in [["ads", "No ads between games"], ["bank", "Bank guide in every game"], ["tcp", "TCP · exact contact point"], ["carbon", "Carbon cue · medium line"], ["diamond", "Diamond cue · longest line"]]:
+	checks.add_theme_constant_override("separation", 6)
+	for line in [["coach", "Unlimited AI COACH shot plans"], ["ads", "No ads between games — forever"], ["bank", "3-cushion Bank Guide in every game"], ["tcp", "TCP · exact target contact point"], ["carbon", "Carbon & Diamond pro cues unlocked"]]:
 		var r := HBoxContainer.new()
-		r.add_theme_constant_override("separation", 12)
+		r.add_theme_constant_override("separation", 10)
 		var have := Shop.has(line[0])
-		r.add_child(UI.label("✓", 26, UI.MINT))
-		r.add_child(UI.label(line[1] + ("  · yours" if have and not all_pro else ""), 24, UI.TEXT, false, HORIZONTAL_ALIGNMENT_LEFT))
+		r.add_child(UI.label("✦", 22, UI.GOLD))
+		r.add_child(UI.label(line[1] + ("  · owned" if have and not all_pro else ""), 22, UI.TEXT, false, HORIZONTAL_ALIGNMENT_LEFT))
 		checks.add_child(r)
 	hero.add_child(checks)
 	var spacer := Control.new()
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	hero.add_child(spacer)
 	var price_row := HBoxContainer.new()
-	price_row.add_theme_constant_override("separation", 16)
+	price_row.add_theme_constant_override("separation", 14)
 	if all_pro:
-		price_row.add_child(UI.label("Owned ✓", 44, UI.MINT, true, HORIZONTAL_ALIGNMENT_LEFT))
+		price_row.add_child(UI.label("Owned ✓", 42, UI.MINT, true, HORIZONTAL_ALIGNMENT_LEFT))
 	else:
-		price_row.add_child(UI.label(Shop.price_of(pro_id), 54, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT))
+		price_row.add_child(UI.label(Shop.price_of(pro_id), 52, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT))
 		if launch:
 			var was := RichTextLabel.new()
 			was.bbcode_enabled = true
 			was.fit_content = true
 			was.scroll_active = false
 			was.autowrap_mode = TextServer.AUTOWRAP_OFF
-			was.custom_minimum_size = Vector2(96, 0)
-			was.add_theme_font_size_override("normal_font_size", 26)
+			was.custom_minimum_size = Vector2(92, 0)
+			was.add_theme_font_size_override("normal_font_size", 24)
 			was.add_theme_color_override("default_color", UI.MUTED)
 			was.text = "[s]%s[/s]" % Shop.price_of("cue_lab_pro")
 			price_row.add_child(_vcenter(was))
-			price_row.add_child(_vcenter(UI.label("Half price", 22, UI.MINT, false)))
+			price_row.add_child(_vcenter(UI.label("Half price", 21, UI.MINT, false)))
 	hero.add_child(price_row)
 	if not all_pro:
-		var cta := UI.button("Get Cue Lab Pro", "go", 34)
-		cta.custom_minimum_size = Vector2(0, 84)
+		var cta := UI.button("Unlock Cue Lab Pro  ·  " + Shop.price_of(pro_id), "gold", 30)
+		cta.custom_minimum_size = Vector2(0, 78)
 		cta.pressed.connect(buy.bind(pro_id))
 		hero.add_child(cta)
 	var hero_box := PanelContainer.new()
-	var hs := UI.slab(Color("#1f4c3b"), 34, 6, Color("#0b2219"))
+	var hs := UI.slab(Color("#252312"), 34, 6, Color("#121007"))
 	hs.border_color = UI.GOLD
 	hs.set_border_width_all(3)
-	hs.border_width_bottom = 6
-	hs.content_margin_left = 34
-	hs.content_margin_right = 34
-	hs.content_margin_top = 24
-	hs.content_margin_bottom = 26
+	hs.border_width_bottom = 7
+	hs.shadow_size = 26
+	hs.shadow_color = Color(1.0, 0.84, 0.42, 0.25)
+	hs.content_margin_left = 30
+	hs.content_margin_right = 30
+	hs.content_margin_top = 22
+	hs.content_margin_bottom = 22
 	hero_box.add_theme_stylebox_override("panel", hs)
-	hero_box.custom_minimum_size = Vector2(720, 0)
+	hero_box.custom_minimum_size = Vector2(650, 0)
 	hero_box.add_child(hero)
-	# ---- right: the single items
+	# ---- right: 2-Column Visual Game Store Card Grid (AI COACH + Remove Ads, Training Pack banner, Bank + TCP)
 	var list := VBoxContainer.new()
 	list.add_theme_constant_override("separation", 12)
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var pack_hint := ""
+	var make_tile_card := func(pid: String, icon_key: String, title_txt: String, sub_txt: String, owned: bool, pill_txt := "", accent := Color("#2a5e4b")) -> PanelContainer:
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 8)
+		var top_r := HBoxContainer.new()
+		top_r.add_theme_constant_override("separation", 12)
+		top_r.add_child(_icon_disc(icon_key, 52, Color("#0f2e23"), UI.GOLD if pill_txt != "" else UI.MINT))
+		var tv := VBoxContainer.new()
+		tv.add_theme_constant_override("separation", 2)
+		tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var tr := HBoxContainer.new()
+		tr.add_theme_constant_override("separation", 8)
+		tr.add_child(UI.label(title_txt, 25, UI.TEXT, true, HORIZONTAL_ALIGNMENT_LEFT))
+		if pill_txt != "" and not owned:
+			tr.add_child(_vcenter(UI.shell(UI.label(pill_txt, 13, Color("#2a1c06")), UI.GOLD, 9, 8, 2)))
+		tv.add_child(tr)
+		var sl := UI.label(sub_txt, 18, UI.MUTED, false, HORIZONTAL_ALIGNMENT_LEFT)
+		sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		tv.add_child(sl)
+		top_r.add_child(tv)
+		v.add_child(top_r)
+		var btn: Control
+		if owned:
+			btn = UI.label("Owned ✓", 24, UI.MINT)
+		else:
+			btn = UI.button(Shop.price_of(pid), "gold" if pill_txt != "" else "dark", 24)
+			btn.custom_minimum_size = Vector2(0, 50)
+			btn.pressed.connect(buy.bind(pid))
+		v.add_child(btn)
+		var cs := UI.slab(Color("#133529"), 24, 4, Color("#091c15"))
+		cs.set_border_width_all(2)
+		cs.border_color = accent
+		cs.content_margin_left = 18
+		cs.content_margin_right = 18
+		cs.content_margin_top = 14
+		cs.content_margin_bottom = 14
+		var card := PanelContainer.new()
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card.add_theme_stylebox_override("panel", cs)
+		card.add_child(v)
+		return card
+	# Row 1: AI COACH ($3.99) + Remove Ads ($4.99)
+	var row1 := HBoxContainer.new()
+	row1.add_theme_constant_override("separation", 12)
+	row1.add_child(make_tile_card.call("ai_coach", "pro", "AI COACH", "Unlimited live shot plans & lessons", Shop.has("coach"), "POPULAR", Color(UI.GOLD, 0.55)))
+	row1.add_child(make_tile_card.call("remove_ads", "ads", "Remove ads", "No ads between games forever", bool(Shop.wallet.adsRemoved), "", Color("#2a5e4b")))
+	list.add_child(row1)
+	# Row 2: Training Pack Featured Bundle Banner
+	var pack_owned := Shop.has("bank") and Shop.has("tcp")
+	var pack_hint := "Bank Guide + TCP together — save vs buying separately"
 	if Shop.has("bank") and not Shop.has("tcp"):
 		pack_hint = "You own Bank guide · TCP alone is cheaper"
 	elif Shop.has("tcp") and not Shop.has("bank"):
 		pack_hint = "You own TCP · Bank guide alone is cheaper"
-	for it in [["remove_ads", "ads", "Remove ads", "No more ads between games", bool(Shop.wallet.adsRemoved), ""],
-			["training_pack", "pack", "Training Pack", "Bank guide and TCP together", Shop.has("bank") and Shop.has("tcp"), pack_hint],
-			["bank_guide", "bank", "Bank guide", "Bank path, rail point and angles", Shop.has("bank"), ""],
-			["tcp", "tcp", "TCP", "Pick the exact contact point on the ball", Shop.has("tcp"), ""]]:
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 18)
-		row.add_child(_icon_disc(it[1], 66, Color("#0f2e23"), UI.MINT))
-		var tv := VBoxContainer.new()
-		tv.add_theme_constant_override("separation", 0)
-		tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		tv.add_child(UI.label(it[2], 30, UI.TEXT, true, HORIZONTAL_ALIGNMENT_LEFT))
-		tv.add_child(UI.label(it[5] if it[5] != "" else it[3], 20, UI.MINT if it[5] != "" else UI.MUTED, false, HORIZONTAL_ALIGNMENT_LEFT))
-		tv.alignment = BoxContainer.ALIGNMENT_CENTER
-		row.add_child(tv)
-		var b: Control
-		if it[4]:
-			b = UI.label("Owned ✓", 26, UI.MINT)
-			b.custom_minimum_size = Vector2(190, 0)
-		else:
-			b = UI.button(Shop.price_of(it[0]), "gold", 28, 190)
-			b.pressed.connect(buy.bind(it[0]))
-		row.add_child(_vcenter(b))
-		var card := UI.shell(row, Color("#173f31"), 26, 20, 12)
-		list.add_child(card)
+	var prow := HBoxContainer.new()
+	prow.add_theme_constant_override("separation", 16)
+	prow.add_child(_icon_disc("pack", 56, Color("#0f2e23"), UI.MINT))
+	var ptv := VBoxContainer.new()
+	ptv.add_theme_constant_override("separation", 2)
+	ptv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var ptr := HBoxContainer.new()
+	ptr.add_theme_constant_override("separation", 10)
+	ptr.add_child(UI.label("Training Pack", 27, UI.TEXT, true, HORIZONTAL_ALIGNMENT_LEFT))
+	if not pack_owned:
+		ptr.add_child(_vcenter(UI.shell(UI.label("SAVE 25%", 14, Color("#2a1c06")), UI.GOLD, 10, 10, 2)))
+	ptv.add_child(ptr)
+	ptv.add_child(UI.label(pack_hint, 19, UI.MINT if pack_hint.begins_with("You own") else UI.MUTED, false, HORIZONTAL_ALIGNMENT_LEFT))
+	ptv.alignment = BoxContainer.ALIGNMENT_CENTER
+	prow.add_child(ptv)
+	var pb: Control = UI.label("Owned ✓", 24, UI.MINT) if pack_owned else UI.button(Shop.price_of("training_pack"), "go", 26, 175)
+	if not pack_owned:
+		(pb as Button).pressed.connect(buy.bind("training_pack"))
+	prow.add_child(_vcenter(pb))
+	var pcs := UI.slab(Color("#154233"), 24, 4, Color("#0a2119"))
+	pcs.set_border_width_all(2)
+	pcs.border_color = Color(UI.MINT, 0.55)
+	pcs.content_margin_left = 18
+	pcs.content_margin_right = 18
+	pcs.content_margin_top = 12
+	pcs.content_margin_bottom = 12
+	var pcard := PanelContainer.new()
+	pcard.add_theme_stylebox_override("panel", pcs)
+	pcard.add_child(prow)
+	list.add_child(pcard)
+	# Row 3: Bank Guide ($2.99) + TCP ($2.99)
+	var row3 := HBoxContainer.new()
+	row3.add_theme_constant_override("separation", 12)
+	row3.add_child(make_tile_card.call("bank_guide", "bank", "Bank guide", "3-cushion rail aim & pocket check", Shop.has("bank"), "", Color("#2a5e4b")))
+	row3.add_child(make_tile_card.call("tcp", "tcp", "TCP", "Exact contact point on object ball", Shop.has("tcp"), "", Color("#2a5e4b")))
+	list.add_child(row3)
 	var foot := []
-	var cues := UI.button("Browse cues ›", "dark", 24)
+	var cues := UI.button("Browse cues ›", "dark", 23)
 	cues.pressed.connect(_open.bind("shop"))
 	foot.append(cues)
-	var rest := UI.button("Restore purchases", "dark", 24)
+	var rest := UI.button("Restore purchases", "dark", 23)
 	rest.pressed.connect(func():
 		note_l.text = Shop.restore()
 		note_l.visible = true)
 	foot.append(rest)
 	if Shop.privacy_required():
-		var priv := UI.button("Privacy choices", "dark", 24)
+		var priv := UI.button("Privacy choices", "dark", 23)
 		priv.pressed.connect(Shop.show_privacy_options)
 		foot.append(priv)
 	var fr := UI.row(foot, 14)
 	fr.alignment = BoxContainer.ALIGNMENT_END
 	list.add_child(fr)
 	var main := HBoxContainer.new()
-	main.add_theme_constant_override("separation", 24)
+	main.add_theme_constant_override("separation", 22)
 	main.add_child(hero_box)
 	main.add_child(list)
 	box.add_child(main)
-	box.add_child(UI.label("Prices are set by Google Play in your currency. One-time purchases: no subscription, no in-game coins.", 18, UI.MUTED, false))
+	box.add_child(UI.label("Prices are set by %s in your currency. One-time purchases: no subscription, no pay-to-win coins." % Shop.STORE_NAME, 18, UI.MUTED, false))
 	_watch_purchases(func(): _store(_last_purchase_note))
 
 func _streaks() -> void:
@@ -1370,6 +1553,9 @@ class Icon extends Control:
 			"play":
 				draw_arc(c, s * 0.44, 0, TAU, 32, col, w, true)
 				draw_colored_polygon(PackedVector2Array([c + Vector2(-s * 0.1, -s * 0.17), c + Vector2(s * 0.19, 0), c + Vector2(-s * 0.1, s * 0.17)]), col)
+			"coach":
+				draw_polyline(PackedVector2Array([Vector2(.1,.15)*s, Vector2(.9,.15)*s, Vector2(.9,.7)*s, Vector2(.4,.7)*s, Vector2(.2,.9)*s, Vector2(.2,.7)*s, Vector2(.1,.7)*s, Vector2(.1,.15)*s]), col, w, true)
+				for x in [.3,.5,.7]: draw_circle(Vector2(x,.42)*s, s*.045, UI.GOLD)
 			"doc":
 				draw_rect(Rect2(Vector2(s * 0.22, s * 0.1), Vector2(s * 0.56, s * 0.8)), col, false, w)
 				for i in 3:

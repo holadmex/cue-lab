@@ -47,6 +47,8 @@ var potted: Label
 var shots_label: Label
 var power_bar: Control
 var power_pct: Label
+var _power_back: ColorRect
+var _power_col: VBoxContainer
 var spin_button: Button
 var guide_button: Button
 var bank_button: Button
@@ -196,7 +198,7 @@ func _build_top_bar() -> void:
 	sb.border_color = EDGE
 	sb.border_width_bottom = 2
 	sb.content_margin_left = 24
-	sb.content_margin_right = 52   # clear of the phone's rounded corner: the gear looked cut off (user 2026-12-11)
+	sb.content_margin_right = 78   # generous clearance from rounded phone corners & notches
 	top_bar.add_theme_stylebox_override("panel", sb)
 	top_bar.position = Vector2.ZERO
 	top_bar.custom_minimum_size = Vector2(get_viewport_rect().size.x, 88)
@@ -291,11 +293,12 @@ func _build_top_bar() -> void:
 	undo_button = undo
 	practice_button = practice
 	settings_button = _button("", 28)
-	settings_button.custom_minimum_size = Vector2(76, 64)
+	settings_button.custom_minimum_size = Vector2(80, 64)
+	settings_button.add_theme_stylebox_override("normal", _style(Color("#1f4233"), 18, Color("#3a6e59")))
 	var gear = MENU.Icon.new()
 	gear.kind = "gear"
 	gear.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	gear.position = Vector2(17, 11)   # a bigger gear that fills the button (user 2026-12-11)
+	gear.position = Vector2(19, 11)
 	gear.size = Vector2(42, 42)
 	settings_button.add_child(gear)
 	settings_button.pressed.connect(func(): settings_pressed.emit())
@@ -322,18 +325,19 @@ func _build_top_bar() -> void:
 ## Power bar: a cue drawn upright in a rounded slot; pull the finger down and release to shoot.
 func _build_power_bar() -> void:
 	# solid page colour behind the power column, so the cue stick slides under it (the app's table canvas ends here)
-	var back := ColorRect.new()
-	back.color = Color8(13, 25, 22)
-	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	back.position = Vector2(0, 86)
-	back.size = Vector2(224, get_viewport_rect().size.y)
-	get_viewport().size_changed.connect(func(): back.size.y = get_viewport_rect().size.y)
-	add_child(back)
-	var col := VBoxContainer.new()
-	col.position = Vector2(40, 104)
-	col.size = Vector2(150, get_viewport_rect().size.y - 120)
-	col.add_theme_constant_override("separation", 8)
-	add_child(col)
+	_power_back = ColorRect.new()
+	_power_back.color = Color8(13, 25, 22)
+	_power_back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_power_back.position = Vector2(0, 86)
+	_power_back.size = Vector2(224, get_viewport_rect().size.y)
+	get_viewport().size_changed.connect(func(): _power_back.size.y = get_viewport_rect().size.y; _place_rail())
+	add_child(_power_back)
+	_power_col = VBoxContainer.new()
+	_power_col.position = Vector2(40, 104)
+	_power_col.size = Vector2(150, get_viewport_rect().size.y - 120)
+	_power_col.add_theme_constant_override("separation", 8)
+	add_child(_power_col)
+	var col := _power_col
 	power_pct = _label("0%", 30, GOLD)
 	power_pct.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(power_pct)
@@ -399,7 +403,11 @@ func _power_input(e: InputEvent) -> void:
 			pull_started.emit()
 		elif charging:
 			charging = false
-			pull_released.emit()
+			var off_bar: bool = e.position.x < -70.0 or e.position.x > power_bar.size.x + 90.0
+			if off_bar:
+				pull_cancelled.emit()
+			else:
+				pull_released.emit()
 			pull = 0
 		power_bar.queue_redraw()
 		accept_event()
@@ -1036,13 +1044,23 @@ func set_coach_mode(coach_ok: bool, ask := false) -> void:
 	tcp_button.visible = not coach_ok
 	_place_rail()
 
-## The tool column (SPIN / GUIDE / BANK / TCP / REACT) sits centred on the right edge, below the header.
+func apply_handedness() -> void:
+	_place_rail()
+
+## The tool column (SPIN / GUIDE / BANK / TCP / REACT) sits centred opposite the power bar, below the header.
 func _place_rail() -> void:
 	if rail_panel == null:
 		return
 	rail_panel.reset_size()
 	var vp := get_viewport_rect().size
-	rail_panel.position = Vector2(vp.x - 184, maxf(96.0, (vp.y - rail_panel.size.y) / 2))
+	var right_power := App.power_side == "right"
+	if _power_back != null:
+		_power_back.position = Vector2(vp.x - 224.0 if right_power else 0.0, 86.0)
+		_power_back.size.y = vp.y
+	if _power_col != null:
+		_power_col.position = Vector2(vp.x - 190.0 if right_power else 40.0, 104.0)
+		_power_col.size.y = vp.y - 120.0
+	rail_panel.position = Vector2(20.0 if right_power else vp.x - 184.0, maxf(96.0, (vp.y - rail_panel.size.y) / 2))
 
 func _layout_match() -> void:
 	_place_rail()

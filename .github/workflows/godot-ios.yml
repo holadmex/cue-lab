@@ -1,4 +1,4 @@
-name: Cue Lab Godot iPhone build
+name: Cue Lab Godot iOS CI (TestFlight & Production)
 on:
   push:
     branches: [ios-preview]
@@ -6,78 +6,117 @@ on:
       - 'cue-lab-godot/**'
       - '.github/workflows/godot-ios.yml'
   workflow_dispatch:
+    inputs:
+      stage:
+        description: 'Which iOS stage to run'
+        required: true
+        default: 'ios-prod'
+        type: choice
+        options:
+          - ios-testflight
+          - ios-prod
+      upload_to_asc:
+        description: 'Upload signed archive to App Store Connect (set false for AWS Device Farm QA .ipa only)'
+        required: false
+        default: false
+        type: boolean
+      use_test_ads:
+        description: 'Force Google Test Ads (keep true for internal/Device Farm testing; false for public App Store release)'
+        required: false
+        default: true
+        type: boolean
 permissions:
   contents: write
 concurrency:
-  group: cue-lab-godot-ios
+  group: cue-lab-godot-ios-${{ github.event.inputs.stage || 'auto' }}
   cancel-in-progress: true
+
 jobs:
-  build:
-    # Mac minutes are costly (10x): a push builds only when its commit message has [godot-ios] or [testflight];
-    # otherwise the job is skipped (no minutes). Run workflow on GitHub still works any time.
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[godot-ios]') || contains(github.event.head_commit.message, '[testflight]')
+  # =========================================================================
+  # STAGE 1 (SEPARATE): iOS TestFlight (External Testing Staging)
+  # Only runs on manual dispatch (stage=ios-testflight) or explicit [testflight] tag.
+  # =========================================================================
+  ios-testflight:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.event.inputs.stage == 'ios-testflight') ||
+      (github.event_name == 'push' && contains(github.event.head_commit.message, '[testflight]'))
     runs-on: macos-15
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - name: Select Xcode (27 when the runner has it, else 26)
+      - name: Select Xcode (27 when available, else 26)
         run: |
-          # Apple ITMS-90725: from April 2027 uploads need the iOS 27 SDK (Xcode 27). Release versions only, no betas.
           APP=$(find /Applications -maxdepth 1 \( -name 'Xcode_27*.app' -o -name 'Xcode_26*.app' \) ! -iname '*beta*' ! -iname '*rc*' | sort -V | tail -1)
           test -n "$APP"
           sudo xcode-select -s "$APP/Contents/Developer"
       - name: Install SCons
         run: brew install scons
-      - name: Build and export for iPhone
+      - name: Build and export iOS TestFlight
         id: build
         env:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          IOS_PRESET: iOS
+          IOS_OUT_DIR: builds/ios-testflight
         run: bash cue-lab-godot/ios/build_ios.sh
-      - name: Upload to TestFlight (internal and external testers)
-        id: testflight
-        if: success() && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[testflight]'))
+      - name: Upload to TestFlight (external testers)
+        id: upload
+        if: success()
         env:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
         run: bash cue-lab-godot/ios/testflight.sh
-      - name: Save artifacts
+      - name: Save TestFlight artifacts
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: cue-lab-godot-iphone
+          name: cue-lab-godot-ios-testflight
           path: cue-lab-godot/build/artifacts/
           retention-days: 14
-      - name: Publish latest results to the results branch
-        if: always()
-        env:
-          BUILD_OUTCOME: ${{ steps.build.outcome }}
-          TESTFLIGHT_OUTCOME: ${{ steps.testflight.outcome }}
+
+  # =========================================================================
+  # STAGE 2 (SEPARATE): iOS Production (App Store Release — StoreKit 2 + AdMob)
+  # Only runs on manual dispatch (stage=ios-prod) or explicit [ios-prod] tag.
+  # =========================================================================
+  ios-prod:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.event.inputs.stage == 'ios-prod') ||
+      (github.event_name == 'push' && contains(github.event.head_commit.message, '[ios-prod]'))
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode (27 when available, else 26)
         run: |
-          mkdir -p cue-lab-godot/build/artifacts
-          python3 - <<'PY'
-          import json,os,pathlib
-          pathlib.Path('cue-lab-godot/build/artifacts/status.json').write_text(json.dumps({
-            'outcome':os.environ['BUILD_OUTCOME'],
-            'testflight':os.environ.get('TESTFLIGHT_OUTCOME') or 'not run',
-            'sourceCommit':os.environ['GITHUB_SHA'],
-            'runUrl':os.environ['GITHUB_SERVER_URL']+'/'+os.environ['GITHUB_REPOSITORY']+'/actions/runs/'+os.environ['GITHUB_RUN_ID']
-          },indent=2))
-          PY
-          git config user.name 'holadmex'
-          git config user.email 'ojewumidimeji@gmail.com'
-          RESULT_DIR="$RUNNER_TEMP/godot-ios-results"
-          # a fresh single commit each run (force-pushed), so old builds never pile up in history
-          git worktree add --detach "$RESULT_DIR" HEAD
-          git -C "$RESULT_DIR" switch --orphan godot-results
-          find "$RESULT_DIR" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
-          cp -R cue-lab-godot/build/artifacts/. "$RESULT_DIR/"
-          # GitHub refuses files over 100 MB: the .ipa goes in 45 MB parts (cat Cue-Lab-*.ipa.part-* > app.ipa)
-          for f in "$RESULT_DIR"/*.ipa "$RESULT_DIR"/*.mp4; do
-            [ -f "$f" ] || continue
-            if [ "$(stat -f%z "$f")" -gt 45000000 ]; then split -b 45m "$f" "$f.part-" && rm "$f"; fi
-          done
-          git -C "$RESULT_DIR" add -A
-          git -C "$RESULT_DIR" commit -m 'Latest Godot iPhone build'
-          git -C "$RESULT_DIR" push -f origin HEAD:refs/heads/ios-build-results
+          APP=$(find /Applications -maxdepth 1 \( -name 'Xcode_27*.app' -o -name 'Xcode_26*.app' \) ! -iname '*beta*' ! -iname '*rc*' | sort -V | tail -1)
+          test -n "$APP"
+          sudo xcode-select -s "$APP/Contents/Developer"
+      - name: Install SCons
+        run: brew install scons
+      - name: Build and export iOS Production
+        id: build
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          IOS_PRESET: iOS prod
+          IOS_OUT_DIR: builds/ios-prod
+        run: bash cue-lab-godot/ios/build_ios.sh
+      - name: Archive, package Device Farm IPA & optionally upload iOS Production
+        id: upload
+        if: success()
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          IOS_UPLOAD: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_to_asc || (github.event_name == 'push' && contains(github.event.head_commit.message, '[ios-prod]')) }}
+          IOS_TEST_ADS: ${{ github.event_name == 'workflow_dispatch' && inputs.use_test_ads || false }}
+          IOS_TEST_DEVICE_IDS: ${{ secrets.IOS_TEST_DEVICE_IDS }}
+        run: bash cue-lab-godot/ios/testflight.sh
+      - name: Save iOS Production artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cue-lab-godot-ios-prod
+          path: cue-lab-godot/build/artifacts/
+          retention-days: 30

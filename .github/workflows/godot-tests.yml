@@ -1,0 +1,40 @@
+name: Godot Headless Tests (Linux)
+
+# Runs fast, zero-cost Linux headless verification suites on every push/PR touching cue-lab-godot/.
+# Completely separate from macOS iOS TestFlight / Production builds.
+on:
+  push:
+    paths:
+      - 'cue-lab-godot/**'
+      - '.github/workflows/godot-tests.yml'
+  pull_request:
+    paths:
+      - 'cue-lab-godot/**'
+  workflow_dispatch:
+
+jobs:
+  headless-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Godot 4.7.2 (Linux x86_64)
+        run: |
+          mkdir -p "$RUNNER_TEMP/godot"
+          curl -fsSL -o "$RUNNER_TEMP/godot.zip" \
+            https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          chmod +x "$RUNNER_TEMP/godot/Godot_v4.7.2-stable_linux.x86_64"
+          echo "GODOT=$RUNNER_TEMP/godot/Godot_v4.7.2-stable_linux.x86_64" >> "$GITHUB_ENV"
+
+      - name: Import project
+        run: |
+          "$GODOT" --headless --path cue-lab-godot --import || true
+
+      - name: Run core parity, coach, rules, and unit test suites
+        run: |
+          set -euo pipefail
+          for t in net_parity audit_unit_checks coach_help_review coach_menu_review coach_live_review lesson_grading guide_match rules_match coach_match flow_check; do
+            echo "=== Running $t ==="
+            timeout 90 "$GODOT" --headless --path cue-lab-godot "res://tests/$t.tscn"
+          done

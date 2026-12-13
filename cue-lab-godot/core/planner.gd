@@ -226,7 +226,7 @@ func _snooker_break(state: Dictionary, m: Dictionary):
 	var ends := [lo_b, hi_b]
 	var cue: Dictionary = state.cue
 	var best = null
-	var wobble := .06 if m.difficulty == "hard" else (.14 if m.difficulty == "medium" else .28)
+	var wobble := .06 if m.difficulty in ["hard", "pro"] else (.14 if m.difficulty == "medium" else .28)
 	var judge := func(c: Dictionary):
 		var r := _simulate(state, c)
 		var o: Dictionary = Rules.resolve_shot(m, state.objects, r)
@@ -321,7 +321,7 @@ func choose_shot(state: Dictionary, m: Dictionary) -> Dictionary:
 		_slice = Time.get_ticks_msec()
 	checked = 0
 	var difficulty: String = m.difficulty
-	var pro := difficulty == "hard"
+	var pro := difficulty in ["hard", "pro"]
 	var hard: bool = pro and not m.get("watch", false)
 	var medium: bool = difficulty == "medium" or (pro and m.get("watch", false))
 	var ids: Array = Rules.legal_targets(m, state.objects)
@@ -579,7 +579,8 @@ func choose_shot(state: Dictionary, m: Dictionary) -> Dictionary:
 				var first = _first_contact(res)
 				if not res.events.any(func(e): return e.type == "pot") and not res.events.any(func(e): return e.type == "scratch") and first != null and Guide._has(first, int(chosen.ball)):
 					return try_shot.merged({"checked": checked}, true)
-		return shot.merged({"angle": shot.angle + dir * 3}, true)
+		# Never return an unchecked angle offset that could commit an illegal foul.
+		return shot
 	var jaws = _pk(int(chosen.pocket)) if chosen.get("pocket") != null and not bank else null
 	var R: float = Phys.R
 	var attempt := func(off: float) -> Dictionary:
@@ -592,6 +593,7 @@ func choose_shot(state: Dictionary, m: Dictionary) -> Dictionary:
 		var lo := 0.0
 		var hi = null
 		for off in [.1, .2, .35, .5, .7, 1, 1.4, 2, 2.8, 3.8, 5]:
+			await _maybe_yield()
 			var a: Dictionary = attempt.call(sgn * off)
 			if a.potted:
 				lo = off
@@ -601,6 +603,7 @@ func choose_shot(state: Dictionary, m: Dictionary) -> Dictionary:
 		if hi == null:
 			continue
 		for n in 7:
+			await _maybe_yield()
 			var mid: float = (lo + hi) / 2
 			var a: Dictionary = attempt.call(sgn * mid)
 			if a.potted:

@@ -37,7 +37,7 @@ static func open(parent: Node, on_close: Callable, reopen: Callable) -> Dictiona
 	elif pending > 0:
 		status = "You won Carbon for %d h · claim it below" % (24 * pending)
 	else:
-		status = "Finish 1 match a day to keep your daily streak. Win 5 in a row (Intermediate, Professional or Online) to unlock Carbon for 24 h."
+		status = "Finish 1 match a day to keep your daily streak. Win 5 in a row (Medium, Professional or Online) to unlock Carbon for 24 h."
 	var st := UI.label(status, 21, UI.TEXT, false, HORIZONTAL_ALIGNMENT_LEFT)
 	st.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	st.custom_minimum_size.x = 700

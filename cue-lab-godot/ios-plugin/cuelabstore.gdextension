@@ -1,0 +1,8 @@
+[configuration]
+entry_symbol = "cuelabstore_library_init"
+compatibility_minimum = "4.5"
+reloadable = false
+
+[libraries]
+ios.debug = "res://bin/libcuelabstore.ios.template_debug.xcframework"
+ios.release = "res://bin/libcuelabstore.ios.template_release.xcframework"

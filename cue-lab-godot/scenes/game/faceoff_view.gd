@@ -11,6 +11,7 @@ var done := Callable()
 var _over := false
 var _video: VideoStreamPlayer
 var _curtain: ColorRect
+var _skip_hint: Control
 var _shown := 0.0
 var max_s := 5.6
 
@@ -79,6 +80,12 @@ func _build(info: Dictionary) -> void:
 	row.size = Vector2(vp.x, 120)
 	row.position = Vector2(0, vp.y - 150)
 	add_child(row)
+	# Subtle tap-to-skip pill (essential on iOS which has no hardware Back button)
+	_skip_hint = UI.shell(UI.label("Tap to skip ›", 22, Color(1, 1, 1, 0.85)), Color(0, 0, 0, 0.45), 22, 18, 8)
+	_skip_hint.position = Vector2(vp.x - 220, 28)
+	_skip_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_skip_hint.modulate.a = 0.0
+	add_child(_skip_hint)
 	modulate.a = 0.0
 	create_tween().tween_property(self, "modulate:a", 1.0, 0.42)
 
@@ -119,8 +126,17 @@ func _still(info: Dictionary, vp: Vector2) -> void:
 		r.flip_h = i == 1 and not ceremony   # facing each other
 		box.add_child(r)
 
+func _gui_input(event: InputEvent) -> void:
+	if _over or _shown < 0.6:
+		return
+	if (event is InputEventMouseButton and event.pressed) or (event is InputEventScreenTouch and event.pressed):
+		accept_event()
+		finish()
+
 func _process(dt: float) -> void:
 	_shown += dt
+	if _skip_hint != null and _shown >= 1.0 and _skip_hint.modulate.a < 1.0:
+		_skip_hint.modulate.a = minf(1.0, _skip_hint.modulate.a + dt * 2.5)
 	if not _over and _shown >= max_s:
 		finish()
 

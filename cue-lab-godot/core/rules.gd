@@ -3,7 +3,7 @@ extends Node
 ## Matches, balls and shot results are Dictionaries with the same keys as the JS app,
 ## so saved games and online messages stay compatible.
 
-const DIFFICULTY_NAMES := {"easy": "Beginner", "medium": "Intermediate", "hard": "Professional"}
+const DIFFICULTY_NAMES := {"easy": "Easy", "medium": "Medium", "hard": "Professional", "pro": "Professional"}
 const GAME_NAMES := {"eight": "8-ball", "uk": "Red & Yellow", "nine": "9-ball", "snooker": "Snooker"}
 const COLOUR_NAMES := {16: "Yellow", 17: "Green", 18: "Brown", 19: "Blue", 20: "Pink", 21: "Black"}
 
@@ -144,9 +144,9 @@ func create_match(difficulty := "medium", game := "eight", breaker := "human") -
 		"ballInHand": true, "placement": "D" if game == "snooker" else "head", "winner": null, "scores": {"human": 0, "cpu": 0},
 		"phase": "red", "clearance": 16, "breakScore": 0, "fouls": {"human": 0, "cpu": 0},
 		"message": "Your break." if breaker == "human" else "Opponent breaks."}
-	if game == "snooker" and difficulty == "hard":
+	if game == "snooker" and difficulty in ["hard", "pro"]:
 		m.proChanceAt = pro_chance_points()
-	if difficulty == "hard":
+	if difficulty in ["hard", "pro"]:
 		# how many chances Professional gives this frame, drawn per frame so there is no pattern to read
 		# (user 2026-12-11): pool none or one, snooker one or two
 		m.proChances = (1 + (1 if randf() < .6 else 0)) if game == "snooker" else (1 if randf() < .65 else 0)
@@ -464,13 +464,14 @@ func resolve_snooker(match: Dictionary, objects: Array, result: Dictionary) -> D
 		m.foulChoice = true
 		m.offender = player
 		var remaining: int
+		var live_after := _live(end)
 		if match.phase == "clearance":
 			remaining = 0
-			for b in _live(objects):
+			for b in live_after:
 				if b.id >= 16:
 					remaining += snooker_value(b.id)
 		else:
-			remaining = _live(objects).filter(func(b): return b.id <= 15).size() * 8 + 27 + (7 if match.phase == "colour" else 0)
+			remaining = live_after.filter(func(b): return b.id <= 15).size() * 8 + 27 + (7 if match.phase == "colour" else 0)
 		var needs_penalties: bool = abs(match.scores.human - match.scores.cpu) > remaining or abs(m.scores.human - m.scores.cpu) > remaining
 		var full_visible := false
 		if sc:

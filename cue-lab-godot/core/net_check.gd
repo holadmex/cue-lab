@@ -147,7 +147,7 @@ static func _check_field(k: String, v):
 		"v":
 			return int(v) if int_in(v, 0, 1e6) else SKIP
 		"foul":
-			return v if v == null or (v is String and v.length() <= 24 and _rx("(?i)^[a-z0-9_-]*$").search(v) != null) else SKIP
+			return v if v == null or (v is String and v.length() <= 96 and _rx("^[A-Za-z0-9 _:,.'-]*$").search(v) != null) else SKIP
 		"respot":
 			if not (v is Array) or v.size() > 23:
 				return SKIP

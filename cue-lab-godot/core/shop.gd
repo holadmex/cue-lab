@@ -16,18 +16,19 @@ signal restore_done(state: String, message: String)
 # ---------------------------------------------------------------- store.mjs
 const PRODUCTS := {
 	"remove_ads": {"title": "Remove ads", "usd": "$4.99", "grants": ["ads"]},
+	"ai_coach": {"title": "AI COACH", "usd": "$3.99", "grants": ["coach"]},
 	"bank_guide": {"title": "Bank guide", "usd": "$2.99", "grants": ["bank"]},
 	"tcp": {"title": "TCP", "usd": "$2.99", "grants": ["tcp"]},
 	"training_pack": {"title": "Training Pack", "usd": "$4.49", "grants": ["bank", "tcp"]},
 	"cue_carbon": {"title": "Carbon cue", "usd": "$1.99", "grants": ["carbon"]},
 	"cue_diamond": {"title": "Diamond cue", "usd": "$4.99", "grants": ["diamond"]},
-	"cue_lab_pro": {"title": "Cue Lab Pro", "usd": "$9.99", "grants": ["ads", "bank", "tcp", "carbon", "diamond"]},
+	"cue_lab_pro": {"title": "Cue Lab Pro", "usd": "$9.99", "grants": ["ads", "coach", "bank", "tcp", "carbon", "diamond"]},
 	# the same bundle at half price, offered only in a player's first week
-	"cue_lab_pro_launch": {"title": "Cue Lab Pro", "usd": "$4.99", "grants": ["ads", "bank", "tcp", "carbon", "diamond"]},
+	"cue_lab_pro_launch": {"title": "Cue Lab Pro", "usd": "$4.99", "grants": ["ads", "coach", "bank", "tcp", "carbon", "diamond"]},
 }
-const FEATURE_PRODUCT := {"bank": "bank_guide", "tcp": "tcp"}
+const FEATURE_PRODUCT := {"bank": "bank_guide", "tcp": "tcp", "coach": "ai_coach"}
 const CUE_PRODUCT := {"carbon": "cue_carbon", "diamond": "cue_diamond"}
-const PRO_GRANTS := ["ads", "bank", "tcp", "carbon", "diamond"]
+const PRO_GRANTS := ["ads", "coach", "bank", "tcp", "carbon", "diamond"]
 const LAUNCH_DAYS := 7
 const DAY_MS := 86400000
 
@@ -39,8 +40,11 @@ const FEATURES := {
 }
 
 ## Google's public test ad units (any app may use them); Cue Lab's real ones only in a store build (App.LOCAL_BUILD false).
-const TEST_ADS := {"interstitial": "ca-app-pub-3940256099942544/1033173712", "rewarded": "ca-app-pub-3940256099942544/5224354917"}
-const REAL_ADS := {"interstitial": "ca-app-pub-2818382823189788/4057637729", "rewarded": "ca-app-pub-2818382823189788/6053566472"}
+const TEST_ADS_ANDROID := {"interstitial": "ca-app-pub-3940256099942544/1033173712", "rewarded": "ca-app-pub-3940256099942544/5224354917"}
+const REAL_ADS_ANDROID := {"interstitial": "ca-app-pub-2818382823189788/4057637729", "rewarded": "ca-app-pub-2818382823189788/6053566472"}
+const TEST_ADS_IOS := {"interstitial": "ca-app-pub-3940256099942544/4411468910", "rewarded": "ca-app-pub-3940256099942544/1712485313"}
+## Real iOS AdMob ad unit IDs (used only on `ios_prod` release builds when App.LOCAL_BUILD is false).
+const REAL_ADS_IOS := {"interstitial": "ca-app-pub-2818382823189788/6310052504", "rewarded": "ca-app-pub-2818382823189788/6408631566"}
 const SAVE := "user://shop.json"
 
 var wallet := {"matchesPlayed": 0, "matchesSinceAd": 0, "watchSinceAd": 0, "lastAdAt": 0, "adsRemoved": false, "rentals": {}}
@@ -55,9 +59,10 @@ var native = null                # the CueLabStore Android plugin, when present
 var _ad_done := Callable()
 var _bought_now := {}            # id -> ms: kept 60 s even if an older restore answers late
 var _restore_id := ""
-## iPhone has no Apple purchases or ads yet (user 2026-12-11: off for TestFlight, added later): no store, no ads,
-## nothing that names Google Play, and every cue and tool simply available since none can be bought.
-var enabled := not OS.has_feature("ios") and not OS.has_feature("local_offline")
+## iOS TestFlight disables store/ads; iOS Production (custom feature "ios_prod") enables full StoreKit 2 + AdMob.
+var enabled := not OS.has_feature("local_offline") and (not OS.has_feature("ios") or OS.has_feature("ios_prod"))
+var STORE_NAME := "App Store" if OS.has_feature("ios") else "Google Play"
+var ACCOUNT_NAME := "Apple Account" if OS.has_feature("ios") else "Google account"
 
 func _ready() -> void:
 	_load()
@@ -67,7 +72,8 @@ func _ready() -> void:
 	if enabled and Engine.has_singleton("CueLabStore"):
 		native = Engine.get_singleton("CueLabStore")
 		native.store_event.connect(_on_native)
-		var ids: Dictionary = TEST_ADS if App.LOCAL_BUILD else REAL_ADS
+		var is_ios := OS.has_feature("ios")
+		var ids: Dictionary = (TEST_ADS_IOS if App.LOCAL_BUILD else REAL_ADS_IOS) if is_ios else (TEST_ADS_ANDROID if App.LOCAL_BUILD else REAL_ADS_ANDROID)
 		native.start(ids.interstitial, ids.rewarded)
 		var installed := int(native.firstInstallTime())
 		if installed > 0 and installed < first_seen:
@@ -175,17 +181,17 @@ func buy(id: String) -> String:
 		return ""
 	if native != null:
 		native.buy(id)
-		return "Opening Google Play…"
-	return "Purchases are in the Cue Lab app on Google Play."
+		return "Opening %s…" % STORE_NAME
+	return "Purchases are in the Cue Lab app on %s." % STORE_NAME
 
 func restore() -> String:
 	if not enabled:
 		return ""
 	if native == null:
-		return "Restore purchases in the Cue Lab app from Google Play."
+		return "Restore purchases in the Cue Lab app from %s." % STORE_NAME
 	_restore_id = str(_now())
 	native.restore(_restore_id)
-	return "Checking Google Play…"
+	return "Checking %s…" % STORE_NAME
 
 func _on_native(kind: String, json: String) -> void:
 	var d = JSON.parse_string(json)
@@ -206,9 +212,9 @@ func _on_native(kind: String, json: String) -> void:
 			if d is Dictionary and str(d.get("requestId", "")) == _restore_id:
 				if d.get("state") == "ok":
 					_set_owned(d.get("owned", []))
-					restore_done.emit("ok", "Purchases restored." if not purchases.is_empty() else "No purchases found on this Google account.")
+					restore_done.emit("ok", "Purchases restored." if not purchases.is_empty() else "No purchases found on this %s." % ACCOUNT_NAME)
 				else:
-					restore_done.emit("error", "Couldn't reach Google Play. Try again.")
+					restore_done.emit("error", "Couldn't reach %s. Try again." % STORE_NAME)
 		"ad_finished":
 			var f := _ad_done
 			_ad_done = Callable()
@@ -245,14 +251,14 @@ func _on_purchase(r: Dictionary) -> void:
 	var msg := ""
 	match state:
 		"pending":
-			msg = "Payment pending. It unlocks as soon as Google confirms it."
+			msg = "Payment pending. It unlocks as soon as %s confirms it." % STORE_NAME
 		"owned":
 			msg = "Already yours. Restoring it now."
 		"cancel":
 			msg = ""
 		_:
 			var m := str(r.get("message", ""))
-			msg = "Purchase did not go through" + (" (%s)" % m.substr(0, 60) if m != "" else "") + ". If Google Play shows a charge, tap Restore purchases."
+			msg = "Purchase did not go through" + (" (%s)" % m.substr(0, 60) if m != "" else "") + ". If %s shows a charge, tap Restore purchases." % STORE_NAME
 	purchase_done.emit(id, state, msg)
 
 # ---------------------------------------------------------------- ads (economy.mjs)
@@ -303,7 +309,7 @@ func run_ad(kind: String, on_done: Callable) -> bool:
 
 ## A rewarded ad the player asked for: on_reward only after watching to the end. Returns a note to show, or "".
 func rewarded_ad(on_reward: Callable, on_note: Callable) -> void:
-	if App.OFFLINE:   # Godot local: the reward without an ad
+	if App.OFFLINE or not enabled:   # Godot local, and iPhone while it has no ads: the reward without an ad
 		on_reward.call()
 		return
 	var ok := run_ad("rewarded", func(earned: bool):
@@ -314,7 +320,7 @@ func rewarded_ad(on_reward: Callable, on_note: Callable) -> void:
 		else:
 			on_note.call("Watch the ad to the end to get the reward."))
 	if not ok and enabled:
-		on_note.call("No ad is ready yet. Try again in a moment." if native != null else "Ads with rewards are in the Cue Lab app on Google Play.")
+		on_note.call("No ad is ready yet. Try again in a moment." if native != null else "Ads with rewards are in the Cue Lab app on %s." % STORE_NAME)
 
 ## Between games: shows a due interstitial, then runs next (straight away when none is due).
 func between_games(kind: String, next: Callable) -> void:
@@ -343,7 +349,7 @@ func _test_ad(kind: String, on_done: Callable) -> void:
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.add_theme_constant_override("separation", 30)
 	box.add_child(UI.label("TEST AD · REWARDED" if kind == "rewarded" else "TEST AD", 54, UI.GOLD))
-	box.add_child(UI.label("Real ads appear in the Cue Lab app from Google Play.", 26, UI.MUTED, false))
+	box.add_child(UI.label("Real ads appear in the Cue Lab app from %s." % STORE_NAME, 26, UI.MUTED, false))
 	var btn := UI.button("Close in 5", "dark", 32, 360)
 	btn.disabled = true
 	box.add_child(UI.row([btn]))

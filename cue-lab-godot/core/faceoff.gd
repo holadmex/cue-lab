@@ -79,8 +79,8 @@ static func resolve(src: String) -> String:
 
 ## The clips this player will see most: their own handshakes (any opponent) and their trophy ceremony.
 static func prefetch_for(c: String) -> void:
-	if c == "" or ResourceLoader.exists(ceremony_clip("alex", "pool")):
-		return   # no character yet, or the videos are bundled (Android)
+	if c == "" or App.OFFLINE or ResourceLoader.exists(ceremony_clip("alex", "pool")):
+		return   # no character yet, offline build, or videos are bundled
 	var list := []
 	for outfit in ["pool", "snooker"]:
 		list.append(clip(c, "marcus", outfit).src)

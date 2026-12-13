@@ -392,10 +392,14 @@ func _collide(c: Ball, b: Ball, nx: float, ny: float, rel: float, events: Array,
 ## Uses the native CueSim (C++, same results, ~150x faster) when the extension is loaded;
 ## stop rules then go as a Dictionary: {"kind": "aimRef"} or {"kind": "guide", "obj", "white", "bank"}.
 var _native: RefCounted = ClassDB.instantiate("CueSim") if ClassDB.class_exists("CueSim") else null
+var _native_lock := Mutex.new()
 
 func simulate(opts: Dictionary) -> Dictionary:
 	if _native and not (opts.get("until") is Callable):
-		return _native.simulate(opts)
+		_native_lock.lock()
+		var res: Dictionary = _native.simulate(opts)
+		_native_lock.unlock()
+		return res
 	var g: String = opts.get("game", "eight")
 	set_table_profile(g)
 	var angle: float = opts.get("angle", 0.0)
@@ -659,7 +663,7 @@ func simulate(opts: Dictionary) -> Dictionary:
 				b.side = 0
 			capture.call(elapsed)
 			break
-		if until is Callable and until.call(balls, events, elapsed):
+		if (until is Callable and until.call(balls, events, elapsed)) or (until is Dictionary and _until_dict(until, balls, events)):
 			partial = true
 			break
 	# JS sort is stable: keep insertion order for equal times.
@@ -673,3 +677,26 @@ func simulate(opts: Dictionary) -> Dictionary:
 		end.append(b.to_dict())
 	return {"startCue": cue_d.duplicate(), "angle": angle, "power": power, "frames": frames, "paths": paths, "events": events,
 		"distance": distance, "tracks": tracks, "end": end, "duration": elapsed, "limited": elapsed >= 30, "partial": partial}
+
+static func _until_dict(u: Dictionary, balls: Array, events: Array) -> bool:
+	var kind: String = str(u.get("kind", ""))
+	if kind == "aimRef":
+		for e in events:
+			var t: String = str(e.get("type", ""))
+			if t == "contact" or t == "scratch" or (t == "rail" and int(e.get("ball", -1)) == 0):
+				return true
+		return false
+	if kind == "guide":
+		var seen_contact := false
+		for e in events:
+			var t: String = str(e.get("type", ""))
+			if t == "contact" and e.get("balls", []).has(0):
+				seen_contact = true
+			elif t == "scratch":
+				return true
+		if seen_contact and not bool(u.get("bank", false)):
+			var obj_dist := float(u.get("obj", 0.0))
+			var white_dist := float(u.get("white", 0.0))
+			if obj_dist <= 0.0 and white_dist <= 0.0:
+				return true
+	return false

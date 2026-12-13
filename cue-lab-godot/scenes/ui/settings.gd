@@ -9,11 +9,11 @@ const SWATCH := {"ivory": "#e6f0f7", "baize": "#398c42", "blue": "#277eaf", "red
 static func open(parent: Node, on_close: Callable, on_change: Callable, on_cue: Callable, snooker := false, on_profile := Callable()) -> Dictionary:
 	var pop := UI.popup(parent, "Settings", 900, on_close)
 	var box: VBoxContainer = pop.box
-	box.add_theme_constant_override("separation", 16)
+	box.add_theme_constant_override("separation", 12)
 	# cue + profile (Privacy policy lives in the Guide: user 2026-12-11)
 	var cue_b := UI.button("Change cue  ·  In use: " + App.CUES.get(App.launch.get("cue", "oak"), App.CUES.oak).name, "dark", 28)
 	cue_b.pressed.connect(on_cue)
-	var prof := UI.button("👤 Profile", "dark", 28)
+	var prof := UI.button("Profile", "dark", 28, 170)
 	prof.pressed.connect(on_profile)
 	box.add_child(UI.row([cue_b, prof], 18))
 	box.add_child(UI.divider())
@@ -31,6 +31,15 @@ static func open(parent: Node, on_close: Callable, on_change: Callable, on_cue: 
 	med.pressed.connect(func(): App.set_board_size("medium"); on_change.call("size"))
 	var size_label := _name("Table size" + ("  (snooker: full)" if snooker else ""))
 	box.add_child(_wide(UI.row([size_label, full, med], 16)))
+	box.add_child(UI.divider())
+	# power bar side (left / right-handed)
+	var pg := ButtonGroup.new()
+	var left_b := UI.chip("Left", pg, 28)
+	var right_b := UI.chip("Right", pg, 28)
+	(right_b if App.power_side == "right" else left_b).button_pressed = true
+	left_b.pressed.connect(func(): App.set_power_side("left"); on_change.call("power_side"))
+	right_b.pressed.connect(func(): App.set_power_side("right"); on_change.call("power_side"))
+	box.add_child(_wide(UI.row([_name("Power bar"), left_b, right_b], 16)))
 	box.add_child(UI.divider())
 	# table colour swatches
 	var cg := ButtonGroup.new()

@@ -266,6 +266,9 @@ func delete_account() -> bool:
 		_session = {}
 		deleted = true
 		_save_account({})
+		for fpath in ["user://online.cfg", "user://friend_records.cfg"]:
+			if FileAccess.file_exists(fpath):
+				DirAccess.remove_absolute(fpath)
 		close_link(true)
 		friends = {"me": null, "list": [], "reqs": [], "ready": false}
 		friends_changed.emit()
@@ -445,6 +448,12 @@ func _friends_link_down() -> void:
 func online_connect() -> bool:
 	if connected():
 		return true
+	if _connect_opening or _reconnecting:
+		var t0 := _now()
+		while (_connect_opening or _reconnecting) and _now() - t0 < 8.0:
+			await get_tree().process_frame
+		if connected():
+			return true
 	if not valid_name():
 		set_note("Create a username first, then try again.")
 		return false
@@ -586,6 +595,8 @@ func _show_challenge(m: Dictionary) -> void:
 	if busy() or duel_live:
 		send({"a": "decline", "code": m.code})
 		return
+	if _incoming is Dictionary and _incoming.get("code", "") != "" and _incoming.get("code") != m.get("code"):
+		send({"a": "decline", "code": _incoming.code})
 	if not room.is_empty():
 		end_online()
 	_incoming = m
@@ -790,7 +801,7 @@ func _schedule_reconnect(after: float) -> void:
 
 ## app reconnectOnline: open again and take our seat back.
 func reconnect() -> void:
-	if room.is_empty() or connected() or _reconnecting:
+	if room.is_empty() or connected() or _reconnecting or _connect_opening:
 		return
 	_reconnecting = true
 	var ok := false

@@ -57,7 +57,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 public class CueLabStore extends GodotPlugin implements PurchasesUpdatedListener {
     static final Set<String> PRODUCTS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
-            "remove_ads", "bank_guide", "tcp", "training_pack", "cue_carbon", "cue_diamond", "cue_lab_pro", "cue_lab_pro_launch")));
+            "remove_ads", "ai_coach", "bank_guide", "tcp", "training_pack", "cue_carbon", "cue_diamond", "cue_lab_pro", "cue_lab_pro_launch")));
     private static final String TAG = "CueLabStore";
     private static final SignalInfo EVENT = new SignalInfo("store_event", String.class, String.class);
 

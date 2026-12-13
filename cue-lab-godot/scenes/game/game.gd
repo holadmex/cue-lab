@@ -105,7 +105,7 @@ var tour = null                # this match is a tournament round: {id, round, o
 static var no_intro := false   # tests: start matches without the face-off video
 
 # shot clock (app SHOT_TIME / startClock / applyTimeout) — Quick Play only
-const SHOT_TIME := 45.0
+const SHOT_TIME := 40.0
 var clock_left := 0.0          # seconds left; 0 = not running
 var clock_turn = null
 var last_tick := 0
@@ -137,6 +137,7 @@ func _ready() -> void:
 	hud.pull_started.connect(_on_pull_started)
 	hud.pull_changed.connect(_on_pull_changed)
 	hud.pull_released.connect(_on_pull_released)
+	hud.pull_cancelled.connect(_on_pull_cancelled)
 	hud.spin_changed.connect(func(t, s): top = t; side = s; _schedule())
 	hud.guide_toggled.connect(func(on): guide_on = on; _redraw_guide())
 	hud.bank_toggled.connect(func(on):
@@ -197,6 +198,9 @@ func _ready() -> void:
 		_build_reconnect_banner()
 	watching = (args.get("watch", "1" if L.get("watch", false) else "") != "") and args.get("mode", L.mode) == "cpu"
 	new_game(args.get("game", L.game), args.get("mode", L.mode), args.get("level", L.level), args.get("breaker", "human"))
+	if App.open_lessons:
+		App.open_lessons = false
+		lessons.open_picker.call_deferred()
 	get_viewport().size_changed.connect(_frame)
 
 func new_game(g: String, play_mode := "", level := "", breaker := "human") -> void:
@@ -452,10 +456,13 @@ func _preview(live: bool) -> void:
 	prediction.simPower = _guide_power()
 	if not prediction.partial:
 		last_full = prediction
-	aim_ref = Phys.simulate(_current(60.0, {"kind": "aimRef"}).merged({"top": 0.0, "side": 0.0}, true))
-	aim_ref.aim = angle
-	aim_ref.cueX = cue.x
-	aim_ref.cueY = cue.y
+	if top != 0.0 or side != 0.0:
+		aim_ref = Phys.simulate(_current(60.0, {"kind": "aimRef"}).merged({"top": 0.0, "side": 0.0}, true))
+		aim_ref.aim = angle
+		aim_ref.cueX = cue.x
+		aim_ref.cueY = cue.y
+	else:
+		aim_ref = null
 	if not live:
 		_request_bank_window()
 	_redraw_guide()
@@ -547,7 +554,7 @@ func _pull_finish_tick() -> void:
 		var r: Dictionary = pull_job.out
 		var key: String = pull_job.key
 		pull_job = {}
-		if charging and r.has("end"):
+		if charging and key == _pull_key() and r.has("end"):
 			pull_finish = {"key": key, "white": r.end[0]}
 			_redraw_guide()
 	if not charging or cue.is_empty() or power < 2:
@@ -658,7 +665,7 @@ func _unhandled_input(e: InputEvent) -> void:
 func _aim_move(pos: Vector2) -> void:
 	var p := _table_point(pos)
 	var moved: float = (pos - aim_px).length() / CSS
-	var rate: float = (.35 + .4 * clampf((moved - 1.5) / 6, 0, 1)) if bank_on else .75
+	var rate: float = (.24 + .40 * clampf((moved - 1.5) / 6.0, 0.0, 1.0)) if bank_on else (.55 + .45 * clampf((moved - 1.0) / 3.5, 0.0, 1.0))
 	var next := Guide.drag_aim(aim_start, p, [cue.x, cue.y], aim_initial, rate)
 	var turn := Guide.wrap_angle(next - aim_initial)
 	# Touch jitter: ignore sub-pixel back-and-forth of a resting finger (app.mjs pointerMove).
@@ -695,6 +702,16 @@ func _on_pull_changed(f: float) -> void:
 	_place_cue_stick()
 	_schedule()   # the guide follows the pull (app pointermove -> schedule)
 
+func _on_pull_cancelled() -> void:
+	if not charging:
+		return
+	charging = false
+	pull_base = null
+	power = charge_old
+	hud.set_power_text(0)
+	hud.toast("Shot cancelled.")
+	_schedule()
+
 func _on_pull_released() -> void:
 	if not charging:
 		return
@@ -723,6 +740,8 @@ func _execute_shot() -> void:
 	clock_left = 0.0
 	clock_turn = null
 	hud.hide_foul()
+	if not remote_shot and not _cpu_has_table():
+		App.buzz(int(clampf(14.0 + power * 0.22, 14.0, 36.0)))
 	if not remote_shot and not _cpu_has_table():
 		lessons.shot_start()   # before COACH's marks go: the lesson grades this shot against the plan
 		ai.shot_taken()
@@ -762,7 +781,10 @@ func _animate(dt: float) -> void:
 	var t := maxf(0.0, shot_t)
 	var events: Array = shot.events
 	while sound_index < events.size() and float(events[sound_index].t) <= t:
-		Sfx.shot_event(events[sound_index], game)
+		var ev: Dictionary = events[sound_index]
+		Sfx.shot_event(ev, game)
+		if ev.get("type") == "pot" and not watching:
+			App.buzz(15)
 		sound_index += 1
 	var times: PackedFloat64Array = shot.frameTimes
 	var ids: PackedInt32Array = shot.frameIds
@@ -914,6 +936,7 @@ func _finish_shot() -> void:
 		else:
 			_send_state()
 	_tcp_shot_done(shot.events)
+	ai.shot_finished(result, m)
 	_after_rules()
 	lessons.shot_done(shot.end)
 
@@ -956,6 +979,9 @@ func _after_rules() -> void:
 			var t: String = short_text(_watch_text(str(m.get("message", ""))).trim_prefix("Foul: ").trim_prefix("foul: "))
 			hud.show_foul(t)
 			hud.toast(t)   # the message box itself carries the foul line while its ring blinks
+			Sfx.foul_cue()
+			if not watching:
+				App.buzz(28)
 	if m.get("winner") != null and before_match.get("winner") == null:
 		_show_result.call_deferred()
 		return
@@ -984,6 +1010,8 @@ func back() -> void:
 		faceoff_view.finish()
 	elif modal != null:
 		_close_modal()
+	elif ai != null and ai.assistance != null and ai.assistance.panel != null and ai.assistance.panel.visible:
+		ai.assistance.close_help()
 	elif hud.spin_panel.visible or hud.tcp_panel.visible or hud.emote_panel.visible:
 		hud.spin_panel.visible = false
 		hud.emote_panel.visible = false
@@ -1030,7 +1058,21 @@ func _show_result() -> void:
 	layer.layer = 10
 	add_child(layer)
 	var avatar: String = App.profile_avatar if (won or solo) else str(opponent.get("avatar", "p0"))
-	_result_popup = RESULT.open(layer, {won = won, title = title, detail = detail, avatar = avatar})
+	var reward_txt := ""
+	if not solo:
+		var streak_days := Progress.current_daily(App.progress)
+		var parts: Array = []
+		if streak_days > 0:
+			parts.append("🔥 %d-day streak" % streak_days)
+		if won and difficulty != "easy":
+			if Progress.carbon_pending(App.progress) > 0:
+				parts.append("Carbon cue reward ready!")
+			else:
+				var ws := int(App.progress.get("winStreak", 0)) % 5
+				if ws > 0:
+					parts.append("%d/5 wins toward Carbon cue" % ws)
+		reward_txt = " · ".join(parts)
+	_result_popup = RESULT.open(layer, {won = won, title = title, detail = detail, avatar = avatar, reward = reward_txt})
 	if not solo:
 		Shop.finish_match()   # app eco.finishMatch: counts towards ad pacing (no ad until 3 games, then 1 per 2)
 		Shop.end_session()    # a one-session cue pass ends with the match
@@ -1047,7 +1089,8 @@ func _show_result() -> void:
 		else:
 			go.call())
 	if won:
-		Sfx.turn_cue()
+		Sfx.win_fanfare()
+		App.buzz(35)
 
 ## A tournament round finished (app finishMatch with a tournament): the bracket moves on; the champion
 ## sees the trophy ceremony first. Next round goes back to the bracket on Home; out/champion: View tournament.
@@ -1227,6 +1270,8 @@ func _sync_hud() -> void:
 	hud.subtitle.text = ("TOURNAMENT · " + Progress.ROUNDS[int(tour.round)].to_upper()) if tour != null else ("FRIENDS · ONLINE" if mode == "online" else (("WATCH · " if watching else "QUICK PLAY · ") + App.LEVEL_NAMES.get(difficulty, difficulty).to_upper())) if vs_cpu else "PRACTICE"
 	hud.undo_button.visible = not vs_cpu
 	hud.set_coach_mode(ai.allowed(), mode == "online" and coach_net != "on")
+	if ai != null and ai.assistance != null:
+		ai.assistance.sync_visibility()
 	if mode == "online" and coach_net != "on":
 		ai.badge()
 	hud.practice_button.visible = not vs_cpu
@@ -1317,17 +1362,24 @@ func _place_cue_stick() -> void:
 
 ## app.mjs draw(): for 120 ms after release the cue slides from 24 + 3 px behind the ball to 3 px, then it is gone.
 func _strike_cue_stick() -> void:
-	cue_stick.visible = shot_t < 0 and not cue.is_empty()
+	const FOLLOW := 0.08
+	cue_stick.visible = shot_t < FOLLOW and not cue.is_empty()
 	if cue_stick.visible:
 		var px := Phys.W / 965.2
-		_set_cue_stick(Phys.R + (3 + (-shot_t / STRIKE) * 24) * px)
+		if shot_t < 0.0:
+			var p := clampf(1.0 + shot_t / STRIKE, 0.0, 1.0)
+			var ease_in := p * p
+			_set_cue_stick(Phys.R + (3.0 + (1.0 - ease_in) * 24.0) * px)
+		else:
+			var f := clampf(shot_t / FOLLOW, 0.0, 1.0)
+			var ease_out := 1.0 - (1.0 - f) * (1.0 - f)
+			_set_cue_stick(Phys.R + (3.0 - ease_out * 12.0) * px)
 
 func _set_cue_stick(back: float) -> void:
 	var a := deg_to_rad(angle)
 	cue_stick.rotation = Vector3(0, -a, 0)
-	cue_stick.position = Vector3(cue.x - cos(a) * back, Phys.R + 0.4, cue.y - sin(a) * back)
-	# A slight lift at the butt, like a real cue over the rail.
-	cue_stick.rotate_object_local(Vector3(0, 0, 1), deg_to_rad(-3))
+	# Keep cue stick level (0° tilt) just above rail height so it clears the wooden rail and stays collinear with the aim line.
+	cue_stick.position = Vector3(cue.x - cos(a) * back, Phys.R + 1.1, cue.y - sin(a) * back)
 
 # ---------------------------------------------------------------- guide drawing (app.mjs draw())
 func _aim_hit() -> Dictionary:
@@ -1370,6 +1422,8 @@ func _hole_centre(i: int) -> Array:
 	return Guide._hole_centre_of(i)
 
 func _redraw_guide() -> void:
+	if not playing:
+		_place_cue_stick()
 	var g := guide_mesh
 	g.begin(Phys.W)
 	hud.set_power_window(null)
@@ -1441,7 +1495,9 @@ func _redraw_guide() -> void:
 			ny /= nl
 			if not bank_on:
 				var obj_len: float = OBJECT_LINE[lvl] * scale
-				var ray := _clip_to_cloth([[float(end.hit.x), float(end.hit.y)], [end.hit.x + nx * obj_len, end.hit.y + ny * obj_len]], 0.25)
+				var p0 := [float(end.hit.x), float(end.hit.y)]
+				var p1 := _clip_obj_ray(p0, [p0[0] + nx * obj_len, p0[1] + ny * obj_len], int(end.hit.id))
+				var ray := _clip_to_cloth([p0, p1], 0.25)
 				if ray.size() >= 2:
 					g.line(ray, Color(1, 1, 1, .96), 2.7, false, Guide_draw_y(0), true)
 			elif gp != null:
@@ -1482,6 +1538,41 @@ func _finish_mark(g, white: Dictionary, fade: float, end: Dictionary, real_miss)
 		g.ring([white.x, white.y], Phys.R, 1.2 * g.px * 2, Color(1, 1, 1, .45 * fade))
 	elif fade >= 1.0 and (real_miss == null or not "scratch" in str(real_miss)):
 		_show_miss_tag("Cue ball foul", end)
+
+## Clips the object-ball aim ray at the first pocket mouth or blocking ball so it never dangles inside pockets or through clusters.
+func _clip_obj_ray(a: Array, b: Array, hit_id: int) -> Array:
+	var dx: float = b[0] - a[0]
+	var dy: float = b[1] - a[1]
+	var L := sqrt(dx * dx + dy * dy)
+	if L < 1e-6:
+		return b
+	var ux := dx / L
+	var uy := dy / L
+	var best := L
+	var pr: float = maxf(Phys.R * 2.1, Phys.pocket_r if Phys.get("pocket_r") != null else Phys.R * 2.2)
+	for i in 6:
+		var pk := Guide._pocket(i)
+		var fx: float = pk[0] - a[0]
+		var fy: float = pk[1] - a[1]
+		var proj := fx * ux + fy * uy
+		if proj > 0.0 and proj < best:
+			var perp2 := fx * fx + fy * fy - proj * proj
+			if perp2 <= pr * pr:
+				var cut := maxf(0.0, proj - sqrt(maxf(0.0, pr * pr - perp2)))
+				best = minf(best, cut)
+	var two_r := 2.0 * Phys.R
+	for ob in _active():
+		if int(ob.id) == hit_id:
+			continue
+		var fx: float = ob.x - a[0]
+		var fy: float = ob.y - a[1]
+		var proj := fx * ux + fy * uy
+		if proj > 0.0 and proj < best:
+			var perp2 := fx * fx + fy * fy - proj * proj
+			if perp2 < two_r * two_r:
+				var cut := maxf(0.0, proj - sqrt(maxf(0.0, two_r * two_r - perp2)))
+				best = minf(best, cut)
+	return [a[0] + ux * best, a[1] + uy * best]
 
 ## Cuts a polyline where it first leaves the cloth (the cushion nose lines), so guide lines stop at the cushion.
 func _clip_to_cloth(pts: Array, m := 0.25) -> Array:
@@ -1646,7 +1737,8 @@ func _cpu_aim_frame(st: Dictionary, dt: float) -> void:
 	if st.pv > .13:
 		st.pv = 0
 		_preview(true)
-	_place_cue_stick()
+	else:
+		_redraw_guide()
 
 func _cpu_ready(job: int, plan: Dictionary) -> void:
 	if job != cpu_job:
@@ -1813,6 +1905,10 @@ func _close_modal() -> void:
 func _open_settings() -> void:
 	if modal != null:
 		return
+	if ai != null and ai.assistance != null:
+		ai.assistance.close_help()
+		if ai.assistance.review_panel != null:
+			ai.assistance.review_panel.hide()
 	var pop: Dictionary = preload("res://scenes/ui/settings.gd").open(_modal_host(), _close_modal, _apply_setting, _cue_picker, game == "snooker", func(): _open_profile(false))
 	modal = pop
 
@@ -1826,6 +1922,8 @@ func _open_profile(editing: bool) -> void:
 func _apply_setting(key: String) -> void:
 	if key == "cloth":
 		table.build(game, App.cloth)
+	elif key == "power_side":
+		hud.apply_handedness()
 		_frame()
 		_place_balls()
 		_schedule()
@@ -2328,6 +2426,10 @@ func _show_miss_tag(text: String, end: Dictionary) -> void:
 func _dock_panel(panel: Control) -> void:
 	if not panel.visible:
 		return
+	if ai != null and ai.assistance != null:
+		ai.assistance.close_help()
+		if ai.assistance.review_panel != null:
+			ai.assistance.review_panel.hide()
 	panel.reset_size()
 	var vp := get_viewport().get_visible_rect().size
 	var end := _aim_hit()
@@ -2504,7 +2606,7 @@ func _draw_bank(g, end: Dictionary, gp) -> void:
 	var win = found if found != null and not found.blocked else null
 	hud.set_power_window([win.min, win.max] if win != null else null)
 	if path.size() > 1:
-		g.line(path, Color(1, 1, 1, .9 if banked else .7), 2.4, false, Guide_draw_y(0), true)
+		g.line(path, Color("#ff746d") if foul else (Color("#7af1ad") if banked else Color(1, 1, 1, .7)), 2.4, false, Guide_draw_y(0), true)
 	if banked:
 		g.ring(Guide._pocket(live.pocket), 2 * R, 2.8 * g.px, Color("#7af1ad"))
 	if win != null and not banked:
@@ -3255,7 +3357,8 @@ func _show_online_result() -> void:
 		Net.end_online()
 		App.to_menu())
 	if won:
-		Sfx.turn_cue()
+		Sfx.win_fanfare()
+		App.buzz(35)
 
 func _start_rematch() -> void:
 	rematch = null
