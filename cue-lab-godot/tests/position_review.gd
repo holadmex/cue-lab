@@ -30,7 +30,10 @@ func _ready() -> void:
 			var clean_before: int = g.lessons.now.clean
 			var p: Dictionary = g.ai.plan
 			g.angle = p.aim; g.power = p.power; g.top = p.top; g.side = p.get("side",0.0)
-			FileAccess.open("res://qa/position-%s-%d.json" % [game,phase],FileAccess.WRITE).store_string(JSON.stringify({"plan":p,"state":g.lessons._current(),"shapes":g.lessons.now.dshapes,"layout":g.lessons.now.lay}))
+			DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://qa"))
+			var _qf := FileAccess.open("res://qa/position-%s-%d.json" % [game,phase],FileAccess.WRITE)
+			if _qf != null:
+				_qf.store_string(JSON.stringify({"plan":p,"state":g.lessons._current(),"shapes":g.lessons.now.dshapes,"layout":g.lessons.now.lay}))
 			g._execute_shot()
 			g._finish_shot()
 			while g.lessons.busy: await get_tree().process_frame
