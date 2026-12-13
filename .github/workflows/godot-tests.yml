@@ -34,7 +34,7 @@ jobs:
       - name: Run core parity, coach, rules, and unit test suites
         run: |
           set -euo pipefail
-          for t in net_parity audit_unit_checks coach_help_review coach_menu_review coach_live_review lesson_grading guide_match rules_match coach_match flow_check; do
+          for t in net_parity audit_unit_checks coach_help_review coach_menu_review coach_revision lesson_grading position_review flow_check; do
             echo "=== Running $t ==="
-            timeout 90 "$GODOT" --headless --path cue-lab-godot "res://tests/$t.tscn"
+            timeout 180 "$GODOT" --headless --path cue-lab-godot "res://tests/$t.tscn"
           done

@@ -76,13 +76,13 @@ jobs:
           retention-days: 14
 
   # =========================================================================
-  # STAGE 2 (SEPARATE): iOS Production (App Store Release — StoreKit 2 + AdMob)
-  # Only runs on manual dispatch (stage=ios-prod) or explicit [ios-prod] tag.
+  # STAGE 2 (SEPARATE): iOS Production & Device Farm QA (StoreKit 2 + AdMob)
+  # Runs on manual dispatch (stage=ios-prod), [ios-devicefarm] (QA .ipa + Test Ads, no ASC upload), or [ios-prod] (ASC upload).
   # =========================================================================
   ios-prod:
     if: >-
       (github.event_name == 'workflow_dispatch' && github.event.inputs.stage == 'ios-prod') ||
-      (github.event_name == 'push' && contains(github.event.head_commit.message, '[ios-prod]'))
+      (github.event_name == 'push' && (contains(github.event.head_commit.message, '[ios-prod]') || contains(github.event.head_commit.message, '[ios-devicefarm]')))
     runs-on: macos-15
     timeout-minutes: 60
     steps:
@@ -110,7 +110,7 @@ jobs:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
           IOS_UPLOAD: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_to_asc || (github.event_name == 'push' && contains(github.event.head_commit.message, '[ios-prod]')) }}
-          IOS_TEST_ADS: ${{ github.event_name == 'workflow_dispatch' && inputs.use_test_ads || false }}
+          IOS_TEST_ADS: ${{ (github.event_name == 'workflow_dispatch' && inputs.use_test_ads) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[ios-devicefarm]')) }}
           IOS_TEST_DEVICE_IDS: ${{ secrets.IOS_TEST_DEVICE_IDS }}
         run: bash cue-lab-godot/ios/testflight.sh
       - name: Save iOS Production artifacts
