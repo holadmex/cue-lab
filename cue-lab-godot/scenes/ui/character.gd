@@ -66,7 +66,8 @@ static func open(parent: Node, on_done: Callable) -> Dictionary:
 		img.custom_minimum_size = Vector2(0, 120)
 		img.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		v.add_child(img)
-		var n: Label = UI.raw(UI.label(m.name + ("  ✓ Yours" if c == App.character else ""), 26))   # a character's name
+		# the name as written, "✓ Yours" in the language (the label is not translated as a whole)
+		var n: Label = UI.raw(UI.label(m.name + ("  " + TranslationServer.translate("✓ Yours") if c == App.character else ""), 26))
 		n.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		v.add_child(n)
 		var r := UI.label(m.role, 20, UI.MUTED, false)

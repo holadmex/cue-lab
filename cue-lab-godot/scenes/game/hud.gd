@@ -1158,6 +1158,11 @@ class PlayerChip extends Control:
 	var active := false
 	var first_on := false     # 9-ball: ring the lowest ball
 	var right := false
+	## Drawn text skips the automatic translation: "You" and the group line are translated here, a name is not.
+	func shown_name() -> String:
+		return tr(who) if who == "You" else who
+	func shown_text() -> String:
+		return tr(text)
 	func _init() -> void:
 		custom_minimum_size = Vector2(280, 72)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1179,14 +1184,15 @@ class PlayerChip extends Control:
 		var x0 := 74.0
 		var x1 := size.x - 74.0
 		var name_col := Color("#e1cfa8") if active else Color("#ebf6f2")
-		var display_name := who
+		var display_name := shown_name()
 		while display_name.length() > 1 and f.get_string_size(display_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x > x1 - x0:
 			display_name = display_name.trim_suffix("…").left(display_name.trim_suffix("…").length() - 1) + "…"
 		var nsz := f.get_string_size(display_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 24)
 		draw_string(f, Vector2(x1 - nsz.x if right else x0, 30), display_name, HORIZONTAL_ALIGNMENT_LEFT, x1 - x0, 24, name_col)
 		if balls.is_empty():
-			var tsz := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 19)
-			draw_string(f, Vector2(x1 - tsz.x if right else x0, 58), text, HORIZONTAL_ALIGNMENT_LEFT, x1 - x0, 19, Color("#a5c2b7"))
+			var shown := shown_text()
+			var tsz := f.get_string_size(shown, HORIZONTAL_ALIGNMENT_LEFT, -1, 19)
+			draw_string(f, Vector2(x1 - tsz.x if right else x0, 58), shown, HORIZONTAL_ALIGNMENT_LEFT, x1 - x0, 19, Color("#a5c2b7"))
 			return
 		var r := 11.0
 		var step := minf(25.0, (x1 - x0) / maxf(1, balls.size()))

@@ -21,6 +21,34 @@ static func bold() -> Font:
 		_bold.variation_embolden = 0.9
 	return _bold
 
+## A phone font for a script the app font lacks (Chinese). Bold text gets it emboldened too: bold text otherwise
+## drew Chinese thin (2026-12-16).
+static func add_script_font(f: Font, heavy: Font = null) -> void:
+	var base := ThemeDB.fallback_font
+	var fb: Array[Font] = base.fallbacks
+	fb.append(f)
+	base.fallbacks = fb
+	if heavy == null:
+		heavy = FontVariation.new()
+		heavy.base_font = f
+		heavy.variation_embolden = bold().variation_embolden
+	heavy.set_meta("script_font_of", f)
+	var bf: Array[Font] = bold().fallbacks
+	bf.append(heavy)
+	bold().fallbacks = bf
+
+static func remove_script_font(f: Font) -> void:
+	var keep: Array[Font] = []
+	for x in ThemeDB.fallback_font.fallbacks:
+		if x != f:
+			keep.append(x)
+	ThemeDB.fallback_font.fallbacks = keep
+	var keep_bold: Array[Font] = []
+	for x in bold().fallbacks:
+		if x.get_meta("script_font_of", null) != f:
+			keep_bold.append(x)
+	bold().fallbacks = keep_bold
+
 static func label(text: String, size: int, col := TEXT, is_bold := true, align := HORIZONTAL_ALIGNMENT_CENTER) -> Label:
 	var l := Label.new()
 	l.text = text

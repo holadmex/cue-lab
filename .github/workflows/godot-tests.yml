@@ -37,6 +37,9 @@ jobs:
           scons platform=linux target=template_debug -j2
           scons platform=linux target=template_release -j2
 
+      - name: Install the Chinese font collection (i18n_check draws its Simplified and Traditional faces)
+        run: sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+
       - name: Import project
         run: |
           "$GODOT" --headless --path cue-lab-godot --import

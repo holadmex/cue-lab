@@ -626,6 +626,7 @@ const LIST_H := 330.0
 
 ## A friend list row inside its own card: dot, name with status under it, then the buttons.
 func _fr_row(lead: Control, title: String, sub: String, sub_col: Color, actions: Array) -> PanelContainer:
+	App.I18n.keep_name(title)   # a friend called "Home": "Challenge Home" keeps the name (second review)
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 16)
 	if lead != null:

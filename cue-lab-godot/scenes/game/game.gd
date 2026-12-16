@@ -269,9 +269,11 @@ func new_game(g: String, play_mode := "", level := "", breaker := "") -> void:
 		var meta = Progress.opponent_meta(str(tour.opponent))
 		opponent = {"name": str(tour.opponent), "avatar": meta.avatar if meta != null else "p2"}
 		match_state.opponentName = opponent.name
+		App.I18n.keep_name(str(opponent.name))
 	elif mode == "cpu":
 		opponent = AV.pick_opponent(App.profile_name, App.character)
 		match_state.opponentName = opponent.name
+		App.I18n.keep_name(str(opponent.name))
 		if watching:
 			player_a = AV.pick_opponent(str(opponent.name))
 			match_state.watch = true
@@ -281,6 +283,7 @@ func new_game(g: String, play_mode := "", level := "", breaker := "") -> void:
 		if opponent.get("name") != online.get("opponent") or not pool.has(opponent.get("avatar")):
 			opponent = {"name": str(online.get("opponent", "Friend")), "avatar": pool[randi() % pool.size()]}
 		match_state.opponentName = opponent.name
+		App.I18n.keep_name(str(opponent.name))
 		match_state.message = str(match_state.get("message", "")).replace("Opponent", opponent.name)
 		var rec := Net.record_of(opponent.name)
 		if not rec.is_empty():
@@ -366,6 +369,7 @@ func _face_off(resumed := false) -> void:
 			if tour == null and FO.opponent_char(str(opponent.name), null) == c:
 				opponent = AV.pick_opponent(App.profile_name, c)
 				match_state.opponentName = opponent.name
+				App.I18n.keep_name(str(opponent.name))
 				_sync_hud()
 			_run_face_off())
 		return
@@ -1389,7 +1393,7 @@ func _sync_hud() -> void:
 	hud.nominate_button.visible = false
 	if hud.nominate_button.visible:
 		var nom = match_state.get("freeBall") if match_state.get("freeBallAvailable", false) else match_state.get("nomination")
-		hud.nominate_button.text = ("Nominated: " + Rules.COLOUR_NAMES.get(int(nom), "Red")) if nom != null else "Nominate ball"
+		hud.nominate_button.text = ("Nominated: " + Rules.COLOUR_NAMES.get(int(nom), "Red ball")) if nom != null else "Nominate ball"
 	hud.push_button.visible = _duel() and game == "nine" and me and match_state.get("pushOutAvailable", false)
 	hud.push_button.set_pressed_no_signal(match_state.get("pushOut", false))
 	if vs_cpu:
@@ -2449,7 +2453,7 @@ func _refresh_coach() -> void:
 		var pk: Array = Guide._pocket(i)
 		arrows.append(atan2(pk[1] - b.y, pk[0] - b.x))
 	var bad: bool = plan != null and not plan.reachable
-	var title: String = Rules.COLOUR_NAMES.get(int(b.id), "Red") if game == "snooker" else "Ball %d" % int(b.id)
+	var title: String = Rules.COLOUR_NAMES.get(int(b.id), "Red ball") if game == "snooker" else "Ball %d" % int(b.id)
 	var text: String = "White can't reach this side" if bad else (str(rev.text) if rev != null else "Set your point by eye, then Aim here")
 	hud.show_tcp({"ball": b, "angle": coach_angle, "arrows": arrows, "game": game,
 		"hot": int(rev.pocket) if rev != null and rev.correct != null else -1,

@@ -215,6 +215,8 @@ static func _rail_after(events: Array, first) -> bool:
 
 static func _name(m: Dictionary, fallback: String) -> String:
 	var n = m.get("opponentName")
+	if n:
+		preload("res://core/i18n.gd").keep_name(str(n))   # shown as written inside translated messages
 	return n if n else fallback
 
 func resolve_shot(match: Dictionary, objects: Array, result: Dictionary) -> Dictionary:

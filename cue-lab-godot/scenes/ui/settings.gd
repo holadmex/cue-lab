@@ -97,7 +97,7 @@ static func _language_picker(parent: Node, picked: Callable) -> Dictionary:
 		var c := UI.chip(_lang_name(code), g, 30)
 		c.name = "Lang_" + code
 		if code != "auto":
-			c.language = code   # "中文" marked Chinese: the phone draws it with its Chinese font, no font to load
+			c.language = App.I18n.TEXT_LANG.get(code, code)   # "简体中文" marked Chinese: the phone draws it, no font to load
 		c.custom_minimum_size = Vector2(296, 76)
 		UI.fit(c, 260)
 		c.button_pressed = code == App.language

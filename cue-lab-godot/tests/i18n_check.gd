@@ -48,7 +48,9 @@ func _ready() -> void:
 			print("FAIL the app quit before the checks were done")
 			get_tree().quit(1))
 	check(I18n.pick("auto", "pt_BR") == "pt", "Brazilian phone -> Portuguese")
-	check(I18n.pick("auto", "zh_Hans_CN") == "zh" and I18n.pick("auto", "zh-TW") == "zh", "Chinese phone -> Chinese")
+	check(I18n.pick("auto", "zh_Hans_CN") == "zh" and I18n.pick("auto", "zh_CN") == "zh" and I18n.pick("auto", "zh_SG") == "zh", "Chinese phone (mainland, Singapore) -> Simplified Chinese")
+	check(I18n.pick("auto", "zh-TW") == "zh_Hant" and I18n.pick("auto", "zh_HK") == "zh_Hant" and I18n.pick("auto", "zh_Hant_MO") == "zh_Hant",
+		"Taiwan / Hong Kong / Macau phone -> Traditional Chinese (it got Simplified)")
 	check(I18n.pick("auto", "ar_EG") == "ar", "Arabic phone -> Arabic")
 	check(I18n.pick("auto", "in_ID") == "id" and I18n.pick("auto", "id_ID") == "id", "Indonesian phone (old 'in' code too) -> Indonesian")
 	check(I18n.pick("auto", "tr_TR") == "tr" and I18n.pick("auto", "it_IT") == "it" and I18n.pick("auto", "es_MX") == "es", "Turkish / Italian / Spanish phones")
@@ -97,13 +99,83 @@ func _ready() -> void:
 			"%s: Settings fits the phone screen (Done at %s) and the Language button reads \"%s\"" % [lang, done[0].get_global_rect().end.y if done.size() else -1, lang_b.text])
 		menu.queue_free()
 		await get_tree().process_frame
+		# the game screen (stage 2): score bar, buttons, messages fit their boxes
+		App.launch = {"game": "eight" if lang != "zh" else "snooker", "mode": "cpu", "level": "medium", "cue": "oak"}
+		var g8: Node = load("res://scenes/game/game.tscn").instantiate()
+		add_child(g8)
+		await get_tree().create_timer(1.5).timeout
+		var hud_over := _overflows(g8)
+		check(hud_over.is_empty(), "%s: game screen text fits its box %s" % [lang, hud_over.slice(0, 4)])
+		g8.queue_free()
+		await get_tree().process_frame
 	I18n.apply("pt")
 	var l := Label.new()
 	add_child(l)
 	l.text = "Practice"
 	check(l.text == "Practice" and tr("Practice") != "Practice", "a label keeps English underneath and shows Portuguese (%s)" % tr("Practice"))
 	check(tr("All (3)") == "Todos (3)" and tr("Challenge Ayo") == "Desafiar Ayo", "text built with a value is translated with it (%s, %s)" % [tr("All (3)"), tr("Challenge Ayo")])
+	var chip = load("res://scenes/game/hud.gd").PlayerChip.new()
+	chip.who = "You"
+	chip.text = "Open table"
+	var named = load("res://scenes/game/hud.gd").PlayerChip.new()
+	named.who = "Snow"
+	check(chip.shown_name() == "Você" and chip.shown_text() == "Mesa aberta" and named.shown_name() == "Snow",
+		"the drawn player cards are in the language, names as written (%s, %s, %s)" % [chip.shown_name(), chip.shown_text(), named.shown_name()])
+	chip.free()
+	named.free()
 	check(tr("Something we never translated") == "Something we never translated", "untranslated text stays English")
+	check(tr("Wrong ball first · 4 points to Alex · their turn") == "Bola errada primeiro · 4 pontos para Alex · vez do adversário",
+		"a message made of parts is translated part by part (%s)" % tr("Wrong ball first · 4 points to Alex · their turn"))
+	check(tr("Cue ball foul. Your turn · table as it lies.") == "Falta da bola branca. Sua vez · mesa como está.",
+		"the most specific pattern wins over the catch-all (%s)" % tr("Cue ball foul. Your turn · table as it lies."))
+	# first review of round 7
+	check(tr("Potted 3, 5 · your shot") == "Encaçapou 3, 5 · sua tacada",
+		"a value stays inside its own part (R7-1: %s)" % tr("Potted 3, 5 · your shot"))
+	check(tr("No clean pot to the top left from here") == "Daqui não há encaçapada limpa na superior esquerda" and tr("Time up · Wrong ball first") == "Tempo esgotado · Bola errada primeiro"
+		and tr("Yours was 1.5 cm too thin · green suggests bottom right") == "O seu ficou 1.5 cm fino demais · o verde sugere inferior direita",
+		"the Coach's pocket and timer messages are translated (R7-5: %s / %s)" % [tr("No clean pot to the top left from here"), tr("Yours was 1.5 cm too thin · green suggests bottom right")])
+	check(tr("Scratch") == "Branca encaçapada" and tr("Nominated: Red ball") == "Escolhida: Vermelha",
+		"scratch says the white went in, the snooker red is a ball (R7-3/6: %s, %s)" % [tr("Scratch"), tr("Nominated: Red ball")])
+	var game_src := FileAccess.get_file_as_string("res://scenes/game/game.gd")
+	check(not game_src.contains('COLOUR_NAMES.get(int(nom), "Red")') and not game_src.contains('COLOUR_NAMES.get(int(b.id), "Red")'),
+		"the game names a snooker red \"Red ball\", not the colour word (R7-6)")
+	check(tr("Mr. Smith") == "Mr. Smith", "a catch-all with nothing translated leaves the text alone (R7-4: %s)" % tr("Mr. Smith"))
+	I18n.keep_name("Home")
+	I18n.keep_name("Red")
+	check(tr("New frame · Home breaks") == "Novo frame · Home abre" and tr("4 points to Red") == "4 pontos para Red",
+		"a player called Home or Red keeps the name inside messages (R7-2: %s, %s)" % [tr("New frame · Home breaks"), tr("4 points to Red")])
+	check(tr("Home") == "Início", "the word itself is still translated where it is not a name")
+	# second review: the messages exactly as the rules and the game write them
+	check(tr("Wrong ball first. 4 points to Alex · Alex's turn") == "Bola errada primeiro. 4 pontos para Alex · Vez de Alex",
+		"a foul message as the rules write it (%s)" % tr("Wrong ball first. 4 points to Alex · Alex's turn"))
+	check(tr("Foul: Wrong ball first. Alex's turn.") == "Falta: Bola errada primeiro. Vez de Alex." and tr("Your turn.") == "Sua vez."
+		and tr("Alex's turn — ball in hand.") == "Vez de Alex — bola na mão." and tr("Alex wins the frame.") == "Alex venceu o frame.",
+		"sentences ending in a full stop are translated (%s / %s)" % [tr("Foul: Wrong ball first. Alex's turn."), tr("Alex wins the frame.")])
+	check(tr("New frame · Alex breaks · You 2 – 1 Alex") == "Novo frame · Alex abre · Você 2 – 1 Alex"
+		and tr("Frame complete · 45 points") == "Frame concluído · 45 pontos",
+		"a longer message keeps its known parts whole (%s / %s)" % [tr("New frame · Alex breaks · You 2 – 1 Alex"), tr("Frame complete · 45 points")])
+	check(tr("Wrong ball first. 4 points to you · Your turn") == "Bola errada primeiro. 4 pontos para você · Sua vez",
+		"points to you reads as a sentence (%s)" % tr("Wrong ball first. 4 points to you · Your turn"))
+	I18n.keep_name("Mr. Smith")
+	check(tr("Mr. Smith's turn · solids") == "Vez de Mr. Smith · lisas" and tr("4 points to Mr. Smith") == "4 pontos para Mr. Smith",
+		"a name with a full stop stays one name (%s / %s)" % [tr("Mr. Smith's turn · solids"), tr("4 points to Mr. Smith")])
+	var friends_src := FileAccess.get_file_as_string("res://scenes/menu/menu.gd")
+	check(friends_src.contains("func _fr_row(") and friends_src.contains("App.I18n.keep_name(title)"),
+		"friends' names are kept as written from the friends list on")
+	var loop = I18n.Patterned.new()
+	loop.setup({"%s": "[%s]"})
+	check(str(loop._get_message(&"abc", &"")) == "[abc]", "a pattern that is only a value does not loop for ever (R7-7)")
+	I18n.apply("tr")
+	check(tr("Wrong ball first · 4 points to Alex · their turn") == "Önce yanlış top · 4 puan Alex için · sıra rakipte",
+		"Turkish keeps each part in its own order (R7-1: %s)" % tr("Wrong ball first · 4 points to Alex · their turn"))
+	check(tr("4 points to Alex · Alex's turn") == "4 puan Alex için · Sıra Alex oyuncusunda",
+		"a name slot does not swallow the next part (R7-1: %s)" % tr("4 points to Alex · Alex's turn"))
+	I18n.apply("zh")
+	check(tr("Mr. Jones") == "Mr. Jones", "Chinese leaves an untranslated full stop alone (R7-4: %s)" % tr("Mr. Jones"))
+	I18n.keep_name("Dr. No")
+	check(tr("Dr. No wins.") == "Dr. No 获胜。" and tr("4 points to Mr. Smith") == "4 分给Mr. Smith",
+		"Chinese keeps a player's full stop (%s / %s)" % [tr("Dr. No wins."), tr("4 points to Mr. Smith")])
+	I18n.apply("pt")
 	# picking a language in Settings changes what is already on screen (first review 2026-12-16: it stayed English)
 	App.set_language("en")
 	var shown := UI.label("Practice", 30)
@@ -140,7 +212,7 @@ func _ready() -> void:
 	var small := choices.filter(func(c): return c.size.y < 64 or c.get_theme_font_size("font_size") < 24)
 	check(choices.size() == I18n.LANGS.size() + 1 and off_screen.is_empty() and small.is_empty() and _overflows(card).is_empty(),
 		"the language list shows all %d choices on screen, large, words inside (off screen %s, small %s)" % [choices.size(), off_screen.map(func(c): return c.name), small.map(func(c): return c.name)])
-	check(card != null and card.find_child("Lang_zh", true, false).language == "zh",
+	check(card != null and card.find_child("Lang_zh", true, false).language == "zh_CN" and card.find_child("Lang_zh_Hant", true, false).language == "zh_TW",
 		"the Chinese choice is marked Chinese, so a phone in another language draws it with its Chinese font")
 	# Back with the list open takes the list away with Settings (second review: it was left on screen)
 	# as the phone sends one press: twice, 3 ms apart, to App and then the menu
@@ -196,6 +268,34 @@ func _ready() -> void:
 	var xml := '<family lang="ja">\n<font weight="400" index="0">NotoSansCJK-Regular.ttc</font>\n</family>\n<family lang="zh-Hans">\n        <font weight="400" style="normal" index="2" postScriptName="SECCJKjp-Regular">\n             SECCJK-Regular.ttc\n        </font>\n'
 	check(I18n.chinese_face(xml) == ["SECCJK-Regular.ttc", 2] and I18n.chinese_face("<familyset/>") == [],
 		"the phone's Chinese font is found in its font list (%s)" % [I18n.chinese_face(xml)])
+	var both := xml + '<family lang="zh-Hant">\n<font weight="400" style="normal" index="3">\n NotoSansCJK-Regular.ttc\n</font>\n</family>'
+	check(I18n.chinese_face(both, "zh-Hant") == ["NotoSansCJK-Regular.ttc", 3] and I18n.chinese_face(both) == ["SECCJK-Regular.ttc", 2],
+		"the Traditional and Simplified Chinese fonts are told apart (%s)" % [I18n.chinese_face(both, "zh-Hant")])
+	# a phone Chinese font reaches bold text emboldened (Chinese drew thin in bold labels), and comes off again
+	var cjk := SystemFont.new()
+	UI.add_script_font(cjk)
+	var heavy: Array = UI.bold().fallbacks.filter(func(x): return x is FontVariation and x.base_font == cjk and x.variation_embolden > 0.5)
+	check(heavy.size() == 1 and ThemeDB.fallback_font.fallbacks.has(cjk), "bold text gets the Chinese font emboldened")
+	UI.remove_script_font(cjk)
+	check(not ThemeDB.fallback_font.fallbacks.has(cjk) and UI.bold().fallbacks.filter(func(x): return x is FontVariation and x.base_font == cjk).is_empty(),
+		"switching Chinese drops the old Chinese font")
+	# second review: the chosen face of a font collection is the one drawn (Chinese drew Japanese letter shapes)
+	var ttc := "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"   # CI installs fonts-noto-cjk
+	if FileAccess.file_exists(ttc):
+		var sc := I18n.load_face(ttc, 2)
+		var tc := I18n.load_face(ttc, 3)
+		check(sc[0].get_font_name().ends_with("SC") and sc[1].get_font_name().ends_with("SC") and tc[0].get_font_name().ends_with("TC")
+			and tc[1].get_font_name().ends_with("TC") and tc[1].get_embolden(0) > 0.5,
+			"Simplified and Traditional Chinese draw their own letter shapes, bold too (%s / %s)" % [sc[1].get_font_name(), tc[0].get_font_name()])
+		UI.add_script_font(tc[0], tc[1])
+		check(UI.bold().fallbacks.has(tc[1]), "bold text gets the bold face of the same Chinese font")
+		I18n._cjk = tc[0]
+		I18n._cjk_tag = "zh-Hant"
+		I18n.apply("pt")
+		check(I18n._cjk == null and not ThemeDB.fallback_font.fallbacks.has(tc[0]) and not UI.bold().fallbacks.has(tc[1]),
+			"leaving Chinese lets the big Chinese font go")
+	else:
+		check(OS.get_environment("CI") == "", "the Chinese font collection is installed for this check")
 	I18n.apply("en")
 	check(tr("Practice") == "Practice", "back to English")
 	print("i18n_check failures=%d" % fails)
