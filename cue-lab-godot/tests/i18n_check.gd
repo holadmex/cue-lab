@@ -334,24 +334,70 @@ func _ready() -> void:
 		check(UI.bold().fallbacks.has(tc[1]), "bold text gets the bold face of the same Chinese font")
 		I18n._cjk = tc[0]
 		I18n._cjk_tag = "zh-Hant"
-		I18n.apply("pt")
+		I18n.active = "pt"
+		I18n.ensure_fonts("Android")
 		check(I18n._cjk == null and not ThemeDB.fallback_font.fallbacks.has(tc[0]) and not UI.bold().fallbacks.has(tc[1]),
 			"leaving Chinese lets the big Chinese font go")
 	else:
 		check(OS.get_environment("CI") == "", "the Chinese font collection is installed for this check")
-	# iPhone: the phone's own Chinese font file, and in it the face named for this Chinese (Chinese drew empty
-	# boxes on the iPhone; then SC and TC both got the first face of the shared file, second review)
-	if FileAccess.file_exists(ttc):
-		var sc_face := I18n.system_face(["No Such Font", "Noto Sans CJK SC"])
-		var tc_face := I18n.system_face(["Noto Sans CJK TC"])
-		check(sc_face.size() == 3 and sc_face[2] == "Noto Sans CJK SC" and sc_face[0].get_font_name() == "Noto Sans CJK SC"
-			and tc_face.size() == 3 and tc_face[0].get_font_name() == "Noto Sans CJK TC" and tc_face[1].get_embolden(0) > 0.5,
-			"a device font is the face named for each Chinese, bold too (%s / %s)" % [sc_face[0].get_font_name() if sc_face.size() else "-", tc_face[0].get_font_name() if tc_face.size() else "-"])
+	# iPhone: the app's own Chinese font (iOS's PingFang cannot be read by the font engine: empty boxes on the
+	# Device Farm iPhone). Every Chinese character the app shows must be in it, or it draws a box on iPhones.
+	for pair in [["zh", "zh-Hant", "res://assets/fonts/cjk_sc.otf", "Noto Sans CJK SC"], ["zh_Hant", "", "res://assets/fonts/cjk_tc.otf", "Noto Sans CJK TC"]]:
+		var bundled: Font = load(pair[2])
+		var missing := ""
+		var words: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://locale/%s.json" % pair[0]))
+		var english := "".join(words.keys())   # symbols the English text shows too (✎, 🔥) are not Chinese
+		for v in words.values() + I18n.LANGS.values():   # the picker's "简体中文 / 繁體中文" too (first review)
+			for ch in str(v):
+				var u := ch.unicode_at(0)
+				if u >= 0x2000 and not ch in english and not ThemeDB.fallback_font.has_char(u) and not bundled.has_char(u) and not ch in missing:
+					missing += ch
+		check(bundled != null and bundled.get_font_name() == pair[3] and missing == "",
+			"%s: the app's Chinese font has every character the app shows (missing: \"%s\"; run assets/fonts/make_cjk_subset.py)" % [pair[0], missing])
+	# everyday characters too, so players' Chinese names and typing draw on iPhone (user 2026-12-16)
+	var sc_font: Font = load("res://assets/fonts/cjk_sc.otf")
+	var tc_font: Font = load("res://assets/fonts/cjk_tc.otf")
+	var name_chars := func(f: Font, text: String) -> String:
+		var gone := ""
+		for ch in text:
+			if not f.has_char(ch.unicode_at(0)):
+				gone += ch
+		return gone
+	var sc_gone: String = name_chars.call(sc_font, "我你他她爱说王李张刘陈杨黄赵周吴龙")
+	var tc_gone: String = name_chars.call(tc_font, "我你他她愛說王李張劉陳楊黃趙周吳龍")
+	check(not sc_font.has_char(0x2713) and not tc_font.has_char(0x2713) and not tc_font.has_char(0x3042),
+		"symbols the English text uses (✓) keep their usual font; no Japanese kana in the Traditional font (second review)")
+	check(sc_gone == "" and tc_gone == "", "common name and typing characters draw on iPhone (missing SC \"%s\", TC \"%s\")" % [sc_gone, tc_gone])
+	# the fonts go in the iPhone builds only (Android uses the phone's own full Chinese font)
+	var presets := ConfigFile.new()
+	presets.load("res://export_presets.cfg")
+	var wrong := []
+	for sec in presets.get_sections():
+		if sec.ends_with(".options") or not presets.has_section_key(sec, "platform"):
+			continue
+		var has_fonts: bool = "assets/fonts/*" in str(presets.get_value(sec, "exclude_filter", ""))
+		if has_fonts != (presets.get_value(sec, "platform") == "Android"):
+			wrong.append(presets.get_value(sec, "name"))
+	check(wrong.is_empty(), "Chinese fonts left out of Android builds and kept in iPhone builds %s" % [wrong])
 	I18n.apply("zh_Hant")
-	I18n.ensure_fonts("iOS")   # no PingFang on this computer
-	check(I18n._cjk == null and I18n._cjk_tag == "", "no Chinese font on the device: nothing added, tried again later")
-	check(I18n.system_face(["No Such Font"]).is_empty(), "a font the device does not have is not found")
-	I18n.apply("pt")
+	I18n.ensure_fonts("iOS")
+	var ios_tc = I18n._cjk
+	var ios_bold: Array = UI.bold().fallbacks.filter(func(x): return x is FontVariation and x.base_font == ios_tc and x.variation_embolden > 0.5)
+	check(ios_tc != null and ios_tc.resource_path.ends_with("cjk_tc.otf") and ThemeDB.fallback_font.fallbacks.has(ios_tc) and ios_bold.size() == 1,
+		"iPhone Traditional Chinese uses the app's Traditional font, emboldened for bold text")
+	I18n.apply("zh")
+	I18n.ensure_fonts("iOS")
+	check(I18n._cjk != null and I18n._cjk.resource_path.ends_with("cjk_sc.otf") and not ThemeDB.fallback_font.fallbacks.has(ios_tc),
+		"iPhone Simplified Chinese swaps to the app's Simplified font")
+	I18n.active = "pt"
+	I18n.ensure_fonts("iOS")
+	var names_drawn: bool = I18n._cjk != null and Array("简体中文繁體中文".split("")).all(func(ch): return I18n._cjk.has_char(ch.unicode_at(0)))
+	check(names_drawn and not ThemeDB.fallback_font.fallbacks.has(ios_tc),
+		"iPhone in another language: the small Simplified font stays for the picker's Chinese names, the Traditional one goes")
+	I18n.ensure_fonts("Android")
+	check(I18n._cjk == null, "Android in another language lets the Chinese font go")
+	check(I18n.load_face(ProjectSettings.globalize_path("res://locale/pt.json"), 0).is_empty(),
+		"a file the font engine cannot read is not taken as the Chinese font (first review)")
 	I18n.apply("en")
 	check(tr("Practice") == "Practice", "back to English")
 	print("i18n_check failures=%d" % fails)
