@@ -111,6 +111,9 @@ static var no_intro := false   # tests: start matches without the face-off video
 
 # shot clock (app SHOT_TIME / startClock / applyTimeout) — Quick Play only
 const SHOT_TIME := 40.0
+const SNOOKER_SHOT_TIME := 45.0   # snooker plans take longer (phone 16 Dec 2026: COACH 6.3 s): 5 s more (user 2026-12-16)
+func shot_time() -> float:
+	return SNOOKER_SHOT_TIME if game == "snooker" else SHOT_TIME
 var clock_left := 0.0          # seconds left; 0 = not running
 var clock_turn = null
 var last_tick := 0
@@ -1921,7 +1924,7 @@ func _run_clock(dt: float) -> void:
 		return
 	var turn = match_state.get("turn")
 	if clock_left <= 0.0 or clock_turn != turn:
-		clock_left = SHOT_TIME
+		clock_left = shot_time()
 		clock_turn = turn
 		last_tick = 0
 		# the table becomes yours: chime + vibration, once per turn change
@@ -1941,8 +1944,8 @@ func _run_clock(dt: float) -> void:
 
 func _sync_clock() -> void:
 	var c = hud.clock
-	var remaining := ceili(clock_left) if clock_left > 0 else int(SHOT_TIME)
-	var share := clock_left / SHOT_TIME if clock_left > 0 else 1.0
+	var remaining := ceili(clock_left) if clock_left > 0 else int(shot_time())
+	var share := clock_left / shot_time() if clock_left > 0 else 1.0
 	var urgent := clock_left > 0 and remaining <= 10
 	var point := 0 if match_state.get("winner") != null else (-1 if match_state.get("turn") == "human" else 1)
 	if c.remaining != remaining or absf(c.share - share) > 0.004 or c.urgent != urgent or c.point != point:

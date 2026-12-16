@@ -1,0 +1,96 @@
+{
+ "moves": [
+  true,
+  false,
+  false,
+  true,
+  true,
+  true,
+  false
+ ],
+ "names": [
+  "Ayo b",
+  "Player",
+  "Zoë-1",
+  "abcdefghijklmnop"
+ ],
+ "rack_eight": [
+  1,
+  15,
+  4,
+  7,
+  8,
+  10,
+  11,
+  3,
+  12,
+  2,
+  5,
+  14,
+  9,
+  6,
+  13
+ ],
+ "rack_nine": [
+  1,
+  8,
+  3,
+  4,
+  9,
+  7,
+  6,
+  5,
+  2
+ ],
+ "rack_uk": [
+  1,
+  15,
+  4,
+  7,
+  8,
+  10,
+  11,
+  3,
+  12,
+  2,
+  5,
+  14,
+  9,
+  6,
+  13
+ ],
+ "rand": [
+  0.7569880657829344,
+  0.12936884723603725,
+  0.3892966811545193,
+  0.6820209675934166,
+  0.02810437325388193
+ ],
+ "state": {
+  "ballInHand": true,
+  "foul": "Wrong ball hit first",
+  "groups": {
+   "cpu": "stripes",
+   "human": "solids"
+  },
+  "respot": [
+   9
+  ],
+  "turn": "human",
+  "v": 3,
+  "winner": null
+ },
+ "tags": [
+  "ola-x2z",
+  "",
+  "zoë-abc",
+  ""
+ ],
+ "valid": [
+  true,
+  false,
+  false,
+  false
+ ],
+ "_source": "rand, names, tags, moves, valid: identical to the old JS client (cue-lab-prod/dist/online.mjs, app.mjs seededRandom/validUsername at 4bf7314^). Racks: tournament racking since v1.0.16 (15e9436), so every app version since then deals the same online rack. state keeps the referee 'foul' field (Godot clients since 15 Dec)."
+}

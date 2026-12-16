@@ -46,6 +46,11 @@ func _ready() -> void:
 		if float(p.get("ease", 1.0)) < .3 and not coach.pick_log.any(func(x): return x is Array and x.size() and str(x[0]) == "widen"):
 			fails += 1
 			print("FAIL %s shot %d: poor leave but no other pace compared" % [r.game, r.shot_no])
+		# review R1 (2026-12-16): UK shot 2 kept a leader whose estimated leave the real check reduced to nothing, though
+		# other compared strokes had better leaves. After the check COACH must compare again: a kept turn shows a checked next.
+		if keep and p.get("kind") == "pot" and not p.get("win", false) and not p.get("next_checked", false):
+			fails += 1
+			print("FAIL %s shot %d: COACH kept a shot with no checked next ball (next=%s ease=%s)" % [r.game, r.shot_no, p.get("next"), p.get("ease")])
 		print("   compared ", coach.pick_log)
 		print("   plan rate=%s ease=%s zone=%s next=%s finish=%s nn=%s" % [p.get("rate"), p.get("ease"), p.get("zone"), p.get("next"), p.get("finish"), p.get("nn_leave")])
 		print("REPLAY %s shot %d: coach %s id=%s pocket=%s -> kept=%s hooked=%s (was hooked)" % [r.game, r.shot_no, p.get("kind"), p.get("id"), p.get("pocket"), keep, hook])

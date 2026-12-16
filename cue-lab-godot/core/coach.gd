@@ -664,7 +664,8 @@ func _verified_leave_run(c: Dictionary, balls: Array, m: Dictionary, max_seeds :
 			var continuation := 1.0 if verdict.get("winner") == m.turn else float(_ease(result.end[0], next, remaining, snooker).e)
 			var quality := .55 + .45 * continuation
 			if quality > best.e:
-				best = {"e": quality, "info": {"id": seed.ball, "pocket": seed.pocket}}
+				best = {"e": quality, "info": {"id": seed.ball, "pocket": seed.pocket},
+					"stroke": {"angle": seed.angle, "power": shape[0], "top": shape[1], "side": 0.0}}   # the stroke that proved it
 		await _yield()
 	return best
 
@@ -1434,7 +1435,7 @@ func _mk(best0: Dictionary, skipped) -> Dictionary:
 	if best.get("next") != null and (best.get("next_checked", false) or M == null):
 		route.append(best.next.id)
 	if lesson == null and ask == null and not snooker and (M == null or M.get("solo", false)):
-		route = _clear_order(best, route)
+		route = await _clear_order(best, route)
 	# the cut the card describes (a sweep stroke has no geometry of its own: 0 there means unknown, not straight)
 	var cut: float = float(best.get("cut", 90.0))
 	if best.get("sweep", false):
@@ -1446,18 +1447,24 @@ func _mk(best0: Dictionary, skipped) -> Dictionary:
 				cut = float(g.cut)   # practice: every ball numbered in COACH's clearance order
 	return {"kind": "pot", "mode": best.mode, "pot": best.pot, "objPath": best.get("objPath"), "id": best.id, "pocket": best.pocket, "aim": best.aim,
 		"power": best.power, "top": best.top, "side": best.get("side", 0.0), "tol": clampf(best.get("width", 0.0) / 3.0, .12, .45), "finish": best.finish, "cut": cut,
-		"rate": best.rate, "next": best.get("next"), "next_checked": best.get("next_checked", false), "route": route, "win": best.get("win", false), "ease": best.get("ease"), "zone": best.get("zone"),
+		"rate": best.rate, "next": best.get("next"), "next_checked": best.get("next_checked", false), "route_checked": 2 if best.get("next_checked", false) and route.size() > 1 and best.get("next") != null and int(route[1]) == int(best.next.id) else 1, "next_stroke": best.get("next_stroke") if best.get("next_checked", false) else null, "route": route, "win": best.get("win", false), "ease": best.get("ease"), "zone": best.get("zone"),
 		"nn_leave": best.get("nn_leave", best.get("ease", 0.0)), "nn_tip": best.get("nn_tip", ""),
 		"spread": best.get("spread"), "skipped": skipped if skipped != null and skipped.rate < best.rate else null, "sims": sims}
 
 ## Practice (user 2026-12-15): the order COACH would clear the table in, after this pot and its planned next ball.
 ## From where the white stops, the easiest open ball next (the white then taken to stop near where it struck that
 ## ball), and so on. 8-ball / UK: this pot's group, the 8 last; 9-ball: lowest to highest; free table: every ball.
+## Only 1 and a checked 2 are simulated shots ("route_checked"); the rest is an ESTIMATED order (review R2,
+## 2026-12-16), drawn dimmer on the table. It starts from the layout this pot really leaves (balls it moves included).
 func _clear_order(best: Dictionary, route: Array) -> Array:
 	var first := int(route[0])
 	if best.get("win", false):
 		return [first]   # this shot wins the frame (a 9-ball combo on the 9): nothing to number after it
-	var left: Array = S.objects.filter(func(b): return _on(b) and int(b.id) != 0 and int(b.id) != first)
+	var after: Array = S.objects
+	if best.has("aim"):
+		var res := await _full({"angle": best.aim, "power": best.power, "top": best.get("top", 0.0), "side": best.get("side", 0.0)})
+		after = _objects_of(res.end)
+	var left: Array = after.filter(func(b): return _on(b) and int(b.id) != 0 and int(b.id) != first)
 	var nine: bool = S.get("game", "eight") == "nine"
 	var free: bool = S.get("free_table", false)
 	var ids: Array = left.map(func(b): return int(b.id))
@@ -1535,6 +1542,12 @@ func _pot_plan(best: Dictionary, top3: Array, tried: Array, skipped) -> Dictiona
 		var widen_from := 1 << 30
 		var skey := func(o: Dictionary) -> String:
 			return "%s|%s|%.1f|%.0f|%.1f|%.1f" % [o.get("pot"), o.get("pocket"), float(o.get("aim", 0.0)), float(o.get("power", 0.0)), float(o.get("top", 0.0)), float(o.get("side", 0.0))]
+		var scored := []   # every option that pots and keeps the turn, with its quality (review R1: re-compared after checks)
+		var qual := func(c: Dictionary, e: float) -> float:
+			var q: float = float(c.rate) * .45 + e * .55 + (float(c.get("split", 0)) if e > .3 else 0.0)
+			if prefer >= 0 and int(c.get("pot", -1)) == prefer and float(c.get("rate", 0.0)) >= .5:
+				q += .1
+			return q
 		var i := 0
 		while true:
 			if i >= options.size():
@@ -1549,7 +1562,8 @@ func _pot_plan(best: Dictionary, top3: Array, tried: Array, skipped) -> Dictiona
 				# The few paces tried so far can all leave a hook while other strokes of the same pot do not (saved UK
 				# hooked leave, 2026-12-16: 3 compared, all hooked; 41 of 94 solid strokes were not). Try a real grid.
 				var base: Dictionary = selected.duplicate()
-				base.erase("rate")
+				for k in ["rate", "leave_ctx", "next_stroke", "next_checked", "quality", "recentred"]:
+					base.erase(k)   # a widened stroke must not inherit another stroke's leave (round 5 review F5-1)
 				var grid: Array = (await _develop([base], WIDEN_GRID)).tried
 				same.append_array(grid)
 				# Other balls whose line only LOOKS blocked (saved UK hooked leave, 2026-12-16: the 7 into another corner,
@@ -1597,29 +1611,58 @@ func _pot_plan(best: Dictionary, top3: Array, tried: Array, skipped) -> Dictiona
 			candidate.next = follow.info
 			candidate.ease = follow.e
 			candidate.next_checked = follow.info != null and not follow.get("estimated", false)
+			candidate.next_stroke = follow.get("stroke")
 			if follow.get("estimated", false):
 				candidate.leave_ctx = [result.end[0], remaining, verdict]
+			else:
+				candidate.erase("leave_ctx")
 			candidate.recentred = true   # _mk must not recentre again (that drops this verified leave)
-			var quality: float = candidate.rate * .45 + follow.e * .55 + (float(candidate.get("split", 0)) if follow.e > .3 else 0.0)
-			if prefer >= 0 and int(candidate.get("pot", -1)) == prefer and float(candidate.get("rate", 0.0)) >= .5:
-				quality += .1
+			var quality: float = qual.call(candidate, follow.e)
+			candidate.quality = quality
+			scored.append(candidate)
 			pick_log.append([candidate.get("id"), candidate.get("pocket"), candidate.get("rate"), snappedf(follow.e, .01), snappedf(quality, .01)])
 			if quality > strongest:
 				strongest = quality
 				strongest_leave = follow.e
 				selected = candidate
-		# Second review R2-1 (2026-12-16): once the leave budget is spent the pick compares geometric estimates. The
-		# next ball shown on the card must still come from the simulation, so the chosen pot's leave gets one real run.
-		if selected.has("leave_ctx") and not stop:
-			var lc: Array = selected.leave_ctx
-			var v := await _verified_leave_run(lc[0], lc[1], lc[2])
-			var on_ids: Array = Rules.legal_targets(lc[2], lc[1])
-			if on_ids.size() and Rules.snookered(lc[0], lc[1], on_ids):
-				v.e = minf(float(v.e), .25)
-			selected.next = v.info
-			selected.ease = v.e
-			selected.next_checked = v.info != null
-			pick_log.append(["next_checked", v.info, snappedf(v.e, .01)])
+		# Second review R2-1 / review R1 (2026-12-16): once the leave budget is spent the pick compares geometric
+		# estimates. The leading option's leave gets a real run, its quality is recomputed, and the options are compared
+		# again, until the leader is a checked one (at most 3 extra runs; a frame-winning pot needs none).
+		if not selected.get("win", false) and scored.size():
+			var runs := 0
+			while not stop:
+				scored = _sort_desc(scored, "quality")
+				var lead: Dictionary = scored[0]
+				if not lead.has("leave_ctx"):
+					selected = lead
+					break
+				if runs >= 3:
+					# out of checks: the best checked option, unless every check found no real next shot (below .3): a
+					# bounded search finding nothing is no proof, so then the unchecked leader is played, promising no
+					# next ball (round 5 review F5-2)
+					var checked: Array = scored.filter(func(c): return not c.has("leave_ctx"))
+					if checked.size() and float(checked[0].get("ease", 0.0)) >= .3:
+						selected = checked[0]
+					else:
+						selected = lead
+						selected.erase("leave_ctx")
+						selected.next = null
+						selected.next_checked = false
+						selected.erase("next_stroke")
+					break
+				runs += 1
+				var lc: Array = lead.leave_ctx
+				var v := await _verified_leave_run(lc[0], lc[1], lc[2])
+				var on_ids: Array = Rules.legal_targets(lc[2], lc[1])
+				if on_ids.size() and Rules.snookered(lc[0], lc[1], on_ids):
+					v.e = minf(float(v.e), .25)
+				lead.erase("leave_ctx")
+				lead.next = v.info
+				lead.ease = v.e
+				lead.next_stroke = v.get("stroke")
+				lead.next_checked = v.info != null
+				lead.quality = qual.call(lead, float(v.e))
+				pick_log.append(["next_checked", lead.get("pot"), v.info, snappedf(v.e, .01), snappedf(lead.quality, .01)])
 	# one shot only: the practice 1 / 2 options were dropped (user 2026-12-15)
 	return await _mk(selected, skipped)
 

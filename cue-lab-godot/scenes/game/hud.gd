@@ -1345,6 +1345,7 @@ func coach_marks(list: Array) -> void:
 			continue
 		l.text = list[i][0]
 		l.add_theme_color_override("font_color", list[i][2])
+		l.add_theme_font_size_override("font_size", int(list[i][3]) if list[i].size() > 3 else 21)
 		l.visible = true
 		l.reset_size()
 		l.position = list[i][1] - l.size / 2

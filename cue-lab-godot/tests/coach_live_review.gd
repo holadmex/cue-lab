@@ -94,6 +94,15 @@ func _ready() -> void:
 	check(g.ai.credits == credits_before, "offline questions do not consume shot credits")
 	g._run_clock(.75)
 	check(absf(g.clock_left - 29.25) < .001, "COACH does not pause the shot clock")
+	# shot clock per game (user 2026-12-16): snooker 45 s, the pool games 40 s
+	var game_was: String = g.game
+	for gc in [["snooker", 45.0], ["eight", 40.0], ["nine", 40.0], ["uk", 40.0]]:
+		g.game = gc[0]
+		g.clock_left = 0.0
+		g._run_clock(0.0)
+		check(absf(g.clock_left - float(gc[1])) < .001, "%s shot clock starts at %d s (got %.1f)" % [gc[0], int(gc[1]), g.clock_left])
+	g.game = game_was
+	g.clock_left = 29.25
 	check(not g._input_blocked(), "COACH does not block shot controls")
 	g.ai.assistance.close_help()
 	check(not g.ai.assistance.panel.visible, "help closes")

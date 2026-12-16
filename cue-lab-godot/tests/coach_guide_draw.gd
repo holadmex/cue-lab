@@ -70,6 +70,18 @@ func _ready() -> void:
 		var gold: bool = nums[1].get_theme_color("font_color").is_equal_approx(g.ai.GOLD) and not nums[2].get_theme_color("font_color").is_equal_approx(g.ai.GOLD)
 		print(("PASS" if placed and gold else "FAIL") + " each number beside its ball, 1 in gold")
 		if not (placed and gold): fails += 1
+		# review R2 (2026-12-16): only 1 and a simulation-checked 2 are shots COACH has simulated; the rest of the
+		# order is an estimate and must not look like the checked numbers
+		var rc := int(g.ai.plan.get("route_checked", 0))
+		var nxt = g.ai.plan.get("next")
+		var rc_ok: bool = rc == (2 if g.ai.plan.get("next_checked", false) and nxt != null and int(nxt.id) == int(route[1]) else 1)
+		var styled := true
+		for n in nums:
+			var est: bool = nums[n].get_theme_color("font_color").a < .9 and nums[n].get_theme_font_size("font_size") < 21
+			if est != (n > rc):
+				styled = false
+		print(("PASS" if rc_ok and styled else "FAIL") + " numbers 1..%d (simulated) full, %d..%d (estimated order) dimmer and smaller" % [rc, rc + 1, route.size()])
+		if not (rc_ok and styled): fails += 1
 	if OS.get_environment("SHOT") != "":   # windowed run: SHOT=/path/to.png
 		await get_tree().create_timer(.5).timeout
 		get_viewport().get_texture().get_image().save_png(OS.get_environment("SHOT"))

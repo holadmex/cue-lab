@@ -10,6 +10,7 @@ func _ready() -> void:
 	var min_clear := 0
 	var max_false := -1   # max_false=N: fail when more than N promised next shots turn out not to exist
 	var false_promises := 0
+	var lost_turns := 0   # COACH's pot plans that fouled or missed when played with the same physics
 	var promises := 0
 	var runout := true
 	var weights := {}
@@ -73,7 +74,8 @@ func _ready() -> void:
 			var mine := func(st): return st.objects.filter(func(o): return o.get("active", true) and (mode == "clear" or int(o.id) <= 8)).size()
 			var start: int = mine.call(state)
 			var why := ""
-			var promised = null   # the next ball the last plan said its leave gives (a verified leave, >= .55)
+			var promised = null   # the next ball the last plan showed as checked ("next you play")
+			var promised_stroke = null   # and the stroke that proved it
 			for k in 20:
 				if mine.call(state) == 0 or (m != null and m.get("winner") != null):
 					break
@@ -85,10 +87,19 @@ func _ready() -> void:
 				plan_ms.append(Time.get_ticks_msec() - t_plan)
 				if promised != null:
 					promises += 1
-					if plan.get("kind") != "pot":
+					# review R3 (2026-12-16): the promise is the ball, not "some pot": the stroke that proved it, played from
+					# where the white really stopped, must pot that ball with no foul and keep the turn (or win)
+					var kept := false
+					if promised_stroke != null and m != null:
+						var rp: Dictionary = Phys.simulate(state.merged(promised_stroke, true).merged({"record": false}, true))
+						var vp: Dictionary = Rules.resolve_shot(m, state.objects, rp)
+						kept = rp.events.any(func(ev): return ev.type == "pot" and int(ev.ball) == int(promised)) and not vp.get("foul") and (vp.get("winner") == m.turn or (vp.get("winner") == null and vp.turn == m.turn))
+					if not kept:
 						false_promises += 1
-						print("FALSE PROMISE %s #%d shot %d: the last plan's leave promised the %s, now COACH has no pot (%s)" % [mode, i, k, promised, plan.get("kind")])
-				promised = plan.next.id if plan.get("kind") == "pot" and plan.get("next") != null and float(plan.get("ease", 0.0)) >= .55 and not plan.get("win", false) else null
+						print("FALSE PROMISE %s #%d shot %d: the last plan promised the %s; its proving stroke %s does not pot it from the real leave (COACH now: %s)" % [mode, i, k, promised, promised_stroke, plan.get("kind")])
+				var shown_next: bool = plan.get("kind") == "pot" and plan.get("next") != null and plan.get("next_checked", false) and not plan.get("win", false)
+				promised = plan.next.id if shown_next else null
+				promised_stroke = plan.get("next_stroke") if shown_next else null
 				if plan.get("kind") != "pot" or not plan.has("aim"):
 					why = "COACH played %s%s" % [plan.get("kind"), (", best pot rate %.2f" % float(plan.bestPot.rate)) if plan.get("bestPot") != null else ", no pot at all"]
 					if OS.get_cmdline_user_args().has("brute") and m != null and coach.sim != null:
@@ -118,6 +129,7 @@ func _ready() -> void:
 						break
 					if nx.get("foul") or (nx.get("winner") == null and nx.turn != "human"):
 						why = "missed %s" % plan.get("pot", plan.get("id"))
+						lost_turns += 1   # COACH's own pot lost the turn: counted (round 5 review F5-3)
 						break
 					m = nx
 				elif not potted:
@@ -140,7 +152,9 @@ func _ready() -> void:
 	if plan_ms.size():
 		print("coach_runout plan time: median %d ms, slowest %d ms over %d plans" % [plan_ms[plan_ms.size() / 2], plan_ms[-1], plan_ms.size()])
 	print("coach_runout cleared=%d/%d (%.0f%%) potted=%d/%d promised next shots %d, false %d" % [total_clear, total_racks, pct, total_potted, total_balls, promises, false_promises])
-	get_tree().quit(1 if pct < min_clear or (max_false >= 0 and false_promises > max_false) else 0)
+	print("coach_runout lost turns on COACH's own pots: %d" % lost_turns)
+	# with max_false set (CI), a pot plan that loses the turn also fails: the plan said it pots
+	get_tree().quit(1 if pct < min_clear or (max_false >= 0 and (false_promises > max_false or lost_turns > 0)) else 0)
 
 ## K of my balls (clear: any; eight: solids + the 8 + a few stripes in the way), some in small clusters.
 func _spread(rng: RandomNumberGenerator, k: int, mode: String) -> Array:

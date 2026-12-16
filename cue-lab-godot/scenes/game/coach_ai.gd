@@ -20,6 +20,7 @@ var plan_for := ""             # table key the plan was made for
 var job := 0
 var _engine: Coach = null      # the plan being made (stopped when no longer wanted)
 var _polish: Coach = null
+const ESTIMATED := Color(1, 1, 1, .55)   # table numbers COACH has not simulated yet (an estimated order)
 var _shown_route: Array = []   # route ([1, 2] ball ids) of the plan shown when the last shot was played
 var _shown_seq := -1            # G.shots of that shot: the "2" only counts for the very next shot (second review R2-11)
 const POLISH_WAIT := 3.0       # seconds the card thinks for the fine plan before showing the quick one
@@ -801,7 +802,11 @@ func _route_marks(marks: Array, ghost = null) -> void:
 			if not marks.any(func(m): return absf(m[1].x - c.x) < 7.0 * str(m[0]).length() + 16.0 and absf(m[1].y - c.y) < 26.0):
 				at = c
 				break
-		marks.append([str(k + 1), at, GOLD if k == 0 else Color.WHITE])
+		# 1 and a simulation-checked 2 in full; the rest of the order is an estimate: dimmer and smaller (review R2)
+		if k < int(plan.get("route_checked", 1)):
+			marks.append([str(k + 1), at, GOLD if k == 0 else Color.WHITE, 21])
+		else:
+			marks.append([str(k + 1), at, ESTIMATED, 17])
 
 ## The shot is over: no words from COACH after it (user 2026-12-15: the after-shot line is not needed), the
 ## advice is simply replanned for the next shot. review_line stays for the help answers and its tests.
