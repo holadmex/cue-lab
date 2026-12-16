@@ -21,6 +21,15 @@ func _ready() -> void:
 			menu._open("settings")
 			await get_tree().create_timer(.6).timeout
 			get_viewport().get_texture().get_image().save_png("%s/settings_%s.png" % [out, lang])
+			menu._close()
+			await get_tree().create_timer(.3).timeout
+		# a new player's first screen
+		var host := Control.new()
+		host.set_anchors_preset(Control.PRESET_FULL_RECT)
+		menu.add_child(host)
+		preload("res://scenes/ui/profile.gd").open(host, func(): pass, func(_e): pass, false, true)
+		await get_tree().create_timer(.6).timeout
+		get_viewport().get_texture().get_image().save_png("%s/profile_%s.png" % [out, lang])
 		menu.queue_free()
 		await get_tree().create_timer(.3).timeout
 		App.launch = {"game": "eight", "mode": "cpu", "level": "medium", "cue": "oak"}

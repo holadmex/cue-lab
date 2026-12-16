@@ -214,18 +214,34 @@ static func apply(lang: String) -> void:
 ## Chinese on a phone set to another language: Android only offers its Chinese font to text marked Chinese, so
 ## the app's text (marked English) drew empty boxes (phone check 2026-12-16). Adds the phone's own Chinese font,
 ## as named in its font list, behind the app font. Loaded the first time Chinese is needed (the file is 19-32 MB).
-static var _cjk: FontFile = null
+static var _cjk: Font = null
 static var _cjk_tag := ""
-static func ensure_fonts() -> void:
+static func ensure_fonts(os_name := OS.get_name()) -> void:
 	if not SCRIPT_TAG.has(active):
 		if _cjk != null:   # left Chinese: the 19-32 MB font is let go (second review)
 			UI.remove_script_font(_cjk)
 			_cjk = null
 			_cjk_tag = ""
 		return
-	if _cjk_tag == SCRIPT_TAG[active] or OS.get_name() != "Android":
+	if _cjk_tag == SCRIPT_TAG[active]:
 		return
 	var tag: String = SCRIPT_TAG[active]
+	if os_name == "iOS" or os_name == "macOS":
+		# iPhone: the app font has no Chinese and iOS did not fill it in either: empty boxes (Device Farm iPhone
+		# 17 Pro, 2026-12-16). The phone's own Chinese font: its file, and in it the face named for this Chinese
+		# (PingFang SC and TC share one file; picking by name alone gave both the first face, second review).
+		var found := system_face(IOS_FAMILIES[tag])
+		print("Chinese font for %s: %s" % [tag, found[2] if not found.is_empty() else "none found"])   # iPhone log
+		if found.is_empty():
+			return   # not marked done: tried again on the next language change
+		if _cjk != null:
+			UI.remove_script_font(_cjk)
+		_cjk = found[0]
+		_cjk_tag = tag
+		UI.add_script_font(found[0], found[1])
+		return
+	if os_name != "Android":
+		return
 	var faces := []
 	for list in ["/system/etc/font_fallback.xml", "/system/etc/fonts.xml"]:
 		if FileAccess.file_exists(list):
@@ -250,6 +266,30 @@ static func ensure_fonts() -> void:
 		UI.add_script_font(pair[0], pair[1])
 		return
 	push_warning("Chinese: no system Chinese font found")
+
+const IOS_FAMILIES := {"zh-Hans": ["PingFang SC", "Heiti SC"], "zh-Hant": ["PingFang TC", "Heiti TC"]}
+
+## [regular, bold, name] of the first of `families` installed on this device, the face of that exact name inside
+## its file (a collection holds several Chinese faces), or [] when none is there.
+static func system_face(families: Array) -> Array:
+	for fam in families:
+		var path := OS.get_system_font_path(str(fam))
+		if path == "" or not FileAccess.file_exists(path):
+			continue
+		var bytes := FileAccess.get_file_as_bytes(path)
+		if bytes.is_empty():
+			continue
+		var probe := FontFile.new()
+		probe.data = bytes
+		for i in maxi(probe.get_face_count(), 1):
+			var f := FontFile.new()
+			f.set_face_index(0, i)
+			f.data = bytes
+			if f.get_font_name() == str(fam) and f.has_char(0x4E2D):
+				var pair := load_face(path, i)
+				if not pair.is_empty():
+					return pair + [str(fam)]
+	return []
 
 ## [regular, bold] faces number `index` of a font collection (.ttc), or [] when it cannot be read. The face is
 ## chosen before the font data is given: chosen after, the font kept face 0, the Japanese one, so Chinese drew
