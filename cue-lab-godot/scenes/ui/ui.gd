@@ -32,6 +32,23 @@ static func label(text: String, size: int, col := TEXT, is_bold := true, align :
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return l
 
+## Text a person wrote (names, chat): shown as typed, never run through the translation ("Snow" stays "Snow").
+static func raw(c: Control) -> Control:
+	c.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	return c
+
+## Shrinks a one-line label's font until the text it shows (translated: the box was sized for English) fits
+## max_w, down to 60 % of its size (languages, 2026-12-16).
+static func fit(l: Control, max_w: float) -> Control:   # a Label or a Button
+	var size: int = l.get_theme_font_size("font_size")
+	var font: Font = l.get_theme_font("font")
+	var shown := l.tr(l.text)
+	var smallest := int(size * .6)
+	while size > smallest and font.get_string_size(shown, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > max_w:
+		size -= 1
+	l.add_theme_font_size_override("font_size", size)
+	return l
+
 ## Rounded box with a lighter top edge and a darker "thickness" lip underneath (raised look).
 static func slab(bg: Color, radius := 26, lip := 6, border := Color(1, 1, 1, 0.08)) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
@@ -199,9 +216,22 @@ static func popup(parent: Node, title: String, width := 980, on_close := Callabl
 	card.pivot_offset = Vector2(width / 2.0, 200)
 	card.scale = Vector2(0.92, 0.92)
 	card.modulate.a = 0.0
+	# a card taller than the screen (Settings on a phone once Language was added, 2026-12-16) is shrunk to fit.
+	# The holder is shrunk, not the card: a container puts its card back to full size whenever it lays it out again
+	# (on the phone: the Chinese font arriving), so a shrunk card grew back off the screen.
+	var place := func():
+		var vh := root.get_viewport_rect().size.y
+		var room := vh - 16.0
+		var k := minf(1.0, room / card.size.y) if card.size.y > room else 1.0
+		center.pivot_offset.x = center.size.x / 2.0
+		if k < 1.0:   # the point to shrink about that leaves the card in the middle of the screen
+			center.pivot_offset.y = ((vh - card.size.y * k) / 2.0 - center.position.y - card.position.y * k) / (1.0 - k)
+		center.scale = Vector2.ONE * k
 	var tw := root.create_tween().set_parallel()
 	tw.tween_property(card, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.tween_property(card, "modulate:a", 1.0, 0.14)
+	center.sort_children.connect(place)
+	card.resized.connect(place)   # also fires on the first layout
 	return {"root": root, "box": box}
 
 ## Divider between sections of a pop-up (user: rows must not run together).

@@ -41,6 +41,20 @@ static func open(parent: Node, on_close: Callable, on_change: Callable, on_cue: 
 	right_b.pressed.connect(func(): App.set_power_side("right"); on_change.call("power_side"))
 	box.add_child(_wide(UI.row([_name("Power bar"), left_b, right_b], 16)))
 	box.add_child(UI.divider())
+	# language (user 2026-12-16): the phone's language by default; each language listed in its own name
+	# a button that opens every language at once as big buttons (user 2026-12-16: the drop-down list was tiny,
+	# ran off the screen and could not scroll)
+	# the name is translated here: with "  ›" added the whole text is no translation key ("Phone language" stayed English)
+	var lang := UI.button(TranslationServer.translate(_lang_name(App.language)) + "  ›", "dark", 28, 380)
+	lang.name = "Language"
+	# the list sits inside Settings: Back or × on Settings takes it away too (second review: it was left behind)
+	lang.pressed.connect(func(): _language_picker(pop.root, func(code: String):
+		App.set_language(code)
+		if is_instance_valid(lang):
+			lang.text = TranslationServer.translate(_lang_name(code)) + "  ›"
+		on_change.call("language")))
+	box.add_child(_wide(UI.row([_name("Language"), lang], 16)))
+	box.add_child(UI.divider())
 	# table colour swatches
 	var cg := ButtonGroup.new()
 	var sw: Array = [_name("Table colour")]
@@ -64,6 +78,35 @@ static func open(parent: Node, on_close: Callable, on_change: Callable, on_cue: 
 	ok.pressed.connect(on_close)
 	box.add_child(UI.row([ok]))
 	return pop
+
+## "Phone language", else the language in its own name ("Español" is no key: never translated).
+static func _lang_name(code: String) -> String:
+	return "Phone language" if code == "auto" else App.I18n.LANGS.get(code, "English")
+
+## Every language on one card, three to a row; the one in use is lit. Picking one closes the card.
+static func _language_picker(parent: Node, picked: Callable) -> Dictionary:
+	var pick := {}
+	pick.merge(UI.popup(parent, "Language", 1040, func(): pick.root.queue_free()))
+	pick.root.name = "LanguagePicker"
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 18)
+	grid.add_theme_constant_override("v_separation", 18)
+	var g := ButtonGroup.new()
+	for code in ["auto"] + App.I18n.LANGS.keys():
+		var c := UI.chip(_lang_name(code), g, 30)
+		c.name = "Lang_" + code
+		if code != "auto":
+			c.language = code   # "中文" marked Chinese: the phone draws it with its Chinese font, no font to load
+		c.custom_minimum_size = Vector2(296, 76)
+		UI.fit(c, 260)
+		c.button_pressed = code == App.language
+		c.pressed.connect(func():
+			pick.root.queue_free()
+			picked.call(code))
+		grid.add_child(c)
+	pick.box.add_child(grid)
+	return pick
 
 static func _wide(row: HBoxContainer) -> HBoxContainer:
 	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -102,7 +145,7 @@ static func _swatch(id: String, g: ButtonGroup) -> Button:
 		dot.draw_arc(Vector2(22, 22), 21, 0, TAU, 40, UI.GOLD if b.button_pressed else Color(1, 1, 1, 0.25), 4.0 if b.button_pressed else 1.5, true))
 	b.toggled.connect(func(_on): dot.queue_redraw())
 	b.add_child(dot)
-	var l := UI.label(App.CLOTH_NAMES[id], 21, UI.MUTED, false)
+	var l := UI.fit(UI.label(App.CLOTH_NAMES[id], 21, UI.MUTED, false), 100)
 	l.position = Vector2(0, 50)
 	l.size = Vector2(104, 30)
 	b.add_child(l)

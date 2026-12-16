@@ -26,7 +26,7 @@ static func open(parent: Node, on_close: Callable, reopen: Callable, editing := 
 	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	var who := VBoxContainer.new()
 	who.alignment = BoxContainer.ALIGNMENT_CENTER
-	var name_lbl := UI.label(App.profile_name, 40, UI.TEXT, true, HORIZONTAL_ALIGNMENT_LEFT)
+	var name_lbl: Label = UI.raw(UI.label(App.profile_name, 40, UI.TEXT, true, HORIZONTAL_ALIGNMENT_LEFT))
 	who.add_child(name_lbl)
 	var tag = Net.friends.me.tag if Net.friends.me != null else ""
 	var tag_lbl := UI.label(("Friend tag: " + tag) if tag != "" else "Your username · friends see it when you play online", 20, UI.MUTED, false, HORIZONTAL_ALIGNMENT_LEFT)
@@ -166,7 +166,7 @@ static func _editor(parent: Node, box: VBoxContainer, reopen: Callable, done := 
 				cb.draw_texture_rect(head_tex, Rect2(Vector2(21, 4), Vector2(76, 76)), false)
 			if cb.button_pressed:
 				cb.draw_arc(Vector2(59, 42), 40, 0, TAU, 48, UI.GOLD, 4.5, true))
-		var cl := UI.label(FO.META[c_id].name, 22, UI.TEXT, true)
+		var cl: Label = UI.raw(UI.label(FO.META[c_id].name, 22, UI.TEXT, true))   # a character's name
 		cl.position = Vector2(0, 82)
 		cl.size = Vector2(118, 24)
 		cl.mouse_filter = Control.MOUSE_FILTER_IGNORE

@@ -100,7 +100,7 @@ func _badge(name: String, c: String) -> Control:
 		r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		r.custom_minimum_size = Vector2(84, 84)
 		h.add_child(r)
-	h.add_child(UI.label(name, 34))
+	h.add_child(UI.raw(UI.label(name, 34)))
 	return UI.shell(h, Color(0, 0, 0, .55), 46, 22, 8)
 
 ## No video: the two characters facing each other (or the winner with the cup) on the dark arena.

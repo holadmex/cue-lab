@@ -2031,6 +2031,11 @@ func _open_profile(editing: bool) -> void:
 		_sync_hud(), _open_profile, editing)
 
 func _apply_setting(key: String) -> void:
+	if key == "language":
+		# Settings built again in the new language, words fitted to it (second review 2026-12-16)
+		_close_modal()
+		_open_settings.call_deferred()
+		return
 	if key == "cloth":
 		table.build(game, App.cloth)
 	elif key == "power_side":

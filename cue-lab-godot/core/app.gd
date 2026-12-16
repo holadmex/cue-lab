@@ -31,6 +31,8 @@ var open_lessons := false  # open the 9-lesson COACH picker immediately when Pra
 var cloth := "baize"       # app: Table colour (ivory = Snow, baize = Grass green, blue, red)
 var board_size := "full"   # app: Table size Full / Medium (pool games; snooker is always full)
 var power_side := "left"   # power bar side: "left" or "right" (left/right-handed HUD)
+var language := "auto"     # "auto" = the phone's language when Cue Lab has it (core/i18n.gd), else a code
+const I18n := preload("res://core/i18n.gd")
 const CLOTH_NAMES := {"ivory": "Snow", "baize": "Grass green", "blue": "Blue", "red": "Red"}
 const PRIVACY_URL := "https://cuelab.holadmex.online/privacy.html"
 ## Cues (app.mjs cueSkins): tiers differ only in how far the object-ball line reaches (OBJECT_LINE 14 / 32.5 / 65 cm).
@@ -89,6 +91,9 @@ func _ready() -> void:
 			cloth = "baize"
 		board_size = "medium" if c.get_value("settings", "size", "full") == "medium" else "full"
 		power_side = "right" if c.get_value("settings", "power_side", "left") == "right" else "left"
+		language = str(c.get_value("settings", "language", "auto"))
+		if language != "auto" and not I18n.LANGS.has(language):
+			language = "auto"
 		if not FileAccess.file_exists(PROGRESS_SAVE):
 			# before 11 Dec 2026 only the win streak was kept here: carried into the progress record once
 			progress.winStreak = int(c.get_value("stats", "streak", 0))
@@ -99,6 +104,7 @@ func _ready() -> void:
 		var cue_id: String = c.get_value("settings", "cue", "oak")
 		launch.cue = cue_id if owns(cue_id) else "oak"
 	Sfx.enabled = sound_on
+	I18n.apply(I18n.pick(language, OS.get_locale()))
 
 func save() -> void:
 	var c := ConfigFile.new()
@@ -110,6 +116,7 @@ func save() -> void:
 	c.set_value("settings", "cloth", cloth)
 	c.set_value("settings", "size", board_size)
 	c.set_value("settings", "power_side", power_side)
+	c.set_value("settings", "language", language)
 	c.set_value("settings", "cue", launch.get("cue", "oak"))
 	c.set_value("settings", "unlock_all", unlock_all)
 	c.set_value("stats", "wins", wins)
@@ -162,6 +169,17 @@ func set_cloth(c: String) -> void:
 func set_board_size(s: String) -> void:
 	board_size = "medium" if s == "medium" else "full"
 	save()
+
+func set_language(code: String) -> void:
+	language = code if (code == "auto" or I18n.LANGS.has(code)) else "auto"
+	I18n.apply(I18n.pick(language, OS.get_locale()))
+	save()
+	# the locale itself stays "en" (core/i18n.gd), so the engine sends no change: tell every shown text to re-read
+	get_tree().root.propagate_notification(NOTIFICATION_TRANSLATION_CHANGED)
+
+## Quitting with a language on: the engine must let go of the script-made translation first (else exit 134).
+func _exit_tree() -> void:
+	I18n.release()
 
 func set_power_side(side: String) -> void:
 	power_side = "right" if side == "right" else "left"
@@ -219,9 +237,17 @@ func to_menu() -> void:
 	Sfx.silenced = false
 	get_tree().change_scene_to_file("res://scenes/menu/menu.tscn")
 
+var _last_back_ms := -100000
+
 ## Phone back button / app sent to background: stop the sound like the WebView app.
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		# one press of the phone's Back arrives twice, 3 ms apart (Samsung A16, 2026-12-16): the second closed the
+		# app after the first had closed the pop-up. Presses closer than 300 ms count once.
+		var now := Time.get_ticks_msec()
+		if now - _last_back_ms < 300:
+			return
+		_last_back_ms = now
 		var scene := get_tree().current_scene
 		if scene != null and scene.has_method("back"):
 			scene.back()

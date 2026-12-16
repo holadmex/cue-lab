@@ -51,7 +51,7 @@ func _ready() -> void:
 	check(not x.visible, "a needed update has no close button")
 	menu._popup = req
 	menu._update_required = true
-	menu._notification(NOTIFICATION_WM_GO_BACK_REQUEST)
+	get_tree().root.propagate_notification(NOTIFICATION_WM_GO_BACK_REQUEST)   # as the phone sends it: App, then the menu
 	await get_tree().process_frame
 	check(is_instance_valid(req.root) and not req.root.is_queued_for_deletion(), "Back does not close a needed update")
 	if out != "" and DisplayServer.get_name() != "headless":

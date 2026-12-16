@@ -124,6 +124,10 @@ func _ready() -> void:
 		get_tree().create_timer(0.4).timeout.connect(func():
 			if is_inside_tree() and not Net.valid_name():
 				_profile_required())
+	if _reopen_settings:
+		_reopen_settings = false
+		_settings.call_deferred()
+		return   # straight back to Settings: no update or rating card over it
 	_check_update()
 	_check_rating()
 
@@ -217,7 +221,8 @@ func _pill(text: String, icon: String, x: float, w: float, accent := "") -> Butt
 	ic.kind = icon
 	ic.custom_minimum_size = Vector2(42, 42)
 	row.add_child(_vcenter(ic))
-	row.add_child(UI.label(text, 34, UI.TEXT))
+	# room left after the icon, gap and rounded ends, so translated words fit
+	row.add_child(UI.fit(UI.label(text, 34, UI.TEXT), w - 42 - 14 - 44))
 	if accent != "":
 		row.add_child(UI.label(accent, 34, UI.GOLD))
 	b.add_child(row)
@@ -351,7 +356,7 @@ func _rail() -> void:
 		ic.position = Vector2(31, 6)
 		ic.size = Vector2(38, 38)
 		b.add_child(ic)
-		var l := UI.label(it[1], 22 if it[1].length() <= 8 else 20)
+		var l := UI.fit(UI.label(it[1], 22 if it[1].length() <= 8 else 20), 94)
 		l.position = Vector2(0, 48)
 		l.size = Vector2(100, 30)
 		b.add_child(l)
@@ -450,15 +455,6 @@ func _open(what: String) -> void:
 
 ## AI COACH: offline questions in a drawer that slides in from the right, over the menu column (user 2026-12-12:
 ## new layout). Tap outside or × to close. Free, no network, separate from COACH's shot plans in a match.
-func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		if _update_required:
-			return   # this version must update: Back leaves the card up
-		if _popup != null:
-			_close()
-		else:
-			get_tree().quit()
-
 func _coach_help() -> void:
 	var root := Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -637,7 +633,7 @@ func _fr_row(lead: Control, title: String, sub: String, sub_col: Color, actions:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 0)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	v.add_child(UI.label(title, 28, UI.TEXT, true, HORIZONTAL_ALIGNMENT_LEFT))
+	v.add_child(UI.raw(UI.label(title, 28, UI.TEXT, true, HORIZONTAL_ALIGNMENT_LEFT)))   # a player's name
 	if sub != "":
 		v.add_child(UI.label(sub, 22, sub_col, false, HORIZONTAL_ALIGNMENT_LEFT))
 	h.add_child(v)
@@ -1476,10 +1472,18 @@ func _rules() -> void:
 	chips[start].button_pressed = true
 	show.call(start)
 
+static var _reopen_settings := false   # the menu was rebuilt for a new language: Settings comes back up
+
 func _settings() -> void:
-	_popup = preload("res://scenes/ui/settings.gd").open(self, _close, func(_k): pass, func():
+	_popup = preload("res://scenes/ui/settings.gd").open(self, _close, _on_setting, func():
 		_close()
 		_cue_shop(), false, func(): _profile(false))
+
+## A new language: build the menu again so every word, and the size each one was fitted to, is in that language.
+func _on_setting(key: String) -> void:
+	if key == "language" and is_inside_tree():
+		_reopen_settings = true
+		get_tree().reload_current_scene.call_deferred()
 
 ## Player profile (scenes/ui/profile.gd), also opened from Settings.
 func _profile(editing := false) -> void:
@@ -1795,7 +1799,11 @@ func _streaks() -> void:
 	_popup = preload("res://scenes/ui/streaks.gd").open(self, _close, func(): get_tree().reload_current_scene())
 
 ## Phone Back: close the pop-up, or leave the app from the home menu.
+## The phone's Back (App passes it here). Only here: the menu also answering it itself closed the pop-up and then,
+## finding nothing open, quit the app (every menu pop-up since 2026-12-12; found 2026-12-16).
 func back() -> void:
+	if _update_required:
+		return   # this version must update: Back leaves the card up
 	if _popup != null:
 		_close()
 	else:

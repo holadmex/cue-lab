@@ -475,6 +475,8 @@ func _bubble(text: String, mine: bool) -> HBoxContainer:
 		tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		col.add_child(tag)
 	var l := UI.label(text, 25 if _compact else 27, UI.TEXT, false, HORIZONTAL_ALIGNMENT_RIGHT if mine else HORIZONTAL_ALIGNMENT_LEFT)
+	if mine:
+		UI.raw(l)   # what the player typed stays as typed
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.custom_minimum_size.x = 120
