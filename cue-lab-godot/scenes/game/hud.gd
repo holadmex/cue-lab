@@ -1287,6 +1287,7 @@ func _build_coach_card() -> void:
 	coach_card.add_child(h)
 	coach_text = RichTextLabel.new()
 	coach_text.bbcode_enabled = true
+	coach_text.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED   # COACH translates its own sentences
 	coach_text.fit_content = true
 	coach_text.autowrap_mode = TextServer.AUTOWRAP_OFF
 	coach_text.scroll_active = false
@@ -1322,8 +1323,17 @@ func show_coach_card(bb: String, at: Vector2, ok := false, ball_ids: Array = [],
 	var sb: StyleBoxFlat = coach_card.get_theme_stylebox("panel")
 	sb.border_color = Color("#7be08f") if ok else Color("#e7c77d")
 	coach_card.visible = true
-	coach_card.reset_size()
+	# one line per sentence; a sentence longer than the lane between the power bar and the buttons wraps
+	# (Indonesian safety advice ran under the power bar)
 	var vp := get_viewport_rect().size
+	coach_text.autowrap_mode = TextServer.AUTOWRAP_OFF
+	coach_text.custom_minimum_size.x = 0
+	coach_card.reset_size()
+	var lane := vp.x - 200 - 230
+	if coach_card.size.x > lane:
+		coach_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		coach_text.custom_minimum_size.x = coach_text.size.x - (coach_card.size.x - lane)
+		coach_card.reset_size()
 	coach_card.position = Vector2(clampf(at.x - coach_card.size.x / 2, 230, vp.x - 200 - coach_card.size.x), clampf(at.y - coach_card.size.y / 2, 90, vp.y - coach_card.size.y - 4))
 
 func set_coach_ok(ok: bool) -> void:

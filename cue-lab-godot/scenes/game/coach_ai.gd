@@ -370,6 +370,29 @@ static func _adiff(a: float, b: float) -> float:
 		d += 360
 	return d
 
+## The card in the app's language: each sentence is translated whole, with named slots ({ball}) so a language
+## can put the words in its own order (stage 2b). In English the keys are the sentences themselves.
+static func _t(s: String, slots := {}) -> String:
+	var out := TranslationServer.translate(s)
+	return out.format(slots) if not slots.is_empty() else out
+
+static var _ball_words := RegEx.create_from_string("^([a-z]+)( stripe)?(?: (\\d+))?$")
+
+## Two sentences side by side: a space, except after a Chinese full stop (it carries its own space).
+static func _join(a: String, b: String) -> String:
+	return a + b if a.ends_with("。") else a + " " + b
+
+## A ball's name in the app's language ("yellow 1", "green stripe 14", "red").
+func _ball(id: int) -> String:
+	var en := ball_name(id)
+	var m := _ball_words.search(en)
+	if m == null:
+		return _t(en)
+	var colour := _t(m.get_string(1))
+	if m.get_string(2) != "":
+		colour = _t("{colour} stripe", {"colour": colour})
+	return colour + ((" " + m.get_string(3)) if m.get_string(3) != "" else "")
+
 func ball_name(id: int) -> String:
 	const POOL := ["white", "yellow", "blue", "red", "purple", "orange", "green", "maroon", "black"]
 	const SN := ["yellow", "green", "brown", "blue", "pink", "black"]
@@ -388,55 +411,62 @@ func show() -> void:
 	var bb := "[color=#ffd76a]✦[/color] "
 	var ok := false
 	if busy or plan == null:
-		bb += "COACH is thinking…"
+		bb += _t("COACH is thinking…")
 		G.hud.set_coach_targets(-1, false, null)
 	elif plan.kind == "break":
-		bb += "Break: hit the front ball full and hard."
+		bb += _t("Break: hit the front ball full and hard.")
 		G.hud.set_coach_targets(-1, false, null)
 	elif plan.kind == "none" or plan.kind == "error" or plan.kind == "illegal":
-		bb += "No pot here. Move a ball or try a cushion shot." if G.free_table else ("No clear pot. Just hit a ball you are on." if G.game == "snooker" else ("No clear pot. Just hit the lowest ball first." if G.game == "nine" else "No clear pot. Just hit one of your balls first."))
+		bb += _t("No pot here. Move a ball or try a cushion shot." if G.free_table else ("No clear pot. Just hit a ball you are on." if G.game == "snooker" else ("No clear pot. Just hit the lowest ball first." if G.game == "nine" else "No clear pot. Just hit one of your balls first.")))
 		G.hud.set_coach_targets(-1, false, null)
 	else:
 		# Plain words (user 2026-12-15): what to hit, how to hit the white, how hard, what comes next.
 		var tip := _plain_tip(str(plan.get("nn_tip", "")))
+		var ball := {"ball": _ball(int(plan.id))}
 		if plan.kind == "kick":
-			bb += "Bounce the white off %d cushion%s to hit the [b]%s[/b]." % [plan.rails, "s" if plan.rails > 1 else "", ball_name(int(plan.id))]
+			bb += _t("Bounce the white off 1 cushion to hit the [b]{ball}[/b]." if plan.rails == 1 else "Bounce the white off {n} cushions to hit the [b]{ball}[/b].", {"ball": ball.ball, "n": plan.rails})
 		elif plan.kind == "safety":
 			if float(plan.get("opp", 0.0)) >= .5:   # every safety here still leaves them a pot: say so
-				bb += "No easy pot and no fully safe shot. Best try: hit the [b]%s[/b]." % ball_name(int(plan.id))
+				bb += _t("No easy pot and no fully safe shot. Best try: hit the [b]{ball}[/b].", ball)
+			elif tip != "":
+				bb += _t("No easy pot. Play safe: just hit the [b]{ball}[/b] and {tip}.", {"ball": ball.ball, "tip": _t(tip)})
 			else:
-				bb += "No easy pot. Play safe: just hit the [b]%s[/b]%s." % [ball_name(int(plan.id)), (" and " + tip) if tip != "" else ""]
+				bb += _t("No easy pot. Play safe: just hit the [b]{ball}[/b].", ball)
 			tip = ""
 		elif plan.get("hard", false) and plan.kind == "pot":
 			# no safety would help (the opponent still gets an easy chance): say the pot is hard, then go for it
-			bb += "Hard pot, but playing safe won't help. Go for the [b]%s[/b]." % ball_name(int(plan.get("pot", plan.id)))
+			bb += _t("Hard pot, but playing safe won't help. Go for the [b]{ball}[/b].", {"ball": _ball(int(plan.get("pot", plan.id)))})
 		elif plan.get("mode") == "bank":
-			bb += "Pot the [b]%s[/b] off the cushion." % ball_name(int(plan.id))
+			bb += _t("Pot the [b]{ball}[/b] off the cushion.", ball)
 		elif plan.get("mode") == "combo":
-			bb += "Hit the [b]%s[/b] so it knocks the [b]%s[/b] in." % [ball_name(int(plan.id)), ball_name(int(plan.pot))]
+			bb += _t("Hit the [b]{ball}[/b] so it knocks the [b]{other}[/b] in.", {"ball": ball.ball, "other": _ball(int(plan.pot))})
 		else:
-			bb += "Pot the [b]%s[/b]." % ball_name(int(plan.id))
+			bb += _t("Pot the [b]{ball}[/b].", ball)
 		if G.game == "snooker" and not G.free_table and plan.kind == "pot":
 			var ph = G.match_state.get("phase")
-			bb += " " + ("You can pot any colour." if ph == "colour" else ("Pot a red first." if ph == "red" else "Pot the colours in order."))
+			bb = _join(bb, _t("You can pot any colour." if ph == "colour" else ("Pot a red first." if ph == "red" else "Pot the colours in order.")))
 		if plan.has("aim") and plan.kind != "break":
 			var tp := float(plan.get("top", 0.0))
 			# "so it comes back" only where it does: a fairly full pot (not safeties, kicks or thin cuts)
 			var says_effect: bool = plan.kind == "pot" and float(plan.get("cut", 90.0)) <= 30.0
-			bb += "\n[color=#e8efe9]%s %s%s.[/color]" % [_hit_words(tp, float(plan.get("side", 0.0))), _power_words(float(plan.get("power", 40.0))), _hit_effect(tp) if says_effect else ""]
+			bb += "\n[color=#e8efe9]%s[/color]" % _t("{hit} {power}{effect}.", {"hit": _t(_hit_words(tp, float(plan.get("side", 0.0)))),
+				"power": _t(_power_words(float(plan.get("power", 40.0)))), "effect": _t(_hit_effect(tp)) if says_effect and _hit_effect(tp) != "" else ""})
 		var route: Array = plan.get("route", [])
 		var then := ""
 		if plan.kind == "pot" and plan.get("mode") != "combo" and route.size() > 1 and plan.get("next_checked", false) and plan.get("next") != null and int(plan.next.id) == int(route[1]):
-			then = "Next you play the %s." % ball_name(int(route[1]))
+			then = _t("Next you play the {ball}.", {"ball": _ball(int(route[1]))})
 		if plan.kind == "pot" and tip != "":
-			then = (then + " " if then != "" else "") + tip[0].to_upper() + tip.substr(1) + "."
+			var said := _t(tip)
+			said = said[0].to_upper() + said.substr(1) + _t(".")
+			then = _join(then, said) if then != "" else said
 		if then != "":
 			bb += "\n[color=#b9c7bd]%s[/color]" % then
 		var s = status()
 		var needs_spin: bool = _needs_spin(plan) and (s == null or not s.spin)
 		_spin_hint_on = needs_spin
 		if needs_spin:
-			bb += "\n[color=#ffd76a]▸ First tap SPIN and set it: %s.[/color]" % _hit_words(float(plan.get("top", 0.0)), float(plan.get("side", 0.0))).to_lower()
+			var how := _t(_hit_words(float(plan.get("top", 0.0)), float(plan.get("side", 0.0))))
+			bb += "\n[color=#ffd76a]▸ %s[/color]" % _t("First tap SPIN and set it: {hit}.", {"hit": how[0].to_lower() + how.substr(1)})
 		ok = s != null and s.aim and s.spin and s.power
 		G.hud.set_coach_targets(plan.power, s != null and s.power, [plan.top, plan.get("side", 0.0)])
 	var ball_ids: Array = []

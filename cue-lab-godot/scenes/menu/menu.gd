@@ -1565,7 +1565,7 @@ func _on_purchase(_id: String, _state: String, msg: String) -> void:
 func _pro_text() -> String:
 	var id := Shop.pro_product()
 	var d := Shop.launch_days_left()
-	return ("Cue Lab Pro · everything · %s · launch week, %d day%s left" % [Shop.price_of(id), d, "" if d == 1 else "s"]) if id == "cue_lab_pro_launch" else "Cue Lab Pro · everything · " + Shop.price_of(id)
+	return (("Cue Lab Pro · everything · %s · launch week, 1 day left" % Shop.price_of(id)) if d == 1 else ("Cue Lab Pro · everything · %s · launch week, %d days left" % [Shop.price_of(id), d])) if id == "cue_lab_pro_launch" else "Cue Lab Pro · everything · " + Shop.price_of(id)
 
 ## Store icons (app STORE_ICONS), drawn white then tinted.
 const STORE_ICONS := {
@@ -1628,7 +1628,7 @@ func _store(note := "") -> void:
 	# ---- left: VIP Cue Lab Pro Spotlight Card (warm dark gold theme)
 	var hero := VBoxContainer.new()
 	hero.add_theme_constant_override("separation", 10)
-	var badge_text := ("LAST CHANCE · %d DAY%s LEFT" % [days, "" if days == 1 else "S"] if days <= 2 else "50%% OFF · LAUNCH WEEK · %d DAYS LEFT" % days) if launch else ("YOU HAVE EVERYTHING" if all_pro else "BEST VALUE · ALL-IN-ONE")
+	var badge_text := (("LAST CHANCE · 1 DAY LEFT" if days == 1 else "LAST CHANCE · %d DAYS LEFT" % days) if days <= 2 else "50%% OFF · LAUNCH WEEK · %d DAYS LEFT" % days) if launch else ("YOU HAVE EVERYTHING" if all_pro else "BEST VALUE · ALL-IN-ONE")
 	var badge := UI.shell(UI.label(badge_text, 21, Color("#2a1c06")), UI.GOLD, 14, 14, 4)
 	badge.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	hero.add_child(badge)
@@ -1649,7 +1649,7 @@ func _store(note := "") -> void:
 		r.add_theme_constant_override("separation", 10)
 		var have := Shop.has(line[0])
 		r.add_child(UI.label("✦", 24, UI.GOLD))
-		r.add_child(UI.label(line[1] + ("  · owned" if have and not all_pro else ""), 24, UI.TEXT, false, HORIZONTAL_ALIGNMENT_LEFT))
+		r.add_child(UI.label(line[1] + (" · owned" if have and not all_pro else ""), 24, UI.TEXT, false, HORIZONTAL_ALIGNMENT_LEFT))
 		checks.add_child(r)
 	hero.add_child(checks)
 	var spacer := Control.new()

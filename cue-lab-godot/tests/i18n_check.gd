@@ -16,10 +16,14 @@ func _overflows(root: Node) -> Array:
 		if not c.is_visible_in_tree() or not (c is Label or c is Button) or str(c.text).strip_edges() == "":
 			continue
 		var box: Control = null
+		var scroll: ScrollContainer = null   # inside a scroll list: lines below the fold are not sticking out, only too wide ones
 		var q: Node = c if c is Button else c.get_parent()
 		while q != null and q != root:
-			if q is Button or q is PanelContainer or q is Panel:
+			if scroll == null and q is ScrollContainer:
+				scroll = q
+			if box == null and (q is Button or q is PanelContainer or q is Panel):
 				box = q
+			if box != null and scroll != null:
 				break
 			q = q.get_parent()
 		if box == null:
@@ -36,10 +40,42 @@ func _overflows(root: Node) -> Array:
 			var w: float = font.get_string_size(tr(c.text), HORIZONTAL_ALIGNMENT_LEFT, -1, c.get_theme_font_size("font_size")).x * k
 			if w > r.size.x - 8 * k:
 				out.append(tr(c.text))
+			elif scroll != null and not scroll.get_global_rect().grow(3).encloses(Rect2(r.position.x, scroll.get_global_rect().position.y, r.size.x, 1)):
+				out.append(tr(c.text))   # a row button wider than its scroll list (second review)
 			continue
-		if not box.get_global_rect().grow(3).encloses(r):
+		var outer := box.get_global_rect().grow(3)
+		if scroll != null:
+			var lane := scroll.get_global_rect().grow(3)
+			if r.position.x < lane.position.x or r.end.x > lane.end.x or not scroll.get_parent_control().get_global_rect().grow(3).encloses(scroll.get_global_rect()):
+				out.append(tr(c.text))
+		elif not outer.encloses(r):
 			out.append(tr(c.text))
 	return out
+
+## Shown English that may stay: names of stores and the app, prices, numbers and the test build's own notes.
+func _may_stay_english(k: String) -> bool:
+	return k in ["Google Play", "App Store", "the App Store", "CUE LAB", "Cue Lab", "OK", "DEV"] or k.begins_with("DEV ·") \
+		or k.begins_with("Test build") or k.begins_with("Tester") or k.begins_with("Turn it off to try the store") or "Godot" in k \
+		or preload("res://core/faceoff.gd").META.values().any(func(m): return m.name == k)
+
+## Sample COACH plans for the card: a pot with spin and the next ball, a safety, a kick, a combination, and
+## (snooker) a colour; the English card each gives, word for word as before stage 2b.
+func _coach_plans(snooker: bool) -> Array:
+	var aim := {"aim": 0.0, "tol": .2, "top": -0.6, "side": 0.3, "power": 60.0}
+	return [
+		aim.merged({"kind": "pot", "id": 3, "pot": 3, "cut": 10.0, "route": [3, 5], "next_checked": true, "next": {"id": 5}, "nn_tip": "Good angle"}),
+		aim.merged({"kind": "safety", "id": 11 if not snooker else 1, "opp": 0.1, "nn_tip": "Hides white", "top": 0.0, "side": 0.0, "power": 20.0}, true),
+		aim.merged({"kind": "kick", "id": 2, "rails": 2, "top": 0.0, "side": 0.0, "power": 40.0}, true),
+		aim.merged({"kind": "pot", "mode": "combo", "id": 1, "pot": 9 if not snooker else 2, "cut": 40.0, "power": 80.0}, true),
+		aim.merged({"kind": "pot", "mode": "bank", "id": 6, "pot": 6, "cut": 50.0, "top": 0.4, "side": -0.3, "power": 30.0}, true),
+	]
+const COACH_CARD_EN := [
+	"[color=#ffd76a]✦[/color] Pot the [b]red 3[/b].\n[color=#e8efe9]Hit the white low and right firmly, so it comes back.[/color]\n[color=#b9c7bd]Next you play the orange 5. The white stops with a good angle on the next ball.[/color]\n[color=#ffd76a]▸ First tap SPIN and set it: hit the white low and right.[/color]",
+	"[color=#ffd76a]✦[/color] No easy pot. Play safe: just hit the [b]red stripe 11[/b] and hide the white behind a ball.\n[color=#e8efe9]Hit the white in the middle softly.[/color]",
+	"[color=#ffd76a]✦[/color] Bounce the white off 2 cushions to hit the [b]blue 2[/b].\n[color=#e8efe9]Hit the white in the middle with medium power.[/color]",
+	"[color=#ffd76a]✦[/color] Hit the [b]yellow 1[/b] so it knocks the [b]yellow stripe 9[/b] in.\n[color=#e8efe9]Hit the white low and right hard.[/color]\n[color=#ffd76a]▸ First tap SPIN and set it: hit the white low and right.[/color]",
+	"[color=#ffd76a]✦[/color] Pot the [b]green 6[/b] off the cushion.\n[color=#e8efe9]Hit the white high and left with medium power.[/color]\n[color=#ffd76a]▸ First tap SPIN and set it: hit the white high and left.[/color]",
+]
 
 func _ready() -> void:
 	# a quit from inside the app (Back on the menu used to quit it) ends the run as a failure
@@ -70,6 +106,48 @@ func _ready() -> void:
 			var b: Array = spec.search_all(str(d[k])).map(func(m): return m.get_string())
 			if a != b: bad.append(k)
 		check(bad.is_empty(), "%s keeps every value slot (%s)" % [lang, bad.slice(0, 3)])
+	# every sentence and word the COACH card can say is in every language, with the same {slots} and bold marks
+	# (first review: the sample plans reach only some branches)
+	var coach := load("res://scenes/game/coach_ai.gd")
+	var card_keys := {}
+	for m in RegEx.create_from_string('_t\\("((?:[^"\\\\]|\\\\.)+)"').search_all(FileAccess.get_file_as_string("res://scenes/game/coach_ai.gd")):
+		card_keys[m.get_string(1)] = true
+	for m in RegEx.create_from_string('_t\\(\\s*"((?:[^"\\\\]|\\\\.)+)"\\s+if').search_all(FileAccess.get_file_as_string("res://scenes/game/coach_ai.gd")):
+		card_keys[m.get_string(1)] = true
+	for m in RegEx.create_from_string('(?:else|if [^"]*) \\(?"((?:No|Pot|You|Bounce)[^"]*)"').search_all(FileAccess.get_file_as_string("res://scenes/game/coach_ai.gd")):
+		card_keys[m.get_string(1)] = true
+	for top in [-1.0, 0.0, 1.0]:
+		for side in [-1.0, 0.0, 1.0]:
+			card_keys[coach._hit_words(top, side)] = true
+		card_keys[coach._hit_effect(top)] = true
+	for pw in [10.0, 30.0, 60.0, 90.0]:
+		card_keys[coach._power_words(pw)] = true
+	for code in ["Opens cluster", "Good break zone", "Keeps key ball open", "Good angle", "Backup pot ready", "Hides white", "Safe to baulk", "Tough reply"]:
+		card_keys[coach._plain_tip(code)] = true
+	for w in ["white", "yellow", "blue", "red", "purple", "orange", "green", "maroon", "black", "brown", "pink", "{colour} stripe", "."]:
+		card_keys[w] = true
+	card_keys.erase("")
+	var slot_re := RegEx.create_from_string("\\{[a-z]+\\}")
+	var slots_of := func(t: String) -> Array:
+		var a: Array = slot_re.search_all(t).map(func(m): return m.get_string())
+		a.sort()
+		return a
+	for lang in I18n.LANGS:
+		if lang == "en": continue
+		var d := I18n.strings(lang)
+		var gaps := []
+		for k in card_keys:
+			if not d.has(k) or slots_of.call(k) != slots_of.call(str(d[k])) or str(k).count("[b]") != str(d[k]).count("[b]") or str(k).count("[/b]") != str(d[k]).count("[/b]") or str(d[k]).contains("%"):
+				gaps.append(k)
+		check(card_keys.size() >= 60 and gaps.is_empty(), "%s: all %d COACH card texts are translated with their slots %s" % [lang, card_keys.size(), gaps.slice(0, 3)])
+	# the friends screen's online words and server errors, and the text field's edit bar (second review: never on
+	# screen in this offline test run)
+	var net_words: Array = Net.ON_WORDS.values() + Net.ERRORS.values() + ["Could not do that. Please try again.", "Friend", "Offline", "Paste", "Copy", "Select all", "Cut"]
+	for lang in I18n.LANGS:
+		if lang == "en": continue
+		var d := I18n.strings(lang)
+		var none: Array = net_words.filter(func(k): return not d.has(k))
+		check(none.is_empty(), "%s: friends' online words, server errors and the edit bar are translated %s" % [lang, none.slice(0, 3)])
 	# every language: menu and Settings text fits inside its button / panel (phone shape)
 	get_tree().root.size = Vector2i(1920, 864)
 	App.OFFLINE = true
@@ -97,6 +175,23 @@ func _ready() -> void:
 		var lang_b: Button = menu.find_child("Language", true, false)
 		check(done.size() == 1 and screen.encloses(done[0].get_global_rect()) and lang_b.text.begins_with(TranslationServer.translate("Phone language")),
 			"%s: Settings fits the phone screen (Done at %s) and the Language button reads \"%s\"" % [lang, done[0].get_global_rect().end.y if done.size() else -1, lang_b.text])
+		# stage 2b: streaks, store, cue shop, guide, friends and the AI COACH chat are in the language and fit
+		# (shown text with no translation is logged while the screens are open; names, prices and test-build notes may stay)
+		var log_to = I18n._loaded   # null in English: nothing to translate
+		if log_to != null:
+			log_to.misses = {}
+			log_to._cache.clear()   # text the menu already looked up is looked up again and logged (first review)
+		var screen_over := []
+		for what in ["streaks", "store", "shop", "guide", "friends", "coach"]:
+			menu._close()
+			await get_tree().process_frame
+			menu._open(what)
+			await get_tree().create_timer(.5).timeout
+			screen_over.append_array(_overflows(menu).map(func(t): return "%s: %s" % [what, t]))
+		var left: Array = log_to.misses.keys().filter(func(k): return not _may_stay_english(str(k))) if log_to != null else []
+		if log_to != null: log_to.misses = null
+		menu._close()
+		check(left.is_empty() and screen_over.is_empty(), "%s: streaks, store, cue shop, guide, friends and chat are translated and fit (English %s, sticking out %s)" % [lang, left.slice(0, 4), screen_over.slice(0, 3)])
 		menu.queue_free()
 		await get_tree().process_frame
 		# the first screen of a new player: "Create your profile" (it stayed English on the iPhone, 2026-12-16)
@@ -149,6 +244,36 @@ func _ready() -> void:
 		await get_tree().create_timer(1.5).timeout
 		var hud_over := _overflows(g8)
 		check(hud_over.is_empty(), "%s: game screen text fits its box %s" % [lang, hud_over.slice(0, 4)])
+		# the AI COACH card, sentence by sentence in the language (stage 2b), and word for word as before in English
+		var card_txt := []
+		for plan in _coach_plans(lang == "zh"):
+			g8.ai.on = true
+			g8.ai.busy = false
+			g8.ai.plan = plan
+			g8.ai.show()
+			card_txt.append(str(g8.hud.coach_text.text))
+		var plain := RegEx.create_from_string("\\[/?[a-z]+(=[^\\]]*)?\\]")
+		var en_words := RegEx.create_from_string("\\b(the|white|Pot|Hit|cushions?|softly|firmly|hard|power|Next|play|safe|stripe|yellow|blue|red|green|purple|orange|maroon|black|brown|pink|colours?|First|tap|and|so)\\b")
+		var stuck := card_txt.map(func(t): return plain.sub(t, "", true)).filter(func(t): return en_words.search(t) != null)
+		if lang == "en":
+			check(card_txt == COACH_CARD_EN, "the English COACH card reads as before %s" % [card_txt])
+		else:
+			check(stuck.is_empty() and card_txt.size() == COACH_CARD_EN.size() and card_txt.all(func(t): return "[b]" in t or "COACH" in t),
+				"%s: the COACH card is in the language %s" % [lang, stuck.slice(0, 2)])
+		# the card stays in its lane between the power bar and the buttons (second review: long lines were unchecked)
+		var lane_w := Vector2(230 - 2, get_tree().root.size.x - 200 + 2)
+		var wide := []
+		for plan in _coach_plans(lang == "zh"):
+			g8.ai.plan = plan
+			g8.ai.show()
+			g8.hud.coach_card.reset_size()
+			var cr: Rect2 = g8.hud.coach_card.get_global_rect()
+			if cr.position.x < lane_w.x or cr.end.x > lane_w.y:
+				wide.append("%s %.0f-%.0f" % [plan.kind, cr.position.x, cr.end.x])
+		check(wide.is_empty(), "%s: the COACH card fits between the power bar and the buttons %s" % [lang, wide])
+		if lang in ["zh", "zh_Hant"]:
+			check(card_txt.all(func(t): return not plain.sub(t, "", true).contains(".") and not t.contains("。 ")),
+				"%s: the COACH card ends its sentences with the Chinese full stop, no space after it %s" % [lang, card_txt.slice(0, 1)])
 		g8.queue_free()
 		await get_tree().process_frame
 	I18n.apply("pt")
