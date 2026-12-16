@@ -217,6 +217,12 @@ static func apply(lang: String) -> void:
 static var _cjk: Font = null
 static var _cjk_tag := ""
 static func ensure_fonts(os_name := OS.get_name()) -> void:
+	if not SCRIPT_TAG.has(active) and os_name != "Android":
+		# iPhone: the language picker shows "简体中文 / 繁體中文" in every language; the small Simplified font
+		# (it has both names) stays loaded so they are not boxes (first review)
+		if _cjk_tag != "zh-Hans":
+			_use_bundled("zh-Hans")
+		return
 	if not SCRIPT_TAG.has(active):
 		if _cjk != null:   # left Chinese: the 19-32 MB font is let go (second review)
 			UI.remove_script_font(_cjk)
@@ -226,21 +232,10 @@ static func ensure_fonts(os_name := OS.get_name()) -> void:
 	if _cjk_tag == SCRIPT_TAG[active]:
 		return
 	var tag: String = SCRIPT_TAG[active]
-	if os_name == "iOS" or os_name == "macOS":
-		# iPhone: the app font has no Chinese and iOS did not fill it in either: empty boxes (Device Farm iPhone
-		# 17 Pro, 2026-12-16). The phone's own Chinese font: its file, and in it the face named for this Chinese
-		# (PingFang SC and TC share one file; picking by name alone gave both the first face, second review).
-		var found := system_face(IOS_FAMILIES[tag])
-		print("Chinese font for %s: %s" % [tag, found[2] if not found.is_empty() else "none found"])   # iPhone log
-		if found.is_empty():
-			return   # not marked done: tried again on the next language change
-		if _cjk != null:
-			UI.remove_script_font(_cjk)
-		_cjk = found[0]
-		_cjk_tag = tag
-		UI.add_script_font(found[0], found[1])
-		return
 	if os_name != "Android":
+		# iPhone (and computers): the app's own Chinese font. iOS's PingFang cannot be read by the font engine
+		# (FreeType failed on every face, Device Farm iPhone 17 Pro 2026-12-16), so Chinese drew empty boxes.
+		_use_bundled(tag)
 		return
 	var faces := []
 	for list in ["/system/etc/font_fallback.xml", "/system/etc/fonts.xml"]:
@@ -265,31 +260,25 @@ static func ensure_fonts(os_name := OS.get_name()) -> void:
 		_cjk_tag = tag
 		UI.add_script_font(pair[0], pair[1])
 		return
-	push_warning("Chinese: no system Chinese font found")
+	push_warning("Chinese: no system Chinese font found, using the app's own")
+	_use_bundled(tag)
 
-const IOS_FAMILIES := {"zh-Hans": ["PingFang SC", "Heiti SC"], "zh-Hant": ["PingFang TC", "Heiti TC"]}
+## The Chinese fonts shipped with the app: Noto Sans CJK SC / TC cut down to the characters of the translations
+## (assets/fonts/make_cjk_subset.py). Small, so a phone's own full font is still preferred where it can be read.
+const BUNDLED_CJK := {"zh-Hans": "res://assets/fonts/cjk_sc.otf", "zh-Hant": "res://assets/fonts/cjk_tc.otf"}
 
-## [regular, bold, name] of the first of `families` installed on this device, the face of that exact name inside
-## its file (a collection holds several Chinese faces), or [] when none is there.
-static func system_face(families: Array) -> Array:
-	for fam in families:
-		var path := OS.get_system_font_path(str(fam))
-		if path == "" or not FileAccess.file_exists(path):
-			continue
-		var bytes := FileAccess.get_file_as_bytes(path)
-		if bytes.is_empty():
-			continue
-		var probe := FontFile.new()
-		probe.data = bytes
-		for i in maxi(probe.get_face_count(), 1):
-			var f := FontFile.new()
-			f.set_face_index(0, i)
-			f.data = bytes
-			if f.get_font_name() == str(fam) and f.has_char(0x4E2D):
-				var pair := load_face(path, i)
-				if not pair.is_empty():
-					return pair + [str(fam)]
-	return []
+static func _use_bundled(tag: String) -> void:
+	if not ResourceLoader.exists(BUNDLED_CJK[tag]):
+		return   # Android builds leave these fonts out (the phone's own Chinese font is used)
+	var f: Font = load(BUNDLED_CJK[tag])
+	if f == null:
+		push_warning("Chinese: the app's Chinese font is missing")
+		return
+	if _cjk != null:
+		UI.remove_script_font(_cjk)
+	_cjk = f
+	_cjk_tag = tag
+	UI.add_script_font(f)
 
 ## [regular, bold] faces number `index` of a font collection (.ttc), or [] when it cannot be read. The face is
 ## chosen before the font data is given: chosen after, the font kept face 0, the Japanese one, so Chinese drew
@@ -302,6 +291,8 @@ static func load_face(path: String, index: int) -> Array:
 	var regular := FontFile.new()
 	regular.set_face_index(0, index)
 	regular.data = bytes
+	if not regular.has_char(0x4E2D):
+		return []   # a file the font engine cannot read (as iOS's PingFang): try the next one (first review)
 	var heavy := FontFile.new()
 	heavy.set_face_index(0, index)
 	heavy.set_embolden(0, 0.9)
