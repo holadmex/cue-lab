@@ -29,6 +29,16 @@ func _ready() -> void:
 				get_viewport().get_texture().get_image().save_png("%s/%s_%s.png" % [out, what, lang])
 				menu._close()
 				await get_tree().create_timer(.3).timeout
+			# the AI COACH chat with a question typed in the language (stage 3)
+			menu._open("coach")
+			await get_tree().create_timer(.5).timeout
+			var asks: Array = menu.find_children("*", "", true, false).filter(func(n): return n.has_method("ask") and n.has_method("_bubble"))
+			if asks.size() > 0:
+				asks[0].ask({"pt": "como faço efeito para trás?", "zh": "怎么打缩杆", "ar": "ما هي القواعد؟", "es": "¿cómo hago retroceso?"}.get(lang, "how do I backspin"))
+			await get_tree().create_timer(.6).timeout
+			get_viewport().get_texture().get_image().save_png("%s/chatask_%s.png" % [out, lang])
+			menu._close()
+			await get_tree().create_timer(.3).timeout
 		# a new player's first screen
 		var host := Control.new()
 		host.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -42,7 +52,9 @@ func _ready() -> void:
 		App.launch = {"game": "eight", "mode": "cpu", "level": "medium", "cue": "oak"}
 		var g: Node = load("res://scenes/game/game.tscn").instantiate()
 		add_child(g)
-		await get_tree().create_timer(2.5).timeout
+		await get_tree().create_timer(1.2).timeout
+		get_viewport().get_texture().get_image().save_png("%s/faceoff_%s.png" % [out, lang])   # the face-off intro
+		await get_tree().create_timer(1.3).timeout
 		get_viewport().get_texture().get_image().save_png("%s/game_%s.png" % [out, lang])
 		# the AI COACH card with a sample plan (stage 2b), the face-off intro skipped
 		if g.faceoff_view != null and g.faceoff_view.has_method("finish"): g.faceoff_view.finish()

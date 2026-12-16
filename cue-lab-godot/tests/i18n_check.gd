@@ -10,6 +10,10 @@ func check(ok: bool, what: String) -> void:
 	if not ok: fails += 1
 
 ## Text that sticks out of the button or panel holding it (the box: nearest Button / PanelContainer / Panel).
+## The words a control shows: its text in the language, or as set when it does not translate (the player's own words).
+func _shown(c: Control) -> String:
+	return str(c.text) if c.auto_translate_mode == Node.AUTO_TRANSLATE_MODE_DISABLED else tr(c.text)
+
 func _overflows(root: Node) -> Array:
 	var out := []
 	for c in root.find_children("*", "Control", true, false):
@@ -31,25 +35,26 @@ func _overflows(root: Node) -> Array:
 		var r: Rect2 = c.get_global_rect()
 		if c is Label:
 			var font: Font = c.get_theme_font("font")
-			var w: float = font.get_string_size(tr(c.text), HORIZONTAL_ALIGNMENT_LEFT, -1, c.get_theme_font_size("font_size")).x * c.get_global_transform().get_scale().x
+			var w: float = font.get_string_size(_shown(c), HORIZONTAL_ALIGNMENT_LEFT, -1, c.get_theme_font_size("font_size")).x * c.get_global_transform().get_scale().x
 			if not c.autowrap_mode and w > r.size.x + 2:
 				r.size.x = w   # the text is wider than the label itself
 		elif c is Button:
 			var font: Font = c.get_theme_font("font")
 			var k: float = c.get_global_transform().get_scale().x   # a card shrunk to fit the screen
-			var w: float = font.get_string_size(tr(c.text), HORIZONTAL_ALIGNMENT_LEFT, -1, c.get_theme_font_size("font_size")).x * k
-			if w > r.size.x - 8 * k:
-				out.append(tr(c.text))
+			var w: float = font.get_string_size(_shown(c), HORIZONTAL_ALIGNMENT_LEFT, -1, c.get_theme_font_size("font_size")).x * k
+			var cut_short: bool = c.clip_text and c.text_overrun_behavior != TextServer.OVERRUN_NO_TRIMMING and c.auto_translate_mode == Node.AUTO_TRANSLATE_MODE_DISABLED
+			if w > r.size.x - 8 * k and not cut_short:   # the player's own words cut with "…" are meant; translated words must fit
+				out.append(_shown(c))
 			elif scroll != null and not scroll.get_global_rect().grow(3).encloses(Rect2(r.position.x, scroll.get_global_rect().position.y, r.size.x, 1)):
-				out.append(tr(c.text))   # a row button wider than its scroll list (second review)
+				out.append(_shown(c))   # a row button wider than its scroll list (second review)
 			continue
 		var outer := box.get_global_rect().grow(3)
 		if scroll != null:
 			var lane := scroll.get_global_rect().grow(3)
 			if r.position.x < lane.position.x or r.end.x > lane.end.x or not scroll.get_parent_control().get_global_rect().grow(3).encloses(scroll.get_global_rect()):
-				out.append(tr(c.text))
+				out.append(_shown(c))
 		elif not outer.encloses(r):
-			out.append(tr(c.text))
+			out.append(_shown(c))
 	return out
 
 ## Shown English that may stay: names of stores and the app, prices, numbers and the test build's own notes.
@@ -148,6 +153,85 @@ func _ready() -> void:
 		var d := I18n.strings(lang)
 		var none: Array = net_words.filter(func(k): return not d.has(k))
 		check(none.is_empty(), "%s: friends' online words, server errors and the edit bar are translated %s" % [lang, none.slice(0, 3)])
+	# stage 3: every AI COACH answer is in every language, and a question typed in the language finds its answer
+	var KB := preload("res://core/coach_knowledge.gd")
+	var kb_src := FileAccess.get_file_as_string("res://core/coach_knowledge.gd")
+	var answers := {}
+	for m in RegEx.create_from_string('"([A-Z0-9][^"]{24,})"').search_all(kb_src):
+		if " " in m.get_string(1):
+			answers[m.get_string(1)] = true
+	var backspin: String = KB.answer("how do I play backspin", "eight", "en")
+	var asked := {"pt": "como faço efeito para trás?", "es": "¿cómo hago retroceso?", "ar": "كيف أعمل الدوران الخلفي؟", "tr": "geri falso nasıl yapılır",
+		"id": "bagaimana cara tarik?", "it": "come si fa l'effetto indietro?", "zh": "怎么打缩杆", "zh_Hant": "怎麼打縮桿"}
+	var rules: String = KB.answer("rules", "eight", "en")
+	var rules_asked := {"pt": "regras", "es": "reglas", "ar": "القواعد", "tr": "kurallar", "id": "aturan", "it": "regole", "zh": "规则", "zh_Hant": "規則"}
+	check(backspin.begins_with("Hit the white below centre") and KB.answer("how do I play backspin", "eight", "pt") == backspin,
+		"English questions find the same answers in every language (%s)" % backspin.left(30))
+	for lang in I18n.LANGS:
+		if lang == "en": continue
+		var d := I18n.strings(lang)
+		var untold: Array = answers.keys().filter(func(k): return not d.has(k))
+		var found: String = KB.answer(asked[lang], "eight", lang)
+		var found_rules: String = KB.answer(rules_asked[lang], "eight", lang)
+		check(answers.size() >= 60 and untold.is_empty() and found == backspin and found_rules == rules,
+			"%s: all %d AI COACH answers translated, and \"%s\" / \"%s\" find their answers (missing %s; got \"%s\", \"%s\")" % [lang, answers.size(),
+			asked[lang], rules_asked[lang], untold.slice(0, 2), found.left(30), found_rules.left(30)])
+	check(KB.answer("serbest top", "snooker", "tr") == KB.answer("free ball", "snooker", "en") and KB.answer("sesi kapat", "eight", "tr") == KB.answer("sound", "eight", "en"),
+		"Turkish words match at the start of a word (\"serbest\" is not \"seri\")")
+	# words that are inside other words, common words and cue words do not pull a question to the wrong answer (first review)
+	var en_ask := func(q: String, g := "eight") -> String: return KB.answer(q, g, "en")
+	var same := {["id", "what is the contact point"]: en_ask.call("what is the contact point"), ["tr", "how long is a session"]: en_ask.call("how long is a session"),
+		["it", "best of three series"]: en_ask.call("best of three series"), ["pt", "como mirar com o taco"]: en_ask.call("aiming"),
+		["zh", "球杆怎么瞄准"]: en_ask.call("aiming"), ["pt", "regras do snooker"]: en_ask.call("rules", "snooker"),
+		["it", "regole 9-ball"]: en_ask.call("rules", "nine"), ["zh", "犯规分值"]: en_ask.call("snooker foul"),
+		["es", "es falta si ninguna bola toca la banda"]: en_ask.call("is it a foul if no ball reaches a cushion"),
+		["tr", "kurallar"]: en_ask.call("rules"), ["zh", "连胜怎么算"]: en_ask.call("streak"),
+		# second review: Arabic with and without ال, joined prefixes, spelling variants and Arabic digits; punctuation;
+		# capitals (Turkish I); no accents; Indonesian -nya; the other Chinese script; two rule words together
+		["ar", "والقواعد"]: en_ask.call("rules"), ["ar", "كيف ألعب بالدوران الخلفي"]: en_ask.call("backspin"), ["ar", "كيف أستخدم المتجر"]: en_ask.call("cue shop"),
+		["ar", "ما هي قواعد السنوكر"]: en_ask.call("snooker rules"), ["ar", "قواعد الكرة ٩"]: en_ask.call("9 ball rules"), ["ar", "الاعدادات"]: en_ask.call("settings"),
+		["ar", "الدوران الخلفى"]: en_ask.call("backspin"), ["ar", "للأصدقاء"]: en_ask.call("friend"), ["es", "¡Reglas!"]: en_ask.call("rules"),
+		["pt", "(regras)"]: en_ask.call("rules"), ["pt", "bola-8"]: en_ask.call("8 ball"), ["tr", "ÇIKIŞ NASIL"]: en_ask.call("leave"),
+		["es", "leccion"]: en_ask.call("lesson"), ["pt", "configuracoes"]: en_ask.call("settings"), ["tr", "cikis"]: en_ask.call("leave"),
+		["id", "aturannya apa"]: en_ask.call("rules"), ["id", "temanku"]: en_ask.call("friend"), ["zh", "規則"]: en_ask.call("rules"),
+		["zh_Hant", "缩杆"]: en_ask.call("backspin"), ["zh", "8球规则"]: en_ask.call("8 ball rules"), ["pt", "regras e faltas"]: en_ask.call("rules"),
+		["zh", "犯规规则"]: en_ask.call("foul"), ["tr", "sesler"]: en_ask.call("sound")}
+	var kb_wrong := []
+	for k in same:
+		var got: String = KB.answer(k[1], "eight", k[0])
+		if got != same[k]: kb_wrong.append("%s \"%s\": %s" % [k[0], k[1], got.left(24)])
+	var not_this := {["ar", "كيف أسحب الكرة البيضاء"]: en_ask.call("backspin"), ["ar", "كيف أنسحب من المباراة"]: en_ask.call("backspin"),
+		["ar", "أخطأت الضربة لماذا"]: en_ask.call("rules"), ["zh", "连续犯规会怎样"]: en_ask.call("streak"), ["pt", "quanto tempo dura a partida"]: en_ask.call("timer"),
+		["tr", "sürekli faul"]: en_ask.call("timer"), ["pt", "quantas bolas faltam"]: en_ask.call("rules"), ["id", "tarik stik untuk tenaga"]: en_ask.call("cue shop"),
+		["ar", "درست القواعد"]: en_ask.call("lesson"), ["tr", "whose fault is it"]: en_ask.call("rules"), ["pt", "como jogar sinuca"]: en_ask.call("snooker"),
+		["pt", "o que fazer em seguida"]: en_ask.call("follow"), ["id", "bola keluar meja"]: en_ask.call("leave")}
+	for k in not_this:
+		if KB.answer(k[1], "eight", k[0]) == not_this[k]: kb_wrong.append("%s \"%s\" took the wrong answer" % [k[0], k[1]])
+	# a suggested topic typed in the language finds the topic's answer (a rules topic may give that game's rules;
+	# a bare word for "cue" is left out on purpose: "球杆怎么瞄准" is about aiming)
+	var topic_games := {"Push out": "nine", "Snooker points": "snooker", "Free ball": "snooker", "8-ball rules": "eight", "UK rules": "uk"}
+	for lang in I18n.LANGS:
+		if lang == "en": continue
+		I18n.apply(lang)
+		for t in preload("res://scenes/ui/coach_chat.gd").TOPICS:
+			if t == "Cue Shop": continue
+			var g: String = topic_games.get(t, "eight")
+			var typed_t := tr(t)
+			var got: String = KB.answer(typed_t, "eight" if t == "UK rules" else g, lang)
+			if got != en_ask.call(t, g) and not (t.ends_with("rules") and got == en_ask.call("rules", g)):
+				kb_wrong.append("%s topic \"%s\": %s" % [lang, typed_t, got.left(24)])
+	I18n.apply("en")
+	check(kb_wrong.is_empty(), "AI COACH words in each language find the right answer, and not one inside another word %s" % [kb_wrong])
+	# Arabic counts: 1, 2 (dual), 3 to 10, 11 and up each have their own wording
+	I18n.apply("ar")
+	check(tr("1 day") == "يوم واحد" and tr("2 days") == "يومان" and tr("5 days") == "5 أيام" and tr("12 days") == "12 يوماً" and tr("103 days") == "103 أيام"
+		and tr("🔥 15-day streak") == "🔥 15 يوماً متتالياً" and tr("Carbon cue ready · 20 hours remaining") == "عصا Carbon جاهزة · متبقٍ 20 ساعة"
+		and tr("45 points") == "45 نقطة" and tr("7 points") == "7 نقاط"
+		and tr("Carbon cue ready · 1 hour remaining") == "عصا Carbon جاهزة · متبقية ساعة واحدة" and tr("Carbon cue ready · 2 hours remaining") == "عصا Carbon جاهزة · متبقٍ ساعتان",
+		"Arabic plurals: %s / %s / %s / %s" % [tr("2 days"), tr("5 days"), tr("12 days"), tr("🔥 15-day streak")])
+	I18n.apply("pt")
+	check(tr("12 days") == "12 dias", "a language without an 11-and-up form keeps its one plural (%s)" % tr("12 days"))
+	I18n.apply("en")
 	# every language: menu and Settings text fits inside its button / panel (phone shape)
 	get_tree().root.size = Vector2i(1920, 864)
 	App.OFFLINE = true
@@ -182,6 +266,11 @@ func _ready() -> void:
 			log_to.misses = {}
 			log_to._cache.clear()   # text the menu already looked up is looked up again and logged (first review)
 		var screen_over := []
+		# a chat the player typed in English stays as typed and is cut short with "…" (CI: earlier suites leave one; round 10 CI)
+		var seeded := FileAccess.open("user://coach_chats.json", FileAccess.WRITE)
+		seeded.store_string(JSON.stringify([{"title": "How does backspin work when the white is far from the object ball?", "game": "eight",
+			"msgs": [["How does backspin work when the white is far from the object ball?", "Hit the white below centre and it comes back after the hit. Hit harder when the white is far from the ball."]]}]))
+		seeded.close()
 		for what in ["streaks", "store", "shop", "guide", "friends", "coach"]:
 			menu._close()
 			await get_tree().process_frame
@@ -523,7 +612,95 @@ func _ready() -> void:
 	check(I18n._cjk == null, "Android in another language lets the Chinese font go")
 	check(I18n.load_face(ProjectSettings.globalize_path("res://locale/pt.json"), 0).is_empty(),
 		"a file the font engine cannot read is not taken as the Chinese font (first review)")
+	# the face-off intro: mode line, stand-in names and "Tap to skip" in the language, real names as written
+	App.OFFLINE = true
+	for lang in ["en", "pt", "zh"]:
+		I18n.apply(lang)
+		var fo_host := Control.new()
+		fo_host.set_anchors_preset(Control.PRESET_FULL_RECT)
+		add_child(fo_host)
+		var fo = preload("res://scenes/game/faceoff_view.gd").play(fo_host, {"mode": "8-ball · 1 on 1", "left_name": "You", "left_char": "alex",
+			"right_name": "Snow", "right_char": "marcus", "max_ms": 60000}, func(): pass)
+		await get_tree().create_timer(.3).timeout
+		var shown_fo := []
+		for c in fo_host.find_children("*", "Label", true, false):
+			shown_fo.append(tr(c.text) if c.auto_translate_mode != Node.AUTO_TRANSLATE_MODE_DISABLED else c.text)
+		var want: Array = {"en": ["8-BALL · 1 ON 1", "You", "Snow", "Tap to skip ›"], "pt": ["BOLA 8 · 1 CONTRA 1", "Você", "Snow", "Toque para pular ›"],
+			"zh": ["八球 · 1 对 1", "你", "Snow", "点击跳过 ›"]}[lang]
+		var screen_fo := Rect2(Vector2.ZERO, Vector2(get_tree().root.size))
+		var off_fo := []
+		for c in fo_host.find_children("*", "Label", true, false):
+			var pill: Control = c.get_parent() if c.get_parent() is PanelContainer else c   # the pill around the words too
+			if not screen_fo.encloses(c.get_global_rect()) or not screen_fo.encloses(pill.get_global_rect()):
+				off_fo.append(c)
+		check(want.all(func(w): return w in shown_fo) and off_fo.is_empty(), "%s: the face-off intro reads %s, all on screen (shows %s; off screen %s)" % [lang, want, shown_fo, off_fo.map(func(c): return c.text)])
+		fo_host.queue_free()
+		await get_tree().process_frame
+	# the longest face-off titles fit their pill in every language (second review)
+	var long_off := []
+	for lang in I18n.LANGS:
+		I18n.apply(lang)
+		for mode_s in ["Tournament champion · Trophy ceremony", "Tournament · Quarter-final"]:
+			var fo_host2 := Control.new()
+			fo_host2.set_anchors_preset(Control.PRESET_FULL_RECT)
+			add_child(fo_host2)
+			preload("res://scenes/game/faceoff_view.gd").play(fo_host2, {"mode": mode_s, "left_name": "You", "left_char": "alex",
+				"right_name": "Champion", "right_char": "marcus", "max_ms": 60000}, func(): pass)
+			await get_tree().process_frame
+			await get_tree().process_frame
+			for c in fo_host2.find_children("*", "Label", true, false):
+				if not c.get_parent() is PanelContainer or c.get_parent().custom_minimum_size.x != 760: continue
+				var tw: float = c.get_theme_font("font").get_string_size(c.text, HORIZONTAL_ALIGNMENT_LEFT, -1, c.get_theme_font_size("font_size")).x
+				if tw > c.get_parent().size.x - 50 or c.get_parent().size.x > 762:
+					long_off.append("%s \"%s\" %d px" % [lang, c.text, tw])
+			fo_host2.queue_free()
 	I18n.apply("en")
+	check(long_off.is_empty(), "long face-off titles fit their pill %s" % [long_off])
+	# a COACH topic chip shows the topic in the language in the player's own bubble (it showed "Backspin")
+	I18n.apply("pt")
+	var chat_menu: Node = load("res://scenes/menu/menu.tscn").instantiate()
+	add_child(chat_menu)
+	await get_tree().create_timer(1.0).timeout
+	chat_menu._close()
+	chat_menu._open("coach")
+	await get_tree().create_timer(.5).timeout
+	var topic_chip: Array = chat_menu.find_children("*", "Button", true, false).filter(func(b): return b.text.strip_edges() == "Backspin")
+	if topic_chip.size() > 0:
+		topic_chip[0].pressed.emit()
+	await get_tree().create_timer(.3).timeout
+	var said: Array = chat_menu.find_children("*", "Label", true, false).filter(func(x): return x.auto_translate_mode == Node.AUTO_TRANSLATE_MODE_DISABLED and x.text == "Efeito para trás")
+	var reply: Array = chat_menu.find_children("CoachAnswer", "Label", true, false)
+	check(topic_chip.size() > 0 and said.size() == 1 and reply.size() == 1 and tr(reply[0].text).begins_with("Bata na branca abaixo do centro"),
+		"a topic chip asks in the language and COACH answers in it (chip %d, bubble %d, answer \"%s\")" % [topic_chip.size(), said.size(), tr(reply[0].text).left(30) if reply.size() else ""])
+	var hist_pt: Array = chat_menu.find_children("*", "Button", true, false).filter(func(b): return b.text == "● Efeito para trás")
+	chat_menu.queue_free()
+	await get_tree().process_frame
+	# the saved topic follows a new language: English after switching (it stayed "Efeito para trás"; first review)
+	I18n.apply("en")
+	var chat_en: Node = load("res://scenes/menu/menu.tscn").instantiate()
+	add_child(chat_en)
+	await get_tree().create_timer(1.0).timeout
+	chat_en._close()
+	chat_en._open("coach")
+	await get_tree().create_timer(.5).timeout
+	var hist_en: Array = chat_en.find_children("*", "Button", true, false).filter(func(b): return b.text == "Backspin" and b.auto_translate_mode == Node.AUTO_TRANSLATE_MODE_DISABLED)
+	var typed: Array = chat_en.find_children("*", "Button", true, false).filter(func(b): return b.text.begins_with("How does backspin work when"))
+	check(hist_pt.size() == 1 and hist_en.size() == 1 and typed.size() == 1, "saved chats: a topic in the app's language (pt %d, en %d), a typed question as typed (%d)" % [hist_pt.size(), hist_en.size(), typed.size()])
+	# a Carbon cue with under an hour left: "1 hour", not "1 hours"
+	App.progress["carbonUntil"] = int(Time.get_unix_time_from_system()) + 1800
+	chat_en._close()
+	chat_en._open("streaks")
+	await get_tree().create_timer(.4).timeout
+	var one_hour: Array = chat_en.find_children("*", "Label", true, false).filter(func(x): return x.text == "Carbon cue ready · 1 hour remaining")
+	App.progress.erase("carbonUntil")
+	check(one_hour.size() == 1, "under an hour of Carbon left reads \"1 hour remaining\" (%d)" % one_hour.size())
+	chat_en.queue_free()
+	await get_tree().process_frame
+	# Turkish capitals keep the dotted İ on the face-off ("FİNAL", not "FINAL")
+	I18n.apply("tr")
+	var fo_up: String = preload("res://scenes/game/faceoff_view.gd").upper("Final · bilardo")
+	I18n.apply("en")
+	check(fo_up == "FİNAL · BİLARDO" and preload("res://scenes/game/faceoff_view.gd").upper("Final") == "FINAL", "Turkish capitals on the face-off: %s" % fo_up)
 	check(tr("Practice") == "Practice", "back to English")
 	print("i18n_check failures=%d" % fails)
 	finished = true

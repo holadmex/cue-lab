@@ -63,7 +63,9 @@ func _build(info: Dictionary) -> void:
 	else:
 		_still(info, vp)
 	# the mode line on top (app #foMode)
-	var mode := UI.label(str(info.get("mode", "")).to_upper(), 30, GOLD)
+	# translated first, then in capitals (capitals first made a text no language has: "8-BALL · 1 ON 1")
+	var mode := UI.raw(UI.label(upper(tr(str(info.get("mode", "")))), 30, GOLD))
+	UI.fit(mode, 760 - 60)   # "Campeão do torneio · Cerimônia do troféu": smaller, inside the pill (second review)
 	var pill := UI.shell(mode, Color(0, 0, 0, .55), 30, 30, 10)
 	pill.position = Vector2((vp.x - 760) / 2, 26)
 	pill.custom_minimum_size.x = 760
@@ -82,10 +84,12 @@ func _build(info: Dictionary) -> void:
 	add_child(row)
 	# Subtle tap-to-skip pill (essential on iOS which has no hardware Back button)
 	_skip_hint = UI.shell(UI.label("Tap to skip ›", 22, Color(1, 1, 1, 0.85)), Color(0, 0, 0, 0.45), 22, 18, 8)
-	_skip_hint.position = Vector2(vp.x - 220, 28)
 	_skip_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_skip_hint.modulate.a = 0.0
 	add_child(_skip_hint)
+	# right edge 20 px in from the screen's, however long the words are ("Toque para pular ›" ran off it)
+	_skip_hint.reset_size()
+	_skip_hint.position = Vector2(vp.x - 20 - _skip_hint.get_combined_minimum_size().x, 28)
 	modulate.a = 0.0
 	create_tween().tween_property(self, "modulate:a", 1.0, 0.42)
 
@@ -100,8 +104,14 @@ func _badge(name: String, c: String) -> Control:
 		r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		r.custom_minimum_size = Vector2(84, 84)
 		h.add_child(r)
-	h.add_child(UI.raw(UI.label(name, 34)))
+	h.add_child(UI.raw(UI.label(shown_name(name), 34)))
 	return UI.shell(h, Color(0, 0, 0, .55), 46, 22, 8)
+
+## A player's name as written; the stand-in words for a player without a name are in the app's language.
+static func shown_name(name: String) -> String:
+	var cup := "🏆 " if name.begins_with("🏆 ") else ""
+	var who := name.trim_prefix(cup)
+	return cup + (TranslationServer.translate(who) if who in ["You", "Opponent", "Player", "Champion"] else who)
 
 ## No video: the two characters facing each other (or the winner with the cup) on the dark arena.
 func _still(info: Dictionary, vp: Vector2) -> void:
@@ -164,3 +174,7 @@ func finish() -> void:
 		queue_free()
 		if d.is_valid():
 			d.call())
+
+## Capitals for the app's language: Turkish "i" is "İ" ("Final" is "FİNAL"), which to_upper() does not know.
+static func upper(t: String) -> String:
+	return (t.replace("i", "İ") if App.I18n.active == "tr" else t).to_upper()

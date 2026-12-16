@@ -47,6 +47,153 @@ const ENTRIES := [
 	[["timer", "clock", "pause"], "The shot clock keeps running while you use COACH or ask a question."],
 	[["safety", "snookered", "escape"], "When there is no good pot, COACH shows a safe shot or a way off the cushion to hit your ball."],
 ]
+## A question typed in the app's language: its words for each topic, added as the English keyword the answers
+## are found by ("efeito lateral" -> "side spin"). Latin-script words match at the start of a word; Arabic and
+## Chinese ones anywhere (they join to the words around them).
+const NATIVE := {
+	"pt": {"efeito para trás": "backspin", "puxada": "backspin", "efeito para frente": "follow", "efeito lateral": "side spin",
+		"tacada seca": "stun", "parar a branca": "stun", "tabela": "bank", "força": "power", "branca caiu": "scratch", "encaçapar a branca": "scratch",
+		"bola na mão": "ball in hand", "falta": "foul", "regras": "rules", "regra": "rules", "bola 8": "8 ball", "bola 9": "9 ball",
+		"pontos": "snooker points", "bola livre": "free ball", "posição": "position play", "posicionamento": "position play", "sequência": "streak",
+		"torneio": "tournament", "amigo": "friend", "restaurar": "restore", "loja": "cue shop", "aula": "lesson",
+		"sem internet": "offline", "som": "sound", "configurações": "settings", "relógio": "timer", "segurança": "safety",
+		"sinucado": "snookered", "dificuldade": "difficulty", "sair": "leave", "perfil": "profile", "cor da mesa": "table colour",
+		"saída": "break", "mirar": "aiming", "mira": "aiming", "ponto de contato": "contact point", "faltas": "foul", "aulas": "lesson", "amigos": "friend", "cronômetro": "timer", "tempo da tacada": "timer", "tocar a tabela": "cushion", "toca a tabela": "cushion", "toca na tabela": "cushion", "pontos de falta": "foul points", "seguidas": "streak", "vitórias seguidas": "streak", "tacada seguida": "follow", "sequências": "streak", "tacos": "cue shop", "inglesas": "uk rules", "regras inglesas": "uk rules", "online": "online", "jogo online": "online"},
+	"es": {"retroceso": "backspin", "efecto atrás": "backspin", "seguimiento": "follow", "efecto arriba": "follow", "efecto lateral": "side spin",
+		"golpe seco": "stun", "banda": "bank", "fuerza": "power", "meter la blanca": "scratch", "blanca entró": "scratch", "bola en mano": "ball in hand",
+		"falta": "foul", "reglas": "rules", "regla": "rules", "bola 8": "8 ball", "bola 9": "9 ball", "puntos": "snooker points",
+		"bola libre": "free ball", "posición": "position play", "racha": "streak", "torneo": "tournament", "amigo": "friend", "restaurar": "restore",
+		"tienda": "cue shop", "lección": "lesson", "lecciones": "lesson", "sin conexión": "offline", "sin internet": "offline",
+		"sonido": "sound", "ajustes": "settings", "reloj": "timer", "seguridad": "safety", "dificultad": "difficulty",
+		"salir": "leave", "perfil": "profile", "color de la mesa": "table colour", "saque": "break", "apuntar": "aiming", "punto de contacto": "contact point", "faltas": "foul", "amigos": "friend", "torneos": "tournament", "temporizador": "timer", "tiempo de tiro": "timer", "toca la banda": "cushion", "tocar la banda": "cushion", "toca banda": "cushion", "puntos de falta": "foul points", "rachas": "streak", "inglesas": "uk rules", "reglas inglesas": "uk rules", "en línea": "online", "juego en línea": "online", "online": "online", "tacos": "cue shop"},
+	"ar": {"الدوران الخلفي": "backspin", "دوران جانبي": "side spin", "الدوران الجانبي": "side spin",
+		"ضربة التوقف": "stun", "ارتداد": "bank", "القوة": "power", "البيضاء في الجيب": "scratch", "الكرة في اليد": "ball in hand", "خطأ": "foul",
+		"القواعد": "rules", "قواعد": "rules", "الكرة 8": "8 ball", "الكرة 9": "9 ball", "سنوكر": "snooker", "النقاط": "snooker points",
+		"الكرة الحرة": "free ball", "التمركز": "position play", "تمركز": "position play", "سلسلة": "streak", "بطولة": "tournament", "صديق": "friend",
+		"أصدقاء": "friend", "استعادة": "restore", "متجر": "cue shop", "درس": "lesson", "دروس": "lesson", "دون اتصال": "offline",
+		"بدون إنترنت": "offline", "الصوت": "sound", "الإعدادات": "settings", "المؤقت": "timer", "ضربة آمنة": "safety",
+		"الصعوبة": "difficulty", "مغادرة": "leave", "الملف": "profile", "لون الطاولة": "table colour", "الافتتاح": "break", "التصويب": "aiming",
+		"نقطة التماس": "contact point", "الخطأ": "foul", "أخطاء": "foul", "ضربة سحب": "backspin", "الدوران الأمامي": "follow", "ضربة متابعة": "follow", "وقت الضربة": "timer", "الحافة": "cushion", "نقاط الخطأ": "foul points", "البريطانية": "uk rules", "بريطانية": "uk rules", "دفع للخارج": "push out", "السلاسل": "streak", "سلاسل": "streak", "عبر الإنترنت": "online", "أونلاين": "online", "العصي": "cue shop", "بطولات": "tournament"},
+	"tr": {"geri falso*": "backspin", "geri çekme*": "backspin", "takip*": "follow", "üst falso*": "follow", "yan falso*": "side spin", "stop vuruşu*": "stun",
+		"banda*": "bank", "bant*": "bank", "güç*": "power", "beyaz top girdi*": "scratch", "elde top*": "ball in hand", "faul": "foul", "faulu": "foul", "fauller": "foul", "faullar": "foul", "faulde": "foul", "faulun": "foul", "kural*": "rules",
+		"8 top*": "8 ball", "9 top*": "9 ball", "puan*": "snooker points", "serbest top*": "free ball", "pozisyon*": "position play",
+		"turnuva*": "tournament", "arkadaş*": "friend", "geri yükle*": "restore", "mağaza*": "cue shop", "ders*": "lesson",
+		"çevrimdışı*": "offline", "ayarlar*": "settings", "güvenli*": "safety", "savunma*": "safety",
+		"zorluk*": "difficulty", "çık*": "leave", "profil*": "profile", "masa rengi*": "table colour", "açış*": "break", "nişan*": "aiming",
+		"temas noktası*": "contact point", "ses": "sound", "sesi": "sound", "sesini": "sound", "galibiyet seri*": "streak", "seri": "streak", "serisi": "streak", "süre": "timer", "süresi": "timer", "zamanlayıcı*": "timer", "banda değ*": "cushion", "banta değ*": "cushion", "faul puanı*": "foul points", "seriler": "streak", "ingiliz*": "uk rules", "çevrimiçi*": "online", "ıstakalar": "cue shop", "sesler": "sound", "sessiz": "sound"},
+	"id": {"tarik": "backspin", "dorong": "follow", "spin samping": "side spin", "pantul": "bank", "tenaga": "power", "bola putih masuk": "scratch",
+		"bola di tangan": "ball in hand", "pelanggaran": "foul", "aturan": "rules", "bola 8": "8 ball", "bola 9": "9 ball", "poin": "snooker points",
+		"bola bebas": "free ball", "posisi": "position play", "rentetan": "streak", "turnamen": "tournament", "teman": "friend",
+		"pulihkan": "restore", "toko": "cue shop", "pelajaran": "lesson", "tanpa internet": "offline", "suara": "sound",
+		"pengaturan": "settings", "main aman": "safety", "kesulitan": "difficulty", "profil": "profile",
+		"warna meja": "table colour", "bidik": "aiming", "titik kontak": "contact point", "bantalan": "cushion", "poin pelanggaran": "foul points", "batas waktu": "timer", "pengatur waktu": "timer", "keluar dari": "leave", "cara keluar": "leave", "keluar permainan": "leave", "keluar game": "leave", "daring": "online", "main online": "online"},
+	"it": {"effetto indietro": "backspin", "retrò": "backspin", "effetto laterale": "side spin", "colpo fermo": "stun",
+		"sponda": "bank", "forza": "power", "bianca in buca": "scratch", "palla in mano": "ball in hand", "fallo": "foul", "falli": "foul",
+		"regole": "rules", "regola": "rules", "palla 8": "8 ball", "palla 9": "9 ball", "punti": "snooker points", "palla libera": "free ball",
+		"posizione": "position play", "torneo": "tournament", "amico": "friend", "amici": "friend", "ripristina": "restore",
+		"negozio": "cue shop", "lezione": "lesson", "lezioni": "lesson", "senza internet": "offline", "suono": "sound",
+		"audio": "sound", "impostazioni": "settings", "difesa": "safety", "sicurezza": "safety", "difficoltà": "difficulty",
+		"esci": "leave", "uscire": "leave", "profilo": "profile", "colore del tavolo": "table colour", "spaccata": "break", "mirare": "aiming",
+		"mira": "aiming", "punto di contatto": "contact point", "serie di vittorie": "streak", "timer": "timer", "tempo di tiro": "timer", "tocca la sponda": "cushion", "toccare la sponda": "cushion", "punti di fallo": "foul points", "colpo a seguire": "follow", "effetto in avanti": "follow", "serie": "streak", "inglesi": "uk rules", "regole inglesi": "uk rules", "online": "online", "stecche": "cue shop"},
+	"zh": {"缩杆": "backspin", "低杆": "backspin", "跟杆": "follow", "高杆": "follow", "侧旋": "side spin", "加塞": "side spin", "定杆": "stun",
+		"翻袋": "bank", "力度": "power", "力量": "power", "母球落袋": "scratch", "自由摆放": "ball in hand", "犯规": "foul", "规则": "rules",
+		"八球": "8 ball", "九球": "9 ball", "斯诺克": "snooker", "英式": "uk 8 ball", "分值": "snooker points", "计分": "snooker points",
+		"自由球": "free ball", "走位": "position play", "连胜": "streak", "锦标赛": "tournament", "好友": "friend",
+		"恢复购买": "restore", "商店": "cue shop", "课程": "lesson", "离线": "offline", "没网": "offline", "声音": "sound",
+		"设置": "settings", "计时": "timer", "防守": "safety", "安全球": "safety", "难度": "difficulty", "离开": "leave",
+		"退出": "leave", "资料": "profile", "头像": "profile", "球台颜色": "table colour", "开球": "break", "瞄准": "aiming", "接触点": "contact point", "连胜纪录": "streak", "倒计时": "timer", "库边": "cushion", "碰库": "cushion", "犯规分值": "foul points", "犯规扣分": "foul points", "罚分": "foul points", "推出": "push out", "在线": "online", "线上": "online", "8球": "8 ball", "9球": "9 ball", "黑八": "8 ball", "设定": "settings"},
+	"zh_Hant": {"縮桿": "backspin", "低桿": "backspin", "跟桿": "follow", "高桿": "follow", "側旋": "side spin", "加塞": "side spin", "定桿": "stun",
+		"翻袋": "bank", "力度": "power", "力量": "power", "母球落袋": "scratch", "自由擺放": "ball in hand", "犯規": "foul", "規則": "rules",
+		"八球": "8 ball", "九球": "9 ball", "司諾克": "snooker", "斯諾克": "snooker", "英式": "uk 8 ball", "分值": "snooker points",
+		"計分": "snooker points", "自由球": "free ball", "走位": "position play", "連勝": "streak", "錦標賽": "tournament",
+		"好友": "friend", "恢復購買": "restore", "商店": "cue shop", "課程": "lesson", "離線": "offline", "聲音": "sound",
+		"設定": "settings", "計時": "timer", "防守": "safety", "安全球": "safety", "難度": "difficulty", "離開": "leave",
+		"退出": "leave", "個人資料": "profile", "頭像": "profile", "球台顏色": "table colour", "開球": "break", "瞄準": "aiming", "接觸點": "contact point", "連勝紀錄": "streak", "倒數計時": "timer", "庫邊": "cushion", "碰庫": "cushion", "犯規分值": "foul points", "犯規扣分": "foul points", "罰分": "foul points", "推出": "push out", "線上": "online", "在線": "online", "8球": "8 ball", "9球": "9 ball", "黑八": "8 ball", "設置": "settings", "資料": "profile"},
+}
+
+## Letters folded before a native word is matched (both sides): accents off, so "leccion" is "lección" and "cikis" is
+## "çıkış"; Arabic hamza seats, alef maqsura and taa marbuta in one form; Arabic-Indic digits as 0-9 (second review).
+const FOLD := {"á": "a", "à": "a", "â": "a", "ã": "a", "ä": "a", "é": "e", "è": "e", "ê": "e", "ë": "e", "í": "i", "ì": "i", "î": "i",
+	"ï": "i", "ı": "i", "ó": "o", "ò": "o", "ô": "o", "õ": "o", "ö": "o", "ú": "u", "ù": "u", "û": "u", "ü": "u", "ç": "c", "ñ": "n",
+	"ş": "s", "ğ": "g", "أ": "ا", "إ": "ا", "آ": "ا", "ى": "ي", "ة": "ه", "ؤ": "و", "ئ": "ي", "٠": "0", "١": "1", "٢": "2", "٣": "3",
+	"٤": "4", "٥": "5", "٦": "6", "٧": "7", "٨": "8", "٩": "9"}
+const ID_ENDINGS := ["nya", "kah", "lah", "ku", "mu"]   # "aturannya", "temanku"
+
+static var _split_re: RegEx = null
+static var _marks_re: RegEx = null
+
+## The words of a text as they are matched: lower case, folded, split on anything that is not
+## a letter or a digit ("¡Reglas!", "bola-8", "(regras)"); Arabic words lose و and ال in front ("والقواعد" is
+## "قواعد") and Indonesian words their -nya/-ku/-mu ending.
+static func match_words(text: String, lang: String) -> PackedStringArray:
+	if _split_re == null:
+		_split_re = RegEx.create_from_string("[^\\p{L}\\p{N}]+")
+		_marks_re = RegEx.create_from_string("[\\x{064B}-\\x{0652}\\x{0640}]")   # Arabic vowel marks and tatweel
+	var t := _marks_re.sub(text.to_lower(), "", true)   # Turkish "ÇIKIŞ": I, ı, İ and i all fold to i below
+	for k in FOLD:
+		t = t.replace(k, FOLD[k])
+	var out := PackedStringArray()
+	for w in _split_re.sub(t, " ", true).split(" ", false):
+		if lang == "ar":
+			if w.begins_with("و") and w.length() > 3: w = w.substr(1)
+			if w.length() > 4 and w[0] in ["ب", "ك", "ل", "ف"] and w.substr(1).begins_with("ال"): w = w.substr(1)
+			if w.begins_with("لل") and w.length() > 4: w = w.substr(2)
+			elif w.begins_with("ال") and w.length() > 4: w = w.substr(2)
+		elif lang == "id":
+			for e in ID_ENDINGS:
+				if w.ends_with(e) and w.length() - e.length() >= 4:
+					w = w.left(w.length() - e.length())
+					break
+		out.append(w)
+	return out
+
+## The English keywords a question in the app's language stands for ("" when there are none).
+## Words match whole, after match_words ("poin" is not "point", "falta" is not "faltam", "سحب" is not "اسحب"); a
+## Turkish word ending in "*" is a stem ("kural*" finds "kurallar"); Chinese matches anywhere, in either script.
+## Longer phrases go first and use up their words ("pontos de falta" is not also "pontos").
+static func native_words(question: String, lang: String) -> String:
+	var words: Dictionary = NATIVE.get(lang, {})
+	if lang in ["zh", "zh_Hant"]:
+		words = NATIVE.zh.merged(NATIVE.zh_Hant)   # 規則 typed in a Simplified app, 规则 in a Traditional one
+	if words.is_empty():
+		return ""
+	var keys: Array = words.keys()
+	keys.sort_custom(func(a, b): return a.length() > b.length() or (a.length() == b.length() and a < b))
+	var found := []
+	if lang in ["zh", "zh_Hant"]:
+		var low := question.to_lower()
+		for d in FOLD:
+			low = low.replace(d, FOLD[d])
+		for w in keys:
+			var at := low.find(w)
+			if at < 0:
+				continue
+			low = low.left(at) + " ".repeat(w.length()) + low.substr(at + w.length())
+			if not words[w] in found:
+				found.append(words[w])
+		return " ".join(found)
+	var said := match_words(question, lang)
+	for w in keys:
+		var stem: bool = w.ends_with("*")
+		var want := match_words(w.trim_suffix("*"), lang)
+		if want.is_empty():
+			continue
+		for at in range(said.size() - want.size() + 1):
+			var hit := true
+			for n in want.size():
+				var last: bool = n == want.size() - 1
+				if not (said[at + n] == want[n] or (stem and last and said[at + n].begins_with(want[n]))):
+					hit = false
+					break
+			if not hit:
+				continue
+			for n in want.size():
+				said[at + n] = " "   # used up
+			if not words[w] in found:
+				found.append(words[w])
+			break
+	return " ".join(found)
+
 static var _norm_re: RegEx = null
 static func normalise(q: String) -> String:
 	if _norm_re == null:
@@ -86,8 +233,16 @@ static func game_named(q: String, picked: String) -> String:
 		return "snooker"
 	return picked
 
-static func answer(question: String, game := "eight") -> String:
+static func answer(question: String, game := "eight", lang := "") -> String:
+	if lang == "":
+		lang = App.I18n.active
+	var en := native_words(question.left(200), lang)
 	var q := normalise(question.left(200))
+	if en != "":
+		# a question in the app's language: "regras" is the rules, like "rules"; "regras do snooker" keeps its game
+		game = game_named(normalise(question.left(200) + " " + en), game)
+		var only_rules := Array(en.split(" ")).all(func(w): return w in ["rules", "foul"])   # "regras e faltas"
+		q = en.split(" ")[0] if only_rules else normalise(question.left(200) + " " + en)
 	game = game_named(q, game)
 	var overrides: Dictionary = {} if Shop.iap_enabled else (ADS_ONLY_BUILD if Shop.enabled else FREE_BUILD)
 	if not overrides.is_empty() and "restore" in q:

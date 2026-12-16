@@ -32,7 +32,8 @@ static func open(parent: Node, on_close: Callable, reopen: Callable) -> Dictiona
 	var pending := Progress.carbon_pending(p)
 	var status := ""
 	if Progress.carbon_active(p):
-		status = "Carbon cue ready · %d hours remaining" % ceili((int(p.carbonUntil) - Time.get_unix_time_from_system()) / 3600.0)
+		var hours := ceili((int(p.carbonUntil) - Time.get_unix_time_from_system()) / 3600.0)
+		status = "Carbon cue ready · 1 hour remaining" if hours == 1 else "Carbon cue ready · %d hours remaining" % hours
 	elif pending > 0:
 		status = "You won Carbon for %d h · claim it below" % (24 * pending)
 	else:

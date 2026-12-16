@@ -45,6 +45,7 @@ class Patterned extends Translation:
 	var stop := "."
 	var _parts_rx := RegEx.create_from_string(" · |\\. ")
 	var misses = null   # a Dictionary while tests/i18n_harvest collects the shown text that has no translation
+	var many := {}   # "%d days" -> the wording for 11 to 99 of them (Arabic: "%d يوماً"), from a "%d days#11+" key
 	var _spec := RegEx.create_from_string("%(?:\\.\\d+)?[sdf]")   # %s / %d / %.1f in a template, made once
 
 	func setup(d: Dictionary) -> void:
@@ -53,6 +54,9 @@ class Patterned extends Translation:
 			var src := str(k)
 			var dst := str(d[k])
 			if src.begins_with("_") or dst == "":
+				continue
+			if src.ends_with("#11+"):
+				many[src.trim_suffix("#11+")] = dst
 				continue
 			exact[src] = dst
 			var found := spec.search_all(src)
@@ -76,7 +80,7 @@ class Patterned extends Translation:
 				var literal: int = src.length() - found.reduce(func(n, f): return n + f.get_string().length(), 0)
 				if src == "%s · %s" or src == "%s. %s":
 					continue   # parts are joined by _parts(), which can try every split
-				templates.append([re, dst, found.size(), literal, slots])
+				templates.append([re, dst, found.size(), literal, slots, src])
 		# the most specific first: "%s · table as it lies." before "%s · %s"
 		templates.sort_custom(func(a, b): return a[3] > b[3])
 		stop_join = str(d.get("%s. %s", "%s. %s")).replace("%s", "")
@@ -119,6 +123,13 @@ class Patterned extends Translation:
 				continue
 			# put the shown values back in order: %s / %d / %.1f in the translation take them one by one
 			var res: String = t[1]
+			if many.has(t[5]):   # a count of 11 to 99 (also 111, 211…) takes the language's other plural
+				for k in range(t[2]):
+					if not t[4][k]:
+						var n := int(m.get_string(k + 1)) % 100
+						if n >= 11:
+							res = many[t[5]]
+						break
 			var spec := _spec
 			var i := 1
 			var built := ""
