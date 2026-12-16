@@ -21,7 +21,7 @@ func _ready() -> void:
 	add_child(bg)
 	# Reuse the exact Menu background (menu.jpg) so boot -> menu is one seamless reveal with zero jump-cut.
 	var art := TextureRect.new()
-	art.texture = preload("res://assets/art/menu.jpg")
+	art.texture = load("res://assets/art/menu.jpg")
 	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	art.set_anchors_preset(Control.PRESET_FULL_RECT)

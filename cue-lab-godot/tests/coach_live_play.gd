@@ -94,6 +94,8 @@ func _play(game: String, per_game: int) -> Dictionary:
 		g.power = p.power
 		g._redraw_guide()
 		await get_tree().create_timer(0.6).timeout   # let a viewer see the coached aim
+		if out != "" and DisplayServer.get_name() != "headless" and res.shots < 3:
+			get_viewport().get_texture().get_image().save_png(out.path_join("coach_%s_%d.png" % [game, res.shots + 1]))
 		var before: int = g._active().size()
 		var turn_was: String = g.match_state.turn
 		g._execute_shot()

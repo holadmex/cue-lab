@@ -3,6 +3,7 @@ extends Node
 ## (sound, win streak). Saved to user://profile.cfg on the device; nothing is sent anywhere.
 
 const VERSION := "Cue Lab 1.0.16"
+const IOS_VERSION := "1.0"   # the App Store version (short_version); keep in step with version_label
 static func version_label() -> String:
 	if OS.has_feature("local_offline"):
 		return "LOCAL · 1.0.16"
@@ -65,6 +66,7 @@ var progress: Dictionary = Progress.fresh()
 const PROGRESS_SAVE := "user://progress.json"
 var wins := 0
 var games := 0
+var just_won := false   # the last finished match was a win: the menu may show the "Rate Cue Lab" card (core/rating.gd)
 
 func _ready() -> void:
 	if FileAccess.file_exists(PROGRESS_SAVE):
@@ -174,6 +176,7 @@ func buzz(ms := 60) -> void:
 func record_result(won: bool, id: String, reward_eligible := true) -> void:
 	if not Progress.record(progress, id, won, true, reward_eligible):
 		return
+	just_won = won
 	games += 1
 	if won:
 		wins += 1

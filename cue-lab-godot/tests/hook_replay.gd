@@ -1,6 +1,6 @@
 extends Node
 ## Replays saved hooked leaves (tests/gameplay_dec15 out=DIR/hooked_leaves.json) through the current Coach:
-## does its shot from the same position still leave itself snookered? -- in=FILE
+## does its shot from the same position still leave itself snookered? It must not (2026-12-16). -- in=FILE
 const INT_KEYS := ["id", "ball", "balls", "pocket", "freeBall", "nomination", "clearance", "respot", "ids", "proChanceAt", "missSequence", "dryRun", "cpuMisses", "cpuLost", "proChances"]
 ## JSON gives every number back as a float: ball ids and the like must be ints again.
 func _ints(v, key := ""):
@@ -50,6 +50,10 @@ func _ready() -> void:
 		print("   plan rate=%s ease=%s zone=%s next=%s finish=%s nn=%s" % [p.get("rate"), p.get("ease"), p.get("zone"), p.get("next"), p.get("finish"), p.get("nn_leave")])
 		print("REPLAY %s shot %d: coach %s id=%s pocket=%s -> kept=%s hooked=%s (was hooked)" % [r.game, r.shot_no, p.get("kind"), p.get("id"), p.get("pocket"), keep, hook])
 	print("REPLAY coach hooked %d of %d" % [hooked, n])
+	# a better stroke or ball exists in both saved positions (tests/hook_probe.gd): COACH must find it now
+	if hooked > 0:
+		fails += 1
+		print("FAIL COACH still leaves itself hooked in %d of %d saved positions" % [hooked, n])
 	if n == 0:
 		fails += 1
 		print("FAIL no saved hooked leaves to replay")

@@ -27,7 +27,8 @@ func _ready() -> void:
 	if not App.owns(App.launch.get("cue", "oak")):
 		App.set_cue("oak")
 	var bg := TextureRect.new()
-	bg.texture = preload("res://assets/art/menu.jpg")
+	# load, not preload: the game keeps this script loaded (hud uses MENU.Icon), and a preload would pin the 5.5 MB picture there.
+	bg.texture = load("res://assets/art/menu.jpg")
 	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -123,6 +124,50 @@ func _ready() -> void:
 		get_tree().create_timer(0.4).timeout.connect(func():
 			if is_inside_tree() and not Net.valid_name():
 				_profile_required())
+	_check_update()
+	_check_rating()
+
+## A newer version in the store (core/updates.gd): once per launch, after anything more urgent on the menu.
+static var _update_checked := false
+static var _update_shown := false   # an update card this launch: no rating card straight after it (second review R2-14)
+var _update_pending := false
+var _update_required := false   # "Update needed" is up: Back does not close it
+const Updates := preload("res://core/updates.gd")
+const Rating := preload("res://core/rating.gd")
+func _check_update() -> void:
+	if _update_checked or App.OFFLINE or OS.has_feature("editor"):
+		return
+	_update_pending = true
+	var info: Dictionary = Updates.decide(await Updates.fetch(self), Updates.ours(), Updates.platform(), int(Time.get_unix_time_from_system()), Updates.snoozed())
+	if not is_inside_tree():
+		return   # left the menu during the check: the next menu checks again (second review R2-14)
+	_update_pending = false
+	if info.is_empty():
+		_update_checked = true
+		return
+	# after the first-time name picker (it opens 0.4 s in and closes whatever is up) and any open page
+	await get_tree().create_timer(0.8).timeout
+	while is_inside_tree() and (_popup != null or (not Net.valid_name() and not App.OFFLINE)):
+		await get_tree().create_timer(0.5).timeout
+	if is_inside_tree():
+		_update_checked = true
+		_update_shown = true
+		_update_required = info.kind == "required"
+		_popup = Updates.show(self, info, _close)
+
+## Now and then after a win: "Rate Cue Lab" (rules in core/rating.gd). Never over another card or the update card.
+func _check_rating() -> void:
+	var won := App.just_won
+	App.just_won = false
+	var st := Rating.load_state()
+	var roll: float = Rating.test_roll if Rating.test_roll >= 0.0 else randf()
+	if not Rating.decide(st, won, App.games, App.wins, Updates.platform(), int(Time.get_unix_time_from_system()), roll, Rating.shown_this_launch or _update_required):
+		return
+	await get_tree().create_timer(1.2).timeout
+	while is_inside_tree() and (_popup != null or _update_pending):
+		await get_tree().create_timer(0.5).timeout
+	if is_inside_tree() and not _update_required and not _update_shown:
+		_popup = Rating.show(self, Updates.platform(), _close)
 
 # ---------------------------------------------------------------- header
 func _logo() -> void:
@@ -407,6 +452,8 @@ func _open(what: String) -> void:
 ## new layout). Tap outside or × to close. Free, no network, separate from COACH's shot plans in a match.
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		if _update_required:
+			return   # this version must update: Back leaves the card up
 		if _popup != null:
 			_close()
 		else:
@@ -428,7 +475,7 @@ func _coach_help() -> void:
 	chat.setup(App.launch.get("game", "eight"))
 	chat.closed.connect(_close)
 	var vp := get_viewport_rect().size
-	var w: float = minf(1120.0, vp.x - 160.0)
+	var w: float = minf(1640.0, vp.x - 120.0)   # room for the chat list on the left
 	var h: float = vp.y - 96.0
 	chat.custom_minimum_size = Vector2(w, h)
 	chat.size = chat.custom_minimum_size

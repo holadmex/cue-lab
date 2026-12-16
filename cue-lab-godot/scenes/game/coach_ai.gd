@@ -20,6 +20,8 @@ var plan_for := ""             # table key the plan was made for
 var job := 0
 var _engine: Coach = null      # the plan being made (stopped when no longer wanted)
 var _polish: Coach = null
+var _shown_route: Array = []   # route ([1, 2] ball ids) of the plan shown when the last shot was played
+var _shown_seq := -1            # G.shots of that shot: the "2" only counts for the very next shot (second review R2-11)
 const POLISH_WAIT := 3.0       # seconds the card thinks for the fine plan before showing the quick one
 var _cache := {"k": ""}
 var _last_verify_ms := 0
@@ -110,10 +112,10 @@ func press(v: bool) -> void:
 			G._frame()
 			G._sync_hud()
 	if not Net.is_online() and not paid_unlimited() and credits <= 0:
-		G.hud.toast("Waiting for connection — reconnect to load a rewarded ad. Purchased COACH stays available.")
+		G.hud.toast("You are offline. Connect to the internet to watch an ad for COACH. COACH you bought still works.")
 		return
 	if G._duel() and G.match_state.get("breaking", false) and G._human_to_play() and not G.playing:
-		G.hud.toast("Break first — COACH helps from your next shot")
+		G.hud.toast("Break first. COACH helps from your next shot.")
 		return
 	if unlimited() or credits > 0 or G.lessons.active():
 		_go()
@@ -123,20 +125,20 @@ func press(v: bool) -> void:
 		credits += 1
 		badge()
 		_go()
-		G.hud.toast("Free COACH shot · %d free left today" % left_today())
+		G.hud.toast("Free COACH shot. %d free left today." % left_today())
 		return
 	Shop.rewarded_ad(func():
 		credits += 3
 		badge()
 		if G.match_state.get("winner") == null:
-			_go(), func(note: String): G.hud.toast(note if note != "" else ("Free COACH shots used for today · watch an ad, or get Pro" if Shop.iap_enabled else "Free COACH shots used for today · watch an ad for 3 more shots")))
+			_go(), func(note: String): G.hud.toast(note if note != "" else ("No free COACH shots left today. Watch an ad or get Pro." if Shop.iap_enabled else "No free COACH shots left today. Watch an ad for 3 more.")))
 
 func _go() -> void:
 	if can_start():
 		set_on(true)
 	else:
 		armed = true
-		G.hud.toast("COACH starts on your next turn · %s" % ("Pro" if unlimited() else "%d shot%s left" % [credits, "" if credits == 1 else "s"]))
+		G.hud.toast("COACH starts on your next turn (%s)." % ("Pro" if unlimited() else "%d shot%s left" % [credits, "" if credits == 1 else "s"]))
 
 # ---------------------------------------------------------------- when COACH may help
 func allowed() -> bool:
@@ -169,6 +171,7 @@ func set_on(v: bool) -> void:
 		busy = false
 		plan = null
 		plan_for = ""
+		_shown_route = []
 		G.hud.hide_coach_card()
 		G.hud.coach_marks([])
 		G.hud.set_coach_targets(-1, false, null)
@@ -207,6 +210,9 @@ func sync(now: float) -> void:
 
 func _state() -> Dictionary:
 	var st := {"game": G.game, "cue": G.cue.duplicate(), "objects": G.objects.duplicate(true), "free_table": G.free_table}
+	# the last plan's "2" once its "1" went in: COACH keeps to it when it is about as good (core/coach.gd prefer)
+	if _shown_route.size() > 1 and G.shots == _shown_seq and not G.match_state.get("ballInHand", false) and not G._active().any(func(b): return int(b.id) == int(_shown_route[0])) and G._active().any(func(b): return int(b.id) == int(_shown_route[1])):
+		st.prefer = int(_shown_route[1])
 	var ls = G.lessons.coach_state() if G.lessons != null else null
 	if ls != null:
 		st.lesson = ls
@@ -230,7 +236,10 @@ func request() -> void:
 	_engine = Coach.new()
 	_engine.slice_ms = 6
 	var eng := _engine
+	var t_ask := Time.get_ticks_msec()
 	var quick: Dictionary = await eng.plan(st, m, false)
+	if App.LOCAL_BUILD:   # test builds: how long the player waits (logcat tag godot)
+		print("CUELAB_COACH quick %d ms kind=%s pot=%s rate=%s hard=%s sims=%d" % [Time.get_ticks_msec() - t_ask, quick.get("kind"), quick.get("pot"), quick.get("rate"), quick.get("hard", false), eng.sims])
 	if eng.stop or my != job or not on or key() != plan_for:
 		return
 	_engine = null
@@ -249,6 +258,8 @@ func request() -> void:
 			await G.get_tree().process_frame
 			if pe.stop or my != job or not on or key() != plan_for:
 				return
+		if App.LOCAL_BUILD:
+			print("CUELAB_COACH fine %s after %d ms total" % ["ready" if box.fine != null else "cut off", Time.get_ticks_msec() - t_ask])
 		if box.fine == null:
 			pe.stop = true
 		_polish = null
@@ -270,22 +281,14 @@ func _polished(a: Dictionary, b: Dictionary) -> Dictionary:
 	var same: bool = absf(_adiff(a.aim, b.aim)) < .005 and a.pot == b.pot and a.pocket == b.pocket and absf(a.power - b.power) < .5 and absf(a.top - b.top) < .05 and absf(a.get("side", 0.0) - b.get("side", 0.0)) < .05
 	return a.merged({"spread": b.get("spread"), "zone": b.get("zone")}, true) if same else b
 
-## A practice option button: show that option.
-func pick_alt(i: int) -> void:
-	if plan == null or not plan.has("alts"):
-		return
-	var alts: Array = plan.alts
-	plan = alts[i].merged({"alts": alts, "altIdx": i}, true)
-	_cache = {"k": ""}
-	show()
-	G._redraw_guide()
-
 ## A shot was played with COACH's plan up: it uses one of this match's COACH shots (Pro: none).
 func shot_taken() -> void:
 	assistance.reset()
 	pending_review = null
 	if on and plan != null and plan.has("aim") and key() == plan_for and not G.lessons.active():
 		pending_review = {"sequence": G.shots, "plan": plan.duplicate(true), "angle": G.angle, "power": G.power, "top": G.top, "side": G.side}
+	_shown_route = plan.get("route", []).duplicate() if on and plan != null and plan.get("kind") == "pot" else []
+	_shown_seq = G.shots
 	G.hud.coach_marks([])
 	G.hud.set_coach_targets(-1, false, null)
 	G.hud.hide_coach_card()
@@ -302,7 +305,7 @@ func shot_taken() -> void:
 		badge()
 		if credits <= 0:
 			set_on(false)
-			G.hud.toast("That was your last COACH shot · tap COACH for more")
+			G.hud.toast("That was your last COACH shot. Tap COACH for more.")
 
 var _spin_hint_on := false
 
@@ -334,6 +337,30 @@ static func _spin_words(top: float, side: float) -> String:
 	return " + ".join(parts) if parts.size() else "Centre"
 
 # ---------------------------------------------------------------- words
+## Where to hit the white, in everyday words (no "draw" / "follow" jargon).
+static func _hit_words(top: float, side: float) -> String:
+	var v := "low" if top < -0.15 else ("high" if top > 0.15 else "")
+	var h := "left" if side < -0.15 else ("right" if side > 0.15 else "")
+	if v == "" and h == "":
+		return "Hit the white in the middle"
+	if v != "" and h != "":
+		return "Hit the white %s and %s" % [v, h]
+	return "Hit the white %s" % (v if v != "" else "on the " + h)
+
+## What that hit does to the white, finishing the sentence ("" for none).
+static func _hit_effect(top: float) -> String:
+	return ", so it comes back" if top < -0.15 else (", so it rolls on" if top > 0.15 else "")
+
+static func _power_words(power: float) -> String:
+	return "softly" if power < 26.0 else ("with medium power" if power < 48.0 else ("firmly" if power < 70.0 else "hard"))
+
+## COACH's short shot notes as plain phrases (they finish a sentence).
+static func _plain_tip(code: String) -> String:
+	return {"Opens cluster": "this also breaks up the bunched balls", "Good break zone": "the white stays in a good spot",
+		"Keeps key ball open": "an easy ball stays for later", "Good angle": "the white stops with a good angle on the next ball",
+		"Backup pot ready": "you will have a second ball to choose from", "Hides white": "hide the white behind a ball",
+		"Safe to baulk": "send the white back to the far end", "Tough reply": "leave your opponent a hard shot"}.get(code, "")
+
 static func _adiff(a: float, b: float) -> float:
 	var d := fmod(a - b, 360.0)
 	if d > 180:
@@ -358,48 +385,57 @@ func show() -> void:
 	if not on:
 		return
 	var bb := "[color=#ffd76a]✦[/color] "
-	var alts := 0
-	var alt_on := 0
 	var ok := false
 	if busy or plan == null:
-		bb += "Reading table…"
+		bb += "COACH is thinking…"
 		G.hud.set_coach_targets(-1, false, null)
 	elif plan.kind == "break":
-		bb += "[b]Break:[/b] hit the front ball full and hard"
+		bb += "Break: hit the front ball full and hard."
 		G.hud.set_coach_targets(-1, false, null)
 	elif plan.kind == "none" or plan.kind == "error" or plan.kind == "illegal":
-		bb += "No open pot · move a ball or try a cushion shot" if G.free_table else ("Hit a ball on first" if G.game == "snooker" else "Hit a legal ball first")
+		bb += "No pot here. Move a ball or try a cushion shot." if G.free_table else ("No clear pot. Just hit a ball you are on." if G.game == "snooker" else ("No clear pot. Just hit the lowest ball first." if G.game == "nine" else "No clear pot. Just hit one of your balls first."))
 		G.hud.set_coach_targets(-1, false, null)
 	else:
+		# Plain words (user 2026-12-15): what to hit, how to hit the white, how hard, what comes next.
+		var tip := _plain_tip(str(plan.get("nn_tip", "")))
 		if plan.kind == "kick":
-			bb += "[b]Cushion shot:[/b] %d rail%s → %s" % [plan.rails, "s" if plan.rails > 1 else "", ball_name(int(plan.id))]
+			bb += "Bounce the white off %d cushion%s to hit the [b]%s[/b]." % [plan.rails, "s" if plan.rails > 1 else "", ball_name(int(plan.id))]
 		elif plan.kind == "safety":
-			var s_tip: String = str(plan.get("nn_tip", ""))
-			bb += ("[b]Play safe:[/b] tap %s%s" if float(plan.get("opp", 1.0)) < .25 else "[b]Defensive attempt:[/b] %s%s") % [ball_name(int(plan.id)), ("[color=#b9c7bd] · " + s_tip + "[/color]") if s_tip != "" else ""]
+			if float(plan.get("opp", 0.0)) >= .5:   # every safety here still leaves them a pot: say so
+				bb += "No easy pot and no fully safe shot. Best try: hit the [b]%s[/b]." % ball_name(int(plan.id))
+			else:
+				bb += "No easy pot. Play safe: just hit the [b]%s[/b]%s." % [ball_name(int(plan.id)), (" and " + tip) if tip != "" else ""]
+			tip = ""
+		elif plan.get("hard", false) and plan.kind == "pot":
+			# no safety would help (the opponent still gets an easy chance): say the pot is hard, then go for it
+			bb += "Hard pot, but playing safe won't help. Go for the [b]%s[/b]." % ball_name(int(plan.get("pot", plan.id)))
 		elif plan.get("mode") == "bank":
-			bb += "[b]Bank[/b] %s" % ball_name(int(plan.id))
+			bb += "Pot the [b]%s[/b] off the cushion." % ball_name(int(plan.id))
 		elif plan.get("mode") == "combo":
-			bb += "[b]Combo:[/b] %s → %s" % [ball_name(int(plan.id)), ball_name(int(plan.pot))]
+			bb += "Hit the [b]%s[/b] so it knocks the [b]%s[/b] in." % [ball_name(int(plan.id)), ball_name(int(plan.pot))]
 		else:
-			bb += "Pot [b]%s[/b]" % ball_name(int(plan.id))
-		var route: Array = plan.get("route", [])
-		if plan.kind == "pot" and plan.get("mode") != "combo" and plan.get("alts", []).size() <= 1 and route.size() > 1:
-			bb += "[color=#b9c7bd] · next: %s[/color]" % ball_name(int(route[1]))
-		var p_tip: String = str(plan.get("nn_tip", ""))
-		if plan.kind == "pot" and p_tip != "":
-			bb += "[color=#7be08f] · %s[/color]" % p_tip
+			bb += "Pot the [b]%s[/b]." % ball_name(int(plan.id))
 		if G.game == "snooker" and not G.free_table and plan.kind == "pot":
 			var ph = G.match_state.get("phase")
-			bb += "[color=#b9c7bd] · %s[/color]" % ("any colour" if ph == "colour" else ("red first" if ph == "red" else "colours in order"))
-		alts = plan.get("alts", []).size()
-		if alts < 2:
-			alts = 0
-		alt_on = int(plan.get("altIdx", 0))
+			bb += " " + ("You can pot any colour." if ph == "colour" else ("Pot a red first." if ph == "red" else "Pot the colours in order."))
+		if plan.has("aim") and plan.kind != "break":
+			var tp := float(plan.get("top", 0.0))
+			# "so it comes back" only where it does: a fairly full pot (not safeties, kicks or thin cuts)
+			var says_effect: bool = plan.kind == "pot" and float(plan.get("cut", 90.0)) <= 30.0
+			bb += "\n[color=#e8efe9]%s %s%s.[/color]" % [_hit_words(tp, float(plan.get("side", 0.0))), _power_words(float(plan.get("power", 40.0))), _hit_effect(tp) if says_effect else ""]
+		var route: Array = plan.get("route", [])
+		var then := ""
+		if plan.kind == "pot" and plan.get("mode") != "combo" and route.size() > 1 and plan.get("next_checked", false) and plan.get("next") != null and int(plan.next.id) == int(route[1]):
+			then = "Next you play the %s." % ball_name(int(route[1]))
+		if plan.kind == "pot" and tip != "":
+			then = (then + " " if then != "" else "") + tip[0].to_upper() + tip.substr(1) + "."
+		if then != "":
+			bb += "\n[color=#b9c7bd]%s[/color]" % then
 		var s = status()
 		var needs_spin: bool = _needs_spin(plan) and (s == null or not s.spin)
 		_spin_hint_on = needs_spin
 		if needs_spin:
-			bb += "\n[color=#ffd76a]▸ Set SPIN first: %s[/color] [color=#b9c7bd](keeps aim line accurate)[/color]" % _spin_words(float(plan.get("top", 0.0)), float(plan.get("side", 0.0)))
+			bb += "\n[color=#ffd76a]▸ First tap SPIN and set it: %s.[/color]" % _hit_words(float(plan.get("top", 0.0)), float(plan.get("side", 0.0))).to_lower()
 		ok = s != null and s.aim and s.spin and s.power
 		G.hud.set_coach_targets(plan.power, s != null and s.power, [plan.top, plan.get("side", 0.0)])
 	var ball_ids: Array = []
@@ -410,7 +446,7 @@ func show() -> void:
 			ball_ids.append(int(r2[1]))
 		elif plan.get("mode") == "combo" and plan.has("pot"):
 			ball_ids.append(int(plan.pot))
-	G.hud.show_coach_card(bb, _dock_point(), alts, alt_on, ok, ball_ids, G.game)
+	G.hud.show_coach_card(bb, _dock_point(), ok, ball_ids, G.game)
 	if G.lessons.active():
 		G.lessons.replace()
 
@@ -624,11 +660,22 @@ func status():
 # ---------------------------------------------------------------- marks on the table
 ## Gold (or green when matched) marks: the ghost ball where the white must strike, the ball's path, and where the
 ## white finishes. Returns true when COACH drew (the normal white finish spot is then left out).
+var _draw_why := ""   # test builds: last reason the guide was / was not drawn (logged once per change)
+var drawn := 0        # times the guide was drawn (tests)
 func draw(g, guide_on: bool) -> bool:
 	var p = plan
 	if not on or p == null or not p.has("aim") or G.playing:
+		if App.LOCAL_BUILD and on:
+			var why := "no plan" if p == null else ("no aim (%s)" % p.get("kind") if not p.has("aim") else "shot running")
+			if why != _draw_why:
+				_draw_why = why
+				print("CUELAB_COACH not drawn: " + why)
 		G.hud.coach_marks([])
 		return false
+	drawn += 1
+	if App.LOCAL_BUILD and _draw_why != "drawn":
+		_draw_why = "drawn"
+		print("CUELAB_COACH drawn: kind=%s id=%s pot=%s pocket=%s guide=%s" % [p.get("kind"), p.get("id"), p.get("pot"), p.get("pocket"), guide_on])
 	var s = status()
 	var R: float = Phys.R
 	var a := deg_to_rad(float(p.aim))
@@ -711,9 +758,50 @@ func draw(g, guide_on: bool) -> bool:
 		# Contact point lesson (GUIDE off): the gold dot on the ball, where the white must strike it
 		g.disc([(ghost[0] + target.x) / 2, (ghost[1] + target.y) / 2], R * .3, col, 18, R * 2 + .1)
 	# The game draws the single current-shot finish using its full physics predictor.
-
+	if p.kind == "pot":
+		_route_marks(marks, ghost if guide_on else null)
 	G.hud.coach_marks(marks)
 	return true
+
+## COACH's plan on the table (user 2026-12-15): a gold "1" beside the ball to pot now, then "2" (and in practice
+## pool every ball, in COACH's clearance order) in white, so the player can follow and check the plan.
+## Quick play and snooker: 1 and 2 only.
+func _route_marks(marks: Array, ghost = null) -> void:
+	var route: Array = plan.get("route", [])
+	var R: float = Phys.R
+	var n: int = route.size() if G.mode == "practice" and G.game != "snooker" else mini(2, route.size())
+	var seen := {}
+	for k in n:
+		if seen.has(int(route[k])):
+			continue
+		seen[int(route[k])] = true
+		var ball = null
+		for b in G._active():
+			if int(b.id) == int(route[k]):
+				ball = b
+		if ball == null:
+			continue
+		var sp: Vector2 = G.cam.unproject_position(Vector3(ball.x, R, ball.y))
+		var rp: float = (G.cam.unproject_position(Vector3(ball.x + R, R, ball.y)) - sp).length()
+		var away := Vector2.UP
+		if k == 0:
+			# AIM HERE and the pot arrow sit beside the first ball: put its number on the side away from both
+			var push := Vector2.ZERO
+			if ghost != null:
+				push += (sp - G.cam.unproject_position(Vector3(ghost[0], R, ghost[1]))).normalized()
+			if plan.get("pocket") != null:
+				var pk := Guide._pocket(int(plan.pocket))
+				push += (sp - G.cam.unproject_position(Vector3(pk[0], R, pk[1]))).normalized()
+			if push.length() > .1:
+				away = push.normalized()
+		# first free spot (above, below, left, right) that does not touch a word already on the table (AIM HERE...)
+		var at := sp + away * (rp + 20)
+		for dir in [away, Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+			var c: Vector2 = sp + dir * (rp + 20)
+			if not marks.any(func(m): return absf(m[1].x - c.x) < 7.0 * str(m[0]).length() + 16.0 and absf(m[1].y - c.y) < 26.0):
+				at = c
+				break
+		marks.append([str(k + 1), at, GOLD if k == 0 else Color.WHITE])
 
 ## The shot is over: no words from COACH after it (user 2026-12-15: the after-shot line is not needed), the
 ## advice is simply replanned for the next shot. review_line stays for the help answers and its tests.
@@ -725,27 +813,27 @@ static func review_line(saved: Dictionary, result: Dictionary, verdict: Dictiona
 	if verdict.get("winner") == "cpu": return "Frame lost: " + str(verdict.get("message", "check the final-ball rules")).left(100)
 	if verdict.get("foul"):
 		return "Foul: " + str(verdict.foul).trim_prefix("Foul: ").left(110)
-	if not Coach._on(result.end[0]): return "Scratch: the white went in; reduce pace or use draw to hold it back."
+	if not Coach._on(result.end[0]): return "The white went in. Hit softer, or hit the white low so it stops."
 	var first = Coach._first_cue(result.events)
-	if first == null: return "No ball hit; check the contact point before adjusting pace."
+	if first == null: return "You missed every ball. Check where the white should hit first."
 	if not (int(p.id) in first.balls.map(func(v): return int(v))):
-		return "Different ball first; line up the suggested contact before adding spin."
+		return "You hit a different ball first. Line up the gold ring first."
 	var target = Coach._find(result.end, int(p.get("pot", p.id)))
 	var potted: bool = target != null and not Coach._on(target)
 	if p.kind == "pot" and not potted:
 		if absf(saved.power - p.power) > 4:
-			return "Missed: you used %d%%; COACH suggested %d%% with its marked aim and spin." % [roundi(saved.power), roundi(p.power)]
+			return "Missed. You used %d%% power; COACH said %d%%." % [roundi(saved.power), roundi(p.power)]
 		if absf(saved.top - p.top) > .3 or absf(saved.side - p.get("side", 0.0)) > .3:
-			return "Missed with different spin; match the tip mark and recheck the aim."
+			return "Missed. Your spin was different. Match the spin mark, then aim again."
 		var aim_error := absf(_adiff(saved.get("angle", p.get("aim", 0.0)), p.get("aim", 0.0)))
-		if aim_error > .1: return "Missed: aim was %.1f° from COACH's suggestion; refine the contact point." % aim_error
-		return "Missed near the suggested settings; that pot was too tight to rely on."
+		if aim_error > .1: return "Missed. Your aim was %.1f° off COACH's line." % aim_error
+		return "Missed, though you played it as shown. That pot was very tight."
 	if absf(saved.power - p.power) > 4:
-		return "%s You used %d%%; COACH suggested %d%% for position." % ["Potted." if potted else "Contact made.", roundi(saved.power), roundi(p.power)]
+		return "%s You used %d%% power; COACH said %d%% for the next shot." % ["Potted." if potted else "Good hit.", roundi(saved.power), roundi(p.power)]
 	if absf(saved.top - p.top) > .3 or absf(saved.side - p.get("side", 0.0)) > .3:
-		return "Potted with different spin; compare the white's finish with COACH's target." if potted else "Different spin changed the route; compare the marked tip position."
+		return "Potted, but with different spin, so the white went somewhere else." if potted else "Your spin was different, so the white took another path."
 	if p.get("finish") != null:
 		var distance := Vector2(result.end[0].x - p.finish.x, result.end[0].y - p.finish.y).length()
 		if distance > preload("res://scenes/game/lessons.gd").finish_tolerance(p, Phys.W / 224.0):
-			return "%s White finished %d cm from the suggested position." % ["Potted." if potted else "Contact made.", roundi(distance)]
-	return "Potted; the white finished near the suggested position." if potted else "Legal contact; the white finished near the suggested position."
+			return "%s The white stopped %d cm from COACH's spot." % ["Potted." if potted else "Good hit.", roundi(distance)]
+	return "Potted, and the white stopped where COACH said." if potted else "Good hit, and the white stopped where COACH said."

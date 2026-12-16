@@ -23,61 +23,61 @@ const SUBS := {"contact": "GUIDE off", "stun": "stop shot", "follow": "follow", 
 	"english": "top/low + side · pockets", "pace": "soft · firm", "bank": "cushion", "position": "cushion · side"}
 
 const LESSONS := {
-	"contact": {"name": "Contact point", "tip": "GUIDE is off. Strike the gold dot on the ball — the side facing away from the pocket.", "shapes": [[35, 0], [42, 0]], "guideOff": true, "phases": [
-		{"name": "Full ball", "cut": [3, 12], "tip": "Nearly straight: the contact point is close to the middle of the ball."},
-		{"name": "Half ball", "cut": [25, 34], "tip": "About 30°: the edge of the white points at the middle of the object ball."},
+	"contact": {"name": "Contact point", "tip": "GUIDE is off. Hit the gold dot on the ball. It is on the side away from the pocket.", "shapes": [[35, 0], [42, 0]], "guideOff": true, "phases": [
+		{"name": "Full ball", "cut": [3, 12], "tip": "Almost straight, so hit the ball close to its middle."},
+		{"name": "Half ball", "cut": [25, 34], "tip": "A half-ball cut: point the edge of the white at the middle of the ball."},
 		{"name": "Thin cut", "cut": [40, 50], "tip": "45° and more: the contact point is near the edge. Aim fine — most misses here are too thick."}]},
-	"stun": {"name": "Stop & stun", "tip": "A little below centre with enough pace that the white is sliding (not rolling) when it hits.", "phases": [
-		{"name": "Stop shot", "cut": [0, 2], "d1": [18, 34], "solve": {"power": 40, "target": 0}, "tip": "Straight shot, a little below centre: the white stops dead on the spot where it hits the ball."},
-		{"keep": true, "name": "Stun run-through", "cut": [0, 2], "d1": [18, 34], "solve": {"power": 40, "target": 12}, "tip": "Just below centre, a touch higher than the stop shot: the white creeps forward a short way, then stops."},
-		{"name": "The 90° rule", "cut": [22, 35], "d1": [18, 34], "shapes": [[44, -.45]], "rule90": true, "tip": "On a cut, a stun hit sends the white off at 90° to the object ball’s path."},
-		{"name": "In a game", "game": true, "two": true, "shapes": [[40, -.4, 0], [46, -.3, -.5], [46, -.3, .5], [34, -.5, 0], [40, -.15, 0]], "tip": "A real layout: stop, stun across, or stun with a touch of side? COACH picks the one that leaves the next ball easiest — and shows why."}]},
-	"follow": {"name": "Follow", "tip": "Above centre: the white rolls on after the object ball. Same pace, higher tip = further.", "phases": [
-		{"name": "Small follow", "cut": [3, 9], "d1": [20, 30], "d2": [45, 70], "shapes": [[30, .4]], "sn": [[34, .4]], "tip": "Just above centre: the white rolls on a little."},
-		{"keep": true, "name": "Medium follow", "cut": [3, 9], "d1": [20, 30], "d2": [45, 70], "shapes": [[30, .9]], "sn": [[34, .9]], "tip": "Same pace, higher on the white: it follows further."},
-		{"keep": true, "name": "Long follow", "cut": [3, 9], "d1": [20, 30], "d2": [45, 70], "shapes": [[30, 1.5]], "sn": [[34, 1.5]], "tip": "Same pace, top of the white: it runs a long way after the ball."},
-		{"name": "Follow on a cut", "cut": [18, 30], "shapes": [[40, .8]], "tip": "On a cut, follow bends the white forward of the 90° line."},
-		{"name": "In a game", "game": true, "two": true, "shapes": [[32, .8, 0], [32, .8, -.6], [32, .8, .6], [40, 1.2, 0], [26, .4, 0], [40, .8, -.6], [40, .8, .6]], "tip": "A real layout: plain follow, or follow with left or right side spin to come off the cushion toward the next ball?"}]},
-	"draw": {"name": "Draw", "tip": "Below centre: the white spins back after contact. Same pace, lower tip = more draw.", "phases": [
-		{"name": "Small draw", "cut": [0, 4], "d1": [18, 30], "shapes": [[45, -.6]], "sn": [[52, -.6]], "tip": "A small low hit: the white comes back only a little."},
-		{"keep": true, "name": "Medium draw", "cut": [0, 4], "d1": [18, 30], "shapes": [[45, -1]], "sn": [[52, -1]], "tip": "Same pace, lower on the white: more backspin, more draw."},
-		{"keep": true, "name": "Long draw", "cut": [0, 4], "d1": [18, 30], "shapes": [[45, -1.6]], "sn": [[52, -1.6]], "tip": "Same pace, full low: the white screws back a long way."},
-		{"name": "Distance kills draw", "cut": [0, 4], "d1": [75, 95], "d2": [22, 40], "shapes": [[45, -1.6]], "sn": [[52, -1.6]], "tip": "The same full low hit, but the white is far from the ball: the backspin wears off on the cloth, so it draws much less. Get closer or hit harder."},
-		{"name": "In a game", "game": true, "two": true, "shapes": [[45, -1, 0], [45, -1, -.6], [45, -1, .6], [38, -.6, 0], [38, -.6, -.6], [38, -.6, .6], [52, -1.4, 0]], "tip": "A real layout: plain draw, low-left or low-right? COACH picks what brings the white to the next ball — and shows what the others would do."}]},
-	"side": {"name": "Side spin", "tip": "Side changes where the white goes off a cushion. Use small amounts.", "phases": [
-		{"name": "Left side", "cut": [20, 34], "shapes": [[40, 0, -.8]], "tip": "Strike left of centre: off the cushion the white is pulled to its left, compared with a centre hit."},
-		{"name": "Right side", "cut": [20, 34], "shapes": [[40, 0, .8]], "tip": "Strike right of centre: off the cushion the white is pulled to its right. Same shot, different finish."},
-		{"name": "Side with draw", "cut": [20, 34], "shapes": [[52, -.5, .8], [52, -.5, -.8]], "tip": "Low and side together: the white draws back and then swings off the cushion."},
-		{"name": "In a game", "game": true, "two": true, "shapes": [[40, 0, -.7], [40, 0, .7], [40, 0, 0], [48, .4, -.7], [48, .4, .7], [48, -.4, -.7], [48, -.4, .7]], "tip": "A real layout: which side sends the white off the cushion to the next ball?"}]},
-	"english": {"name": "Combo spin & aim", "tip": "Combining top/low with side spin changes both the cushion angle and the object ball's line. Adjust aim slightly thicker or thinner — the gold marks show the adjusted aim.", "phases": [
-		{"name": "Top left", "series": "throw", "cut": [15, 30], "d1": [22, 40], "d2": [85, 125], "shapes": [[36, .8, -.8]], "comp": 0, "tip": "High and left of centre: the white follows on and swings left off the cushion."},
-		{"name": "Top right", "series": "throw", "cut": [15, 30], "d1": [22, 40], "d2": [85, 125], "shapes": [[36, .8, .8]], "comp": 0, "tip": "High and right of centre: the white follows on and swings right off the cushion."},
-		{"name": "Low left", "series": "throw", "cut": [15, 30], "d1": [22, 40], "d2": [85, 125], "shapes": [[46, -.8, -.8]], "comp": 0, "tip": "Low and left: the white draws back, then swings left off the cushion."},
-		{"name": "Low right", "series": "throw", "cut": [15, 30], "d1": [22, 40], "d2": [85, 125], "shapes": [[46, -.8, .8]], "comp": 0, "tip": "Low and right: the white draws back, then swings right off the cushion."},
-		{"name": "Pocket’s left side", "cut": [15, 30], "d1": [22, 40], "d2": [85, 125], "shapes": [[36, .4, 0]], "comp": -1, "tip": "Pros use the side of the pocket for position: send the ball into the LEFT side of the pocket."},
-		{"name": "Pocket’s right side", "cut": [15, 30], "d1": [22, 40], "d2": [85, 125], "shapes": [[36, .4, 0]], "comp": 1, "tip": "Same shot, RIGHT side of the pocket: a small aim change sends the white somewhere else."},
-		{"name": "In a game", "game": true, "two": true, "shapes": [[36, .8, -.7], [36, .8, .7], [46, -.8, -.7], [46, -.8, .7], [40, 0, 0], [40, .8, 0], [46, -.8, 0]], "tip": "A real layout: top-left, top-right, low-left or low-right — COACH picks the best combo spin for the next ball and shows the others."}]},
-	"pace": {"name": "Pace control", "tip": "Centre ball: pace alone decides how far the white travels after contact.", "phases": [
-		{"name": "Soft", "cut": [15, 25], "d1": [20, 30], "d2": [40, 60], "shapes": [[22, 0]], "tip": "Soft pace: the white travels only a short way."},
-		{"keep": true, "name": "Medium", "cut": [15, 25], "d1": [20, 30], "d2": [40, 60], "shapes": [[32, 0]], "tip": "Medium pace: the white travels further."},
-		{"keep": true, "name": "Firm", "cut": [15, 25], "d1": [20, 30], "d2": [40, 60], "shapes": [[46, 0]], "tip": "Firm pace: the white travels a long way, usually off a cushion."}]},
-	"bank": {"name": "Bank shot", "tip": "Send the ball off one cushion into the pocket. Equal angles are a starting estimate; pace and spin change the rebound.", "kind": "bank", "phases": [
-		{"name": "Short bank", "bd1": [25, 40], "tip": "White close to the ball: easy to hit the ball where you aim."},
-		{"name": "Long bank", "bd1": [45, 60], "tip": "White further back: the same angle, but small aim errors grow with distance."}]},
-	"position": {"name": "Position", "tip": "Pot the first ball and stop the white near the ring, ready for the next one.", "two": true, "cut": [0, 35], "phases": [
-		{"name": "Stop near", "shapes": [[30, 0], [38, -.4], [30, .4]], "tip": "Little spin: control the white with pace and a touch of stun."},
-		{"name": "Follow for position", "shapes": [[34, .8], [42, 1], [50, .8]], "tip": "Use follow to send the white on toward the next ball."},
-		{"name": "Draw for position", "shapes": [[42, -.8], [50, -1], [58, -.8]], "tip": "Use draw to bring the white back for the next ball."},
-		{"name": "Off the cushion", "rail": true, "series": "rail", "cut": [25, 42], "d1": [28, 45], "d2": [28, 55], "shapes": [[40, 0, 0]], "sn": [[50, 0, 0]], "tip": "Centre ball on a cut: watch the white reach the cushion. Only a sliding (stun) impact follows the 90° line."},
-		{"keep": true, "name": "Cushion + left side", "rail": true, "cut": [25, 42], "d1": [28, 45], "d2": [28, 55], "shapes": [[40, 0, -.8]], "sn": [[50, 0, -.8]], "tip": "Same shot with LEFT side: off the cushion the white swings to the left."},
-		{"keep": true, "name": "Cushion + right side", "rail": true, "cut": [25, 42], "d1": [28, 45], "d2": [28, 55], "shapes": [[40, 0, .8]], "sn": [[50, 0, .8]], "tip": "Same shot with RIGHT side: off the cushion the white swings to the right."},
-		{"keep": true, "name": "Follow + left", "rail": true, "cut": [25, 42], "d1": [28, 45], "d2": [28, 55], "shapes": [[40, .8, -.8]], "sn": [[50, .8, -.8]], "tip": "High and left: the white rolls on into the cushion and comes off swinging left."},
-		{"keep": true, "name": "Follow + right", "rail": true, "cut": [25, 42], "d1": [28, 45], "d2": [28, 55], "shapes": [[40, .8, .8]], "sn": [[50, .8, .8]], "tip": "High and right: the white rolls on into the cushion and comes off swinging right."},
-		{"keep": true, "name": "Draw + left", "rail": true, "cut": [25, 42], "d1": [28, 45], "d2": [28, 55], "shapes": [[48, -.8, -.8]], "sn": [[58, -.8, -.8]], "tip": "Low and left: the white draws back into the cushion and spins off to the left."},
-		{"keep": true, "name": "Draw + right", "rail": true, "cut": [25, 42], "d1": [28, 45], "d2": [28, 55], "shapes": [[48, -.8, .8]], "sn": [[58, -.8, .8]], "tip": "Low and right: the white draws back into the cushion and spins off to the right."},
-		{"name": "Two-cushion position · left", "pair": true, "rail": true, "series": "pair", "cut": [20, 40], "d1": [28, 45], "d2": [60, 95], "shapes": [[36, .3, -.8]], "sn": [[46, .3, -.8]], "tip": "Start across the object ball from the next ball. Pot into the corner; use LEFT side and two cushions to return for the middle-pocket shot."},
-		{"keep": true, "name": "Two-cushion position · right", "pair": true, "rail": true, "cut": [20, 40], "d1": [28, 45], "d2": [60, 95], "shapes": [[36, .3, .8]], "sn": [[46, .3, .8]], "tip": "Same layout, RIGHT side. Match the new tip height and pace for two cushions. Compare your position on the next ball."},
-		{"keep": true, "name": "Two-cushion position · COACH picks", "pair": true, "why": true, "rail": true, "cut": [20, 40], "d1": [28, 45], "d2": [60, 95], "shapes": [[36, .3, -.8], [36, .3, .8], [36, .3, 0], [32, -.5, -.8], [32, -.5, .8], [44, .6, -.8], [44, .6, .8]], "sn": [[46, .3, -.8], [46, .3, .8], [46, .3, 0], [40, -.5, -.8], [40, -.5, .8], [54, .6, -.8], [54, .6, .8]], "tip": "Same table: COACH chooses a checked two-cushion route and the best finish for the next ball into the middle pocket."}]}}
+	"stun": {"name": "Stop & stun", "tip": "Hit the white a little low, firm enough that it slides into the ball instead of rolling.", "phases": [
+		{"name": "Stop shot", "cut": [0, 2], "d1": [18, 34], "solve": {"power": 40, "target": 0}, "tip": "Straight shot, hit a little low: the white stops dead where it hits the ball."},
+		{"keep": true, "name": "Stun run-through", "cut": [0, 2], "d1": [18, 34], "solve": {"power": 40, "target": 12}, "tip": "Hit just below the middle: the white moves forward a little, then stops."},
+		{"name": "The 90° rule", "cut": [22, 35], "d1": [18, 34], "shapes": [[44, -.45]], "rule90": true, "tip": "On a cut, a sliding hit sends the white off at a right angle to the ball's path."},
+		{"name": "In a game", "game": true, "two": true, "shapes": [[40, -.4, 0], [46, -.3, -.5], [46, -.3, .5], [34, -.5, 0], [40, -.15, 0]], "tip": "A real table. COACH picks the hit that leaves the next ball easiest, and shows why."}]},
+	"follow": {"name": "Follow", "tip": "Hit the white high and it rolls on after the ball. The higher you hit, the further it goes.", "phases": [
+		{"name": "Small follow", "cut": [3, 9], "d1": [20, 30], "d2": [45, 70], "shapes": [[30, .4]], "sn": [[34, .4]], "tip": "Hit just above the middle: the white rolls on a little."},
+		{"keep": true, "name": "Medium follow", "cut": [3, 9], "d1": [20, 30], "d2": [45, 70], "shapes": [[30, .9]], "sn": [[34, .9]], "tip": "Same power, hit higher: the white rolls further."},
+		{"keep": true, "name": "Long follow", "cut": [3, 9], "d1": [20, 30], "d2": [45, 70], "shapes": [[30, 1.5]], "sn": [[34, 1.5]], "tip": "Same power, hit the top of the white: it rolls a long way."},
+		{"name": "Follow on a cut", "cut": [18, 30], "shapes": [[40, .8]], "tip": "On a cut, hitting high makes the white roll further forward."},
+		{"name": "In a game", "game": true, "two": true, "shapes": [[32, .8, 0], [32, .8, -.6], [32, .8, .6], [40, 1.2, 0], [26, .4, 0], [40, .8, -.6], [40, .8, .6]], "tip": "A real table. COACH picks high, high-left or high-right to bring the white to the next ball."}]},
+	"draw": {"name": "Draw", "tip": "Hit the white low and it comes back after the hit. The lower you hit, the more it comes back.", "phases": [
+		{"name": "Small draw", "cut": [0, 4], "d1": [18, 30], "shapes": [[45, -.6]], "sn": [[52, -.6]], "tip": "Hit a little low: the white comes back a little."},
+		{"keep": true, "name": "Medium draw", "cut": [0, 4], "d1": [18, 30], "shapes": [[45, -1]], "sn": [[52, -1]], "tip": "Same power, hit lower: the white comes back further."},
+		{"keep": true, "name": "Long draw", "cut": [0, 4], "d1": [18, 30], "shapes": [[45, -1.6]], "sn": [[52, -1.6]], "tip": "Same power, hit the bottom of the white: it comes back a long way."},
+		{"name": "Distance kills draw", "cut": [0, 4], "d1": [75, 95], "d2": [22, 40], "shapes": [[45, -1.6]], "sn": [[52, -1.6]], "tip": "Same low hit, but the white is far away. The spin wears off on the way, so it comes back less. Hit harder when the white is far."},
+		{"name": "In a game", "game": true, "two": true, "shapes": [[45, -1, 0], [45, -1, -.6], [45, -1, .6], [38, -.6, 0], [38, -.6, -.6], [38, -.6, .6], [52, -1.4, 0]], "tip": "A real table. COACH picks low, low-left or low-right to bring the white to the next ball, and shows the others."}]},
+	"side": {"name": "Side spin", "tip": "Hitting the white left or right changes where it goes off a cushion. A little is enough.", "phases": [
+		{"name": "Left side", "cut": [20, 34], "shapes": [[40, 0, -.8]], "tip": "Hit the white on the left: it bounces off the cushion more to the left."},
+		{"name": "Right side", "cut": [20, 34], "shapes": [[40, 0, .8]], "tip": "Hit the white on the right: it bounces off the cushion more to the right."},
+		{"name": "Side with draw", "cut": [20, 34], "shapes": [[52, -.5, .8], [52, -.5, -.8]], "tip": "Hit low and to the side: the white comes back, then swings off the cushion."},
+		{"name": "In a game", "game": true, "two": true, "shapes": [[40, 0, -.7], [40, 0, .7], [40, 0, 0], [48, .4, -.7], [48, .4, .7], [48, -.4, -.7], [48, -.4, .7]], "tip": "A real table. Which side sends the white off the cushion to the next ball?"}]},
+	"english": {"name": "Combo spin & aim", "tip": "Spin also moves the ball you hit a little off its line. Follow the gold marks: they show the corrected aim.", "phases": [
+		{"name": "Top left", "series": "throw", "cut": [15, 30], "d1": [22, 40], "d2": [85, 125], "shapes": [[36, .8, -.8]], "comp": 0, "tip": "Hit high and left: the white rolls on and swings left off the cushion."},
+		{"name": "Top right", "series": "throw", "cut": [15, 30], "d1": [22, 40], "d2": [85, 125], "shapes": [[36, .8, .8]], "comp": 0, "tip": "Hit high and right: the white rolls on and swings right off the cushion."},
+		{"name": "Low left", "series": "throw", "cut": [15, 30], "d1": [22, 40], "d2": [85, 125], "shapes": [[46, -.8, -.8]], "comp": 0, "tip": "Hit low and left: the white comes back, then swings left off the cushion."},
+		{"name": "Low right", "series": "throw", "cut": [15, 30], "d1": [22, 40], "d2": [85, 125], "shapes": [[46, -.8, .8]], "comp": 0, "tip": "Hit low and right: the white comes back, then swings right off the cushion."},
+		{"name": "Pocket’s left side", "cut": [15, 30], "d1": [22, 40], "d2": [85, 125], "shapes": [[36, .4, 0]], "comp": -1, "tip": "Aim the ball at the LEFT side of the pocket. The white then goes somewhere different."},
+		{"name": "Pocket’s right side", "cut": [15, 30], "d1": [22, 40], "d2": [85, 125], "shapes": [[36, .4, 0]], "comp": 1, "tip": "Same shot, aim at the RIGHT side of the pocket. A small aim change moves the white a lot."},
+		{"name": "In a game", "game": true, "two": true, "shapes": [[36, .8, -.7], [36, .8, .7], [46, -.8, -.7], [46, -.8, .7], [40, 0, 0], [40, .8, 0], [46, -.8, 0]], "tip": "A real table. COACH picks the best spin for the next ball and shows the others."}]},
+	"pace": {"name": "Pace control", "tip": "Hit the white in the middle. Power alone decides how far it goes.", "phases": [
+		{"name": "Soft", "cut": [15, 25], "d1": [20, 30], "d2": [40, 60], "shapes": [[22, 0]], "tip": "Soft: the white goes a short way."},
+		{"keep": true, "name": "Medium", "cut": [15, 25], "d1": [20, 30], "d2": [40, 60], "shapes": [[32, 0]], "tip": "Medium: the white goes further."},
+		{"keep": true, "name": "Firm", "cut": [15, 25], "d1": [20, 30], "d2": [40, 60], "shapes": [[46, 0]], "tip": "Firm: the white goes a long way, often off a cushion."}]},
+	"bank": {"name": "Bank shot", "tip": "Bounce the ball off one cushion into the pocket. It comes off the cushion at about the same angle it went in.", "kind": "bank", "phases": [
+		{"name": "Short bank", "bd1": [25, 40], "tip": "The white is close, so it is easy to hit the ball where you aim."},
+		{"name": "Long bank", "bd1": [45, 60], "tip": "The white is further back. Same angle, but small aim mistakes grow."}]},
+	"position": {"name": "Position", "tip": "Pot the ball and stop the white near the ring, ready for the next one.", "two": true, "cut": [0, 35], "phases": [
+		{"name": "Stop near", "shapes": [[30, 0], [38, -.4], [30, .4]], "tip": "Little spin. Control the white mostly with power."},
+		{"name": "Follow for position", "shapes": [[34, .8], [42, 1], [50, .8]], "tip": "Hit high to roll the white on to the next ball."},
+		{"name": "Draw for position", "shapes": [[42, -.8], [50, -1], [58, -.8]], "tip": "Hit low to bring the white back for the next ball."},
+		{"name": "Off the cushion", "rail": true, "series": "rail", "cut": [25, 42], "d1": [28, 45], "d2": [28, 55], "shapes": [[40, 0, 0]], "sn": [[50, 0, 0]], "tip": "Hit the middle of the white on a cut, and watch where it reaches the cushion."},
+		{"keep": true, "name": "Cushion + left side", "rail": true, "cut": [25, 42], "d1": [28, 45], "d2": [28, 55], "shapes": [[40, 0, -.8]], "sn": [[50, 0, -.8]], "tip": "Same shot, hit on the LEFT: the white swings left off the cushion."},
+		{"keep": true, "name": "Cushion + right side", "rail": true, "cut": [25, 42], "d1": [28, 45], "d2": [28, 55], "shapes": [[40, 0, .8]], "sn": [[50, 0, .8]], "tip": "Same shot, hit on the RIGHT: the white swings right off the cushion."},
+		{"keep": true, "name": "Follow + left", "rail": true, "cut": [25, 42], "d1": [28, 45], "d2": [28, 55], "shapes": [[40, .8, -.8]], "sn": [[50, .8, -.8]], "tip": "Hit high and left: the white rolls into the cushion and swings left."},
+		{"keep": true, "name": "Follow + right", "rail": true, "cut": [25, 42], "d1": [28, 45], "d2": [28, 55], "shapes": [[40, .8, .8]], "sn": [[50, .8, .8]], "tip": "Hit high and right: the white rolls into the cushion and swings right."},
+		{"keep": true, "name": "Draw + left", "rail": true, "cut": [25, 42], "d1": [28, 45], "d2": [28, 55], "shapes": [[48, -.8, -.8]], "sn": [[58, -.8, -.8]], "tip": "Hit low and left: the white comes back into the cushion and swings left."},
+		{"keep": true, "name": "Draw + right", "rail": true, "cut": [25, 42], "d1": [28, 45], "d2": [28, 55], "shapes": [[48, -.8, .8]], "sn": [[58, -.8, .8]], "tip": "Hit low and right: the white comes back into the cushion and swings right."},
+		{"name": "Two-cushion position · left", "pair": true, "rail": true, "series": "pair", "cut": [20, 40], "d1": [28, 45], "d2": [60, 95], "shapes": [[36, .3, -.8]], "sn": [[46, .3, -.8]], "tip": "Pot into the corner. Hit on the LEFT so the white goes off two cushions and comes back for the middle-pocket ball."},
+		{"keep": true, "name": "Two-cushion position · right", "pair": true, "rail": true, "cut": [20, 40], "d1": [28, 45], "d2": [60, 95], "shapes": [[36, .3, .8]], "sn": [[46, .3, .8]], "tip": "Same table, hit on the RIGHT. Set the spin and power COACH shows, then compare where the white stops."},
+		{"keep": true, "name": "Two-cushion position · COACH picks", "pair": true, "why": true, "rail": true, "cut": [20, 40], "d1": [28, 45], "d2": [60, 95], "shapes": [[36, .3, -.8], [36, .3, .8], [36, .3, 0], [32, -.5, -.8], [32, -.5, .8], [44, .6, -.8], [44, .6, .8]], "sn": [[46, .3, -.8], [46, .3, .8], [46, .3, 0], [40, -.5, -.8], [40, -.5, .8], [54, .6, -.8], [54, .6, .8]], "tip": "Same table. COACH picks the two-cushion route that leaves the best shot at the middle pocket."}]}}
 
 const SCENES := [
 	{"name": "Pot into the top right, next ball down at the bottom", "t": [.86, .2], "p": 2, "c": [.62, .42], "n": [.62, .86]},
@@ -160,11 +160,11 @@ func _rnd(r: Array) -> float:
 	return (float(r[0]) + randf() * (float(r[1]) - float(r[0]))) * K
 
 static func spin_words(t: float, s: float) -> String:
-	var v := "high" if t > .9 else ("a little high" if t > .3 else ("low" if t < -.9 else ("a little low" if t < -.3 else "centre")))
+	var v := "high" if t > .9 else ("a little high" if t > .3 else ("low" if t < -.9 else ("a little low" if t < -.3 else "middle")))
 	if absf(s) < 1e-6:
 		return v
-	var sd := "right side" if s > 0 else "left side"
-	return sd if v == "centre" else v + ", " + sd
+	var sd := "on the right" if s > 0 else "on the left"
+	return sd if v == "middle" else v + " and " + sd.trim_prefix("on the ")
 
 func _next_cut(w, b, only, balls: Array):
 	var c := Coach.new()
@@ -250,7 +250,7 @@ func open_picker() -> void:
 	var wrap := CenterContainer.new()
 	wrap.add_child(grid)
 	pop.box.add_child(wrap)
-	var note_txt := "Every lesson is unlocked · every step also grades your position on the next ball" if (App.OFFLINE or not Shop.enabled or Shop.has("coach") or Shop.has_all_pro()) else ("Your first lesson is free · next lessons unlock with 1 rewarded ad" if done_list().is_empty() else "Watch 1 rewarded ad to start each next lesson (or unlock AI COACH / Pro)")
+	var note_txt := "Every lesson is unlocked. Each step also checks where the white stops." if (App.OFFLINE or not Shop.enabled or Shop.has("coach") or Shop.has_all_pro()) else ("Your first lesson is free. Watch 1 ad to unlock each next lesson." if done_list().is_empty() else "Watch 1 ad to start each next lesson, or get AI COACH or Pro.")
 	var note := UI.label(note_txt, 24, UI.MUTED, false)
 	pop.box.add_child(note)
 
@@ -296,7 +296,7 @@ func start(key: String) -> void:
 		_drill(false, true)
 	var free_all: bool = App.OFFLINE or not Shop.enabled or Shop.has("coach") or Shop.has_all_pro()
 	if not Net.is_online() and not free_all:
-		G.hud.toast("Offline COACH lessons require Cue Lab Pro / AI COACH · connect online to play")
+		G.hud.toast("Offline lessons need Pro or AI COACH. Connect to the internet to play.")
 		return
 	if free_all or done_list().is_empty():
 		go.call(free_all)
@@ -1223,9 +1223,9 @@ func _compensate() -> bool:
 	if aim_s == null or aim0 == null:
 		_set_plan(p.merged({"compDone": true}, true))
 		if comp != 0:
-			_note("From here the pocket’s %s side is too tight to aim at safely — play the gold marks (centre of the pocket). Try New drill for another angle." % ("left" if comp < 0 else "right"))
+			_note("From here the %s side of the pocket is too tight. Follow the gold marks (middle of the pocket), or tap New drill." % ("left" if comp < 0 else "right"))
 		else:
-			_note("With %s: keep the gold marks — COACH checked it still drops with this spin." % spin_words(p.top, p.get("side", 0.0)))
+			_note("Hitting the white %s, keep to the gold marks. COACH checked it still goes in." % spin_words(p.top, p.get("side", 0.0)))
 		return false
 	var fin = p.get("finish")
 	var e: Dictionary = (await _run({"cue": st.cue, "objects": st.objects, "angle": aim_s, "power": o.power, "top": o.top, "side": o.side})).end[0]
@@ -1234,9 +1234,9 @@ func _compensate() -> bool:
 	var diff := absf(_adiff(aim_s, aim0))
 	var thin := absf(_adiff(aim_s, centre)) > absf(_adiff(aim0, centre))
 	_set_plan(p.merged({"aim": aim_s, "finish": fin, "compDone": true, "comp": {"diff": diff, "thin": thin}}, true))
-	var what := ("To use the pocket’s %s side" % ("left" if comp < 0 else "right")) if comp != 0 else "With " + spin_words(p.top, p.get("side", 0.0))
+	var what := ("To use the pocket’s %s side" % ("left" if comp < 0 else "right")) if comp != 0 else "Hitting the white " + spin_words(p.top, p.get("side", 0.0))
 	if throw and not await pots.call(aim0):
-		_note("Aimed at the plain contact point, the ball goes in with no spin. [b]1.[/b] Put %s on SPIN: the english throws the ball off its line — [color=%s][b]it misses[/b][/color]. [b]2.[/b] Turn the stick [b]%.1f° %s[/b] until the marks turn [color=%s][b]green[/b][/color], then shoot." % [spin_words(p.top, p.get("side", 0.0)), BADC, diff, "thinner" if thin else "thicker", OKC])
+		_note("With no spin this goes in. [b]1.[/b] Set SPIN to %s: the spin pushes the ball off its line, so [color=%s][b]it misses[/b][/color]. [b]2.[/b] Turn the cue [b]%.1f°[/b] to hit [b]%s of the ball[/b] until the marks turn [color=%s][b]green[/b][/color], then shoot." % [spin_words(p.top, p.get("side", 0.0)), BADC, diff, "less" if thin else "more", OKC])
 		return false
 	_note(("%s: the contact point hardly moves here (%.1f°)." % [what, diff]) if diff < .1 else ("%s: aim [b]%.1f° %s[/b] than the plain contact point — the gold marks already show it." % [what, diff, "thinner" if thin else "thicker"]))
 	return false
@@ -1364,7 +1364,7 @@ func _feedback(end: Array) -> void:
 	var wrong_first: bool = contact == null or not (int(p.id) in contact.balls.map(func(v): return int(v)))
 	var foul: bool = (not not verdict.get("foul")) or white_in or wrong_first
 	if foul:
-		parts.append("✗ " + ("Hit the lesson target first" if wrong_first else str(verdict.get("message", "Scratch"))))
+		parts.append("✗ " + ("Hit the lesson ball first" if wrong_first else str(verdict.get("message", "Scratch"))))
 	var d := _adiff(sh.angle, p.aim)
 	var tol := maxf(p.get("tol", .2), .2)
 	var aim_tol := tol if (ln.P.get("comp") != null and float(ln.P.comp) != 0.0) else maxf(tol, 2.5)
@@ -1393,7 +1393,7 @@ func _feedback(end: Array) -> void:
 		if aim_ok:
 			parts.append("✓ Contact spot on")
 		if not spin_ok:
-			parts.append("✗ Spin: aim for %s (you hit %s)" % [spin_words(p.top, pside), spin_words(sh.top, sh.side)])
+			parts.append("✗ Spin: hit the white %s (you hit it %s)" % [spin_words(p.top, pside), spin_words(sh.top, sh.side)])
 		if not pace_ok:
 			parts.append("✗ %s: %d%% (try %d%%)" % ["Too soft" if sh.power < p.power else "Too hard", roundi(sh.power), roundi(p.power)])
 		if spin_ok and pace_ok and not aim_ok:
@@ -1411,7 +1411,7 @@ func _feedback(end: Array) -> void:
 			var ok_a: bool = absf(got - want) <= 8
 			parts.append("%s The white left at %d° to the object ball · target %d°" % ["✓" if ok_a else "✗", roundi(got), roundi(want)])
 			if not ok_a:
-				parts.append(_small("It ran forward of the 90° line: you rolled it — hit a little lower." if got < want else "It dragged back behind the 90° line: hit a little higher."))
+				parts.append(_small("The white rolled forward too much. Hit a little lower." if got < want else "The white came back too much. Hit a little higher."))
 	elif not ln.followUp and ln.P.get("rail", false) and not ln.P.get("pair", false):
 		var plain = await _rail(st, shot_o.merged({"side": 0.0}, true))
 		var got = await _rail(st, shot_o)
@@ -1427,7 +1427,7 @@ func _feedback(end: Array) -> void:
 			var ok_s: bool = signf(roundf(gt / 3)) == signf(roundf(wt / 3)) and absf(gt - wt) <= 12
 			parts.append("%s Off %s cushion: %s%s" % ["✓" if ok_s else "✗", got.side, lr.call(gt), (" (target: " + lr.call(wt) + ")") if absf(pside) > 1e-6 and not ok_s else ""])
 			if not ok_s:
-				parts.append(_small("For more swing left: more LEFT side." if wt > 0 else ("For more swing right: more RIGHT side." if wt < 0 else "Hit centre left-to-right (no side).")))
+				parts.append(_small("To swing more left, hit further LEFT." if wt > 0 else ("To swing more right, hit further RIGHT." if wt < 0 else "Hit the middle (no left or right).")))
 	elif fam != null and sh.tgt0 != null:
 		var got = await _white(st, shot_o)
 		var want = await _white(st, plan_o)
@@ -1441,11 +1441,11 @@ func _feedback(end: Array) -> void:
 			if not ok_d:
 				var tip := ""
 				if ln.key == "draw":
-					tip = "For more draw: lower on the white or firmer." if got.v > want.v else "Less draw: higher or softer."
+					tip = "To bring it back more, hit lower or harder." if got.v > want.v else "To bring it back less, hit higher or softer."
 				elif ln.key == "stun":
-					tip = "Rolled too far: hit a little lower." if got.v > want.v else "Drew back: hit closer to centre."
+					tip = "It rolled too far. Hit a little lower." if got.v > want.v else "It came back. Hit closer to the middle."
 				elif got.v < want.v:
-					tip = "Not far enough: " + ("higher or firmer." if ln.key == "follow" else "a bit firmer.")
+					tip = "Not far enough. " + ("Hit higher or harder." if ln.key == "follow" else "Hit a bit harder.")
 				else:
 					tip = "Too far: " + ("less high or softer." if ln.key == "follow" else "softer.")
 				parts.append(_small(tip))
@@ -1454,7 +1454,7 @@ func _feedback(end: Array) -> void:
 		if off <= finish_tolerance(p, K):
 			parts.append("✓ White finished in the target zone")
 		else:
-			parts.append("White finished %d cm off target" % roundi(off / K))
+			parts.append("The white stopped %d cm from the ring" % roundi(off / K))
 	if not ln.followUp and ln.P.get("pair", false):
 		var rails := cue_rail_count(G.shot)
 		parts.append("✓ Two-cushion route" if rails == 2 else "✗ Use 2 cushions (used %d)" % rails)
@@ -1498,7 +1498,7 @@ func _feedback(end: Array) -> void:
 	acts.append(["Finish ✓", "finish"] if last else ["Next step ›", "phase"])
 	acts.append(["Lessons", "pick"])
 	var lines := parts.map(func(t): return _colour_line(str(t)))
-	var head := "Foul" if foul else ("✓ Great shot!" if clean else ("Potted — almost!" if potted else "Missed"))
+	var head := "Foul" if foul else ("✓ Great shot!" if clean else ("Potted. Nearly there!" if potted else "Missed"))
 	_show("[b]%s[/b]  [color=%s](%d/%d clean)[/color]\n%s%s" % [head, MUTED, ln.clean, ln.tries, "\n".join(lines), "" if more else "\n[font_size=19][color=%s]Free tries for this step used[/color][/font_size]" % MUTED], acts)
 	G.match_state.message = "%s · %s · %s" % [ln.L.name, ln.P.name, head.trim_suffix(".").trim_suffix("!")]
 	G._sync_hud()
@@ -1544,7 +1544,7 @@ func _ladder(sh: Dictionary, fam: String) -> String:
 	var out := []
 	for r in rows:
 		out.append("%s → %s" % [r.l, travel_words(await _white(st, {"angle": sh.angle, "power": r.pw, "top": r.t, "side": sh.side}))])
-	return _small("Same shot at %s: %s" % ["centre ball" if fam == "pace" else "%d%% pace" % roundi(sh.power), " · ".join(out)])
+	return _small("Same shot with %s: %s" % ["a middle hit" if fam == "pace" else "%d%% power" % roundi(sh.power), " · ".join(out)])
 
 func _side_ladder(sh: Dictionary) -> String:
 	var st: Dictionary = sh.start
@@ -1555,10 +1555,10 @@ func _side_ladder(sh: Dictionary) -> String:
 	var l = await fin.call(-.8)
 	var r = await fin.call(.8)
 	if c == null:
-		return _small("Same shot at %d%% with centre ball: the white would go in the pocket — the side is what keeps it on the table." % roundi(sh.power))
+		return _small("With %d%% power and no side, the white would go in. The side spin keeps it on the table." % roundi(sh.power))
 	var f := func(e, n: String) -> String:
-		return ("%s side finishes %d cm from the centre-ball spot" % [n, roundi(_hyp(e.x - c.x, e.y - c.y) / K)]) if e != null else "%s side: white in the pocket" % n
-	return _small("Same shot at %d%%: %s · %s" % [roundi(sh.power), f.call(l, "left"), f.call(r, "right")])
+		return ("hit on the %s, the white stops %d cm away" % [n, roundi(_hyp(e.x - c.x, e.y - c.y) / K)]) if e != null else "hit on the %s, the white goes in" % n
+	return _small("Same shot with %d%% power: %s · %s" % [roundi(sh.power), f.call(l, "left"), f.call(r, "right")])
 
 func _act(act: String) -> void:
 	var ln = now
@@ -1586,7 +1586,7 @@ func _act(act: String) -> void:
 		var paid: bool = ln.paid
 		stop(say)
 		if act == "finish" and not paid:
-			G.hud.toast("Lesson complete · next lesson unlocks with a rewarded ad (or AI COACH / Pro)")
+			G.hud.toast("Lesson done! Watch an ad to unlock the next one, or get AI COACH or Pro.")
 		return
 	if act == "phase":
 		_phase(ln.phase + 1)

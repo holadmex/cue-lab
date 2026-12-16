@@ -178,7 +178,6 @@ func _ready() -> void:
 	ai = preload("res://scenes/game/coach_ai.gd").new(self)
 	lessons = preload("res://scenes/game/lessons.gd").new(self)
 	hud.coach_toggled.connect(func(on): ai.press(on))
-	hud.coach_alt.connect(func(i): ai.pick_alt(i))
 	table = Node3D.new()
 	table.set_script(load("res://scenes/table/table3d.gd"))
 	add_child(table)
@@ -340,7 +339,7 @@ func _play_on() -> void:
 ## Before a match with the computer (Quick Play, Watch, a tournament round) or a friend: the handshake video.
 ## Not in practice or lessons, and not when an online game is picked up again after a drop.
 func _face_off(resumed := false) -> void:
-	if faceoff_view != null:
+	if faceoff_view != null and faceoff_view.has_method("finish"):
 		faceoff_view.finish()
 	if not _duel() or resumed or no_intro:
 		_play_on()
@@ -348,14 +347,14 @@ func _face_off(resumed := false) -> void:
 	if mode == "online":
 		# tell the friend's phone who I am, then wait a moment for theirs (app: 650 ms)
 		Net.send_move({"kind": "choice", "call": "char:" + (App.character if App.character != "" else "alex")})
-		faceoff_view = Control.new()   # holds the table still while we wait
+		faceoff_view = RefCounted.new()   # holds the table still while we wait (not a node: a bare Control here leaked one node per game)
 		get_tree().create_timer(0.65).timeout.connect(func():
 			faceoff_view = null
 			_run_face_off())
 		return
 	if not watching and App.character == "":
 		# first match: the player picks their own character once (editable under Profile)
-		faceoff_view = Control.new()
+		faceoff_view = RefCounted.new()   # holds the table still while the picker is open
 		preload("res://scenes/ui/character.gd").open(_modal_host(), func(c: String):
 			faceoff_view = null
 			if c == "":
@@ -1540,6 +1539,9 @@ func _redraw_guide() -> void:
 	var R: float = Phys.R
 	var end := _aim_hit()
 	if end.get("none", false):
+		# the stick points at no ball (e.g. into a cushion after moving the white): COACH's guide still shows
+		ai.draw(g, true)
+		ai.ticks()
 		g.finish()
 		return
 	# while pulling: the current shot's lines once it reaches the ball, else the guide from before the pull
@@ -2581,6 +2583,14 @@ func _dock_panel(panel: Control) -> void:
 		pts.append([{"x": apk[0], "y": apk[1]}, 4.0])
 	if panel == hud.tcp_panel and _coach_ball() != null:
 		pts.append([_coach_ball(), 8.0])
+	# Coach's planned pot (phone check 2026-12-16: SPIN covered the top-left pocket Coach told the player to use)
+	if ai != null and ai.on and ai.plan != null and ai.plan.get("kind") == "pot":
+		if ai.plan.get("pocket") != null:
+			var cpk: Array = Guide._pocket(int(ai.plan.pocket))
+			pts.append([{"x": cpk[0], "y": cpk[1]}, 6.0])
+		for b in _active():
+			if ai.plan.get("pot") != null and int(b.id) == int(ai.plan.pot):
+				pts.append([b, 6.0])
 	var best = null
 	var right_p := App.power_side == "right"
 	var left_in := 192.0 if right_p else 232.0

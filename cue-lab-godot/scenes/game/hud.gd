@@ -25,7 +25,6 @@ signal emote_pressed(i: int)
 signal panel_opened(panel: Control)
 signal practice_open
 signal coach_toggled(on: bool)
-signal coach_alt(i: int)
 
 const EMOTES := ["👍", "😀", "😢", "❤️", "😂", "🤣", "😮", "👏", "😡", "🙌", "🏃"]   # 🙌 🏃 added 2026-12-11; 🧎 and 🙋 taken out (user 2026-12-11)
 const BallIcon := preload("res://scenes/game/ball_icon.gd")
@@ -104,7 +103,6 @@ var coach_button: Button
 var coach_badge: Label   # app #coach data-credits: ×3 / PRO
 var coach_card: PanelContainer
 var coach_text: RichTextLabel
-var coach_alts: HBoxContainer
 var coach_power := -1.0        # plan power (0..100), -1 when COACH shows none
 var coach_power_ok := false
 var coach_spin = null          # [top, side] of the plan, or null
@@ -1297,14 +1295,11 @@ func _build_coach_card() -> void:
 	coach_balls_box.add_theme_constant_override("separation", 6)
 	coach_balls_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(coach_balls_box)
-	coach_alts = HBoxContainer.new()
-	coach_alts.add_theme_constant_override("separation", 6)
-	h.add_child(coach_alts)
 	coach_card.visible = false
 	add_child(coach_card)
 
-## The plan card: bbcode text, optional option buttons (practice), optional target/next ball icons, centred on a rail point (screen px).
-func show_coach_card(bb: String, at: Vector2, alts := 0, alt_on := 0, ok := false, ball_ids: Array = [], game_id := "eight") -> void:
+## The plan card: bbcode text, optional target/next ball icons, centred on a rail point (screen px).
+func show_coach_card(bb: String, at: Vector2, ok := false, ball_ids: Array = [], game_id := "eight") -> void:
 	if coach_card == null:
 		_build_coach_card()
 	coach_text.text = bb
@@ -1318,21 +1313,6 @@ func show_coach_card(bb: String, at: Vector2, alts := 0, alt_on := 0, ok := fals
 			arr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			coach_balls_box.add_child(arr)
 		coach_balls_box.add_child(CoachBallDot.new(int(ball_ids[i]), game_id, 30.0))
-	for c in coach_alts.get_children():
-		coach_alts.remove_child(c)   # out now, so the card measures without them
-		c.queue_free()
-	for i in alts:
-		var b := UI.button(str(i + 1), "gold" if i == alt_on else "dark", 22)
-		b.custom_minimum_size = Vector2(44, 38)
-		for st in ["normal", "hover", "pressed", "disabled"]:
-			var bs: StyleBoxFlat = b.get_theme_stylebox(st)
-			bs.content_margin_top = 1
-			bs.content_margin_bottom = 3
-			bs.content_margin_left = 12
-			bs.content_margin_right = 12
-		var k := i
-		b.pressed.connect(func(): coach_alt.emit(k))
-		coach_alts.add_child(b)
 	var sb: StyleBoxFlat = coach_card.get_theme_stylebox("panel")
 	sb.border_color = Color("#7be08f") if ok else Color("#e7c77d")
 	coach_card.visible = true

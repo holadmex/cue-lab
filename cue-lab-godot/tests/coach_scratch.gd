@@ -34,6 +34,8 @@ func _ready() -> void:
 			if not free:
 				m = Rules.create_match("hard", game, "cpu")
 				m.breaking = false
+				m.ballInHand = false
+				m.placement = null
 				m.turn = "human"
 			var coach := Coach.new()
 			var plan: Dictionary = await coach.plan(state, m)

@@ -16,9 +16,16 @@ func _ready() -> void:
 	var out := ""
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("out="): out = a.substr(4)
+	# A fresh profile (no username): the menu's first-time name picker opens 0.4 s in and closes whatever page is
+	# up. Shown as a fresh player would see it, then out of the way, so the shop checks run on the real page.
+	var had_name: String = App.profile_name
+	App.profile_name = ""   # always as a fresh player (CI runners have no saved profile either)
 	var menu = load("res://scenes/menu/menu.tscn").instantiate()
 	add_child(menu)
-	await get_tree().process_frame
+	await get_tree().create_timer(0.7).timeout   # past the name picker's 0.4 s
+	check(menu._popup != null or App.OFFLINE, "fresh profile: the name picker comes up first")
+	menu._close()
+	App.profile_name = had_name
 	menu._open("shop")
 	await get_tree().create_timer(0.6).timeout
 	var t := _texts(menu._popup.root, [])

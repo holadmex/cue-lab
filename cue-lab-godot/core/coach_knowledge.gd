@@ -1,51 +1,51 @@
 extends RefCounted
 ## Offline help: curated facts about this build, never an invented answer.
 const ENTRIES := [
-	[["table size", "medium table", "full table"], "Choose Table size in Settings; standard snooker uses the full-size table."],
-	[["snooker foul", "foul points"], "A snooker foul awards at least four points; a higher-value ball involved can increase the penalty."],
-	[["free ball"], "When snooker's referee awards a free ball, nominate a replacement for the ball on."],
+	[["table size", "medium table", "full table"], "Pick the table size in Settings. Snooker uses the full-size table."],
+	[["snooker foul", "foul points"], "A snooker foul gives your opponent at least 4 points, or more if a higher ball was involved."],
+	[["free ball"], "After a foul leaves you snookered, you get a free ball: pick any ball to play as if it were the one you need."],
 	[["push out", "pushout"], "9-ball can offer a push-out after the break; your opponent then chooses who plays next."],
-	[["black after red", "must pot black", "black compulsory"], "Black is optional after a red: any colour is allowed; black is worth the most, seven points."],
-	[["squirt", "swerve", "throw"], "This build mainly teaches spin through cushion rebounds; real cues can also deflect or swerve the white."],
-	[["privacy", "delete account"], "Find Privacy policy in Guide; account controls are in your profile."],
-	[["coach", "ai coach"], "COACH suggests checked aim, spin and pace after the break; you line up the marks and take the shot."],
-	[["cue shop", "buy cue", "diamond", "oak"], "Cue Shop lets you choose owned cues or view available purchases; an ad cue trial lasts one session."],
-	[["avatar", "profile", "picture", "username"], "Open your profile from the menu or Settings to choose your character and player name."],
-	[["watch", "auto play", "autoplay"], "Watch shows a game between computer players; Quick Play puts you against a computer opponent."],
-	[["difficulty", "easy", "medium", "beginner", "intermediate", "professional"], "Choose Easy, Medium or Professional before starting a computer game or tournament."],
-	[["guide", "aiming", "aim line"], "Drag the cloth to aim; GUIDE shows contact and ball direction, while COACH suggests a complete shot."],
-	[["repeat", "retry", "try again"], "In a lesson, Try again restores the drill; Play the next ball continues from your actual finish."],
-	[["leave", "exit", "quit"], "Use the in-game leave control to return to the menu; leaving a match can count as a loss."],
-	[["offline", "internet", "connection"], "Offline play is available in Practice; paid AI COACH / Pro owners can also use AI COACH offline. Matches, tournaments, Friends Hangout and Store need a connection."],
-	[["lesson", "lessons", "practice", "replay lesson"], "Open Lessons in Practice; your first completed lesson is free, and each next lesson starts with an optional rewarded ad (or Pro / AI COACH)."],
-	[["spin panel", "cue panel", "red dot"], "Open SPIN and drag the red dot to set tip contact; the target ring shows COACH's suggested setting and turns green when matched."],
-	[["ball colour", "ball color", "table colour", "table color"], "Choose a table colour in Settings; ball colours follow the selected game."],
-	[["draw", "backspin", "reverse", "screw"], "Hit below centre: backspin can bring the white back after contact; distance and pace matter."],
-	[["follow", "topspin", "top spin"], "Hit above centre to carry the white forward after contact; adjust pace for the next ball."],
-	[["side spin", "sidespin", "english", "left spin", "right spin"], "Side spin changes the rebound from a cushion; compare the predicted finish before shooting."],
-	[["stun", "stop shot"], "Stun means no forward or backward roll at contact; a square hit stops, a cut sends the white sideways."],
-	[["roll", "rolling", "centre ball", "center ball"], "Cloth friction makes the white roll naturally; centre-tip contact does not guarantee a stop shot."],
-	[["bank", "cushion angle", "rail angle"], "BANK previews an object-ball rebound into a pocket; equal-angle geometry is only a starting estimate."],
-	[["tcp", "contact point"], "Contact point guidance is built directly into COACH Lessons in Practice."],
-	[["finish", "position play", "next ball"], "The finish marker predicts the white's resting place; aim for a usable next shot, not an exact spot."],
-	[["power", "pace", "speed"], "Pull and release POWER; more pace changes travel, cushion rebounds and how much spin survives."],
-	[["scratch", "cue ball foul"], "Potting the white is a cue-ball foul; the opponent receives the game's applicable penalty or placement."],
-	[["ball in hand", "move white"], "Move the white within the allowed placement area; break placement and snooker's D have restrictions."],
-	[["nine ball", "9 ball", "9ball"], "In 9-ball, hit the lowest numbered ball first; a legal pot of the 9 wins."],
-	[["snooker", "red before", "red then", "black after"], "Alternate red and any colour; after the final red and its colour, clear yellow through black in order."],
-	[["snooker points", "colour points", "color points"], "Snooker: red 1, yellow 2, green 3, brown 4, blue 5, pink 6, black 7."],
-	[["uk 8 ball", "uk 8", "red and yellow", "reds and yellows", "uk rules"], "Clear your red or yellow group, then pot black legally; follow the foul notice for the next turn."],
-	[["8 ball", "eight ball", "stripes", "solids"], "Clear your assigned group, then pot the 8 legally; hit a legal target first."],
-	[["carbon", "cue reward"], "Carbon can be bought; earned Carbon rewards are activated with an ad for temporary access."],
-	[["streak", "streaks", "daily"], "A finished match keeps your daily streak; five eligible wins in a row earn a Carbon reward."],
-	[["tournament", "trophy", "cup"], "Win quarter-final, semi-final and final to take the cup; a Professional title also earns a Carbon reward."],
-	[["restore", "purchase missing"], "Use Restore purchases in the Store; ownership is restored only after the store confirms it."],
-	[["unlock", "pro", "coach cost", "coach uses", "rewarded ad"], "Pro includes unlimited COACH; otherwise use daily free shots or an available rewarded ad for three shots."],
-	[["online", "friend", "remote"], "Play with Friends connects online; match COACH requires your friend's consent, but this help works offline."],
-	[["sound", "settings", "mute"], "Change sound in Settings; foul notices remain visible when sound is muted."],
-	[["break", "breaking"], "Break first in a match; COACH plans position shots after the break."],
+	[["black after red", "must pot black", "black compulsory"], "After a red you can pot any colour. Black is worth the most: 7 points."],
+	[["squirt", "swerve", "throw"], "Spin can push the white slightly off line. COACH's gold marks already allow for it."],
+	[["privacy", "delete account"], "The privacy policy is in Guide. Account options are in your profile."],
+	[["coach", "ai coach"], "COACH shows you where to aim, what spin to use and how hard to hit. Line up the marks and shoot."],
+	[["cue shop", "buy cue", "diamond", "oak"], "In Cue Shop you pick a cue you own or see how to get others. A cue you try with an ad lasts one session."],
+	[["avatar", "profile", "picture", "username"], "Open your profile from the menu to change your character and name."],
+	[["watch", "auto play", "autoplay"], "Watch shows two computer players. Quick Play is you against the computer."],
+	[["difficulty", "easy", "medium", "beginner", "intermediate", "professional"], "Pick Easy, Medium or Professional before you start a game or tournament."],
+	[["guide", "aiming", "aim line"], "Drag on the table to aim. GUIDE shows where the balls will go. COACH tells you the whole shot."],
+	[["repeat", "retry", "try again"], "In a lesson, Try again puts the balls back. Play the next ball carries on from where the white stopped."],
+	[["leave", "exit", "quit"], "Tap Leave to go back to the menu. Leaving a match can count as a loss."],
+	[["offline", "internet", "connection"], "Practice works offline. If you bought AI COACH or Pro, COACH works offline too. Matches, tournaments, Friends Hangout and the Store need internet."],
+	[["lesson", "lessons", "practice", "replay lesson"], "Open Lessons in Practice. Your first lesson is free. Each next one needs a short ad, or Pro or AI COACH."],
+	[["spin panel", "cue panel", "red dot"], "Tap SPIN and drag the red dot to where the cue should hit the white. The ring shows COACH's choice and turns green when you match it."],
+	[["ball colour", "ball color", "table colour", "table color"], "Pick the table colour in Settings. Ball colours depend on the game."],
+	[["draw", "backspin", "reverse", "screw"], "Hit the white below centre and it comes back after the hit. Hit harder when the white is far from the ball."],
+	[["follow", "topspin", "top spin"], "Hit the white above centre and it rolls on after the hit. Use power to choose how far."],
+	[["side spin", "sidespin", "english", "left spin", "right spin"], "Hitting the white left or right changes how it bounces off a cushion. Check where the guide says it stops."],
+	[["stun", "stop shot"], "Hit a little low so the white slides into the ball. On a straight shot it stops dead; on a cut it goes sideways."],
+	[["roll", "rolling", "centre ball", "center ball"], "The white starts rolling on the cloth by itself. A middle hit does not always stop it."],
+	[["bank", "cushion angle", "rail angle"], "BANK shows a ball bouncing off a cushion into a pocket. It comes off at about the same angle it went in."],
+	[["tcp", "contact point"], "The Contact point lesson in Practice shows where to hit each ball."],
+	[["finish", "position play", "next ball"], "The finish mark shows where the white will stop. Aim for an easy next shot, not a perfect spot."],
+	[["power", "pace", "speed"], "Pull back and let go to shoot. Pull further to hit harder."],
+	[["scratch", "cue ball foul"], "Potting the white is a foul. Your opponent gets the penalty for that game, usually ball in hand."],
+	[["ball in hand", "move white"], "Ball in hand: drag the white anywhere allowed. After a foul on the break, and in snooker's D, the area is smaller."],
+	[["nine ball", "9 ball", "9ball"], "In 9-ball, always hit the lowest number first. Pot the 9 legally to win."],
+	[["snooker", "red before", "red then", "black after"], "Pot a red, then any colour, and repeat. When the reds are gone, pot the colours in order: yellow to black."],
+	[["snooker points", "colour points", "color points"], "Snooker points: red 1, yellow 2, green 3, brown 4, blue 5, pink 6, black 7."],
+	[["uk 8 ball", "uk 8", "red and yellow", "reds and yellows", "uk rules"], "Pot all your balls (red or yellow), then pot the black to win."],
+	[["8 ball", "eight ball", "stripes", "solids"], "Pot all your balls (solids or stripes), then pot the 8 to win. Always hit your own ball first."],
+	[["carbon", "cue reward"], "You can buy Carbon. Carbon you win is activated with an ad and lasts for a while."],
+	[["streak", "streaks", "daily"], "Finish a match each day to keep your streak. Win 5 in a row to earn the Carbon cue."],
+	[["tournament", "trophy", "cup"], "Win the quarter-final, semi-final and final to take the cup. Winning on Professional also earns Carbon."],
+	[["restore", "purchase missing"], "Tap Restore purchases in the Store. Your items come back once the store confirms them."],
+	[["unlock", "pro", "coach cost", "coach uses", "rewarded ad"], "Pro gives unlimited COACH. Without it you get free shots each day, and an ad gives 3 more."],
+	[["online", "friend", "remote"], "Friends Hangout plays online. To use COACH in a friend game, your friend has to agree."],
+	[["sound", "settings", "mute"], "Change the sound in Settings. Fouls still show on screen when sound is off."],
+	[["break", "breaking"], "Break first. COACH helps from your next shot."],
 	[["timer", "clock", "pause"], "The shot clock keeps running while you use COACH or ask a question."],
-	[["safety", "snookered", "escape"], "When no reliable pot is available, COACH can suggest a checked safety or cushion escape."],
+	[["safety", "snookered", "escape"], "When there is no good pot, COACH shows a safe shot or a way off the cushion to hit your ball."],
 ]
 static var _norm_re: RegEx = null
 static func normalise(q: String) -> String:
@@ -56,21 +56,21 @@ static func normalise(q: String) -> String:
 
 ## Builds without a store or ads (TestFlight / offline app): answers that would talk about buying or ads.
 const FREE_BUILD := {
-	"carbon": "Every cue, Carbon included, is already yours in this version; pick it in Cue Shop.",
-	"cue shop": "Cue Shop lets you pick any cue; every cue is available in this version.",
-	"restore": "There is nothing to buy in this version, so there is nothing to restore.",
+	"carbon": "Every cue, Carbon too, is already yours in this version. Pick one in Cue Shop.",
+	"cue shop": "In Cue Shop you can pick any cue. They are all free in this version.",
+	"restore": "There is nothing to buy in this version, so nothing to restore.",
 	"unlock": "COACH, BANK and every cue are already unlocked in this version.",
-	"lesson": "Open COACH lessons in Practice; every lesson can be played and replayed for free.",
-	"offline": "Practice and this help work offline; Quick Play, Tournaments and Friends Hangout need a connection.",
+	"lesson": "Open Lessons in Practice. You can play and replay every lesson for free.",
+	"offline": "Practice and this help work offline. Quick Play, tournaments and Friends Hangout need internet.",
 }
 ## Ads-only builds (iOS v1.0): optional rewarded ads unlock trials/passes/replays; no in-app purchases yet.
 const ADS_ONLY_BUILD := {
-	"carbon": "Carbon can be tried for 1 session with a rewarded ad in Cue Shop, or earned for 24 hours from Streaks and Professional tournaments.",
-	"cue shop": "Cue Shop lets you pick owned cues or try Carbon and Diamond for one session with an optional rewarded ad.",
-	"restore": "There are no in-app purchases in this version, so there is nothing to restore.",
-	"unlock": "Daily COACH shots are free online; extra COACH shots, BANK passes, cue trials, and lesson replays unlock with optional rewarded ads.",
-	"lesson": "Open Lessons in Practice; your first completed lesson is free, and each next lesson uses an optional rewarded ad.",
-	"offline": "Practice and this help work offline; matches, Friends Hangout and rewarded ads need a connection.",
+	"carbon": "Try Carbon for one session by watching an ad in Cue Shop, or win it for 24 hours from streaks and Professional tournaments.",
+	"cue shop": "In Cue Shop you pick your cue, or watch an ad to try Carbon or Diamond for one session.",
+	"restore": "There is nothing to buy in this version, so nothing to restore.",
+	"unlock": "You get free COACH shots each day. Watch an ad for more COACH shots, BANK, cue trials or lesson replays.",
+	"lesson": "Open Lessons in Practice. Your first lesson is free; each next one needs a short ad.",
+	"offline": "Practice and this help work offline. Matches, Friends Hangout and ads need internet.",
 }
 
 ## The game a question names ("uk 8 ball" is UK, not 8-ball), else the one picked in the help.
@@ -97,11 +97,11 @@ static func answer(question: String, game := "eight") -> String:
 	if q.is_empty(): return "Ask about spin, rules, position, unlocks or settings."
 	if "rail" in q or "cushion" in q:
 		if "foul" in q or "must" in q or "no ball" in q:
-			return "Snooker has no after-contact cushion requirement; hit the ball on first." if game == "snooker" or "snooker" in q else "After legal first contact, pot a ball or make a ball reach a cushion; otherwise it is a foul."
+			return "In snooker no ball has to reach a cushion (no after-contact rule). Just hit the right ball first." if game == "snooker" or "snooker" in q else "After you hit your ball, you must pot a ball or send a ball to a cushion, otherwise it is a foul."
 	if q in ["rules", "foul", "fouls", "what are the rules", "what is a foul"]:
-		return {"eight":"Hit your legal group first; pot or reach a cushion, then clear your group before the 8.", "uk":"Hit your red or yellow group first; pot or reach a cushion, then clear your group before black.", "nine":"Hit the lowest ball first; pot or reach a cushion. A legal pot of the 9 wins.", "snooker":"Play red then colour; wrong first contact or potting the white is a foul. No cushion contact is required."}.get(game, "Choose a game to ask about its rules.")
+		return {"eight":"Hit your own group first, then pot a ball or reach a cushion. Pot all your balls before the 8.", "uk":"Hit your red or yellow first, then pot a ball or reach a cushion. Pot all yours before the black.", "nine":"Hit the lowest ball first, then pot a ball or reach a cushion. Pot the 9 legally to win.", "snooker":"Pot a red, then a colour. Hitting the wrong ball first or potting the white is a foul. No cushion is needed."}.get(game, "Choose a game to ask about its rules.")
 	var best := 0.0
-	var text := "I don't have a reliable offline answer; try spin, rules, position, unlocks or settings."
+	var text := "I don't have a reliable offline answer for that. Try asking about spin, rules, position, unlocks or settings."
 	for entry in ENTRIES:
 		for keyword in entry[0]:
 			var k: String = keyword

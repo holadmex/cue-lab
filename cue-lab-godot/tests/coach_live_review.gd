@@ -46,6 +46,9 @@ func _ready() -> void:
 		get_tree().quit(1)
 		return
 	print("plan time %d ms, card: %s" % [Time.get_ticks_msec() - t0, g.hud.coach_text.text])
+	var card: String = g.hud.coach_text.text
+	check("Pot the" in card and "Hit the white" in card, "the card says what to pot and how to hit the white in plain words")
+	check(not ("Draw" in card or "Follow" in card or "next:" in card or "Defensive" in card or "Reading table" in card), "no jargon on the card")
 	g.angle = p.aim + 4.0
 	g._redraw_guide()
 	await shot(g, "coach_1_off_aim")

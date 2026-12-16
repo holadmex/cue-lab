@@ -12,7 +12,12 @@ var input: LineEdit
 var answer_label: Label          # the newest answer (tests read it)
 var _log: VBoxContainer
 var _scroll: ScrollContainer
-var _topics: HBoxContainer
+var _topics: BoxContainer
+var _history_box: VBoxContainer   # the left column's past chats (menu chat only)
+var _chats: Array = []            # saved chats: [{title, game, msgs: [[q, a], ...]}], newest first
+var _current := -1                # index in _chats of the open chat (-1: not saved yet)
+const HISTORY := "user://coach_chats.json"
+const MAX_CHATS := 20
 var _compact := false
 var _asked := 0
 var _last_q := ""
@@ -45,7 +50,16 @@ func setup(start_game: String, compact := false) -> void:
 	add_theme_stylebox_override("panel", sb)
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override("separation", 10 if compact else 14)
-	add_child(body)
+	if compact:
+		add_child(body)
+	else:
+		# ChatGPT-style (user 2026-12-15): suggestions and past chats in a column on the left, the chat on the right
+		var split := HBoxContainer.new()
+		split.add_theme_constant_override("separation", 20)
+		add_child(split)
+		split.add_child(_sidebar())
+		body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		split.add_child(body)
 	body.add_child(_header())
 	if not compact:
 		body.add_child(_game_tabs())
@@ -61,23 +75,219 @@ func setup(start_game: String, compact := false) -> void:
 	_log.add_theme_constant_override("separation", 12)
 	_scroll.add_child(_log)
 	_welcome()
-	# Compact single-row scrollable suggestion pills right above the composer
-	var chip_scroll := ScrollContainer.new()
-	chip_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	chip_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	chip_scroll.custom_minimum_size.y = 54 if compact else 62
-	chip_scroll.scroll_deadzone = 8
-	body.add_child(chip_scroll)
-	_topics = HBoxContainer.new()
-	_topics.mouse_filter = Control.MOUSE_FILTER_PASS
-	_topics.add_theme_constant_override("separation", 8)
-	chip_scroll.add_child(_topics)
+	if compact:
+		# in a match: one scrollable row of suggestion pills right above the composer
+		var chip_scroll := ScrollContainer.new()
+		chip_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		chip_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+		chip_scroll.custom_minimum_size.y = 54
+		chip_scroll.scroll_deadzone = 8
+		body.add_child(chip_scroll)
+		_topics = HBoxContainer.new()
+		_topics.mouse_filter = Control.MOUSE_FILTER_PASS
+		_topics.add_theme_constant_override("separation", 8)
+		chip_scroll.add_child(_topics)
 	_fill_topics()
 	# ChatGPT-style composer pill pinned cleanly at the bottom (lifts above mobile soft keyboard when open)
 	body.add_child(_composer())
 	_kb_pad = Control.new()
 	_kb_pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	body.add_child(_kb_pad)
+
+## Left column: New chat, the suggested questions, and the saved chats (tap one to open it again).
+func _sidebar() -> PanelContainer:
+	var side := PanelContainer.new()
+	side.name = "CoachSidebar"
+	side.custom_minimum_size.x = 340
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color("#0b2119")
+	sb.set_corner_radius_all(22)
+	sb.content_margin_left = 14
+	sb.content_margin_right = 14
+	sb.content_margin_top = 16
+	sb.content_margin_bottom = 16
+	side.add_theme_stylebox_override("panel", sb)
+	var scroll := UI.round_scroll(ScrollContainer.new(), false)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.scroll_deadzone = 8
+	side.add_child(scroll)
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.mouse_filter = Control.MOUSE_FILTER_PASS
+	col.add_theme_constant_override("separation", 8)
+	scroll.add_child(col)
+	var nw := _side_button("＋  New chat", true)
+	nw.name = "NewChat"
+	nw.pressed.connect(_reset_chat)
+	col.add_child(nw)
+	col.add_child(_side_title("Suggested"))
+	_topics = VBoxContainer.new()
+	_topics.name = "CoachTopics"
+	_topics.mouse_filter = Control.MOUSE_FILTER_PASS
+	_topics.add_theme_constant_override("separation", 6)
+	col.add_child(_topics)
+	col.add_child(_side_title("Your chats"))
+	_history_box = VBoxContainer.new()
+	_history_box.name = "CoachHistory"
+	_history_box.mouse_filter = Control.MOUSE_FILTER_PASS
+	_history_box.add_theme_constant_override("separation", 6)
+	col.add_child(_history_box)
+	_load_history()
+	_fill_history()
+	return side
+
+func _side_title(t: String) -> Label:
+	var l := UI.label(t, 21, UI.MUTED, true, HORIZONTAL_ALIGNMENT_LEFT)
+	l.custom_minimum_size.y = 40
+	l.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	return l
+
+func _side_button(t: String, strong := false) -> Button:
+	var b := Button.new()
+	b.text = t
+	b.focus_mode = Control.FOCUS_NONE
+	b.mouse_filter = Control.MOUSE_FILTER_PASS
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	b.clip_text = true
+	b.custom_minimum_size = Vector2(0, 54)
+	b.add_theme_font_override("font", UI.bold() if strong else ThemeDB.fallback_font)
+	b.add_theme_font_size_override("font_size", 23)
+	b.add_theme_color_override("font_color", UI.GOLD if strong else UI.TEXT)
+	b.add_theme_color_override("font_hover_color", UI.TEXT)
+	for st in ["normal", "hover", "pressed"]:
+		var x := StyleBoxFlat.new()
+		x.bg_color = Color("#16382c") if st == "normal" and strong else (Color("#1d4636") if st != "normal" else Color(0, 0, 0, 0))
+		x.set_corner_radius_all(14)
+		x.content_margin_left = 14
+		x.content_margin_right = 10
+		b.add_theme_stylebox_override(st, x)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	return b
+
+func _load_history() -> void:
+	_chats = []
+	if not FileAccess.file_exists(HISTORY):
+		return
+	var data = JSON.parse_string(FileAccess.get_file_as_string(HISTORY))
+	if data is Array:
+		for c in data:
+			if c is Dictionary and c.get("msgs") is Array and str(c.get("title", "")) != "":
+				_chats.append(c)
+	_chats = _chats.slice(0, MAX_CHATS)
+
+func _save_history() -> void:
+	var f := FileAccess.open(HISTORY, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(_chats.slice(0, MAX_CHATS)))
+
+func _fill_history() -> void:
+	if _history_box == null:
+		return
+	for c in _history_box.get_children():
+		_history_box.remove_child(c)   # out now, so the new rows keep their names (DeleteChat_0, ClearChats)
+		c.queue_free()
+	if _chats.is_empty():
+		var none := UI.label("Your questions will show here.", 21, UI.MUTED, false, HORIZONTAL_ALIGNMENT_LEFT)
+		none.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_history_box.add_child(none)
+		return
+	for i in _chats.size():
+		var row := HBoxContainer.new()
+		row.mouse_filter = Control.MOUSE_FILTER_PASS
+		row.add_theme_constant_override("separation", 4)
+		var b := _side_button(("● " if i == _current else "") + str(_chats[i].title))
+		b.tooltip_text = str(_chats[i].title)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.pressed.connect(_open_chat.bind(i))
+		row.add_child(b)
+		var del := _side_button("✕")
+		del.name = "DeleteChat_%d" % i
+		del.tooltip_text = "Delete this chat"
+		del.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		del.custom_minimum_size.x = 54
+		del.clip_text = false
+		del.add_theme_color_override("font_color", UI.MUTED)
+		# two taps: the first asks ("Delete"), the second deletes, so a stray tap loses nothing
+		del.pressed.connect(func():
+			if del.text != "Delete":
+				del.text = "Delete"
+				del.custom_minimum_size.x = 110
+				del.add_theme_color_override("font_color", Color("#ff8a80"))
+			else:
+				_delete_chat(i))
+		row.add_child(del)
+		_history_box.add_child(row)
+	var clear := _side_button("Clear all chats")
+	clear.name = "ClearChats"
+	clear.add_theme_color_override("font_color", UI.MUTED)
+	clear.pressed.connect(func():
+		if clear.text != "Tap again to clear all":
+			clear.text = "Tap again to clear all"
+			clear.add_theme_color_override("font_color", Color("#ff8a80"))
+		else:
+			_clear_chats())
+	_history_box.add_child(clear)
+
+## Delete one saved chat; if it is the open one, start a fresh chat.
+func _delete_chat(i: int) -> void:
+	if i < 0 or i >= _chats.size():
+		return
+	_chats.remove_at(i)
+	_save_history()
+	if i == _current:
+		_reset_chat()   # refills the list
+		return
+	if i < _current:
+		_current -= 1
+	_fill_history()
+
+## Delete every saved chat and start fresh.
+func _clear_chats() -> void:
+	_chats = []
+	_save_history()
+	_reset_chat()
+
+## Open a saved chat again: its messages come back in order.
+func _open_chat(i: int) -> void:
+	if i < 0 or i >= _chats.size():
+		return
+	var c: Dictionary = _chats[i]
+	for n in _log.get_children():
+		n.queue_free()
+	_welcome()
+	game = str(c.get("game", game)) if str(c.get("game", "")) in GAMES else game
+	var tab = find_child("Game_" + game, true, false)
+	if tab is BaseButton:
+		tab.set_pressed_no_signal(true)
+	for m in c.msgs:
+		if m is Array and m.size() == 2:
+			_log.add_child(_bubble(str(m[0]), true))
+			var a := _bubble(str(m[1]), false)
+			_log.add_child(a)
+			answer_label = a.get_meta("text")
+	_current = i
+	_last_q = ""
+	_fill_topics()
+	_fill_history()
+	_scroll_bottom()
+
+## Keep the open chat (the first question is its title) at the top of the list.
+func _remember(q: String, a: String) -> void:
+	if _history_box == null:
+		return
+	if _current < 0:
+		_chats.push_front({"title": q.left(48), "game": game, "msgs": []})
+		_current = 0
+	elif _current > 0:
+		var c = _chats.pop_at(_current)
+		_chats.push_front(c)
+		_current = 0
+	_chats[0].msgs.append([q, a])
+	_chats[0].game = game
+	_chats = _chats.slice(0, MAX_CHATS)
+	_save_history()
+	_fill_history()
 
 func _welcome() -> void:
 	_log.add_child(_bubble("Hi! I'm your AI COACH. Ask me anything about rules, spin, bank shots, position play, or the app.%s" % (" The shot clock keeps running." if _compact else ""), false))
@@ -88,7 +298,9 @@ func _reset_chat() -> void:
 	answer_label = null
 	_last_q = ""
 	_last_game = ""
+	_current = -1
 	_welcome()
+	_fill_history()
 	_scroll_bottom()
 
 func _header() -> HBoxContainer:
@@ -104,10 +316,11 @@ func _header() -> HBoxContainer:
 	titles.add_child(UI.label("✦ AI COACH", 30 if _compact else 38, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT))
 	titles.add_child(UI.label("Offline assistant · rules, spin, banks & position", 20 if _compact else 24, UI.MUTED, false, HORIZONTAL_ALIGNMENT_LEFT))
 	row.add_child(titles)
-	var clr := UI.button("New", "dark", 22 if _compact else 24, 92)
-	clr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	clr.pressed.connect(_reset_chat)
-	row.add_child(clr)
+	if _compact:
+		var clr := UI.button("New", "dark", 22, 92)
+		clr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		clr.pressed.connect(_reset_chat)
+		row.add_child(clr)
 	var x := Button.new()
 	x.name = "CloseCoach"
 	x.text = "×"
@@ -187,7 +400,7 @@ func _fill_topics() -> void:
 	if not _compact:
 		list += ["Online play", "Restore purchases" if Shop.iap_enabled else "Cue Shop"]
 	for t in list:
-		var b := UI.button(" " + t + " ", "dark", 22 if _compact else 24)
+		var b: Button = UI.button(" " + t + " ", "dark", 22) if _compact else _side_button(t)
 		b.mouse_filter = Control.MOUSE_FILTER_PASS
 		b.pressed.connect(func(): ask(t))
 		_topics.add_child(b)
@@ -222,6 +435,7 @@ func ask(question: String) -> void:
 	# Chronological ChatGPT order: append user prompt then COACH reply at the bottom, and auto-scroll down.
 	_log.add_child(you)
 	_log.add_child(coach)
+	_remember(q, text)
 	call_deferred("_scroll_bottom")
 	input.text = ""
 	input.release_focus()
