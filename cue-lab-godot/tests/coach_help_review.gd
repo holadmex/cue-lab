@@ -10,7 +10,7 @@ func _ready() -> void:
 		check(row[2] in KB.answer(row[0],row[1]), "offline: " + row[0])
 	# store-free build (iPhone for now): nothing about ads or buying
 	Shop.enabled = false
-	for row in [["how to earn carbon","already yours"], ["replay a lesson","for free"], ["restore my purchases","nothing to buy"], ["buy diamond","unlocked"], ["no internet","needs a connection"]]:
+	for row in [["how to earn carbon","already yours"], ["replay a lesson","for free"], ["restore my purchases","nothing to buy"], ["buy diamond","unlocked"], ["no internet","need a connection"]]:
 		var a: String = KB.answer(row[0], "eight")
 		check(row[1] in a and not ("ad " in a + " " or "purchase" in a), "free build: " + row[0])
 	Shop.enabled = true

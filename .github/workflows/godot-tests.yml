@@ -27,14 +27,24 @@ jobs:
           chmod +x "$RUNNER_TEMP/godot/Godot_v4.7.2-stable_linux.x86_64"
           echo "GODOT=$RUNNER_TEMP/godot/Godot_v4.7.2-stable_linux.x86_64" >> "$GITHUB_ENV"
 
+      - name: Build native simulator
+        run: |
+          python3 -m pip install 'scons==4.8.1'
+          mkdir -p tools
+          git clone https://github.com/godotengine/godot-cpp tools/godot-cpp
+          git -C tools/godot-cpp checkout e83fd0904c13356ed1d4c3d09f8bb9132bdc6b77
+          cd cue-lab-godot/native
+          scons platform=linux target=template_debug -j2
+          scons platform=linux target=template_release -j2
+
       - name: Import project
         run: |
-          "$GODOT" --headless --path cue-lab-godot --import || true
+          "$GODOT" --headless --path cue-lab-godot --import
 
       - name: Run core parity, coach, rules, and unit test suites
         run: |
           set -euo pipefail
-          for t in net_parity audit_unit_checks coach_help_review coach_menu_review coach_revision lesson_grading position_review flow_check; do
+          for t in net_parity audit_unit_checks coach_help_review coach_menu_review coach_revision lesson_grading position_review flow_check lesson_review coach_live_review regression_dec15 shop_layout online_protocol coach_bench hook_replay coach_scratch coach_live_play; do
             echo "=== Running $t ==="
             timeout 180 "$GODOT" --headless --path cue-lab-godot "res://tests/$t.tscn"
           done

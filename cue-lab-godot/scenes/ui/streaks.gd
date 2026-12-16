@@ -74,7 +74,7 @@ static func open(parent: Node, on_close: Callable, reopen: Callable) -> Dictiona
 	box.add_child(UI.label("Trophy shelf", 21, UI.TEXT, true, HORIZONTAL_ALIGNMENT_LEFT))
 	var pro_cup := false
 	for k in p.titles:
-		if str(k).ends_with(":hard") and int(p.titles[k]) > 0:
+		if (str(k).ends_with(":hard") or str(k).ends_with(":pro")) and int(p.titles[k]) > 0:
 			pro_cup = true
 	var badges := []
 	for b in [["🏆", "First cup", Progress.titles_total(p) > 0], ["🏅", "5-win streak", int(p.bestWins) >= 5], ["🔥", "7-day streak", int(p.bestDaily) >= 7], ["🏆", "Pro champion", pro_cup]]:

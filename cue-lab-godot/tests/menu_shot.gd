@@ -1,17 +1,10 @@
 extends Node
-## godot --path . res://tests/menu_shot.tscn -- out=DIR [open=quick]
+## Saves the home menu as out=DIR/menu.png (needs a display).
 func _ready() -> void:
-	var args := {}
+	var out := "user://"
 	for a in OS.get_cmdline_user_args():
-		var kv := a.split("=", true, 1)
-		args[kv[0]] = kv[1] if kv.size() > 1 else "1"
-	var m: Control = load("res://scenes/menu/menu.tscn").instantiate()
-	add_child(m)
-	await get_tree().create_timer(1.2).timeout
-	if args.has("open"):
-		m._open(args.open)
-		await get_tree().create_timer(0.5).timeout
-	await RenderingServer.frame_post_draw
-	get_viewport().get_texture().get_image().save_png("%s/menu-%s.png" % [args.out, args.get("open", "home")])
-	print("saved")
+		if a.begins_with("out="): out = a.substr(4)
+	add_child(load("res://scenes/menu/menu.tscn").instantiate())
+	await get_tree().create_timer(1.5).timeout
+	get_viewport().get_texture().get_image().save_png(out + "/menu.png")
 	get_tree().quit()

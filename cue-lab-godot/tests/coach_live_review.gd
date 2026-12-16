@@ -34,12 +34,17 @@ func _ready() -> void:
 	g._schedule()
 	await get_tree().create_timer(0.3).timeout
 	check(g.hud.coach_button.visible, "COACH button shows in practice")
+	g.ai.credits = 1   # one coached shot, independent of the saved free-shots-today count
 	g.hud.coach_button.button_pressed = true
 	var t0 := Time.get_ticks_msec()
 	while (g.ai.plan == null or g.ai._polish != null) and Time.get_ticks_msec() - t0 < 20000:
 		await get_tree().process_frame
 	var p = g.ai.plan
 	check(p != null and p.kind == "pot", "plan arrives: %s" % [str(p.kind) + " ball " + str(p.get("id")) + " pocket " + str(p.get("pocket")) + " power " + str(p.get("power")) + " top " + str(p.get("top")) if p != null else "none"])
+	if p == null:
+		print("coach game check: %d FAIL" % fails)
+		get_tree().quit(1)
+		return
 	print("plan time %d ms, card: %s" % [Time.get_ticks_msec() - t0, g.hud.coach_text.text])
 	g.angle = p.aim + 4.0
 	g._redraw_guide()
@@ -97,9 +102,8 @@ func _ready() -> void:
 		await get_tree().process_frame
 	var potted: bool = g.objects.filter(func(b): return int(b.id) == int(p.pot) and b.get("active", true) == false).size() == 1
 	check(potted, "the coached shot pots ball %s" % p.pot)
-	check(g.ai.credits == 0 and not g.ai.on, "review survives exhausted shot allowance")
-	check(g.ai.assistance.review_panel != null and g.ai.assistance.review_panel.visible, "ordinary-match review appears after last-credit shot")
-	check("Potted" in g.ai.assistance.review_label.text, "ordinary-match review reflects the real pot")
+	check(g.ai.credits == 0 and not g.ai.on, "the last COACH shot switches COACH off")
+	check(g.ai.assistance.review_panel == null or not g.ai.assistance.review_panel.visible, "no COACH words after the shot")
 	g.ai.shot_finished(g.shot, g.match_state)
 	check(g.ai.pending_review == null, "review consumed once; no opponent-shot carryover")
 	var w: Dictionary = g.cue

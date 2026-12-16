@@ -26,9 +26,11 @@ static func open(parent: Node, on_close: Callable, reopen: Callable, editing := 
 	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	var who := VBoxContainer.new()
 	who.alignment = BoxContainer.ALIGNMENT_CENTER
-	who.add_child(UI.label(App.profile_name, 40, UI.TEXT, true, HORIZONTAL_ALIGNMENT_LEFT))
+	var name_lbl := UI.label(App.profile_name, 40, UI.TEXT, true, HORIZONTAL_ALIGNMENT_LEFT)
+	who.add_child(name_lbl)
 	var tag = Net.friends.me.tag if Net.friends.me != null else ""
-	who.add_child(UI.label(("Friend tag: " + tag) if tag != "" else "Your username · friends see it when you play online", 20, UI.MUTED, false, HORIZONTAL_ALIGNMENT_LEFT))
+	var tag_lbl := UI.label(("Friend tag: " + tag) if tag != "" else "Your username · friends see it when you play online", 20, UI.MUTED, false, HORIZONTAL_ALIGNMENT_LEFT)
+	who.add_child(tag_lbl)
 	var edit := UI.button("✎ Edit profile", "dark", 26)
 	edit.pressed.connect(func(): reopen.call(true))
 	who.add_child(edit)
@@ -72,14 +74,21 @@ static func open(parent: Node, on_close: Callable, reopen: Callable, editing := 
 			if not del.has_meta("sure"):
 				del.set_meta("sure", true)
 				del.text = "Tap again to delete"
-				note.text = "Your friends list and online account are removed from the server. Your games on this phone stay."
+				note.text = "Your online account, friends list, and profile name are removed. Your offline stats on this phone stay."
 				return
 			del.disabled = true
 			note.text = "Deleting…"
 			if not Net.room.is_empty():
 				Net.end_online()
 			if await Net.delete_account():
-				note.text = "Your online account was deleted."
+				App.set_profile("You", "p0")
+				App.set_character("")
+				name_lbl.text = App.profile_name
+				tag_lbl.text = "Your username · friends see it when you play online"
+				pic.texture = AV.texture(App.profile_avatar, 160)
+				for c in parent.get_tree().root.find_children("*", "Control", true, false):
+					c.queue_redraw()
+				note.text = "Your online account and profile name were deleted."
 				del.visible = false
 			else:
 				note.text = "Could not delete it now. Check your internet connection and try again."

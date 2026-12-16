@@ -163,6 +163,7 @@ const STATE_KEYS := ["turn", "breaker", "winner", "pushPlayer", "tieBreaker", "o
 	"nomination", "freeBall", "missSequence", "v", "foul", "respot"]
 
 const FOUL_WIRE := {
+	"Scratch": "cue_ball_foul",
 	"Cue ball foul": "cue_ball_foul",
 	"No object ball hit": "no_object_hit",
 	"Wrong ball hit first": "wrong_ball_first",
@@ -256,7 +257,7 @@ static func parse_server(raw: String):
 			var r = m.get("reqs")
 			if not (l is Array and l.size() <= 100 and r is Array and r.size() <= 30):
 				return null
-			return {"t": "friends", "list": l.map(_friend).filter(func(x): return x != null), "reqs": r.map(_friend).filter(func(x): return x != null)}
+			return {"t": "friends", "list": l.map(_friend).filter(func(x): return x != null), "reqs": r.map(_friend).filter(func(x): return x != null), "online": m.get("online", []).slice(0, 40).map(_friend).filter(func(x): return x != null) if m.get("online", []) is Array else []}
 		"presence":
 			var f = _friend(m)
 			return null if f == null else {"t": "presence", "tag": f.tag, "name": f.name, "on": f.on}

@@ -1,16 +1,20 @@
 # Cue Lab
 
-Pool and snooker trainer for Android (8-ball, 9-ball, snooker): practice, 1 on 1 against the computer, Play with Friend (on one phone or online), Auto Play and the Cue Shop.
+Godot pool and snooker game for Android and iOS: 8-ball, UK red/yellow, 9-ball and snooker, with Practice, COACH, computer matches, tournaments and online friends.
 
-| Folder | What it is |
-|---|---|
-| `cue-lab-prod/` | The Google Play app (`com.holadmex.cuelab`): game code in `dist/`, Android wrapper in `android/`, tests in `tests/`, tutorial pipeline in `qa/`, AWS infrastructure in `infra/`. |
-| `cue-lab-local/` | Offline development build (`com.holadmex.cuelab.local`) with test-only switches. |
+- `cue-lab-godot/`: game, native physics, Android/iOS export configuration and tests.
+- `infra/`: authenticated multiplayer service and website infrastructure.
+- `tools/`: local toolchain, excluded from version control.
 
-## Build
-`npm test` runs the unit tests; `python3 cue-lab-prod/android/build.py` runs the tests and builds a signed APK. The Android toolchain and the signing key live outside this repository (`../tools`, `../.private`) and are never committed.
+## Checks
+
+Run a test scene with Godot: `godot --headless --path cue-lab-godot res://tests/audit_unit_checks.tscn`.
+The native CueSim extension must be built first; see `.github/workflows/godot-tests.yml` for the pinned dependency and commands. Screenshot tests require a graphical display.
+
+## Android
+
+`bash cue-lab-godot/build-apk.sh` builds the local APK in `cue-lab-godot/builds/android-local/`. The optional second argument selects another export preset. Toolchain and signing credentials stay outside version control. Local test grants are not production purchase or ad verification.
 
 ## Online play
-`infra/play.yaml` (eu-west-2): WebSocket API → Lambda (`infra/play/index.js`) → DynamoDB, at `wss://play.cuelab.holadmex.online`. `infra/web.yaml` (us-east-1): invite site at `https://cuelab.holadmex.online` (private S3 behind CloudFront, Android App Links). Deploy with a least-privilege IAM profile, never root keys.
 
-Third-party notices: `cue-lab-prod/THIRD_PARTY_NOTICES.md`.
+`infra/play.yaml` defines the authenticated WebSocket service; `infra/play/index.js` implements it. Use a least-privilege deployment profile, never root credentials. Client changes do not automatically deploy this service.

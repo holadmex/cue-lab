@@ -167,21 +167,20 @@ func _ready() -> void:
 	Shop.wallet = {"matchesPlayed": 0, "matchesSinceAd": 0, "watchSinceAd": 0, "lastAdAt": 0, "adsRemoved": false, "rentals": {}}
 	Shop.features = {"bank": {"owned": false, "passes": 0}, "tcp": {"owned": false, "passes": 0}}
 	Shop.end_session()
-	# First 3 matches must NEVER show an interstitial
+	# First 10 matches must NEVER show an interstitial
+	for _i in 9:
+		Shop.finish_match()
+	check(not Shop.interstitial_due("match"), "No interstitial after 9 matches (firstFreeMatches=10)")
 	Shop.finish_match()
-	check(not Shop.interstitial_due("match"), "No interstitial after match 1 (firstFreeMatches=3)")
-	Shop.finish_match()
-	check(not Shop.interstitial_due("match"), "No interstitial after match 2 (firstFreeMatches=3)")
-	Shop.finish_match()
-	check(Shop.interstitial_due("match"), "Interstitial due after match 3 (matchesPlayed=3, matchesSinceAd=3)")
-	# Showing an ad resets counters & enforces 3-minute minGapMs
+	check(Shop.interstitial_due("match"), "Interstitial due after match 10 (matchesPlayed=10, matchesSinceAd=10)")
+	# Showing an ad resets counters & enforces 3-minute minGapMs + everyMatches=10
 	Shop.ad_shown()
 	check(not Shop.interstitial_due("match"), "Interstitial blocked immediately after ad_shown")
-	Shop.finish_match()
-	Shop.finish_match()
-	check(not Shop.interstitial_due("match"), "Interstitial blocked within 3-min minGapMs even after 2 matches")
+	for _j in 10:
+		Shop.finish_match()
+	check(not Shop.interstitial_due("match"), "Interstitial blocked within 3-min minGapMs even after 10 matches")
 	Shop.wallet.lastAdAt = Shop._now() - (Shop.AD_POLICY.minGapMs + 5000)
-	check(Shop.interstitial_due("match"), "Interstitial due once >=2 matches AND >=3 min gap elapsed")
+	check(Shop.interstitial_due("match"), "Interstitial due once >=10 matches AND >=3 min gap elapsed")
 	# Watch mode: 1 ad per 3 watched games
 	Shop.wallet.watchSinceAd = 2
 	check(not Shop.interstitial_due("watch"), "Watch mode: no ad after 2 watched games")
@@ -243,7 +242,81 @@ func _ready() -> void:
 	for f_label in NetCheck.FOUL_WIRE.keys():
 		var code: String = str(NetCheck.encode_foul(f_label))
 		check(wire_re.search(code) != null, "Foul wire code server-safe: " + code)
-	check(NetCheck.decode_foul("cue_ball_foul") == "Cue ball foul", "decode_foul restores readable foul text")
+	check(NetCheck.encode_foul("Scratch") == "cue_ball_foul" and NetCheck.encode_foul("Cue ball foul") == "cue_ball_foul", "encode_foul handles both Scratch and legacy Cue ball foul")
+	check(NetCheck.decode_foul("cue_ball_foul") == "Scratch", "decode_foul restores readable Scratch text")
+	# Face-off actor matching: mismatched actor pairs fall back to exact character portraits (never wrong actor video)
+	var FO := preload("res://core/faceoff.gd")
+	check(FO.clip("alex", "victor", "pool").src.ends_with("fo-male-mature-pool.ogv"), "FO.clip returns handshake video when both actors match (alex vs victor)")
+	check(FO.clip("david", "victor", "pool").src == "", "FO.clip returns empty src for unrecorded pair (david vs victor) so portraits match badges")
+
+	# 13. Pro Neural Coach evaluator, offline policy & TCP removal
+	check(not ("tcp" in Shop.PRO_GRANTS), "TCP removed from Shop.PRO_GRANTS")
+	Net._probe_override = 0
+	check(not Net.is_online(), "Net.is_online() returns false when offline")
+	Net._probe_override = 1
+	check(Net.is_online(), "Net.is_online() returns true when online")
+	Net._probe_override = -1
+	var nn_sim = ClassDB.instantiate("CueSim") if ClassDB.class_exists("CueSim") else null
+	check(nn_sim != null and nn_sim.has_method("eval_position"), "CueSim exposes eval_position neural evaluator")
+	if nn_sim != null and nn_sim.has_method("eval_position"):
+		for g_nm in ["eight", "uk", "nine", "snooker"]:
+			var nr: Dictionary = nn_sim.eval_position({
+				"game": g_nm,
+				"cue": {"id": 0, "x": 80.0, "y": 56.0, "active": true},
+				"objects": [
+					{"id": 1, "x": 160.0, "y": 36.0, "active": true},
+					{"id": 8 if g_nm in ["eight", "uk"] else (9 if g_nm == "nine" else 21), "x": 195.0, "y": 56.0, "active": true}
+				],
+				"legal": [1],
+				"opp": [8 if g_nm in ["eight", "uk"] else (9 if g_nm == "nine" else 21)],
+				"money": 8 if g_nm in ["eight", "uk"] else (9 if g_nm == "nine" else -1)
+			})
+			var lv := float(nr.get("leave", -1.0))
+			var sv := float(nr.get("safety", -1.0))
+			check(lv >= 0.0 and lv <= 1.0 and sv >= 0.0 and sv <= 1.0, "CueSim.eval_position valid range for " + g_nm)
+		# Open natural pot vs snookered behind blocker
+		var open_ev: Dictionary = nn_sim.eval_position({
+			"game": "eight",
+			"cue": {"id": 0, "x": 110.0, "y": 56.0, "active": true},
+			"objects": [
+				{"id": 1, "x": 180.0, "y": 28.0, "active": true},
+				{"id": 2, "x": 170.0, "y": 82.0, "active": true},
+				{"id": 8, "x": 140.0, "y": 56.0, "active": true}
+			],
+			"legal": [1, 2], "opp": [9], "money": 8
+		})
+		var hooked_ev: Dictionary = nn_sim.eval_position({
+			"game": "eight",
+			"cue": {"id": 0, "x": 30.0, "y": 56.0, "active": true},
+			"objects": [
+				{"id": 1, "x": 190.0, "y": 56.0, "active": true},
+				{"id": 9, "x": 90.0, "y": 56.0, "active": true},
+				{"id": 8, "x": 140.0, "y": 56.0, "active": true}
+			],
+			"legal": [1], "opp": [9], "money": 8
+		})
+		check(float(open_ev.get("leave", 0.0)) > float(hooked_ev.get("leave", 1.0)), "Neural evaluator ranks open natural leave above snookered leave")
+		var safe_hook: Dictionary = nn_sim.eval_position({
+			"game": "eight",
+			"cue": {"id": 0, "x": 20.0, "y": 56.0, "active": true},
+			"objects": [
+				{"id": 1, "x": 70.0, "y": 56.0, "active": true},
+				{"id": 9, "x": 190.0, "y": 56.0, "active": true},
+				{"id": 8, "x": 130.0, "y": 56.0, "active": true}
+			],
+			"legal": [1], "opp": [9], "money": 8
+		})
+		var safe_open: Dictionary = nn_sim.eval_position({
+			"game": "eight",
+			"cue": {"id": 0, "x": 160.0, "y": 38.0, "active": true},
+			"objects": [
+				{"id": 1, "x": 40.0, "y": 80.0, "active": true},
+				{"id": 9, "x": 195.0, "y": 20.0, "active": true},
+				{"id": 8, "x": 110.0, "y": 56.0, "active": true}
+			],
+			"legal": [1], "opp": [9], "money": 8
+		})
+		check(float(safe_hook.get("safety", 0.0)) > float(safe_open.get("safety", 1.0)), "Neural evaluator ranks snooker hook above open opponent pot")
 
 	print("audit_unit_checks: %d PASS, %d FAIL" % [passes, fails])
 	get_tree().quit(1 if fails > 0 else 0)

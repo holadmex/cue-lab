@@ -547,11 +547,8 @@ func choose_shot(state: Dictionary, m: Dictionary) -> Dictionary:
 	var budget: int = int(m.get("proChances", PRO_CHANCES.get(m.game, 1)))
 	var spare := maxi(0, budget - maxi(m.get("cpuMisses", 0), m.get("cpuLost", 0))) if budgeted else 0
 	var plain_pot: bool = chosen.get("pots", false) and chosen.get("pocket") != null and not chosen.has("contact") and not chosen.has("rail")
-	var chance_at: Array = m.proChanceAt if m.get("proChanceAt") is Array else [30, 50]
 	var used: int = m.get("cpuMisses", 0)
-	var cpu_score: float = m.get("scores", {}).get("cpu", 0) if m.get("scores") is Dictionary else 0.0
-	var snooker_due: bool = used < budget and cpu_score >= (float(chance_at[used]) if used < chance_at.size() else INF)
-	var give_chance: bool = budgeted and plain_pot and not chosen.get("wins", false) and (snooker_due if m.game == "snooker" else (spare > 0 and rng.call() < minf(1.0, float(spare) / pots_left(state, m))))
+	var give_chance: bool = budgeted and spare > 0 and plain_pot and not chosen.get("wins", false) and rng.call() < minf(.25, float(spare) / maxf(8.0, pots_left(state, m)))
 	# the old deliberate in-off (2.5–5 % of pots below Professional) is gone: the computer never fouls on purpose (user 2026-12-11)
 	var bank: bool = chosen.has("rail") and not chosen.has("contact")
 	var accuracy := (.5 if pro else (.35 if medium else .2)) if bank else (.85 if pro else (.65 if medium else .35))
@@ -563,14 +560,6 @@ func choose_shot(state: Dictionary, m: Dictionary) -> Dictionary:
 	if clean or not chosen.get("pots", false):
 		return shot
 	var dir := -1.0 if rng.call() < .5 else 1.0
-	# Professional's chance is not always the same rattle in the jaws (user 2026-12-11: "it could be anything at all"):
-	# some are a plain missed pot, some under-hit and stop short. Each is checked to be legal: never a foul.
-	if budgeted:
-		var style: float = rng.call()
-		if style < .5:
-			var v = _varied_miss(state, m, chosen, style < .22, dir)
-			if v != null:
-				return v.merged({"checked": checked, "planMiss": true}, true)
 	if not budgeted:
 		for off in [.45, .7, 1, 1.4, 2, 2.8, 3.8, 5]:
 			for sgn in [dir, -dir]:

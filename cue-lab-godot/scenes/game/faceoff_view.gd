@@ -45,7 +45,7 @@ func _build(info: Dictionary) -> void:
 			st.file = path
 			_video.stream = st
 		else:
-			_video.stream = load(path)
+			_video.stream = ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE)
 		_video.expand = true
 		# cover the screen at 16:9, centred (the clips are 16:9; phones are wider)
 		var w := maxf(vp.x, vp.y * 16.0 / 9.0)
@@ -125,6 +125,14 @@ func _still(info: Dictionary, vp: Vector2) -> void:
 		r.custom_minimum_size = Vector2(vp.y * .42, vp.y * .7)
 		r.flip_h = i == 1 and not ceremony   # facing each other
 		box.add_child(r)
+		# Unrecorded actor pairs still get a moving introduction with their own portraits.
+		# Do not substitute a video featuring a different person.
+		r.modulate.a = 0.0
+		r.pivot_offset = r.custom_minimum_size / 2
+		r.scale = Vector2(.88, .88)
+		var intro := r.create_tween().set_parallel(true)
+		intro.tween_property(r, "modulate:a", 1.0, .5)
+		intro.tween_property(r, "scale", Vector2.ONE, 1.1).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 func _gui_input(event: InputEvent) -> void:
 	if _over or _shown < 0.6:
@@ -150,6 +158,7 @@ func finish() -> void:
 	tw.tween_callback(func():
 		if _video != null:
 			_video.stop()
+			_video.stream = null
 		var d := done
 		done = Callable()
 		queue_free()

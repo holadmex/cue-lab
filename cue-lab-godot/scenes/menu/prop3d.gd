@@ -40,7 +40,7 @@ func setup(k: String, px: Vector2) -> void:
 	var vp := SubViewport.new()
 	vp.transparent_bg = true
 	vp.own_world_3d = true
-	vp.msaa_3d = Viewport.MSAA_4X
+	vp.msaa_3d = Viewport.MSAA_2X
 	vp.size = Vector2i(px)
 	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	add_child(vp)
@@ -80,8 +80,8 @@ func _ball(id: int, game: String, pos: Vector3, r: float) -> MeshInstance3D:
 	var m := SphereMesh.new()
 	m.radius = r
 	m.height = 2 * r
-	m.radial_segments = 48
-	m.rings = 24
+	m.radial_segments = 32
+	m.rings = 16
 	mi.mesh = m
 	var mat := ShaderMaterial.new()
 	mat.shader = preload("res://shaders/ball.gdshader")

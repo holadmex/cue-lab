@@ -31,6 +31,7 @@ signal friends_changed          # friends list / requests / my tag / connection 
 signal note_changed(text: String)
 signal game_message(m: Dictionary)   # for the online match in game.gd
 signal pong
+signal online_changed(online: bool)
 
 # ---------------------------------------------------------------- state
 var friends := {"me": null, "list": [], "reqs": [], "ready": false}
@@ -45,10 +46,18 @@ var opponent := ""
 var duel_live := false         # set by game.gd: a Quick Play / online frame is being played (presence "game")
 var rejoining := false
 var deleted := false           # the account was deleted on this device (no automatic sign-up again)
+var net_online := true         # live internet connectivity state (probed non-blocking on startup/resume/poll)
+var _probe_failures := 0
+var _probe_successes := 0
+var _probe_busy := false
+var _probe_at := -100.0
+var _probe_poll_t := 0.0
+var _probe_override := -1      # -1 = live probe, 0 = force offline (tests), 1 = force online (tests)
 
 var _session := {}             # {id, access, exp} (msec)
 var _acct_busy := false
 var ws: WebSocketPeer = null
+var _last_rx := -100.0   # last packet from the server (connectivity probe)
 var _ws_open := false
 var _ping_t := 0.0
 var _code_deadline := 0.0      # hosting: give up waiting (s, ticks)
@@ -62,6 +71,7 @@ var _presence_tries := 0
 var _status_t := 0.0
 var _last_on := ""
 var _incoming = null           # the challenge being shown
+var lobby: Array = []
 var found := {}                # "find a friend" results: {q, list: [{tag, name, friend, asked, sent}]}
 var opponent_tag := ""         # the friend's tag for this game: head-to-head is kept under it (names can change)
 var _joining_tag := ""
@@ -101,6 +111,75 @@ func _ready() -> void:
 	# Reopened mid-game: reconnect to the saved online game and take our seat back (app: within 2 hours).
 	_try_rejoin.call_deferred()
 	_presence_next = _now() + 1.5
+	probe_online.call_deferred(true)
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_RESUMED or what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		probe_online.call_deferred(true)
+
+## True when the device can reach the internet (headless test runs stay online unless overridden).
+func is_online() -> bool:
+	if _probe_override == 0:
+		return false
+	if _probe_override == 1 or DisplayServer.get_name() == "headless":
+		return true
+	return net_online
+
+func _set_online(v: bool) -> void:
+	_probe_failures = 0 if v else _probe_failures + 1
+	_probe_successes = _probe_successes + 1 if v else 0
+	if (not v and _probe_failures < 3) or (v and not net_online and _probe_successes < 2):
+		return
+	if net_online == v:
+		return
+	net_online = v
+	if v and not connected() and room.is_empty():
+		_presence_next = _now() + 0.5
+	elif not v and _ws_open and room.is_empty():
+		close_link(false)
+	online_changed.emit(v)
+
+## Fast non-blocking connectivity check (cached 3 s unless forced). Updates net_online live without app restart.
+func probe_online(force := false) -> void:
+	if _probe_override >= 0 or DisplayServer.get_name() == "headless":
+		return
+	if _probe_busy or (not force and _now() - _probe_at < 3.0):
+		return
+	_probe_busy = true
+	_probe_at = _now()
+	var req := HTTPRequest.new()
+	req.timeout = 5.0
+	add_child(req)
+	var err := req.request(App.PRIVACY_URL, PackedStringArray(), HTTPClient.METHOD_HEAD)
+	if err != OK:
+		req.queue_free()
+		_probe_busy = false
+		_set_online(false)
+		return
+	var res: Array = await req.request_completed
+	req.queue_free()
+	var ok := (int(res[0]) == HTTPRequest.RESULT_SUCCESS and int(res[1]) > 0)
+	if not ok and connected():
+		# anything heard on the link lately is proof enough; ping only a quiet link (each ping is a server call)
+		ok = _now() - _last_rx < 20.0
+		if not ok:
+			ok = await _link_answers()
+	_probe_busy = false
+	_set_online(ok)
+
+## The game link is evidence of being online too (the web page can fail while the link works): a ping that
+## gets its pong back within 4 s. A half-open link that no longer answers does not count.
+func _link_answers(wait := 4.0) -> bool:
+	var got := [false]
+	var on_pong := func(): got[0] = true
+	pong.connect(on_pong)
+	send({"a": "ping"})
+	var t0 := _now()
+	while not got[0] and connected() and _now() - t0 < wait:
+		await get_tree().process_frame
+	if pong.is_connected(on_pong):
+		pong.disconnect(on_pong)
+	return got[0]
 
 # ---------------------------------------------------------------- toast (menu, or any screen without its own)
 func toast(text: String) -> void:
@@ -331,6 +410,7 @@ func open_link(token: String, wait := 10.0) -> bool:
 		if st == WebSocketPeer.STATE_OPEN:
 			_ws_open = true
 			_ping_t = 0.0
+			_set_online(true)
 			return true
 		if st == WebSocketPeer.STATE_CLOSED:
 			_log("open failed code=%d" % p.get_close_code())
@@ -352,6 +432,7 @@ func close_link(silent := false) -> void:
 
 func _on_close() -> void:
 	_log("link closed (room=%s)" % room.get("code", "-"))
+	probe_online.call_deferred(true)
 	if not room.is_empty():
 		set_note("Reconnecting…")
 		game_message.emit({"t": "_lost"})
@@ -370,6 +451,7 @@ func _process(dt: float) -> void:
 		var st := ws.get_ready_state()
 		if _ws_open and st == WebSocketPeer.STATE_OPEN:
 			while ws != null and ws.get_available_packet_count() > 0:
+				_last_rx = _now()
 				var raw := ws.get_packet().get_string_from_utf8()
 				var m = C.parse_server(raw)
 				if m == null:
@@ -397,12 +479,17 @@ func _process(dt: float) -> void:
 			end_online()
 			set_note(who + " didn’t answer.")
 			toast(who + " didn’t answer.")
+	# live connectivity poll: detects Wi-Fi / data toggled OFF or ON without restarting the app
+	_probe_poll_t += dt
+	if _probe_poll_t >= (3.5 if not duel_live or not net_online else 12.0):
+		_probe_poll_t = 0.0
+		probe_online(true)
 	# presence: keep the link up while the app is open and an account exists; tell friends menu / in a game
 	_status_t += dt
 	if _status_t >= 2.5:
 		_status_t = 0
 		if not connected():
-			if room.is_empty() and now >= _presence_next:
+			if room.is_empty() and net_online and now >= _presence_next:
 				presence_up()
 		elif friends.ready and my_on() != _last_on:
 			_last_on = my_on()
@@ -439,6 +526,7 @@ func presence_up() -> void:
 	_presence_opening = false
 
 func _friends_link_down() -> void:
+	lobby.clear()
 	friends.ready = false
 	for f in friends.list:
 		f.on = null
@@ -489,6 +577,7 @@ func _on_friends(m: Dictionary) -> bool:
 			friends.me = {"tag": m.tag, "name": m.name}
 			friends_changed.emit()
 		"friends":
+			lobby = m.get("online", [])
 			friends.list = m.list
 			friends.reqs = m.reqs
 			friends.ready = true

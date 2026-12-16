@@ -2,6 +2,7 @@
 // simulate(opts: Dictionary) -> Dictionary returns the same shape as core/physics.gd simulate().
 // table(game: String) -> Dictionary gives the table geometry for drawing.
 #include "physics_core.h"
+#include "coach_nn.h"
 #include <godot_cpp/classes/ref_counted.hpp>
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/variant/array.hpp>
@@ -29,6 +30,7 @@ protected:
 	static void _bind_methods() {
 		ClassDB::bind_method(D_METHOD("simulate", "opts"), &CueSim::simulate);
 		ClassDB::bind_method(D_METHOD("table", "game"), &CueSim::table);
+		ClassDB::bind_method(D_METHOD("eval_position", "opts"), &CueSim::eval_position);
 		ClassDB::bind_static_method("CueSim", D_METHOD("power_to_speed", "p"), &CueSim::power_to_speed);
 	}
 
@@ -165,6 +167,53 @@ public:
 		Dictionary ch; ch["offset"] = t.cornerOffset(); ch["draw"] = t.holeCorner; ch["radius"] = t.cornerRadius(); d["cornerHole"] = ch;
 		Dictionary sh; sh["depth"] = t.sideDepthHole(); sh["draw"] = t.holeSide; d["sideHole"] = sh;
 		return d;
+	}
+
+	Dictionary eval_position(const Dictionary &opts) {
+		std::string g = String(opts.get("game", "eight")).utf8().get_data();
+		sim.table.setProfile(g);
+		Dictionary cueD = opts.get("cue", Dictionary());
+		Ball cue = fromDict(cueD, 0, -1);
+		cue.active = bool(cueD.get("active", true));
+		Array objs = opts.get("objects", Array());
+		std::vector<Ball> balls;
+		balls.reserve((size_t)objs.size());
+		for (int i = 0; i < objs.size(); i++) {
+			Dictionary o = objs[i];
+			if (!bool(o.get("active", true))) continue;
+			Ball b = fromDict(o, int(o.get("id", i + 1)), i);
+			b.active = true;
+			balls.push_back(b);
+		}
+		auto to_ints = [](const Variant &v) {
+			std::vector<int> out;
+			if (v.get_type() == Variant::ARRAY) {
+				Array a = v;
+				out.reserve((size_t)a.size());
+				for (int i = 0; i < a.size(); i++) out.push_back(int(a[i]));
+			}
+			return out;
+		};
+		std::vector<int> legal = to_ints(opts.get("legal", Array()));
+		std::vector<int> opp = to_ints(opts.get("opp", Array()));
+		int money = int(opts.get("money", -1));
+		CoachNNResult r = CoachNN::evaluate(sim.table, cue, balls, legal, opp, money);
+		Dictionary out;
+		out["leave"] = r.leave_value;
+		out["safety"] = r.safety_value;
+		out["best_next_id"] = r.best_next_id;
+		out["best_next_pocket"] = r.best_next_pocket;
+		out["best_next_cut"] = r.best_next_cut;
+		out["key_ball_id"] = r.key_ball_id;
+		out["tied_count"] = r.tied_count;
+		out["opp_snookered_count"] = r.opp_snookered_count;
+		out["natural_angle"] = r.natural_angle;
+		out["key_ball_ready"] = r.key_ball_ready;
+		out["snooker_hook"] = r.snooker_hook;
+		out["baulk_safe"] = r.baulk_safe;
+		out["scoring_zone"] = r.scoring_zone;
+		out["open_backup"] = r.open_backup;
+		return out;
 	}
 };
 

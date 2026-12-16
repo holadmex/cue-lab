@@ -218,11 +218,17 @@ func open_picker() -> void:
 			grid.remove_child(c)
 			c.queue_free()
 		var done := done_list()
+		var free_all: bool = App.OFFLINE or not Shop.enabled or Shop.has("coach") or Shop.has_all_pro()
+		var needs_ad: bool = (not free_all) and (not done.is_empty())
 		for key in ORDER:
 			var L: Dictionary = LESSONS[key]
 			var d: bool = (pick_game + ":" + key) in done
-			var done_sub := "done ✓ · free replay" if (App.OFFLINE or not Shop.enabled) else "done ✓ · 1 ad to replay"
-			var b := _tile(L.name, done_sub if d else str(SUBS[key]), d)
+			var sub_txt := str(SUBS[key])
+			if d:
+				sub_txt = "done ✓ · free replay" if free_all else "done ✓ · 1 ad to replay"
+			elif needs_ad:
+				sub_txt = str(SUBS[key]) + " · 1 ad"
+			var b := _tile(L.name, sub_txt, d)
 			var k: String = key
 			b.pressed.connect(func():
 				G._close_modal()
@@ -244,7 +250,8 @@ func open_picker() -> void:
 	var wrap := CenterContainer.new()
 	wrap.add_child(grid)
 	pop.box.add_child(wrap)
-	var note := UI.label("First run of each lesson is free · every step also grades your position on the next ball", 24, UI.MUTED, false)
+	var note_txt := "Every lesson is unlocked · every step also grades your position on the next ball" if (App.OFFLINE or not Shop.enabled or Shop.has("coach") or Shop.has_all_pro()) else ("Your first lesson is free · next lessons unlock with 1 rewarded ad" if done_list().is_empty() else "Watch 1 rewarded ad to start each next lesson (or unlock AI COACH / Pro)")
+	var note := UI.label(note_txt, 24, UI.MUTED, false)
 	pop.box.add_child(note)
 
 static func _tile(title: String, sub: String, done := false) -> Button:
@@ -287,11 +294,16 @@ func start(key: String) -> void:
 		else:
 			_guide_back()
 		_drill(false, true)
-	if not (id in done_list()):
-		go.call(false)
-		G.hud.toast("%s: free run through all %d steps" % [L.name, L.phases.size()])
+	var free_all: bool = App.OFFLINE or not Shop.enabled or Shop.has("coach") or Shop.has_all_pro()
+	if not Net.is_online() and not free_all:
+		G.hud.toast("Offline COACH lessons require Cue Lab Pro / AI COACH · connect online to play")
+		return
+	if free_all or done_list().is_empty():
+		go.call(free_all)
+		G.hud.toast("%s: %s through all %d steps" % [L.name, "unlocked" if free_all else "free first lesson", L.phases.size()])
 	else:
-		Shop.rewarded_ad(func(): go.call(true), func(note: String): G.hud.toast(note if note != "" else "Watch the ad to replay this lesson"))
+		var is_replay := id in done_list()
+		Shop.rewarded_ad(func(): go.call(true), func(note: String): G.hud.toast(note if note != "" else ("Watch a short ad to replay this lesson" if is_replay else "Watch a short ad to start your next lesson")))
 
 ## End the lesson (a new rack, Practice mode, leaving): COACH off, GUIDE back, panel gone.
 func stop(say := "") -> void:
@@ -1352,7 +1364,7 @@ func _feedback(end: Array) -> void:
 	var wrong_first: bool = contact == null or not (int(p.id) in contact.balls.map(func(v): return int(v)))
 	var foul: bool = (not not verdict.get("foul")) or white_in or wrong_first
 	if foul:
-		parts.append("✗ " + ("Hit the lesson target first" if wrong_first else str(verdict.get("message", "Cue ball foul"))))
+		parts.append("✗ " + ("Hit the lesson target first" if wrong_first else str(verdict.get("message", "Scratch"))))
 	var d := _adiff(sh.angle, p.aim)
 	var tol := maxf(p.get("tol", .2), .2)
 	var aim_tol := tol if (ln.P.get("comp") != null and float(ln.P.comp) != 0.0) else maxf(tol, 2.5)
@@ -1460,6 +1472,15 @@ func _feedback(end: Array) -> void:
 			parts.append("%s Position: %d° cut on the next ball%s, %d cm away%s" % ["✓" if acceptable else "✗", roundi(c.c), " into the middle pocket" if pair else "", dcm, " — straight in" if c.c <= 10 else ""])
 		else:
 			parts.append("✗ Position: no pot on the next ball%s from there" % (" into the middle pocket" if pair else ""))
+		# Pro Neural Coach augmentation for Practice Lessons: evaluate resting multi-shot leave quality
+		var nn_sim = ClassDB.instantiate("CueSim") if ClassDB.class_exists("CueSim") else null
+		if nn_sim != null and nn_sim.has_method("eval_position"):
+			var end_objs := end.filter(func(b): return int(b.id) != 0 and not _off(b))
+			var nn_res: Dictionary = nn_sim.eval_position({"game": G.game, "cue": white, "objects": end_objs, "legal": [int(ln.ids.second)], "opp": [], "money": 8 if G.game in ["eight", "uk"] else (9 if G.game == "nine" else -1)})
+			var pct := roundi(clampf(float(nn_res.get("leave", 0.0)) * 100.0, 0.0, 100.0))
+			var ntip := Coach._nn_tip_for(nn_res, false, 0.0)
+			if pct > 0:
+				parts.append(_small("✦ Coach leave rating: %d%%%s" % [pct, (" · " + ntip) if ntip != "" else ""]))
 	if now != ln:
 		return
 	busy = false
@@ -1497,7 +1518,7 @@ static func position_matches(actual: Dictionary, expected, limit: float) -> bool
 	return float(actual.c) <= maxf(limit, float(expected.c) + 5.0 if expected != null else limit)
 
 static func _small(t: String) -> String:
-	return "[font_size=20][color=%s]%s[/color][/font_size]" % [MUTED, t]
+	return "[font_size=23][color=%s]%s[/color][/font_size]" % [MUTED, t]
 
 static func _colour_line(t: String) -> String:
 	if t.begins_with("✓"):
@@ -1565,7 +1586,7 @@ func _act(act: String) -> void:
 		var paid: bool = ln.paid
 		stop(say)
 		if act == "finish" and not paid:
-			G.hud.toast("Lesson complete · replaying it takes one ad")
+			G.hud.toast("Lesson complete · next lesson unlocks with a rewarded ad (or AI COACH / Pro)")
 		return
 	if act == "phase":
 		_phase(ln.phase + 1)
@@ -1590,7 +1611,7 @@ var _body: VBoxContainer
 var _notes := []
 var _base := ""
 var _minimized := false
-const CARD_W := 780
+const CARD_W := 940
 
 func _ui() -> void:
 	if _layer != null and is_instance_valid(_layer):
@@ -1599,25 +1620,25 @@ func _ui() -> void:
 	_layer.layer = 8
 	G.add_child(_layer)
 	_card = PanelContainer.new()
-	var sb := UI.slab(Color(0.06, 0.18, 0.14, 0.96), 28, 5, Color("#0b2219"))
-	sb.content_margin_left = 26
-	sb.content_margin_right = 26
-	sb.content_margin_top = 16
-	sb.content_margin_bottom = 20
-	sb.border_color = Color(UI.GOLD, .6)
+	var sb := UI.slab(Color(0.04, 0.13, 0.10, 0.62), 28, 3, Color(0.03, 0.09, 0.07, 0.50))
+	sb.content_margin_left = 30
+	sb.content_margin_right = 30
+	sb.content_margin_top = 20
+	sb.content_margin_bottom = 24
+	sb.border_color = Color(UI.GOLD, .72)
 	sb.set_border_width_all(2)
-	sb.shadow_size = 26
-	sb.shadow_color = Color(0, 0, 0, 0.55)
+	sb.shadow_size = 16
+	sb.shadow_color = Color(0, 0, 0, 0.34)
 	_card.add_theme_stylebox_override("panel", sb)
 	_card.mouse_filter = Control.MOUSE_FILTER_STOP
 	_card.custom_minimum_size.x = CARD_W
 	_layer.add_child(_card)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 12)
+	v.add_theme_constant_override("separation", 14)
 	_card.add_child(v)
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 10)
-	_title_lbl = UI.label("✦ COACH LESSON", 26, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT)
+	_title_lbl = UI.label("✦ COACH LESSON", 28, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT)
 	_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(_title_lbl)
 	_ball_strip = HBoxContainer.new()
@@ -1630,7 +1651,7 @@ func _ui() -> void:
 	head.add_child(_min_btn)
 	v.add_child(head)
 	_body = VBoxContainer.new()
-	_body.add_theme_constant_override("separation", 14)
+	_body.add_theme_constant_override("separation", 16)
 	v.add_child(_body)
 	_scroll = ScrollContainer.new()
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -1640,9 +1661,10 @@ func _ui() -> void:
 	_text.bbcode_enabled = true
 	_text.fit_content = true
 	_text.scroll_active = false
-	_text.custom_minimum_size = Vector2(CARD_W - 60, 0)
-	_text.add_theme_font_size_override("normal_font_size", 26)
-	_text.add_theme_font_size_override("bold_font_size", 28)
+	_text.custom_minimum_size = Vector2(CARD_W - 72, 0)
+	_text.add_theme_font_size_override("normal_font_size", 27)
+	_text.add_theme_font_size_override("bold_font_size", 30)
+	_text.add_theme_constant_override("line_separation", 6)
 	_text.add_theme_font_override("bold_font", UI.bold())
 	_text.mouse_filter = Control.MOUSE_FILTER_PASS
 	_text.resized.connect(func(): _place.call_deferred())
@@ -1759,8 +1781,8 @@ func _place() -> void:
 	if _card == null or not is_instance_valid(_card) or not is_instance_valid(G) or G.get_viewport() == null:
 		return
 	var vp: Vector2 = G.get_viewport().get_visible_rect().size
-	var cap := vp.y * .56 - (_acts.size.y if _acts.visible else 0.0)
-	_scroll.custom_minimum_size.y = minf(_text.get_content_height(), maxf(110, cap))
+	var cap := vp.y * .68 - (_acts.size.y if _acts.visible else 0.0)
+	_scroll.custom_minimum_size.y = minf(_text.get_content_height() + 8.0, maxf(160.0, cap))
 	_card.reset_size()
 	var sz := _card.size
 	# Centered prominently on screen when expanded (easy to read & tap with big thumbs)

@@ -27,7 +27,7 @@ static func opponent_meta(name: String):
 
 static func fresh() -> Dictionary:
 	return {"matchDay": 0, "dayMatches": 0, "carbonUntil": 0, "rewardDay": 0, "daily": 0, "bestDaily": 0, "lastDay": 0,
-		"days": [], "winStreak": 0, "bestWins": 0, "titles": {}, "seen": []}
+		"days": [], "eligibleWins": 0, "winStreak": 0, "bestWins": 0, "titles": {}, "seen": []}
 
 ## app dayNumber: the player's local calendar date as a day count.
 static func day_number() -> int:
@@ -50,6 +50,7 @@ static func clean(p) -> Dictionary:
 	out.bestDaily = _nat(p.get("bestDaily"), 10000)
 	out.lastDay = _nat(p.get("lastDay"), 1e7)
 	out.winStreak = _nat(p.get("winStreak"), 100000)
+	out.eligibleWins = _nat(p.get("eligibleWins"), 100000)
 	out.bestWins = _nat(p.get("bestWins"), 100000)
 	var days := []
 	if p.get("days") is Array:
@@ -238,7 +239,8 @@ static func record(p: Dictionary, id: String, won: bool, qualifies := true, rewa
 				p.rewardDay = day
 	p.winStreak = p.winStreak + 1 if won else 0
 	p.bestWins = maxi(p.bestWins, p.winStreak)
-	if won and qualifies and reward_eligible and p.winStreak > 0 and p.winStreak % 5 == 0:
+	p.eligibleWins = int(p.get("eligibleWins", 0)) + 1 if won and qualifies and reward_eligible else 0
+	if p.eligibleWins > 0 and p.eligibleWins % 5 == 0:
 		_add_carbon_reward(p)
 		p.streakRewards = int(p.get("streakRewards", 0)) + 1
 	return true

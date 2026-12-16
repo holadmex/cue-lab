@@ -20,6 +20,7 @@ var plan_for := ""             # table key the plan was made for
 var job := 0
 var _engine: Coach = null      # the plan being made (stopped when no longer wanted)
 var _polish: Coach = null
+const POLISH_WAIT := 3.0       # seconds the card thinks for the fine plan before showing the quick one
 var _cache := {"k": ""}
 var _last_verify_ms := 0
 var _sync_at := 0.0
@@ -35,9 +36,13 @@ static func _today() -> String:
 	var d := Time.get_date_dict_from_system()
 	return "%d-%d-%d" % [d.year, d.month, d.day]
 
+## Paid COACH / Pro ownership (used for offline Practice COACH access and unlimited online use).
+static func paid_unlimited() -> bool:
+	return Shop.has("coach") or Shop.has_all_pro()
+
 ## Pro, standalone AI COACH purchase, or offline/free builds have COACH without limit.
 static func unlimited() -> bool:
-	return Shop.has("coach") or Shop.has_all_pro()
+	return paid_unlimited()
 
 static func left_today() -> int:
 	if unlimited():
@@ -94,6 +99,19 @@ func press(v: bool) -> void:
 	if not allowed():
 		G.hud.toast("COACH helps in Quick Play and Practice.")
 		return
+	if G.free_table:
+		if G._active().is_empty():
+			G.hud.toast("Place at least one ball on the table first.")
+			return
+		if G.editing:
+			G.editing = false
+			G.selected_ball = -1
+			G.hud.hide_tray()
+			G._frame()
+			G._sync_hud()
+	if not Net.is_online() and not paid_unlimited() and credits <= 0:
+		G.hud.toast("Waiting for connection — reconnect to load a rewarded ad. Purchased COACH stays available.")
+		return
 	if G._duel() and G.match_state.get("breaking", false) and G._human_to_play() and not G.playing:
 		G.hud.toast("Break first — COACH helps from your next shot")
 		return
@@ -122,9 +140,8 @@ func _go() -> void:
 
 # ---------------------------------------------------------------- when COACH may help
 func allowed() -> bool:
-	# vs the computer and in practice; friend games wait for the request/accept design (memory 10 Dec)
-	# Friend games online: only after the friend allowed it (request / Allow / Decline, user 2026-12-12).
-	return (G.mode != "online" or G.coach_net == "on") and not G.editing and not G.watching   # Watch: nobody to coach
+	# Quick Play, Practice (including Clear table), and online friend games after the friend allowed COACH.
+	return (G.mode != "online" or G.coach_net == "on") and (not G.editing or G.free_table) and not G.watching   # Watch: nobody to coach
 
 func my_turn() -> bool:
 	return G.match_state.get("winner") == null and (not G._duel() or G._human_to_play())
@@ -189,7 +206,7 @@ func sync(now: float) -> void:
 			request()
 
 func _state() -> Dictionary:
-	var st := {"game": G.game, "cue": G.cue.duplicate(), "objects": G.objects.duplicate(true)}
+	var st := {"game": G.game, "cue": G.cue.duplicate(), "objects": G.objects.duplicate(true), "free_table": G.free_table}
 	var ls = G.lessons.coach_state() if G.lessons != null else null
 	if ls != null:
 		st.lesson = ls
@@ -217,6 +234,26 @@ func request() -> void:
 	if eng.stop or my != job or not on or key() != plan_for:
 		return
 	_engine = null
+	# The fine pass usually changes the shot a little. Showing the quick plan and then swapping it moved the guide
+	# in front of the player (user 2026-12-15), so the card keeps thinking until the fine plan is in (up to
+	# POLISH_WAIT s). After that the quick plan shows, and the shown advice stays for this position.
+	if quick.get("kind") == "pot" and not G.lessons.active():
+		_polish = Coach.new()
+		_polish.slice_ms = 6
+		var pe := _polish
+		var box := {"fine": null}
+		var run := func(): box.fine = await pe.plan(_state(), _match(), true)
+		run.call()
+		var t0 := Time.get_ticks_msec()
+		while box.fine == null and Time.get_ticks_msec() - t0 < int(POLISH_WAIT * 1000.0):
+			await G.get_tree().process_frame
+			if pe.stop or my != job or not on or key() != plan_for:
+				return
+		if box.fine == null:
+			pe.stop = true
+		_polish = null
+		if box.fine != null and box.fine.get("kind") == "pot":
+			quick = _polished(quick, box.fine)
 	plan = quick
 	_cache = {"k": ""}
 	if G.lessons.active():
@@ -227,32 +264,11 @@ func request() -> void:
 	busy = false
 	show()
 	G._redraw_guide()
-	# The fine pass starts once the quick plan is up (running both at once slowed the quick one on phones).
-	# Lessons keep the plan their hooks checked (the fine pass would replace the pinned aim).
-	if quick.get("kind") == "pot" and not G.lessons.active():
-		_polish = Coach.new()
-		_polish.slice_ms = 6
-		var pe := _polish
-		var fine: Dictionary = await pe.plan(_state(), _match(), true)
-		if pe.stop or my != job or not on or key() != plan_for or fine.get("kind") != "pot":
-			return
-		_polish = null
-		_apply_polish(fine)
 
-## The fine (polished) plan replaces the quick one when it is different: same shot → keep it, just add the landing zone.
-func _apply_polish(b: Dictionary) -> void:
-	var a = plan
-	if a == null or a.get("kind") != "pot":
-		return
+## The fine (polished) plan wins when it is different: same shot → keep the quick one, just add the landing zone.
+func _polished(a: Dictionary, b: Dictionary) -> Dictionary:
 	var same: bool = absf(_adiff(a.aim, b.aim)) < .005 and a.pot == b.pot and a.pocket == b.pocket and absf(a.power - b.power) < .5 and absf(a.top - b.top) < .05 and absf(a.get("side", 0.0) - b.get("side", 0.0)) < .05
-	if same:
-		plan = a.merged({"spread": b.get("spread"), "zone": b.get("zone")}, true)
-	else:
-		plan = b
-		G.hud.toast("✦ COACH found a better position")
-	_cache = {"k": ""}
-	show()
-	G._redraw_guide()
+	return a.merged({"spread": b.get("spread"), "zone": b.get("zone")}, true) if same else b
 
 ## A practice option button: show that option.
 func pick_alt(i: int) -> void:
@@ -268,25 +284,54 @@ func pick_alt(i: int) -> void:
 func shot_taken() -> void:
 	assistance.reset()
 	pending_review = null
-	if on and plan != null and plan.has("aim") and key() == plan_for and not G.lessons.active() and G.mode == "practice":
+	if on and plan != null and plan.has("aim") and key() == plan_for and not G.lessons.active():
 		pending_review = {"sequence": G.shots, "plan": plan.duplicate(true), "angle": G.angle, "power": G.power, "top": G.top, "side": G.side}
 	G.hud.coach_marks([])
 	G.hud.set_coach_targets(-1, false, null)
 	G.hud.hide_coach_card()
-	if on and plan != null and plan.has("aim") and not unlimited() and not G.lessons.active():
+	var coached: bool = on and plan != null and plan.has("aim")
+	# The plan belonged to the table before this shot. Kept, it stayed live after the balls stopped (aimed from the
+	# white's new spot) until the replan: a stale guide that could send the white into a pocket (user 2026-12-15).
+	_stop()
+	job += 1
+	plan = null
+	plan_for = ""
+	busy = false
+	if coached and not unlimited() and not G.lessons.active():
 		credits = maxi(0, credits - 1)
 		badge()
 		if credits <= 0:
 			set_on(false)
 			G.hud.toast("That was your last COACH shot · tap COACH for more")
 
+var _spin_hint_on := false
+
 ## Light refresh on every aim / spin / pull change: the ticks and the card's edge, not the whole card.
 func ticks() -> void:
 	if G.playing or not on or plan == null or not plan.has("aim"):
 		return
 	var s = status()
+	var needs_spin: bool = _needs_spin(plan) and (s == null or not s.spin)
+	if needs_spin != _spin_hint_on:
+		show()
+		return
 	G.hud.set_coach_targets(plan.power, s != null and s.power, [plan.top, plan.get("side", 0.0)])
 	G.hud.set_coach_ok(s != null and s.aim and s.spin and s.power)
+
+static func _needs_spin(p: Dictionary) -> bool:
+	return absf(float(p.get("top", 0.0))) > 0.15 or absf(float(p.get("side", 0.0))) > 0.15
+
+static func _spin_words(top: float, side: float) -> String:
+	var parts := []
+	if top < -0.15:
+		parts.append("Draw")
+	elif top > 0.15:
+		parts.append("Follow")
+	if side < -0.15:
+		parts.append("Left")
+	elif side > 0.15:
+		parts.append("Right")
+	return " + ".join(parts) if parts.size() else "Centre"
 
 # ---------------------------------------------------------------- words
 static func _adiff(a: float, b: float) -> float:
@@ -317,40 +362,44 @@ func show() -> void:
 	var alt_on := 0
 	var ok := false
 	if busy or plan == null:
-		bb += "Reading the table[color=#b9c7bd] · clock still running[/color]"
+		bb += "Reading table…"
 		G.hud.set_coach_targets(-1, false, null)
 	elif plan.kind == "break":
 		bb += "[b]Break:[/b] hit the front ball full and hard"
 		G.hud.set_coach_targets(-1, false, null)
 	elif plan.kind == "none" or plan.kind == "error" or plan.kind == "illegal":
-		bb += "No checked shot found · hit a ball on first" if G.game == "snooker" else "No checked shot found · hit a legal ball, then pot or reach a cushion"
+		bb += "No open pot · move a ball or try a cushion shot" if G.free_table else ("Hit a ball on first" if G.game == "snooker" else "Hit a legal ball first")
 		G.hud.set_coach_targets(-1, false, null)
 	else:
-		var lvl := ""
-		if plan.kind == "pot":
-			var r: float = plan.get("rate", 0.0)
-			lvl = "  [color=#7be08f][b]EASY[/b][/color]" if r >= .8 else ("  [color=#ffd76a][b]MEDIUM[/b][/color]" if r >= .6 else "  [color=#ff9b8a][b]HARD[/b][/color]")
 		if plan.kind == "kick":
-			bb += "[b]Snookered:[/b] %d cushion%s → %s" % [plan.rails, "s" if plan.rails > 1 else "", ball_name(int(plan.id))]
+			bb += "[b]Cushion shot:[/b] %d rail%s → %s" % [plan.rails, "s" if plan.rails > 1 else "", ball_name(int(plan.id))]
 		elif plan.kind == "safety":
-			bb += "[b]Play safe:[/b] touch the %s softly" % ball_name(int(plan.id))
+			var s_tip: String = str(plan.get("nn_tip", ""))
+			bb += ("[b]Play safe:[/b] tap %s%s" if float(plan.get("opp", 1.0)) < .25 else "[b]Defensive attempt:[/b] %s%s") % [ball_name(int(plan.id)), ("[color=#b9c7bd] · " + s_tip + "[/color]") if s_tip != "" else ""]
 		elif plan.get("mode") == "bank":
-			bb += "[b]Bank[/b] the %s%s" % [ball_name(int(plan.id)), lvl]
+			bb += "[b]Bank[/b] %s" % ball_name(int(plan.id))
 		elif plan.get("mode") == "combo":
-			bb += "[b]Combo:[/b] %s into %s%s" % [ball_name(int(plan.id)), ball_name(int(plan.pot)), lvl]
+			bb += "[b]Combo:[/b] %s → %s" % [ball_name(int(plan.id)), ball_name(int(plan.pot))]
 		else:
-			bb += "Pot the [b]%s[/b]%s" % [ball_name(int(plan.id)), lvl]
+			bb += "Pot [b]%s[/b]" % ball_name(int(plan.id))
 		var route: Array = plan.get("route", [])
 		if plan.kind == "pot" and plan.get("mode") != "combo" and plan.get("alts", []).size() <= 1 and route.size() > 1:
-			bb += "[color=#b9c7bd] · next position play: %s[/color]" % ball_name(int(route[1]))
+			bb += "[color=#b9c7bd] · next: %s[/color]" % ball_name(int(route[1]))
+		var p_tip: String = str(plan.get("nn_tip", ""))
+		if plan.kind == "pot" and p_tip != "":
+			bb += "[color=#7be08f] · %s[/color]" % p_tip
 		if G.game == "snooker" and not G.free_table and plan.kind == "pot":
 			var ph = G.match_state.get("phase")
-			bb += "[color=#b9c7bd] · %s[/color]" % ("red down: any colour now" if ph == "colour" else ("red first" if ph == "red" else "colours in order"))
+			bb += "[color=#b9c7bd] · %s[/color]" % ("any colour" if ph == "colour" else ("red first" if ph == "red" else "colours in order"))
 		alts = plan.get("alts", []).size()
 		if alts < 2:
 			alts = 0
 		alt_on = int(plan.get("altIdx", 0))
 		var s = status()
+		var needs_spin: bool = _needs_spin(plan) and (s == null or not s.spin)
+		_spin_hint_on = needs_spin
+		if needs_spin:
+			bb += "\n[color=#ffd76a]▸ Set SPIN first: %s[/color] [color=#b9c7bd](keeps aim line accurate)[/color]" % _spin_words(float(plan.get("top", 0.0)), float(plan.get("side", 0.0)))
 		ok = s != null and s.aim and s.spin and s.power
 		G.hud.set_coach_targets(plan.power, s != null and s.power, [plan.top, plan.get("side", 0.0)])
 	var ball_ids: Array = []
@@ -374,6 +423,10 @@ func _dock_point() -> Vector2:
 	var best := 0
 	var bd := -1e9
 	var a = deg_to_rad(plan.aim) if plan != null and plan.has("aim") else null
+	var spin_rect := Rect2()
+	var spin_open: bool = G.hud != null and G.hud.spin_panel != null and G.hud.spin_panel.visible
+	if spin_open:
+		spin_rect = G.hud.spin_panel.get_global_rect().grow(60.0)
 	for i in 4:
 		var x: float = segs[i][0]
 		var y: float = segs[i][1]
@@ -389,6 +442,11 @@ func _dock_point() -> Vector2:
 			var pk := Guide._pocket(int(plan.pocket))
 			if absf(pk[1] - y) < 1 and absf(pk[0] - x) <= W / 4 + 1:
 				d -= .4
+		if spin_open:
+			var sp_pt: Vector2 = G.cam.unproject_position(Vector3(x, 0, -8.0 if y == 0.0 else H + 8.0))
+			var card_box := Rect2(sp_pt - Vector2(260.0, 38.0), Vector2(520.0, 76.0))
+			if spin_rect.intersects(card_box):
+				d -= 12.0
 		if d > bd:
 			bd = d
 			best = i
@@ -453,11 +511,12 @@ func verified(p: Dictionary) -> bool:
 	in_pocket = b != null and b.get("active", true) == false and (b.get("pocket") == null or p.get("pocket") == null or int(b.pocket) == int(p.pocket))
 	if b == null or b.get("active", true) != false or r.end[0].get("active", true) == false or (p.get("pocket") != null and b.get("pocket") != null and int(b.pocket) != int(p.pocket)):
 		ok = false
-	# Green must survive a real finger: the pot must hold at ±0.1° and ±2 % pace, and the white must still strike
-	# COACH's ball first (two balls together: a slip onto the other one is a foul).
-	if ok and not dragging:
-		for q in [[.1, 0.0], [-.1, 0.0], [0.0, 2.0], [0.0, -2.0]]:
-			var r2: Dictionary = Phys.simulate(st.merged({"angle": G.angle + q[0], "power": maxf(1, pw + q[1]), "track": false}, true))
+	# Banks & combos turn green immediately whenever the player's simulated shot cleanly pots the ball legally
+	# into the target pocket. Direct pots keep a tiny ±0.04° stability check (no punishing ±2% pace rejection).
+	var is_bank_or_combo: bool = str(p.get("mode", "direct")) in ["bank", "combo"]
+	if ok and not dragging and not is_bank_or_combo:
+		for da in [0.04, -0.04]:
+			var r2: Dictionary = Phys.simulate(st.merged({"angle": G.angle + da, "track": false}, true))
 			var pe = null
 			var bad := false
 			for e in r2.events:
@@ -470,7 +529,13 @@ func verified(p: Dictionary) -> bool:
 				ok = false
 				break
 	var spot: bool = p.get("finish") == null or (w_end != null and Vector2(w_end.x - p.finish.x, w_end.y - p.finish.y).length() <= _spot_tol(p))
-	_cache = {"k": k, "plan": plan_for, "ang": G.angle, "ok": ok, "spot": spot, "track": track, "inPocket": in_pocket}
+	var extra_hit := false
+	var first_t := float(fc.t) if fc != null else -1.0
+	for e in r.events:
+		if e.type == "contact" and 0 in e.balls and first_t >= 0.0 and float(e.t) > first_t + 0.002:
+			extra_hit = true
+			break
+	_cache = {"k": k, "plan": plan_for, "ang": G.angle, "ok": ok, "spot": spot, "track": track, "inPocket": in_pocket, "w_end": w_end, "extra_hit": extra_hit}
 	return ok
 
 ## The ball COACH wants potted, as it really runs with the player's own aim, pace and spin: up to the pocket or where it stops.
@@ -551,9 +616,10 @@ func status():
 	var p = plan
 	if not on or p == null or not p.has("aim"):
 		return null
-	var tol: float = 2.5 if p.kind == "pot" and p.get("pot") != null else maxf(p.get("tol", .2), .2)
+	var is_bank_or_combo: bool = str(p.get("mode", "direct")) in ["bank", "combo"]
+	var tol: float = (6.0 if is_bank_or_combo else 4.5) if p.kind == "pot" and p.get("pot") != null else maxf(p.get("tol", .2), .2)
 	var pots: bool = absf(_adiff(G.angle, p.aim)) <= tol and verified(p)
-	return {"pots": pots, "aim": pots, "spin": absf(G.top - p.top) <= .3 and absf(G.side - p.get("side", 0.0)) <= .3, "power": G.charging and absf(G.power - p.power) <= 2.5}
+	return {"pots": pots, "aim": pots, "spin": absf(G.top - p.top) <= .3 and absf(G.side - p.get("side", 0.0)) <= .3, "power": G.charging and absf(G.power - p.power) <= 3.0}
 
 # ---------------------------------------------------------------- marks on the table
 ## Gold (or green when matched) marks: the ghost ball where the white must strike, the ball's path, and where the
@@ -617,34 +683,12 @@ func draw(g, guide_on: bool) -> bool:
 			tring.call(target, col)
 		if pts.size() > 2:
 			ring.call(pts[1], R * .9, s.aim, "HIT CUSHION HERE", [2 * pts[1][0] - Phys.W / 2, 2 * pts[1][1] - Phys.H / 2])
-		if p.get("finish") != null and s.aim:
-			ring.call([p.finish.x, p.finish.y], R * 1.15, s.spin and s.power, "WHITE STOPS HERE")
 		G.hud.coach_marks(marks)
 		return true
-	# Step 1 shows only the aim: the white's path to the AIM HERE spot and the target ball's path into its pocket.
+	# Steady gold guide (never flashes jarring orange/red); smoothly turns green when aim matches.
 	if ghost != null and guide_on:
 		g.line([[cue.x, cue.y], ghost], Color(col, .85), 2.2, true, 0.09)
-	var drew_live := false
-	var near_aim: bool = absf(_adiff(G.angle, float(p.aim))) <= 8.0 and G.get("drag") != "aim"
-	if target != null and p.kind == "pot" and p.get("pocket") != null and ghost != null and near_aim:
-		verified(p)
-		var live = _cache.get("track")
-		if live != null:
-			drew_live = true
-			var lc := GREEN if s.aim else (GOLD if _cache.inPocket else RED)
-			var pk := Guide._pocket(int(p.pocket))
-			# Faint target: where the ball has to go. Bright: where it goes now with this aim, pace and spin.
-			if not s.aim:
-				var op: Array = p.objPath.map(func(q): return [q.x, q.y]) if p.get("objPath") != null else [[target.x, target.y], [pk[0], pk[1]]]
-				g.line(op, Color(1, 1, 1, .33), 2.0, true, 0.08)
-			arrow.call(live, lc)
-			tring.call(target, lc)
-			if not s.aim:
-				var e: Array = live[-1]
-				var sp: Vector2 = G.cam.unproject_position(Vector3(e[0], R, e[1]))
-				var mid: Vector2 = G.cam.unproject_position(Vector3(Phys.W / 2, R, Phys.H / 2))
-				marks.append(["JUST IN · ADJUST" if _cache.inPocket else "MISSES · MATCH THE SPIN & AIM", sp + Vector2(0, -26 if sp.y > mid.y else 26), lc])
-	if not drew_live and target != null:
+	if target != null:
 		if p.get("objPath") != null:
 			var pts: Array = p.objPath.map(func(q): return [q.x, q.y])
 			arrow.call(pts, col)
@@ -666,26 +710,22 @@ func draw(g, guide_on: bool) -> bool:
 	elif ghost != null and target != null and G.lessons.active():
 		# Contact point lesson (GUIDE off): the gold dot on the ball, where the white must strike it
 		g.disc([(ghost[0] + target.x) / 2, (ghost[1] + target.y) / 2], R * .3, col, 18, R * 2 + .1)
-	# The finish only appears once the aim is right (one gold circle at a time).
-	if p.get("finish") != null and s.aim:
-		var sprd: float = p.get("spread", 0.0) if p.get("spread") != null else 0.0
-		ring.call([p.finish.x, p.finish.y], maxf(R * 1.15, minf(R * 4, sprd)), s.aim and s.spin and s.power and _cache.get("spot", true), "WHITE STOPS HERE")
+	# The game draws the single current-shot finish using its full physics predictor.
+
 	G.hud.coach_marks(marks)
 	return true
 
-## Retained independently of credits: the last paid/free shot still receives its review.
-func shot_finished(result: Dictionary, verdict: Dictionary) -> void:
-	var saved = pending_review
+## The shot is over: no words from COACH after it (user 2026-12-15: the after-shot line is not needed), the
+## advice is simply replanned for the next shot. review_line stays for the help answers and its tests.
+func shot_finished(_result: Dictionary, _verdict: Dictionary) -> void:
 	pending_review = null
-	if saved == null or saved.sequence != G.shots: return
-	assistance.show_review(review_line(saved, result, verdict))
 
 static func review_line(saved: Dictionary, result: Dictionary, verdict: Dictionary) -> String:
 	var p: Dictionary = saved.plan
 	if verdict.get("winner") == "cpu": return "Frame lost: " + str(verdict.get("message", "check the final-ball rules")).left(100)
 	if verdict.get("foul"):
 		return "Foul: " + str(verdict.foul).trim_prefix("Foul: ").left(110)
-	if not Coach._on(result.end[0]): return "Cue-ball foul: the white went in; reduce pace or change the position route."
+	if not Coach._on(result.end[0]): return "Scratch: the white went in; reduce pace or use draw to hold it back."
 	var first = Coach._first_cue(result.events)
 	if first == null: return "No ball hit; check the contact point before adjusting pace."
 	if not (int(p.id) in first.balls.map(func(v): return int(v))):

@@ -14,6 +14,12 @@ const TILES := [
 
 var _popup = null
 var _props: Array = []
+var _online_tiles: Dictionary = {}   # id -> {tile, prop, frost}
+var _online_rail: Dictionary = {}    # id -> Button
+var _offline_pill: PanelContainer = null
+var _practice_lessons_card: PanelContainer = null
+var _practice_lessons_btn: Button = null
+var _practice_lessons_sub: Label = null
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -65,6 +71,24 @@ func _ready() -> void:
 		add_child(prop)
 		_props.append(prop)
 		tile.prop = prop
+		if t[0] in ["quick", "friends", "tournament", "store"]:
+			var frost := Panel.new()
+			var fsb := StyleBoxFlat.new()
+			fsb.bg_color = Color(0.05, 0.11, 0.09, 0.72)
+			fsb.set_corner_radius_all(26)
+			fsb.border_color = Color(1, 1, 1, 0.16)
+			fsb.set_border_width_all(2)
+			frost.add_theme_stylebox_override("panel", fsb)
+			frost.set_anchors_preset(Control.PRESET_FULL_RECT)
+			frost.mouse_filter = Control.MOUSE_FILTER_STOP   # blocks clicks while frosted offline
+			var olbl := UI.label("OFFLINE", 22, Color(0.92, 0.94, 0.92, 0.85))
+			olbl.set_anchors_preset(Control.PRESET_FULL_RECT)
+			olbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			olbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			frost.add_child(olbl)
+			frost.visible = false
+			tile.add_child(frost)
+			_online_tiles[t[0]] = {"tile": tile, "prop": prop, "frost": frost}
 		if t[0] == "store" and Shop.launch_offer_active() and not Shop.has_all_pro():
 			# app mmStore has-offer: the Pro launch price, only in a player's first week
 			var d := Shop.launch_days_left()
@@ -79,6 +103,14 @@ func _ready() -> void:
 	var v := UI.label(App.version_label(), 20, Color(1, 1, 1, 0.55), false, HORIZONTAL_ALIGNMENT_LEFT)
 	v.position = Vector2(28, 822)
 	add_child(v)
+	_offline_pill = UI.shell(UI.label("Offline mode · Practice is available", 22, Color("#f4e8c4")), Color(0.07, 0.16, 0.13, 0.92), 20, 18, 6)
+	_offline_pill.position = Vector2(54, 134)
+	_offline_pill.visible = false
+	add_child(_offline_pill)
+	if not Net.online_changed.is_connected(_apply_online_state):
+		Net.online_changed.connect(_apply_online_state)
+	_apply_online_state(Net.is_online())
+	Net.probe_online.call_deferred(true)
 	Sfx.silenced = false
 	# back from a tournament round's result card: straight to the bracket (app openTournament after finishMatch)
 	if App.open_on_menu != "":
@@ -182,11 +214,11 @@ func _banner() -> void:
 	s.position = Vector2(34, 54)
 	p.add_child(s)
 	var bars := Bars.new()
-	bars.filled = 5 if ready else int(App.progress.winStreak) % 5
+	bars.filled = 5 if ready else int(App.progress.get("eligibleWins", 0)) % 5
 	bars.position = Vector2(270, 66)
 	bars.size = Vector2(150, 10)
 	p.add_child(bars)
-	var n := UI.label("%d/5" % (5 if ready else int(App.progress.winStreak) % 5), 22, UI.TEXT, true, HORIZONTAL_ALIGNMENT_LEFT)
+	var n := UI.label("%d/5" % (5 if ready else int(App.progress.get("eligibleWins", 0)) % 5), 22, UI.TEXT, true, HORIZONTAL_ALIGNMENT_LEFT)
 	n.position = Vector2(428, 54)
 	p.add_child(n)
 
@@ -280,6 +312,8 @@ func _rail() -> void:
 		b.add_child(l)
 		b.pressed.connect(_open.bind(it[0]))
 		p.add_child(b)
+		if it[0] in ["watch"]:
+			_online_rail[it[0]] = b
 		if false:   # the launch badge belongs on the Store tile (app mmStore), not Watch
 			var badge := PanelContainer.new()
 			var bs := StyleBoxFlat.new()
@@ -303,8 +337,15 @@ func _set_props_active(active: bool) -> void:
 				if ch is SubViewport:
 					ch.render_target_update_mode = mode
 
+func _apply_online_state(_online: bool) -> void:
+	if _offline_pill != null and is_instance_valid(_offline_pill):
+		_offline_pill.visible = false
+
 func _close() -> void:
 	_set_props_active(true)
+	_practice_lessons_card = null
+	_practice_lessons_btn = null
+	_practice_lessons_sub = null
 	if DisplayServer.has_feature(DisplayServer.FEATURE_VIRTUAL_KEYBOARD): DisplayServer.virtual_keyboard_hide()
 	_purchase_cb = Callable()
 	Net.found = {}   # a search is only for this visit to Friends Hangout
@@ -319,6 +360,10 @@ func _close() -> void:
 func _open(what: String) -> void:
 	_close()
 	_set_props_active(false)
+	Net.probe_online()
+	if what in ["friends", "store"] and not Net.is_online():
+		_offline_notice(what)
+		return
 	match what:
 		"quick":
 			_game_picker("Quick Play", true)
@@ -333,6 +378,8 @@ func _open(what: String) -> void:
 		"store":
 			_store()
 		"shop":
+			_shop_tab = "all"
+			_shop_preview = App.launch.get("cue", "oak")
 			_cue_shop()
 		"guide":
 			_guide()
@@ -396,20 +443,26 @@ func _coach_help() -> void:
 	tw.tween_property(chat, "modulate:a", 1.0, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.tween_property(chat, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
-## Guide: how to play in a few lines, and the Privacy policy (moved here from Settings, user 2026-12-11).
+## Guide: plain-text overview of what Cue Lab offers, how to play, and the Privacy policy.
 func _guide() -> void:
-	_popup = UI.popup(self, "Guide", 1100, _close)
+	_popup = UI.popup(self, "Guide", 1160, _close)
 	_popup.box.add_theme_constant_override("separation", 12)
-	var tips := [["Aim", "Drag anywhere on the table to turn the cue. Small moves turn it a little for fine aim."],
-		["Shoot", "Pull the power bar down, then let go (or slide sideways off the bar to cancel)."],
-		["Spin", "SPIN: tap the white ball to hit low (draw), high (follow) or to the side."],
-		["Guide · Bank · TCP · AI COACH", "GUIDE shows where balls go, BANK shows 3-cushion shots, TCP shows the contact spot, and AI COACH plans shots."],
-		["Friends Hangout", "Add a friend with their tag ID, then Challenge them when they are online."]]
+	var tips := [
+		["What Cue Lab Offers", "Cue Lab is a 3D pool and snooker app featuring 8-Ball, 9-Ball, UK 8-Ball (Red & Yellow), and Snooker with realistic cue physics, live multiplayer, tournaments, and an offline-capable AI COACH."],
+		["Quick Play & Tournament", "Play single frames against Easy, Medium, or Professional computer players, or enter an 8-player Tournament cup. Win a cup on Medium or Pro—or win 5 matches in a row—to earn the Carbon cue for 24 hours."],
+		["Friends Hangout", "Create a username to get your Tag ID. Search for friends by username or Tag ID, see who is online, and challenge them to live matches across any of the 4 games."],
+		["Practice & Clear Table", "Open Practice to drill any game rack freely and drag balls anywhere on the table. Choose Clear Table to place only the balls you want and explore position play with AI COACH."],
+		["AI COACH & Lessons", "In live matches and Practice, AI COACH plans shots, shows the aim line, target spin, and power guide, and explains why a shot works. Open COACH Lessons in Practice for 9 guided drills (Banks, Draw, Follow, Side spin & Position)."],
+		["Cue Shop & Aim Reach", "Every cue shows the full cue-ball aim line. Upgrading from Oak to Carbon or Diamond extends the object-ball path line so long pots and angles are easier to read."],
+		["Offline Play", "Practice boards are always available without internet. Cue Lab Pro and AI COACH owners can also use AI COACH and Lessons offline."],
+		["Controls — Aim & Shoot", "Drag anywhere on the table to aim (small moves give fine control). Pull the power bar down and release to shoot, or slide sideways off the bar to cancel."],
+		["Controls — Spin, Guide & Bank", "Tap SPIN and drag the rulers to apply draw (low), follow (high), or left/right English. GUIDE shows ball paths and BANK displays 3-cushion rail shots."],
+	]
 	var scroll := UI.round_scroll(ScrollContainer.new(), false)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.scroll_deadzone = 8
 	var max_h := maxf(300.0, get_viewport_rect().size.y - 340.0)
-	scroll.custom_minimum_size = Vector2(980, minf(500.0, max_h))
+	scroll.custom_minimum_size = Vector2(1040, minf(520.0, max_h))
 	var list := VBoxContainer.new()
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	list.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -418,10 +471,10 @@ func _guide() -> void:
 	for t in tips:
 		var head := UI.label(t[0], 27, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT)
 		head.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var body := UI.label(t[1], 25, UI.TEXT, false, HORIZONTAL_ALIGNMENT_LEFT)
+		var body := UI.label(t[1], 24, UI.TEXT, false, HORIZONTAL_ALIGNMENT_LEFT)
 		body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		body.custom_minimum_size.x = 940
+		body.custom_minimum_size.x = 1000
 		list.add_child(head)
 		list.add_child(body)
 	_popup.box.add_child(scroll)
@@ -515,6 +568,13 @@ func _friends() -> void:
 	_fr_render = func(): _render_friends(dyn)
 	Net.friends_changed.connect(_fr_render)
 	_render_friends(dyn)
+	var refresh := Timer.new()
+	refresh.wait_time = 15
+	refresh.autostart = true
+	_popup.root.add_child(refresh)
+	refresh.timeout.connect(func():
+		if Net.connected(): Net.send({"a": "friends"}))
+	if Net.connected(): Net.send({"a": "friends"})
 	if not Net.connected():
 		Net.online_connect()   # creates the account the first time, then opens the link
 
@@ -589,6 +649,14 @@ func _render_friends(dyn: VBoxContainer) -> void:
 	head.add_child(fall)
 	dyn.add_child(head)
 	var rows := _fr_scroll(dyn)
+	var nearby: Array = Net.lobby.filter(func(person): return not all.any(func(f): return f.tag == person.tag))
+	if not nearby.is_empty():
+		rows.add_child(UI.label("Players online", 26, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT))
+		for person in nearby:
+			var entry: Dictionary = person
+			var add := UI.button("Add friend", "go", 22)
+			add.pressed.connect(func(): Net.add_friend(entry.tag); add.disabled = true; add.text = "Sent")
+			rows.add_child(_fr_row(UI.dot(UI.GOLD), entry.name, Net.ON_WORDS.get(entry.on, "Online"), UI.MUTED, [add]))
 	# friend requests first, in a gold-edged card
 	for r in Net.friends.reqs:
 		var req: Dictionary = r
@@ -689,118 +757,342 @@ func account_removed() -> void:
 	App.set_profile("", App.profile_avatar)
 	_profile_required()
 
-## Cue Shop (the app's cue panel): every cue with its picture, object-ball line and price; use the ones you own.
+## Cue Shop (user 2026-12-15: back to the 1.0.9 store-listing layout): a full page with Back, the title and
+## All cues / My cues tabs; one card per cue (picture, name, guide reach, how to get it, price or status);
+## a preview panel under them draws the selected cue's object-ball line on a small table against Diamond's.
+var _shop_tab := "all"
+var _shop_preview := ""
+
+func _cue_usable(id: String) -> bool:
+	return App.owns(id)
+
+## The pill on a card: In use / Owned / Free / 24-hour reward / One-session pass / price.
+func _cue_status(id: String) -> String:
+	var k: Dictionary = App.CUES[id]
+	var owned: bool = Shop.owns_cue(id) or (App.LOCAL_BUILD and App.unlock_all)
+	if App.launch.get("cue", "oak") == id:
+		if owned: return "In use"
+		if App.timed_cue(id): return "In use · %d h left" % ceili((int(App.progress.carbonUntil) - Time.get_unix_time_from_system()) / 3600.0)
+		return "In use · this session"
+	if owned: return "Owned" if k.price != "" else "Free"
+	if App.timed_cue(id): return "24-hour reward · %d h left" % ceili((int(App.progress.carbonUntil) - Time.get_unix_time_from_system()) / 3600.0)
+	if Shop.pass_available(id): return "One-session pass"
+	if Shop.iap_enabled and Shop.CUE_PRODUCT.has(id): return Shop.price_of(Shop.CUE_PRODUCT[id])
+	return "Watch an ad · 1 session" if Shop.ads_available() else "Locked"
+
+## What the player can do to get a cue they don't have (no store on iOS ads-only, no ads in the offline app).
+func _cue_get_words() -> String:
+	if Shop.iap_enabled and Shop.ads_available(): return "Buy or watch an ad"
+	if Shop.iap_enabled: return "Buy to keep"
+	if Shop.ads_available(): return "Watch an ad for one session"
+	return "Locked"
+
+func _cue_earn(id: String) -> String:
+	if Shop.owns_cue(id) or (App.LOCAL_BUILD and App.unlock_all):
+		return "Included with Cue Lab" if id == "oak" else "In your collection"
+	if App.timed_cue(id): return "Earned · active for 24 h"
+	if _cue_usable(id): return "Trial pass active"
+	return _cue_get_words()
+
+func _cue_use(id: String) -> void:
+	App.set_cue(id)
+	_close()
+	_cue_shop(App.CUES[id].name + " cue in use")
+
+func _cue_buy(id: String) -> void:
+	var msg := Shop.buy(Shop.CUE_PRODUCT[id])
+	if msg != "":
+		_close()
+		_cue_shop(msg)
+
+func _cue_try_ad(id: String) -> void:
+	Shop.rewarded_ad(func():
+		Shop.rent_cue(id)
+		App.set_cue(id)
+		_close()
+		_cue_shop(App.CUES[id].name + " ready for one match or practice session."),
+		func(m: String):
+			_close()
+			_cue_shop(m))
+
 func _cue_shop(note := "") -> void:
-	_popup = UI.popup(self, "Cue Shop", 1560, _close)
-	var cards := []
-	for id in App.CUES:
-		var k: Dictionary = App.CUES[id]
-		var owned: bool = App.owns(id)
-		var in_use: bool = App.launch.get("cue", "oak") == id
-		var card := PanelContainer.new()
-		var sb := UI.slab(Color("#173c2f") if not in_use else Color("#2b5a46"), 34, 6, UI.GOLD if in_use else Color("#0b2219"))
-		sb.content_margin_left = 22
-		sb.content_margin_right = 22
-		sb.content_margin_top = 18
-		sb.content_margin_bottom = 22
-		if in_use:
-			sb.border_width_top = 3
-			sb.border_width_left = 3
-			sb.border_width_right = 3
-		card.add_theme_stylebox_override("panel", sb)
-		card.custom_minimum_size = Vector2(440, 0)
-		var v := VBoxContainer.new()
-		v.add_theme_constant_override("separation", 10)
-		card.add_child(v)
-		var pic := TextureRect.new()
-		pic.texture = load(k.art)
-		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		pic.custom_minimum_size = Vector2(380, 230)
-		v.add_child(pic)
-		v.add_child(UI.label(k.name, 40))
-		var cm := float(App.OBJECT_LINE_CM[k.aim])
-		var ratio := clampf(cm / 65.0, 0.12, 1.0)
-		var mult := "1×" if id == "oak" else ("2.3×" if id == "carbon" else "4.6×")
-		v.add_child(UI.label("%s aim guide · %s cm (%s)" % [App.GUIDE_WORD[k.aim], str(App.OBJECT_LINE_CM[k.aim]), mult], 23, UI.GOLD if id == "diamond" else UI.TEXT, false))
-		var bar := Control.new()
-		bar.custom_minimum_size = Vector2(360, 16)
-		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var fill_col := UI.GOLD if id == "diamond" else (UI.MINT if id == "carbon" else Color("#9bb8ad"))
-		bar.draw.connect(func():
-			var bg_sb := StyleBoxFlat.new()
-			bg_sb.bg_color = Color("#0c241b")
-			bg_sb.set_corner_radius_all(8)
-			bg_sb.set_border_width_all(1)
-			bg_sb.border_color = Color(1, 1, 1, 0.14)
-			bar.draw_style_box(bg_sb, Rect2(Vector2.ZERO, bar.size))
-			var fg_sb := StyleBoxFlat.new()
-			fg_sb.bg_color = fill_col
-			fg_sb.set_corner_radius_all(8)
-			bar.draw_style_box(fg_sb, Rect2(Vector2.ZERO, Vector2(bar.size.x * ratio, bar.size.y))))
-		v.add_child(UI.row([bar]))
-		var b: Control
-		if in_use:
-			b = UI.label("✓  In use", 32, UI.GOLD)
-			b.custom_minimum_size = Vector2(300, 66)
-			b.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		elif owned:
-			b = UI.button("Use this cue", "go", 30, 300)
-			b.pressed.connect(func():
-				App.set_cue(id)
-				_close()
-				_cue_shop(k.name + " cue in use"))
-		elif Shop.iap_enabled:
-			b = UI.button("Buy · " + Shop.price_of(Shop.CUE_PRODUCT[id]), "gold", 30, 300)
-			b.pressed.connect(func():
-				var msg := Shop.buy(Shop.CUE_PRODUCT[id])
-				if msg != "":
-					_close()
-					_cue_shop(msg))
-		else:
-			b = UI.label("Locked", 26, UI.MUTED)
-			b.custom_minimum_size = Vector2(300, 44)
-			b.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		v.add_child(UI.row([b]))
-		# how you have it: bought, a 24-hour reward, a one-session pass from an ad (app renderCueShop)
-		var how := ""
-		if Shop.owns_cue(id) or (App.LOCAL_BUILD and App.unlock_all):
-			how = "Owned" if k.price != "" else "Free"
-		elif App.timed_cue(id):
-			how = "24-hour reward · %d h left" % ceili((int(App.progress.carbonUntil) - Time.get_unix_time_from_system()) / 3600.0)
-		elif Shop.pass_available(id):
-			how = "One-session pass"
-		elif Shop.ads_available():
-			var t := UI.button("▶ Try with an ad · 1 session", "dark", 22, 300)
-			t.pressed.connect(func():
-				Shop.rewarded_ad(func():
-					Shop.rent_cue(id)
-					App.set_cue(id)
-					_close()
-					_cue_shop(k.name + " ready for one match or practice session."),
-					func(m: String):
-						_close()
-						_cue_shop(m)))
-			v.add_child(UI.row([t]))
-		if how != "":
-			v.add_child(UI.label(how, 20, UI.MINT, false))
-		cards.append(card)
-	_popup.box.add_child(UI.row(cards, 28))
-	var n := UI.label(note if note != "" else "Every cue gets the full aim line; better cues reach further with the object-ball line.", 24, UI.GOLD if note != "" else UI.MUTED, false)
-	_popup.box.add_child(n)
+	_set_props_active(false)   # redraws go through _close(), which turns the 3D props back on
+	if not App.CUES.has(_shop_preview) or (_shop_tab == "mine" and not _cue_usable(_shop_preview)):
+		_shop_preview = App.launch.get("cue", "oak")
+	var root := Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_STOP
+	var bg := ColorRect.new()
+	bg.color = Color(0.035, 0.1, 0.075, 0.985)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(bg)
+	var margin := MarginContainer.new()
+	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	for side in ["left", "right"]: margin.add_theme_constant_override("margin_" + side, 44)
+	margin.add_theme_constant_override("margin_top", 26)
+	margin.add_theme_constant_override("margin_bottom", 22)
+	root.add_child(margin)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 18)
+	margin.add_child(box)
+	add_child(root)
+	_popup = {"root": root, "box": box}
+
+	# header: ‹ Back, title, All cues / My cues
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 28)
+	var back := UI.button("‹ Back", "dark", 26, 130)
+	back.pressed.connect(_close)
+	head.add_child(back)
+	var usable_ids: Array = App.CUES.keys().filter(_cue_usable)
+	var title := "Cue Shop"
+	if _shop_tab == "mine":
+		title = "My cues · all %d unlocked" % App.CUES.size() if usable_ids.size() == App.CUES.size() else "My cues (%d of %d)" % [usable_ids.size(), App.CUES.size()]
+	var t := UI.label(title, 42, UI.TEXT, true, HORIZONTAL_ALIGNMENT_LEFT)
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(t)
+	var tabs := ButtonGroup.new()
+	var tab_row := []
+	for tab in [["all", "All cues"], ["mine", "My cues  %d" % usable_ids.size()]]:
+		var c := UI.chip(tab[1], tabs, 26)
+		c.button_pressed = _shop_tab == tab[0]
+		var key: String = tab[0]
+		c.pressed.connect(func():
+			if _shop_tab == key: return
+			_shop_tab = key
+			_close()
+			_cue_shop())
+		tab_row.append(c)
 	if Shop.iap_enabled and not Shop.has_all_pro():
-		var pro := UI.button(_pro_text(), "go", 26)
+		var pro := UI.button(_pro_text(), "dark", 22)
 		pro.pressed.connect(func():
 			var msg := Shop.buy(Shop.pro_product())
 			if msg != "":
-				n.text = msg)
-		_popup.box.add_child(UI.row([pro]))
+				_close()
+				_cue_shop(msg))
+		head.add_child(pro)
+	head.add_child(UI.shell(UI.row(tab_row, 6), Color("#173f31"), 30, 8, 6))
+	box.add_child(head)
+
+	# cue cards
+	var cards := []
+	for id in App.CUES:
+		if _shop_tab == "mine" and not _cue_usable(id):
+			continue
+		cards.append(_cue_card(id))
+	var card_row := UI.row(cards, 34)
+	card_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.add_child(card_row)
+
+	# preview panel: small table + the selected cue's details and actions
+	box.add_child(_cue_preview_panel(_shop_preview, note))
 	_watch_purchases(func(): _cue_shop(_last_purchase_note))
 
+func _cue_card(id: String) -> Control:
+	var k: Dictionary = App.CUES[id]
+	var selected := id == _shop_preview
+	var card := PanelContainer.new()
+	var sb := UI.slab(Color("#173c2f"), 30, 5, UI.GOLD if selected else Color("#2c5a48"))
+	sb.set_border_width_all(4 if selected else 2)
+	for side in ["left", "right", "top"]: sb.set("content_margin_" + side, 16)
+	sb.content_margin_bottom = 18
+	card.add_theme_stylebox_override("panel", sb)
+	card.custom_minimum_size = Vector2(470, 0)
+	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	card.mouse_filter = Control.MOUSE_FILTER_STOP
+	card.gui_input.connect(func(e):
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT and _shop_preview != id:
+			_shop_preview = id
+			_close()
+			_cue_shop())
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 4)
+	v.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(v)
+	var pic := TextureRect.new()
+	var art: Texture2D = load(k.art)
+	var crop := AtlasTexture.new()   # fill the card, cropping from the bottom so heads stay in view
+	crop.atlas = art
+	crop.region = Rect2(Vector2.ZERO, art.get_size())
+	pic.texture = crop
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_SCALE
+	pic.resized.connect(func():
+		if pic.size.x <= 0.0 or pic.size.y <= 0.0: return
+		var full := art.get_size()
+		var want := pic.size.y / pic.size.x
+		if full.y / full.x > want:
+			crop.region = Rect2(0, 0, full.x, full.x * want)
+		else:
+			var w := full.y / want
+			crop.region = Rect2((full.x - w) / 2.0, 0, w, full.y))
+	pic.custom_minimum_size = Vector2(438, 220)
+	pic.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if not _cue_usable(id):
+		pic.modulate = Color(0.85, 0.85, 0.85)
+	v.add_child(pic)
+	for line in [[k.name, 34, UI.TEXT], ["%s object-ball guide" % App.GUIDE_WORD[k.aim], 21, UI.MUTED], [_cue_earn(id), 21, UI.MUTED]]:
+		var l := UI.label(line[0], line[1], line[2], true, HORIZONTAL_ALIGNMENT_LEFT)
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(l)
+	var pill := UI.button(_cue_status(id), "gold", 24, 438)
+	pill.custom_minimum_size.y = 52
+	var in_use: bool = App.launch.get("cue", "oak") == id
+	pill.pressed.connect(func():
+		if in_use: return
+		_shop_preview = id
+		if _cue_usable(id): _cue_use(id)
+		elif Shop.iap_enabled and Shop.CUE_PRODUCT.has(id): _cue_buy(id)
+		elif Shop.ads_available(): _cue_try_ad(id)
+		else:
+			_shop_preview = id
+			_close()
+			_cue_shop())
+	v.add_child(pill)
+	return card
+
+func _cue_preview_panel(id: String, note: String) -> Control:
+	var k: Dictionary = App.CUES[id]
+	var panel := PanelContainer.new()
+	var sb := UI.slab(Color("#173c2f"), 30, 5, Color("#2c5a48"))
+	sb.set_border_width_all(2)
+	sb.content_margin_left = 34
+	sb.content_margin_right = 34
+	sb.content_margin_top = 14
+	sb.content_margin_bottom = 14
+	panel.add_theme_stylebox_override("panel", sb)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 40)
+	panel.add_child(h)
+	var table := Control.new()
+	table.custom_minimum_size = Vector2(360, 196)
+	table.clip_contents = true
+	table.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	table.draw.connect(func(): _draw_cue_preview(table, k))
+	h.add_child(table)
+	var info := VBoxContainer.new()
+	info.add_theme_constant_override("separation", 6)
+	info.alignment = BoxContainer.ALIGNMENT_CENTER
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(info)
+	var owned: bool = Shop.owns_cue(id) or (App.LOCAL_BUILD and App.unlock_all)
+	var price_word := ""
+	if k.price == "": price_word = "Free"
+	elif owned: price_word = "Owned"
+	elif Shop.iap_enabled and Shop.CUE_PRODUCT.has(id): price_word = Shop.price_of(Shop.CUE_PRODUCT[id])
+	info.add_child(UI.label(k.name + (" · " + price_word if price_word != "" else ""), 34, UI.TEXT, true, HORIZONTAL_ALIGNMENT_LEFT))
+	info.add_child(UI.label("Aim %d of %d · %s object-ball line towards the pocket" % [k.aim + 1, App.OBJECT_LINE_CM.size(), App.GUIDE_WORD[k.aim].to_lower()], 23, UI.TEXT, false, HORIZONTAL_ALIGNMENT_LEFT))
+	if not _cue_usable(id):
+		var how: String = {"Buy or watch an ad": "Buy to keep, or watch an ad for one match or practice session.", "Watch an ad for one session": "Watch an ad to use it for one match or practice session."}.get(_cue_get_words(), "")
+		if how != "":
+			info.add_child(UI.label(how, 20, UI.MINT, false, HORIZONTAL_ALIGNMENT_LEFT))
+	info.add_child(UI.label(note if note != "" else "Dashed line: where Diamond’s object-ball line reaches", 20, UI.GOLD if note != "" else UI.MUTED, false, HORIZONTAL_ALIGNMENT_LEFT))
+	var acts := []
+	var in_use: bool = App.launch.get("cue", "oak") == id
+	if in_use:
+		acts.append(UI.button(_cue_status(id), "gold", 26, 170))   # shows the state; nothing to do
+	elif _cue_usable(id):
+		var use := UI.button("Use this cue", "go", 26, 220)
+		use.pressed.connect(func(): _cue_use(id))
+		acts.append(use)
+	if not owned and Shop.iap_enabled and Shop.CUE_PRODUCT.has(id):
+		var buy := UI.button(("Buy to keep · " if _cue_usable(id) else "Buy · ") + Shop.price_of(Shop.CUE_PRODUCT[id]), "gold", 24, 200)
+		buy.pressed.connect(func(): _cue_buy(id))
+		acts.append(buy)
+	if not _cue_usable(id) and Shop.ads_available():
+		var ad := UI.button("▶ Watch an ad · 1 session", "dark", 22, 260)
+		ad.pressed.connect(func(): _cue_try_ad(id))
+		acts.append(ad)
+	if acts.is_empty():
+		acts.append(UI.label("Locked", 26, UI.MUTED))
+	var act_row := HFlowContainer.new()   # wraps: local prices and the Pro offer can be long
+	act_row.add_theme_constant_override("h_separation", 16)
+	act_row.add_theme_constant_override("v_separation", 10)
+	for a in acts: act_row.add_child(a)
+	info.add_child(act_row)
+	var home := UI.button("⌂ Home", "dark", 24, 140)
+	home.size_flags_vertical = Control.SIZE_SHRINK_END
+	home.pressed.connect(_close)
+	h.add_child(home)
+	return panel
+
+## The 1.0.9 shop preview (app drawCuePreview): a 224×112 cm table, the white aimed at a ball for the top
+## corner, this cue's object-ball line solid and Diamond's full reach dashed for comparison.
+func _draw_cue_preview(c: Control, k: Dictionary) -> void:
+	var W := 224.0
+	var H := 112.0
+	var pad := 16.0
+	var s: float = (c.size.x - 2 * pad) / W
+	var R := 2.86 * s
+	var P := func(p: Vector2) -> Vector2: return Vector2(pad, pad) + p * s
+	var wood := StyleBoxFlat.new()
+	wood.bg_color = Color("#4a2a16")
+	wood.set_corner_radius_all(16)
+	wood.set_border_width_all(2)
+	wood.border_color = Color("#b4865877")
+	c.draw_style_box(wood, Rect2(Vector2.ZERO, Vector2(c.size.x, H * s + 2 * pad)))
+	c.draw_rect(Rect2(P.call(Vector2.ZERO), Vector2(W, H) * s), Color("#2c7a38"))
+	c.draw_rect(Rect2(P.call(Vector2.ZERO) + Vector2(2, 2), Vector2(W, H) * s - Vector2(4, 4)), Color(0, 0, 0, 0.3), false, 3.0)
+	for pk in [Vector2(0, 0), Vector2(W / 2, 0), Vector2(W, 0), Vector2(0, H), Vector2(W / 2, H), Vector2(W, H)]:
+		c.draw_circle(P.call(pk), R * 2.0, Color("#4f5860"))
+		c.draw_circle(P.call(pk), R * 1.6, Color("#050607"))
+	var cue_b := Vector2(30, 84)
+	var obj := Vector2(95, 58)
+	var pocket := Vector2(W, 0)
+	var on := (pocket - obj).normalized()
+	var pd := obj.distance_to(pocket)
+	var ghost := obj - on * 2.0 * 2.86
+	var dash := func(a: Vector2, b: Vector2):
+		c.draw_dashed_line(P.call(a), P.call(b), Color(1, 1, 1, 0.3), 2.5, 8.0)
+	var top: float = App.OBJECT_LINE_CM[App.OBJECT_LINE_CM.size() - 1]
+	dash.call(obj, obj + on * minf(top, pd))
+	c.draw_line(P.call(cue_b), P.call(ghost), Color("#f2f8fb"), 3.0, true)
+	c.draw_circle(P.call(ghost), R, Color("#f2f8fb"), false, 1.5, true)
+	var mine: float = App.OBJECT_LINE_CM[k.aim]
+	c.draw_line(P.call(obj), P.call(obj + on * minf(mine, pd)), Color("#fff0cf"), 3.5, true)
+	for b in [[cue_b, Color("#f7f4ea")], [obj, Color("#c62f2f")]]:
+		c.draw_circle(P.call(b[0]) + Vector2(1.5, 2), R, Color(0, 0, 0, 0.35))
+		c.draw_circle(P.call(b[0]), R, b[1])
+	# the cue in use behind the white
+	var dir := (ghost - cue_b).normalized()
+	var tip: Vector2 = P.call(cue_b) - dir * (R + 4)
+	var butt := tip - dir * 160.0
+	var shaft: Color = {"oak": Color("#c79a5b"), "carbon": Color("#2b2b2e"), "diamond": Color("#d8dde3")}.get(k.name.to_lower(), Color("#c79a5b"))
+	c.draw_line(tip, butt, shaft, 6.0, true)
+	c.draw_line(tip - dir * 100.0, butt, shaft.darkened(0.45), 8.0, true)
+	c.draw_line(tip, tip - dir * 3.0, Color("#3d6fb0"), 6.0)
+
+func _offline_notice(what: String) -> void:
+	_popup = UI.popup(self, "Waiting for connection", 960, _close)
+	var msg := UI.label("Your connection is unavailable. Keep the app open while it reconnects, or tap Retry. Your progress is safe.", 25, UI.TEXT, false)
+	msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	msg.custom_minimum_size.x = 860
+	_popup.box.add_child(msg)
+	var retry := UI.button("Retry", "go", 30, 320)
+	retry.pressed.connect(func():
+		retry.disabled = true
+		Net.probe_online(true)
+		await get_tree().create_timer(5.5).timeout
+		if not is_instance_valid(retry): return
+		retry.disabled = false
+		if Net.is_online(): _open(what))
+	_popup.box.add_child(retry)
+	var poll := Timer.new()
+	poll.wait_time = 2.0
+	poll.autostart = true
+	retry.add_child(poll)
+	poll.timeout.connect(func():
+		if Net.is_online(): _open(what)
+		else: Net.probe_online())
+
 func _game_picker(title: String, vs_cpu: bool) -> void:
-	_popup = UI.popup(self, title, 1060, _close)
+	_popup = UI.popup(self, title, 1080, _close)
 	var gg := ButtonGroup.new()
 	var games := ["eight", "nine", "uk", "snooker"] if vs_cpu else ["eight", "nine", "uk", "snooker", "empty"]
+	if not vs_cpu:
+		_popup.box.add_child(UI.label("Board Games · Free Practice", 26, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT))
 	var chips := []
 	for g in games:
 		var c := UI.chip(App.GAME_NAMES[g], gg, 30)
@@ -809,9 +1101,9 @@ func _game_picker(title: String, vs_cpu: bool) -> void:
 	var last: String = App.launch.get("game", "eight")
 	chips[maxi(0, games.find(last))].button_pressed = true
 	_popup.box.add_child(UI.row(chips, 14))
-	_popup.box.add_child(UI.divider())
 	var lg := ButtonGroup.new()
 	if vs_cpu:
+		_popup.box.add_child(UI.divider())
 		var levels := ["easy", "medium", "pro"]
 		var lchips := []
 		for lv in levels:
@@ -822,42 +1114,65 @@ func _game_picker(title: String, vs_cpu: bool) -> void:
 		_popup.box.add_child(UI.label("Computer level", 24, UI.MUTED, false))
 		_popup.box.add_child(UI.row(lchips, 14))
 		_popup.box.add_child(UI.divider())
-	var note := UI.label("Race to 1 · you break" if vs_cpu else "Drag any ball to set up a shot · Clear table: place any balls you like", 24, UI.MUTED, false)
+		_popup.box.add_child(UI.label("Race to 1 · alternating breaks", 24, UI.MUTED, false))
+		_popup.box.add_child(UI.divider())
+		var cancel := UI.button("Cancel", "dark", 34, 300)
+		cancel.pressed.connect(_close)
+		var play := UI.button("Play", "go", 34, 300)
+		play.pressed.connect(func():
+			var g: String = gg.get_pressed_button().get_meta("v")
+			var lv: String = lg.get_pressed_button().get_meta("v")
+			App.start(g, "cpu", lv))
+		_popup.box.add_child(UI.row([cancel, play], 26))
+		return
+	var note := UI.label("Drag any ball to set up shots · Clear table lets you place any balls and use AI COACH", 23, UI.MUTED, false, HORIZONTAL_ALIGNMENT_LEFT)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_popup.box.add_child(note)
-	if not vs_cpu:
-		var lrow := HBoxContainer.new()
-		lrow.add_theme_constant_override("separation", 16)
-		var ltxt := VBoxContainer.new()
-		ltxt.add_theme_constant_override("separation", 2)
-		ltxt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		ltxt.add_child(UI.label("✦  COACH lessons", 26, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT))
-		ltxt.add_child(UI.label("9 interactive drills · Bank shot, Draw, Follow, Side spin & Position", 22, UI.TEXT, false, HORIZONTAL_ALIGNMENT_LEFT))
-		lrow.add_child(ltxt)
-		var start_l := UI.button("Start ›", "gold", 24, 165)
-		start_l.pressed.connect(func():
-			App.open_lessons = true
-			App.start("eight", "practice", App.launch.get("level", "medium")))
-		lrow.add_child(_vcenter(start_l))
-		var ls := UI.slab(Color("#12382b"), 24, 3, Color("#081d16"))
-		ls.set_border_width_all(2)
-		ls.border_color = Color(UI.GOLD, 0.72)
-		ls.content_margin_left = 22
-		ls.content_margin_right = 18
-		ls.content_margin_top = 12
-		ls.content_margin_bottom = 12
-		var lcard := PanelContainer.new()
-		lcard.add_theme_stylebox_override("panel", ls)
-		lcard.add_child(lrow)
-		_popup.box.add_child(lcard)
-	_popup.box.add_child(UI.divider())
-	var cancel := UI.button("Cancel", "dark", 34, 300)
-	cancel.pressed.connect(_close)
-	var play := UI.button("Play", "go", 34, 300)
-	play.pressed.connect(func():
+	var play_p := UI.button("Play Practice", "go", 32, 340)
+	play_p.pressed.connect(func():
 		var g: String = gg.get_pressed_button().get_meta("v")
-		var lv: String = lg.get_pressed_button().get_meta("v") if vs_cpu else App.launch.get("level", "medium")
-		App.start(g, "cpu" if vs_cpu else "practice", lv))
-	_popup.box.add_child(UI.row([cancel, play], 26))
+		App.start(g, "practice", App.launch.get("level", "medium")))
+	_popup.box.add_child(UI.row([play_p]))
+	_popup.box.add_child(UI.divider())
+	# Distinct dedicated row below for COACH Lessons so board games & lessons never mix
+	_popup.box.add_child(UI.label("Guided Training · COACH Lessons", 26, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT))
+	var lrow := HBoxContainer.new()
+	lrow.add_theme_constant_override("separation", 16)
+	var ltxt := VBoxContainer.new()
+	ltxt.add_theme_constant_override("separation", 2)
+	ltxt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ltxt.add_child(UI.label("✦  COACH lessons", 27, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT))
+	var can_lessons: bool = Net.is_online() or Shop.has("coach") or Shop.has_all_pro()
+	var lsub := UI.label("9 interactive drills · Bank shot, Draw, Follow, Side spin & Position" if can_lessons else "Offline COACH lessons require Cue Lab Pro / AI COACH · connect online for free drills", 22, UI.TEXT, false, HORIZONTAL_ALIGNMENT_LEFT)
+	ltxt.add_child(lsub)
+	lrow.add_child(ltxt)
+	var start_l := UI.button("Start Lessons ›", "gold", 25, 220)
+	start_l.disabled = not can_lessons
+	start_l.pressed.connect(func():
+		if not Net.is_online() and not (Shop.has("coach") or Shop.has_all_pro()):
+			Net.toast("Offline COACH lessons require Cue Lab Pro / AI COACH · connect online for free runs")
+			return
+		App.open_lessons = true
+		App.start("eight", "practice", App.launch.get("level", "medium")))
+	lrow.add_child(_vcenter(start_l))
+	var ls := UI.slab(Color("#12382b"), 24, 3, Color("#081d16"))
+	ls.set_border_width_all(2)
+	ls.border_color = Color(UI.GOLD, 0.72)
+	ls.content_margin_left = 22
+	ls.content_margin_right = 18
+	ls.content_margin_top = 14
+	ls.content_margin_bottom = 14
+	var lcard := PanelContainer.new()
+	lcard.add_theme_stylebox_override("panel", ls)
+	lcard.add_child(lrow)
+	lcard.modulate = Color.WHITE if can_lessons else Color(0.58, 0.60, 0.58, 0.52)
+	_practice_lessons_card = lcard
+	_practice_lessons_btn = start_l
+	_practice_lessons_sub = lsub
+	_popup.box.add_child(lcard)
+	var cancel_p := UI.button("Cancel", "dark", 28, 240)
+	cancel_p.pressed.connect(_close)
+	_popup.box.add_child(UI.row([cancel_p]))
 
 ## Watch (app mmWatch → startWatch): pick a game, then two Professional computer players play a frame.
 func _watch() -> void:
@@ -968,7 +1283,8 @@ func _tournament(pick_game := "", pick_level := "") -> void:
 			if int(t.round) == 2:
 				t.finalAdHandled = true
 				App.save_progress()
-			if due and Shop.enabled and Shop.run_ad("interstitial", func(_r): App.start_round()):
+			if due and Shop.enabled and Shop._now() - int(Shop.wallet.lastAdAt) >= Shop.AD_POLICY.minGapMs and Shop.run_ad("interstitial", func(_r): App.start_round()):
+				Shop.ad_shown()
 				return
 			App.start_round())
 		row.append(go)
@@ -1143,9 +1459,15 @@ func _refresh_featured() -> void:
 	_feat_sub.text = "Live shot plans, spin & bank lessons"
 	if _feat_panel != null and is_instance_valid(_feat_panel):
 		_feat_panel.reset_size()
-		_feat_panel.position = Vector2(maxf(36.0, (_feat_rail_x - _feat_panel.size.x) * 0.5), 680)
+		# centred on the screen like the streak banner above it (user 2026-12-15), never under the right rail
+		var vp_w := get_viewport_rect().size.x
+		var x := (vp_w - _feat_panel.size.x) * 0.5
+		x = minf(x, _feat_rail_x - 24.0 - _feat_panel.size.x)
+		_feat_panel.position = Vector2(maxf(36.0, x), 680)
 
 func _exit_tree() -> void:
+	if Net.online_changed.is_connected(_apply_online_state):
+		Net.online_changed.disconnect(_apply_online_state)
 	if Shop.changed.is_connected(_refresh_featured):
 		Shop.changed.disconnect(_refresh_featured)
 	if Shop.purchase_done.is_connected(_on_purchase):
@@ -1270,7 +1592,7 @@ func _store(note := "") -> void:
 	hero.add_child(UI.divider())
 	var checks := VBoxContainer.new()
 	checks.add_theme_constant_override("separation", 6)
-	for line in [["coach", "Unlimited AI COACH shot plans"], ["ads", "No ads between games — forever"], ["bank", "3-cushion Bank Guide in every game"], ["tcp", "TCP · exact target contact point"], ["carbon", "Carbon & Diamond pro cues unlocked"]]:
+	for line in [["coach", "Unlimited AI COACH (online & offline Practice)"], ["ads", "No ads between games — forever"], ["bank", "3-cushion Bank Guide in every game"], ["carbon", "Carbon & Diamond pro cues unlocked"]]:
 		var r := HBoxContainer.new()
 		r.add_theme_constant_override("separation", 10)
 		var have := Shop.has(line[0])
@@ -1366,52 +1688,36 @@ func _store(note := "") -> void:
 	# Row 1: AI COACH ($3.99) + Remove Ads ($4.99)
 	var row1 := HBoxContainer.new()
 	row1.add_theme_constant_override("separation", 12)
-	row1.add_child(make_tile_card.call("ai_coach", "pro", "AI COACH", "Unlimited live shot plans & lessons", Shop.has("coach"), "POPULAR", Color(UI.GOLD, 0.55)))
+	row1.add_child(make_tile_card.call("ai_coach", "pro", "AI COACH", "Unlimited shot plans · works offline in Practice", Shop.has("coach"), "POPULAR", Color(UI.GOLD, 0.55)))
 	row1.add_child(make_tile_card.call("remove_ads", "ads", "Remove ads", "No ads between games forever", bool(Shop.wallet.adsRemoved), "", Color("#2a5e4b")))
 	list.add_child(row1)
-	# Row 2: Training Pack Featured Bundle Banner
-	var pack_owned := Shop.has("bank") and Shop.has("tcp")
-	var pack_hint := "Bank Guide + TCP together — save vs buying separately"
-	if Shop.has("bank") and not Shop.has("tcp"):
-		pack_hint = "You own Bank guide · TCP alone is cheaper"
-	elif Shop.has("tcp") and not Shop.has("bank"):
-		pack_hint = "You own TCP · Bank guide alone is cheaper"
-	var prow := HBoxContainer.new()
-	prow.add_theme_constant_override("separation", 16)
-	prow.add_child(_icon_disc("pack", 56, Color("#0f2e23"), UI.MINT))
-	var ptv := VBoxContainer.new()
-	ptv.add_theme_constant_override("separation", 2)
-	ptv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var ptr := HBoxContainer.new()
-	ptr.add_theme_constant_override("separation", 10)
-	ptr.add_child(UI.label("Training Pack", 29, UI.TEXT, true, HORIZONTAL_ALIGNMENT_LEFT))
-	if not pack_owned:
-		ptr.add_child(_vcenter(UI.shell(UI.label("SAVE 25%", 19, Color("#2a1c06")), UI.GOLD, 10, 10, 3)))
-	ptv.add_child(ptr)
-	ptv.add_child(UI.label(pack_hint, 22, UI.MINT if pack_hint.begins_with("You own") else UI.MUTED, false, HORIZONTAL_ALIGNMENT_LEFT))
-	ptv.alignment = BoxContainer.ALIGNMENT_CENTER
-	prow.add_child(ptv)
-	var pb: Control = UI.label("Owned ✓", 26, UI.MINT) if pack_owned else UI.button(Shop.price_of("training_pack"), "go", 27, 185)
-	if not pack_owned:
-		(pb as Button).pressed.connect(buy.bind("training_pack"))
-	prow.add_child(_vcenter(pb))
-	var pcs := UI.slab(Color("#154233"), 24, 4, Color("#0a2119"))
-	pcs.set_border_width_all(2)
-	pcs.border_color = Color(UI.MINT, 0.55)
-	pcs.content_margin_left = 18
-	pcs.content_margin_right = 18
-	pcs.content_margin_top = 12
-	pcs.content_margin_bottom = 12
-	var pcard := PanelContainer.new()
-	pcard.add_theme_stylebox_override("panel", pcs)
-	pcard.add_child(prow)
-	list.add_child(pcard)
-	# Row 3: Bank Guide ($2.99) + TCP ($2.99)
-	var row3 := HBoxContainer.new()
-	row3.add_theme_constant_override("separation", 12)
-	row3.add_child(make_tile_card.call("bank_guide", "bank", "Bank guide", "3-cushion rail aim & pocket check", Shop.has("bank"), "", Color("#2a5e4b")))
-	row3.add_child(make_tile_card.call("tcp", "tcp", "TCP", "Exact contact point on object ball", Shop.has("tcp"), "", Color("#2a5e4b")))
-	list.add_child(row3)
+	# Row 2: Bank Guide Featured Banner (TCP removed from Store — handled inside Coach Lessons)
+	var bank_owned := Shop.has("bank")
+	var brow := HBoxContainer.new()
+	brow.add_theme_constant_override("separation", 16)
+	brow.add_child(_icon_disc("bank", 56, Color("#0f2e23"), UI.MINT))
+	var btv := VBoxContainer.new()
+	btv.add_theme_constant_override("separation", 2)
+	btv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btv.add_child(UI.label("Bank guide", 29, UI.TEXT, true, HORIZONTAL_ALIGNMENT_LEFT))
+	btv.add_child(UI.label("3-cushion rail aim & pocket window in every game", 22, UI.MUTED, false, HORIZONTAL_ALIGNMENT_LEFT))
+	btv.alignment = BoxContainer.ALIGNMENT_CENTER
+	brow.add_child(btv)
+	var bb: Control = UI.label("Owned ✓", 26, UI.MINT) if bank_owned else UI.button(Shop.price_of("bank_guide"), "go", 27, 185)
+	if not bank_owned:
+		(bb as Button).pressed.connect(buy.bind("bank_guide"))
+	brow.add_child(_vcenter(bb))
+	var bcs := UI.slab(Color("#154233"), 24, 4, Color("#0a2119"))
+	bcs.set_border_width_all(2)
+	bcs.border_color = Color(UI.MINT, 0.55)
+	bcs.content_margin_left = 18
+	bcs.content_margin_right = 18
+	bcs.content_margin_top = 14
+	bcs.content_margin_bottom = 14
+	var bcard := PanelContainer.new()
+	bcard.add_theme_stylebox_override("panel", bcs)
+	bcard.add_child(brow)
+	list.add_child(bcard)
 	var foot := []
 	var cues := UI.button("Browse cues ›", "dark", 25)
 	cues.pressed.connect(_open.bind("shop"))
@@ -1626,11 +1932,15 @@ class Icon extends Control:
 				draw_line(a.lerp(b, 0.42), b, col, w * 1.1)
 				draw_circle(b, w * 0.75, UI.GOLD)
 			"gear":
-				draw_arc(c, s * 0.27, 0, TAU, 28, col, w * 1.4, true)
-				draw_arc(c, s * 0.12, 0, TAU, 20, col, w * 0.9, true)
+				var teeth := PackedVector2Array()
 				for i in 8:
-					var t := TAU * i / 8.0
-					draw_line(c + Vector2.from_angle(t) * s * 0.30, c + Vector2.from_angle(t) * s * 0.48, col, w * 1.7)
+					for step in 4:
+						var t := TAU * (i + step / 4.0) / 8.0
+						var radius := s * (.46 if step in [1, 2] else .34)
+						teeth.append(c + Vector2.from_angle(t) * radius)
+				teeth.append(teeth[0])
+				draw_polyline(teeth, col, w, true)
+				draw_arc(c, s * 0.14, 0, TAU, 24, col, w, true)
 			"play":
 				draw_arc(c, s * 0.44, 0, TAU, 32, col, w, true)
 				draw_colored_polygon(PackedVector2Array([c + Vector2(-s * 0.1, -s * 0.17), c + Vector2(s * 0.19, 0), c + Vector2(-s * 0.1, s * 0.17)]), col)

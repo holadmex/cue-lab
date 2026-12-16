@@ -40,22 +40,37 @@ static func opponent_char(name: String, not_c = null) -> String:
 		h = (h * 31 + ch.unicode_at(0)) & 0xffffffff
 	return others[h % others.size()]
 
-## app faceOffClip: which recorded handshake fits this pair, and whether it is mirrored.
+## Exact actor pairs recorded in each handshake video (left actor, right actor -> stem).
+## Prevents showing the wrong actor (e.g. Alex in video while the badge says Victor).
+const VIDEO_PAIRS := {
+	"alex:victor": ["fo-male-mature", false],
+	"victor:alex": ["fo-male-mature", true],
+	"alex:amara": ["fo-mixed", false],
+	"amara:alex": ["fo-mixed", true],
+	"sofia:amara": ["fo-sofia-female", false],
+	"amara:sofia": ["fo-sofia-female", true],
+	"david:alex": ["fo-david-male", false],
+	"alex:david": ["fo-david-male", true],
+	"david:amara": ["fo-david-mixed", false],
+	"amara:david": ["fo-david-mixed", true],
+	"marcus:alex": ["fo-marcus-male", false],
+	"alex:marcus": ["fo-marcus-male", true],
+	"marcus:amara": ["fo-marcus-mixed", false],
+	"amara:marcus": ["fo-marcus-mixed", true],
+	"sofia:alex": ["fo-sofia-male", false],
+	"alex:sofia": ["fo-sofia-male", true],
+	"victor:amara": ["fo-victor-mixed", false],
+	"amara:victor": ["fo-victor-mixed", true],
+}
+
+## app faceOffClip: only return a recorded handshake when BOTH actors match the video;
+## otherwise return empty src so faceoff_view shows the exact matching character portraits.
 static func clip(left: String, right: String, outfit: String) -> Dictionary:
-	var rf: bool = META.get(right, {}).get("gender", "m") == "f"
-	var v := DIR + "videos/"
-	match left:
-		"david":
-			return {"src": v + "fo-david-%s-%s.ogv" % ["mixed" if rf else "male", outfit], "flip": false}
-		"marcus":
-			return {"src": v + "fo-marcus-%s-%s.ogv" % ["mixed" if rf else "male", outfit], "flip": false}
-		"sofia":
-			return {"src": v + "fo-sofia-%s-%s.ogv" % ["female" if rf else "male", outfit], "flip": false}
-		"victor":
-			return {"src": v + "fo-victor-mixed-%s.ogv" % outfit, "flip": false} if rf else {"src": v + "fo-male-mature-%s.ogv" % outfit, "flip": true}
-		"amara":
-			return {"src": v + "fo-sofia-female-%s.ogv" % outfit, "flip": true} if rf else {"src": v + "fo-mixed-%s.ogv" % outfit, "flip": true}
-	return {"src": v + "fo-mixed-%s.ogv" % outfit, "flip": false} if rf else {"src": v + "fo-male-mature-%s.ogv" % outfit, "flip": false}
+	var key := "%s:%s" % [left, right]
+	if VIDEO_PAIRS.has(key):
+		var entry: Array = VIDEO_PAIRS[key]
+		return {"src": "%svideos/%s-%s.ogv" % [DIR, entry[0], outfit], "flip": entry[1]}
+	return {"src": "", "flip": false}
 
 static func ceremony_clip(winner: String, outfit: String) -> String:
 	return DIR + "videos/cer-%s-%s.ogv" % [winner if winner in CHARS else "alex", outfit]
@@ -83,8 +98,10 @@ static func prefetch_for(c: String) -> void:
 		return   # no character yet, offline build, or videos are bundled
 	var list := []
 	for outfit in ["pool", "snooker"]:
-		list.append(clip(c, "marcus", outfit).src)
-		list.append(clip(c, "amara", outfit).src)
+		for opp in ["alex", "amara", "victor"]:
+			var csrc: String = clip(c, opp, outfit).src
+			if csrc != "":
+				list.append(csrc)
 		list.append(ceremony_clip(c, outfit))
 	fetch(list)
 

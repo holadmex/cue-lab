@@ -78,6 +78,8 @@ static func frame_t(r: Dictionary, i: int) -> float:
 	return r.frameTimes[i] if r.has("frameTimes") else float(r.frames[i].t)
 
 static func frame_ids(r: Dictionary) -> Array:
+	if frame_count(r) == 0:
+		return r.get("end", []).map(func(b): return int(b.id))
 	if r.has("frameTimes"):
 		return Array(r.frameIds)
 	var ids := []
@@ -121,8 +123,6 @@ static func contact_bridge(end: Dictionary):
 	return {"from": [end.x, end.y], "to": [end.hit.x - dx / l * R(), end.hit.y - dy / l * R()]}
 
 static func live_object_path(result: Dictionary, id: int) -> Array:
-	if frame_count(result) == 0:
-		return []
 	var ev: Array = result.events
 	var contact = null
 	for e in ev:
@@ -147,6 +147,15 @@ static func live_object_path(result: Dictionary, id: int) -> Array:
 	var points: Array = []
 	var k := frame_ids(result).find(id)
 	if k < 0:
+		return points
+	if frame_count(result) == 0:
+		var tr = _track(result, k)
+		if tr != null:
+			for n in range(0, tr.size() - 2, 3):
+				if tr[n] >= contact.t - .02 and tr[n] <= end_t + .018:
+					var pt := [tr[n + 1], tr[n + 2]]
+					if points.is_empty() or _d(pt, points[-1]) > .35:
+						points.append(pt)
 		return points
 	for i in frame_count(result):
 		var ft := frame_t(result, i)

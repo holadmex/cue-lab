@@ -6,7 +6,7 @@ extends Node
 ##
 ## Google Play policy (kept from the Play app): purchases only through Play Billing and acknowledged; Restore purchases;
 ## prices from Google Play; ads only after Google's consent form, never during play or practice, none in a new
-## player's first 3 games, at most one every 2 finished games and never within 3 minutes; rewarded ads only when the
+## player's first 10 games, at most one every 10 finished games and never within 3 minutes; rewarded ads only when the
 ## player asks, with the reward stated. Test builds use Google's public test ad IDs, never Cue Lab's real ones.
 
 signal changed                                  # owned / prices / passes changed: redraw store UI
@@ -28,12 +28,12 @@ const PRODUCTS := {
 }
 const FEATURE_PRODUCT := {"bank": "bank_guide", "tcp": "tcp", "coach": "ai_coach"}
 const CUE_PRODUCT := {"carbon": "cue_carbon", "diamond": "cue_diamond"}
-const PRO_GRANTS := ["ads", "coach", "bank", "tcp", "carbon", "diamond"]
+const PRO_GRANTS := ["ads", "coach", "bank", "carbon", "diamond"]
 const LAUNCH_DAYS := 7
 const DAY_MS := 86400000
 
 # ---------------------------------------------------------------- economy.mjs
-const AD_POLICY := {"firstFreeMatches": 3, "everyMatches": 2, "watchEvery": 3, "minGapMs": 3 * 60 * 1000}
+const AD_POLICY := {"firstFreeMatches": 10, "everyMatches": 10, "watchEvery": 3, "minGapMs": 3 * 60 * 1000}
 const FEATURES := {
 	"bank": {"title": "Bank guide", "text": "Shows the bank path into the pocket, with the rail point to aim at."},
 	"tcp": {"title": "TCP · contact point", "text": "Shows the exact contact point on the object ball."},

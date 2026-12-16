@@ -16,8 +16,8 @@ const ENTRIES := [
 	[["guide", "aiming", "aim line"], "Drag the cloth to aim; GUIDE shows contact and ball direction, while COACH suggests a complete shot."],
 	[["repeat", "retry", "try again"], "In a lesson, Try again restores the drill; Play the next ball continues from your actual finish."],
 	[["leave", "exit", "quit"], "Use the in-game leave control to return to the menu; leaving a match can count as a loss."],
-	[["offline", "internet", "connection"], "This help and computer play work offline; friends, purchases and rewarded ads need a connection."],
-	[["lesson", "lessons", "practice", "replay lesson"], "Open Lessons in Practice; each lesson's first run is free, and a replay requires an available rewarded ad."],
+	[["offline", "internet", "connection"], "Offline play is available in Practice; paid AI COACH / Pro owners can also use AI COACH offline. Matches, tournaments, Friends Hangout and Store need a connection."],
+	[["lesson", "lessons", "practice", "replay lesson"], "Open Lessons in Practice; your first completed lesson is free, and each next lesson starts with an optional rewarded ad (or Pro / AI COACH)."],
 	[["spin panel", "cue panel", "red dot"], "Open SPIN and drag the red dot to set tip contact; the target ring shows COACH's suggested setting and turns green when matched."],
 	[["ball colour", "ball color", "table colour", "table color"], "Choose a table colour in Settings; ball colours follow the selected game."],
 	[["draw", "backspin", "reverse", "screw"], "Hit below centre: backspin can bring the white back after contact; distance and pace matter."],
@@ -26,7 +26,7 @@ const ENTRIES := [
 	[["stun", "stop shot"], "Stun means no forward or backward roll at contact; a square hit stops, a cut sends the white sideways."],
 	[["roll", "rolling", "centre ball", "center ball"], "Cloth friction makes the white roll naturally; centre-tip contact does not guarantee a stop shot."],
 	[["bank", "cushion angle", "rail angle"], "BANK previews an object-ball rebound into a pocket; equal-angle geometry is only a starting estimate."],
-	[["tcp", "contact point"], "TCP shows the contact point on the object ball; aim the white at that point."],
+	[["tcp", "contact point"], "Contact point guidance is built directly into COACH Lessons in Practice."],
 	[["finish", "position play", "next ball"], "The finish marker predicts the white's resting place; aim for a usable next shot, not an exact spot."],
 	[["power", "pace", "speed"], "Pull and release POWER; more pace changes travel, cushion rebounds and how much spin survives."],
 	[["scratch", "cue ball foul"], "Potting the white is a cue-ball foul; the opponent receives the game's applicable penalty or placement."],
@@ -59,18 +59,18 @@ const FREE_BUILD := {
 	"carbon": "Every cue, Carbon included, is already yours in this version; pick it in Cue Shop.",
 	"cue shop": "Cue Shop lets you pick any cue; every cue is available in this version.",
 	"restore": "There is nothing to buy in this version, so there is nothing to restore.",
-	"unlock": "COACH, BANK, TCP and every cue are already unlocked in this version.",
+	"unlock": "COACH, BANK and every cue are already unlocked in this version.",
 	"lesson": "Open COACH lessons in Practice; every lesson can be played and replayed for free.",
-	"offline": "This help and computer play work offline; Play with Friends needs a connection.",
+	"offline": "Practice and this help work offline; Quick Play, Tournaments and Friends Hangout need a connection.",
 }
 ## Ads-only builds (iOS v1.0): optional rewarded ads unlock trials/passes/replays; no in-app purchases yet.
 const ADS_ONLY_BUILD := {
 	"carbon": "Carbon can be tried for 1 session with a rewarded ad in Cue Shop, or earned for 24 hours from Streaks and Professional tournaments.",
 	"cue shop": "Cue Shop lets you pick owned cues or try Carbon and Diamond for one session with an optional rewarded ad.",
 	"restore": "There are no in-app purchases in this version, so there is nothing to restore.",
-	"unlock": "Daily COACH shots are free; extra COACH shots, BANK/TCP passes, cue trials, and lesson replays unlock with optional rewarded ads.",
-	"lesson": "Open Lessons in Practice; each lesson's first run is free, and replaying uses an optional rewarded ad.",
-	"offline": "This help and computer play work offline; Play with Friends and rewarded ads need a connection.",
+	"unlock": "Daily COACH shots are free online; extra COACH shots, BANK passes, cue trials, and lesson replays unlock with optional rewarded ads.",
+	"lesson": "Open Lessons in Practice; your first completed lesson is free, and each next lesson uses an optional rewarded ad.",
+	"offline": "Practice and this help work offline; matches, Friends Hangout and rewarded ads need a connection.",
 }
 
 ## The game a question names ("uk 8 ball" is UK, not 8-ball), else the one picked in the help.
@@ -98,7 +98,7 @@ static func answer(question: String, game := "eight") -> String:
 	if "rail" in q or "cushion" in q:
 		if "foul" in q or "must" in q or "no ball" in q:
 			return "Snooker has no after-contact cushion requirement; hit the ball on first." if game == "snooker" or "snooker" in q else "After legal first contact, pot a ball or make a ball reach a cushion; otherwise it is a foul."
-	if q in ["rules", "foul", "what are the rules", "what is a foul"]:
+	if q in ["rules", "foul", "fouls", "what are the rules", "what is a foul"]:
 		return {"eight":"Hit your legal group first; pot or reach a cushion, then clear your group before the 8.", "uk":"Hit your red or yellow group first; pot or reach a cushion, then clear your group before black.", "nine":"Hit the lowest ball first; pot or reach a cushion. A legal pot of the 9 wins.", "snooker":"Play red then colour; wrong first contact or potting the white is a foul. No cushion contact is required."}.get(game, "Choose a game to ask about its rules.")
 	var best := 0.0
 	var text := "I don't have a reliable offline answer; try spin, rules, position, unlocks or settings."

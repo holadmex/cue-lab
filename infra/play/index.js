@@ -215,11 +215,33 @@ async function tellFriends(ctx, sub, mine, msg) {
   const f = mine || await friendsOf(sub);
   await Promise.all(Object.keys(f.friends || {}).map(async (fs) => { const p = await get('p#' + fs); if (isOnline(p)) await send(ctx, p.conn, msg); }));
 }
+// Public lobby: authenticated, recently active app sessions only. Never expose
+// Cognito IDs, emails, tokens or the account directory. Cache and bound scan work.
+let lobbyCache = { until: 0, rows: [] };
+async function activePlayers(sub) {
+  if (lobbyCache.until <= now()) {
+    const rows = []; let start;
+    for (let page = 0; page < 2; page++) {
+      const r = await db.send(new ScanCommand({ TableName: TABLE, Limit: 500,
+        ExclusiveStartKey: start,
+        FilterExpression: 'begins_with(pk, :p) AND #t > :recent',
+        ProjectionExpression: 'pk, tag, #n, #o, #t',
+        ExpressionAttributeNames: { '#t': 'ttl', '#n': 'name', '#o': 'on' },
+        ExpressionAttributeValues: { ':p': 'p#', ':recent': now() + PRESENCE_SECONDS - 45 } }));
+      rows.push(...(r.Items || []).filter(p => p.tag && ON.has(p.on)));
+      start = r.LastEvaluatedKey;
+      if (!start || rows.length >= 40) break;
+    }
+    lobbyCache = { until: now() + 10, rows };
+  }
+  return lobbyCache.rows.filter(p => p.pk !== 'p#' + sub && p.ttl > now() + PRESENCE_SECONDS - 45)
+    .slice(0, 40).map(p => ({ tag: p.tag, name: p.name, on: p.on }));
+}
 async function friendList(sub, mine) {
   const f = mine || await friendsOf(sub);
   const list = await Promise.all(Object.entries(f.friends || {}).map(async ([fs, e]) => { const p = await get('p#' + fs); return { tag: e.tag, name: e.name, on: isOnline(p) ? p.on : null }; }));
   const reqs = Object.values(f.reqs || {}).map((e) => ({ tag: e.tag, name: e.name }));
-  return { t: 'friends', list, reqs };
+  return { t: 'friends', list, reqs, online: await activePlayers(sub).catch(() => []) };
 }
 // Username index for "find a friend": kept fresh on every hello, the old name dropped after a rename.
 const MAX_SAME_NAME = 50, FIND_PER_MIN = 12;

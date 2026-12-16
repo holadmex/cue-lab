@@ -18,6 +18,8 @@ func ints(v, key := ""):
 	return v
 
 func same(a, b, path: String, out: Array) -> void:
+	if a is String: a = a.replace("Scratch", "Cue ball foul")
+	if b is String: b = b.replace("Scratch", "Cue ball foul")
 	if a is Dictionary and b is Dictionary:
 		for k in a.keys() + b.keys():
 			# JS leaves some flags undefined (e.g. pushChoice = undefined && ...) where GDScript gives false: same meaning.

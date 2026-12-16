@@ -85,7 +85,14 @@ func close_help() -> void:
 
 func _box() -> PanelContainer:
 	var box := PanelContainer.new()
-	box.add_theme_stylebox_override("panel", UI.slab(Color("#102b23ee"), 18, 2, UI.GOLD))
+	var sb := UI.slab(Color(0.04, 0.13, 0.10, 0.62), 20, 2, Color(UI.GOLD, 0.72))
+	sb.content_margin_left = 24
+	sb.content_margin_right = 20
+	sb.content_margin_top = 14
+	sb.content_margin_bottom = 14
+	sb.shadow_size = 12
+	sb.shadow_color = Color(0, 0, 0, 0.30)
+	box.add_theme_stylebox_override("panel", sb)
 	G.hud.add_child(box)
 	return box
 
@@ -101,14 +108,14 @@ func show_review(text: String) -> void:
 		review_panel = _box()
 		var row := HBoxContainer.new()
 		review_panel.add_child(row)
-		review_label = UI.label("", 23, Color.WHITE)
+		review_label = UI.label("", 26, Color.WHITE)
 		review_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		review_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(review_label)
-		var close := UI.button("×", "dark", 22)
+		var close := UI.button("×", "dark", 24)
 		row.add_child(close)
 		close.pressed.connect(func(): review_panel.hide())
-	review_panel.custom_minimum_size.x = minf(980, G.hud.get_viewport_rect().size.x - 460)
+	review_panel.custom_minimum_size.x = minf(1080, G.hud.get_viewport_rect().size.x - 360)
 	review_panel.position = Vector2((G.hud.get_viewport_rect().size.x - review_panel.custom_minimum_size.x) / 2, 100)
 	review_label.text = "COACH · " + text
 	review_panel.show()

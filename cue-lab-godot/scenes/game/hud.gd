@@ -54,9 +54,12 @@ var guide_button: Button
 var bank_button: Button
 var spin_panel: Control
 var spin_pad: Control
+var spin_ring: Control
 var mini_spin: Control
 var top_slider: HSlider
 var side_slider: HSlider
+var top_ruler_mark: Control
+var side_ruler_mark: Control
 var top_out: Label
 var side_out: Label
 var _syncing := false
@@ -110,6 +113,7 @@ var pot_left: PotRack          # potted balls beside the table (app #potRackLeft
 var pot_right: PotRack           # [min, max] bank power window shown on the power bar          # Clear table: the strip under the table that holds the ball tray
 
 var pull := 0.0
+var _bar_pull := 0.0   # what the bar draws: the pull, then easing back to 0 after a release
 var charging := false
 var _charge_start := 0.0
 var top := 0.0
@@ -362,7 +366,7 @@ func _draw_power() -> void:
 	power_bar.draw_style_box(slot, r)
 	# The cue slides down as it is pulled (the tip shows how far).
 	var inner := r.grow(-14)
-	var drop := pull * inner.size.y * 0.8
+	var drop := (pull if charging else _bar_pull) * inner.size.y * 0.8
 	var top_y := inner.position.y + drop
 	var cx := inner.get_center().x
 	var w := 14.0
@@ -407,6 +411,7 @@ func _power_input(e: InputEvent) -> void:
 			if off_bar:
 				pull_cancelled.emit()
 			else:
+				_bar_pull = pull
 				pull_released.emit()
 			pull = 0
 		power_bar.queue_redraw()
@@ -442,6 +447,11 @@ func _build_right_column() -> void:
 	mini_spin.size = Vector2(44, 44)
 	mini_spin.draw.connect(func(): _draw_ball_face(mini_spin, false))
 	spin_button.add_child(mini_spin)
+	spin_ring = Control.new()
+	spin_ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	spin_ring.set_anchors_preset(Control.PRESET_FULL_RECT)
+	spin_ring.draw.connect(_draw_spin_frame_ring)
+	spin_button.add_child(spin_ring)
 	guide_button = _rail_button("GUIDE", "guide")
 	bank_button = _rail_button("BANK", "bank")
 	guide_button.toggle_mode = true
@@ -449,6 +459,7 @@ func _build_right_column() -> void:
 	bank_button.toggle_mode = true
 	tcp_button = _rail_button("TCP", "tcp")
 	tcp_button.toggle_mode = true
+	tcp_button.visible = false
 	tcp_button.pressed.connect(func(): tcp_pressed.emit())
 	react_button = _rail_button("REACT", "react")
 	react_button.pressed.connect(func():
@@ -580,6 +591,7 @@ func _build_spin_panel() -> void:
 	spin_panel.add_theme_stylebox_override("panel", st)
 	spin_panel.custom_minimum_size = Vector2(657, 0)
 	spin_panel.visible = false
+	spin_panel.z_index = 30
 	add_child(spin_panel)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 6)
@@ -590,7 +602,7 @@ func _build_spin_panel() -> void:
 	head.add_child(ht)
 	var x := _button("×", 28)
 	x.custom_minimum_size = Vector2(56, 50)
-	x.pressed.connect(func(): spin_panel.visible = false)
+	x.pressed.connect(func(): spin_panel.visible = false; panel_opened.emit(spin_panel))
 	head.add_child(x)
 	v.add_child(head)
 	var body := HBoxContainer.new()
@@ -607,13 +619,15 @@ func _build_spin_panel() -> void:
 	rulers.alignment = BoxContainer.ALIGNMENT_CENTER
 	rulers.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.add_child(rulers)
-	var r1 := _ruler("Draw / follow")
+	var r1 := _ruler("Draw / follow", 0)
 	top_slider = r1[0]
 	top_out = r1[1]
+	top_ruler_mark = r1[3]
 	rulers.add_child(r1[2])
-	var r2 := _ruler("Left / right side spin")
+	var r2 := _ruler("Left / right side spin", 1)
 	side_slider = r2[0]
 	side_out = r2[1]
+	side_ruler_mark = r2[3]
 	rulers.add_child(r2[2])
 	top_slider.value_changed.connect(func(val): if not _syncing: _set_spin(val, side))
 	side_slider.value_changed.connect(func(val): if not _syncing: _set_spin(top, val))
@@ -625,52 +639,100 @@ func _build_spin_panel() -> void:
 	spin_panel.reset_size()
 	spin_panel.position = Vector2(get_viewport_rect().size.x - 185 - spin_panel.size.x, 117)
 
-## One thin ruler: "Title  0.00 cm" over a 3 px brass track with a white thumb.
-func _ruler(title: String) -> Array:
+## Precision spin ruler with finger-friendly track + live green/gold COACH target zone marker.
+func _ruler(title: String, axis: int) -> Array:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 4)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
-	row.add_child(_label(title, 22))
-	var out := _label("0.00 cm", 22, GOLD)
+	row.add_child(_label(title, 23))
+	var out := _label("0.00 cm", 23, GOLD)
 	row.add_child(out)
 	box.add_child(row)
+	var holder := Control.new()
+	holder.custom_minimum_size = Vector2(340, 50)
 	var sl := HSlider.new()
 	sl.min_value = -2
 	sl.max_value = 2
 	sl.step = 0.05
 	sl.value = 0
-	sl.custom_minimum_size = Vector2(300, 32)
+	sl.set_anchors_preset(Control.PRESET_FULL_RECT)
 	sl.focus_mode = Control.FOCUS_NONE
 	var track := StyleBoxFlat.new()
-	track.bg_color = Color("#c5a35a")
-	track.set_corner_radius_all(4)
-	track.content_margin_top = 3
-	track.content_margin_bottom = 3
+	track.bg_color = Color("#3a594d")
+	track.set_corner_radius_all(5)
+	track.content_margin_top = 5
+	track.content_margin_bottom = 5
 	var fill := track.duplicate()
-	fill.bg_color = Color("#dfcca2")
+	fill.bg_color = Color("#c5a35a")
 	sl.add_theme_stylebox_override("slider", track)
 	sl.add_theme_stylebox_override("grabber_area", fill)
 	sl.add_theme_stylebox_override("grabber_area_highlight", fill)
 	var thumb := _thumb_texture()
 	sl.add_theme_icon_override("grabber", thumb)
 	sl.add_theme_icon_override("grabber_highlight", thumb)
-	box.add_child(sl)
-	return [sl, out, box]
+	holder.add_child(sl)
+	var mark := Control.new()
+	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mark.set_anchors_preset(Control.PRESET_FULL_RECT)
+	mark.draw.connect(func(): _draw_spin_ruler(mark, axis))
+	holder.add_child(mark)
+	box.add_child(holder)
+	return [sl, out, box, mark]
+
+func _draw_spin_ruler(c: Control, axis: int) -> void:
+	var pad := 18.0
+	var w := maxf(1.0, c.size.x - pad * 2.0)
+	var cy := c.size.y * 0.5
+	# Subtle scale ticks at -2, -1, 0, +1, +2 cm
+	for v in [-2.0, -1.0, 0.0, 1.0, 2.0]:
+		var vf: float = float(v)
+		var x: float = pad + ((vf + 2.0) / 4.0) * w
+		var h: float = 10.0 if vf == 0.0 else 5.0
+		c.draw_line(Vector2(x, cy - h), Vector2(x, cy + h), Color(1, 1, 1, 0.35 if vf == 0.0 else 0.2), 2.0 if vf == 0.0 else 1.5)
+	if coach_spin == null:
+		return
+	var target: float = clampf(float(coach_spin[axis]), -2.0, 2.0)
+	var cur: float = top if axis == 0 else side
+	var ok: bool = absf(cur - target) <= 0.3
+	var col := Color("#7be08f") if ok else Color("#ffd76a")
+	var x0 := pad + ((clampf(target - 0.3, -2.0, 2.0) + 2.0) / 4.0) * w
+	var x1 := pad + ((clampf(target + 0.3, -2.0, 2.0) + 2.0) / 4.0) * w
+	var xt := pad + ((target + 2.0) / 4.0) * w
+	# Green/gold target zone band + vertical marker pin on the ruler
+	c.draw_rect(Rect2(Vector2(x0, cy - 11.0), Vector2(maxf(8.0, x1 - x0), 22.0)), Color(col, 0.35), true)
+	c.draw_rect(Rect2(Vector2(x0, cy - 11.0), Vector2(maxf(8.0, x1 - x0), 22.0)), col, false, 2.5)
+	c.draw_line(Vector2(xt, cy - 16.0), Vector2(xt, cy + 16.0), col, 3.5)
+	c.draw_circle(Vector2(xt, cy - 16.0), 4.5, col)
+
+func _draw_spin_frame_ring() -> void:
+	if coach_spin == null or spin_ring == null:
+		return
+	var ok: bool = absf(top - float(coach_spin[0])) <= 0.3 and absf(side - float(coach_spin[1])) <= 0.3
+	var a := 1.0 if ok else 0.30 + 0.70 * absf(sin(Time.get_ticks_msec() / 1000.0 * PI * 1.6))
+	var col := Color("#7be08f") if ok else Color("#ffd76a")
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(col, 0.14 if ok else 0.16 * a)
+	sb.border_color = Color(col, a)
+	sb.set_border_width_all(5)
+	sb.set_corner_radius_all(22)
+	sb.shadow_color = Color(col, 0.45 * a)
+	sb.shadow_size = 12
+	spin_ring.draw_style_box(sb, Rect2(Vector2.ZERO, spin_ring.size))
 
 static var _thumb: ImageTexture
-## 27 px white thumb with a brass ring (app: 12 CSS px, 2 px #c5a35a border).
+## 36 px white thumb with a crisp brass ring for easy finger dragging.
 static func _thumb_texture() -> ImageTexture:
 	if _thumb != null:
 		return _thumb
-	var n := 28
+	var n := 36
 	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
 	var c := Vector2(n / 2.0, n / 2.0)
 	for y in n:
 		for xx in n:
 			var d := Vector2(xx + .5, y + .5).distance_to(c)
-			var a := clampf(13.0 - d, 0, 1)
-			var col := Color.WHITE if d < 9.0 else Color("#c5a35a")
+			var a := clampf(17.0 - d, 0, 1)
+			var col := Color.WHITE if d < 12.0 else Color("#c5a35a")
 			img.set_pixel(xx, y, Color(col, a))
 	_thumb = ImageTexture.create_from_image(img)
 	return _thumb
@@ -692,18 +754,13 @@ func _draw_ball_face(c: Control, big: bool) -> void:
 			c.draw_line(m + Vector2(a, 0), m + Vector2(a + r / n, 0), dc, 1.5)
 			c.draw_line(m + Vector2(0, a), m + Vector2(0, a + r / n), dc, 1.5)
 	var R: float = Phys.R
-	if coach_spin != null:
+	if coach_spin != null and big:
 		# COACH's spin: a ring where the tip should strike, red until the dot sits in it, then green
 		var ok: bool = absf(top - coach_spin[0]) <= .3 and absf(side - coach_spin[1]) <= .3
-		if big:
-			var cp := m + Vector2(coach_spin[1] / R * r, -coach_spin[0] / R * r)
-			var cr := sz * 0.085
-			c.draw_arc(cp, cr, 0, TAU, 32, Color(1, 1, 1, 0.8), sz * 0.05, true)
-			c.draw_arc(cp, cr, 0, TAU, 32, Color("#1f9e48") if ok else Color("#e0141e"), sz * 0.03, true)
-		else:
-			# SPIN button (memory 9 Dec): a gold ring around the mini ball that blinks until the spin matches, then green
-			var a := 1.0 if ok else 0.35 + 0.65 * absf(sin(Time.get_ticks_msec() / 1000.0 * PI * 1.4))
-			c.draw_arc(m, r + 5, 0, TAU, 40, Color(Color("#7be08f") if ok else Color("#ffd76a"), a), 4.0, true)
+		var cp := m + Vector2(coach_spin[1] / R * r, -coach_spin[0] / R * r)
+		var cr := sz * 0.085
+		c.draw_arc(cp, cr, 0, TAU, 32, Color(1, 1, 1, 0.8), sz * 0.05, true)
+		c.draw_arc(cp, cr, 0, TAU, 32, Color("#1f9e48") if ok else Color("#e0141e"), sz * 0.03, true)
 	var p := m + Vector2(side / R * r, -top / R * r)
 	var dr := sz * (0.035 if big else 0.09)
 	c.draw_circle(p, dr + 2, Color.WHITE)
@@ -733,12 +790,22 @@ func reset_spin() -> void:
 func _sync_spin_ui() -> void:
 	spin_pad.queue_redraw()
 	mini_spin.queue_redraw()
+	if spin_ring != null:
+		spin_ring.queue_redraw()
+	if top_ruler_mark != null:
+		top_ruler_mark.queue_redraw()
+	if side_ruler_mark != null:
+		side_ruler_mark.queue_redraw()
 	_syncing = true
 	top_slider.value = top
 	side_slider.value = side
 	_syncing = false
-	top_out.text = "%.2f cm" % top
-	side_out.text = "%.2f cm" % side
+	var top_ok: bool = coach_spin != null and absf(top - float(coach_spin[0])) <= 0.3
+	var side_ok: bool = coach_spin != null and absf(side - float(coach_spin[1])) <= 0.3
+	top_out.text = ("%.2f cm ✓" if top_ok else "%.2f cm") % top
+	side_out.text = ("%.2f cm ✓" if side_ok else "%.2f cm") % side
+	top_out.add_theme_color_override("font_color", Color("#7be08f") if top_ok else GOLD)
+	side_out.add_theme_color_override("font_color", Color("#7be08f") if side_ok else GOLD)
 
 ## A short message: shown in the header pill in place of the game message until cleared (app: messages live in
 ## the header so nothing covers the table or its pockets).
@@ -1022,26 +1089,11 @@ func set_coach_badge(t: String) -> void:
 ## played without AI (decided 9 Dec 2026, coach build). Turning a hidden tool off first.
 ## ask: online friend game before the friend allowed COACH: COACH shows (to ask) next to BANK and TCP.
 func set_coach_mode(coach_ok: bool, ask := false) -> void:
-	if ask:
-		if coach_button.visible and bank_button.visible:
-			return
-		coach_button.visible = true
-		bank_button.visible = true
-		tcp_button.visible = true
-		_place_rail()
-		return
-	if coach_button.visible == coach_ok and bank_button.visible != coach_ok:
-		return
-	if coach_ok:
-		if bank_button.button_pressed:
-			bank_button.button_pressed = false
-		if tcp_button.button_pressed:
-			tcp_pressed.emit()
-	elif coach_button.button_pressed:
-		coach_button.button_pressed = false
-	coach_button.visible = coach_ok
-	bank_button.visible = not coach_ok
-	tcp_button.visible = not coach_ok
+	if tcp_button.button_pressed:
+		tcp_pressed.emit()
+	tcp_button.visible = false
+	coach_button.visible = coach_ok or ask
+	bank_button.visible = true
 	_place_rail()
 
 func apply_handedness() -> void:
@@ -1083,8 +1135,12 @@ func hide_foul() -> void:
 	pill_ring.visible = false
 
 func _process(_dt: float) -> void:
-	if coach_spin != null and mini_spin != null:
-		mini_spin.queue_redraw()   # the blinking ring
+	if not charging and _bar_pull > 0.0:
+		# the bar's cue springs back up after the release instead of vanishing
+		_bar_pull = maxf(0.0, _bar_pull - _dt * 9.0)
+		power_bar.queue_redraw()
+	if coach_spin != null and spin_ring != null:
+		spin_ring.queue_redraw()   # blinking frame around the whole SPIN button
 	if pill_ring.visible:
 		var now := Time.get_ticks_msec() / 1000.0
 		if now > _foul_until:
@@ -1125,8 +1181,11 @@ class PlayerChip extends Control:
 		var x0 := 74.0
 		var x1 := size.x - 74.0
 		var name_col := Color("#e1cfa8") if active else Color("#ebf6f2")
-		var nsz := f.get_string_size(who, HORIZONTAL_ALIGNMENT_LEFT, -1, 24)
-		draw_string(f, Vector2(x1 - nsz.x if right else x0, 30), who, HORIZONTAL_ALIGNMENT_LEFT, x1 - x0, 24, name_col)
+		var display_name := who
+		while display_name.length() > 1 and f.get_string_size(display_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x > x1 - x0:
+			display_name = display_name.trim_suffix("…").left(display_name.trim_suffix("…").length() - 1) + "…"
+		var nsz := f.get_string_size(display_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 24)
+		draw_string(f, Vector2(x1 - nsz.x if right else x0, 30), display_name, HORIZONTAL_ALIGNMENT_LEFT, x1 - x0, 24, name_col)
 		if balls.is_empty():
 			var tsz := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 19)
 			draw_string(f, Vector2(x1 - tsz.x if right else x0, 58), text, HORIZONTAL_ALIGNMENT_LEFT, x1 - x0, 19, Color("#a5c2b7"))
@@ -1209,7 +1268,7 @@ var coach_balls_box: HBoxContainer
 func _build_coach_card() -> void:
 	coach_card = PanelContainer.new()
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color("#0d241bee")
+	sb.bg_color = Color(0.04, 0.13, 0.10, 0.62)
 	sb.set_corner_radius_all(26)
 	sb.border_color = Color("#e7c77d")
 	sb.set_border_width_all(2)
@@ -1319,3 +1378,10 @@ func set_coach_targets(pw: float, pw_ok: bool, spin) -> void:
 		spin_pad.queue_redraw()
 	if mini_spin != null:
 		mini_spin.queue_redraw()
+	if spin_ring != null:
+		spin_ring.queue_redraw()
+	if top_ruler_mark != null:
+		top_ruler_mark.queue_redraw()
+	if side_ruler_mark != null:
+		side_ruler_mark.queue_redraw()
+	_sync_spin_ui()

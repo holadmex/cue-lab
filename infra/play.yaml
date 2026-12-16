@@ -35,7 +35,7 @@ Resources:
     Type: AWS::Lambda::Function
     Properties:
       FunctionName: cuelab-presignup
-      Runtime: nodejs22.x
+      Runtime: nodejs24.x
       Handler: index.handler
       Role: !GetAtt PreSignUpRole.Arn
       Timeout: 3
@@ -154,7 +154,7 @@ Resources:
     DependsOn: Logs
     Properties:
       FunctionName: cuelab-play
-      Runtime: nodejs22.x
+      Runtime: nodejs24.x
       Handler: index.handler
       Code: { S3Bucket: !Ref CodeBucket, S3Key: !Ref CodeKey }
       Role: !GetAtt FunctionRole.Arn
