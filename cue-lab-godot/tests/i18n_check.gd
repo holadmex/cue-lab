@@ -99,6 +99,49 @@ func _ready() -> void:
 			"%s: Settings fits the phone screen (Done at %s) and the Language button reads \"%s\"" % [lang, done[0].get_global_rect().end.y if done.size() else -1, lang_b.text])
 		menu.queue_free()
 		await get_tree().process_frame
+		# the first screen of a new player: "Create your profile" (it stayed English on the iPhone, 2026-12-16)
+		var host := Control.new()
+		host.set_anchors_preset(Control.PRESET_FULL_RECT)
+		add_child(host)
+		var names: Array = preload("res://core/faceoff.gd").META.values().map(func(m): return m.name)
+		var english := []
+		var prof_over := []
+		# the new player's editor (with its username warning showing), then the profile view (first review R3)
+		var keep_char: String = App.character
+		var keep_me = Net.friends.me
+		for pass_no in 3:
+			var view := pass_no == 0
+			if pass_no == 2:   # a player with a character and a friend tag: "Change", "Character: …", "Friend tag: …"
+				App.character = "victor"
+				Net.friends.me = {"tag": "Home"}
+			preload("res://scenes/ui/profile.gd").open(host, func(): pass, func(_e): pass, false, view)
+			await get_tree().create_timer(.4).timeout
+			if view:
+				for b in host.find_children("*", "Button", true, false):
+					if b.text == "Continue":
+						b.pressed.emit()   # no username yet: the rules for a username show
+				await get_tree().process_frame
+			for c in host.find_children("*", "Control", true, false):
+				var shown := ""
+				if (c is Label or c is Button) and c.is_visible_in_tree():
+					shown = str(c.text)
+				elif c is LineEdit:
+					shown = str(c.placeholder_text)
+				if lang != "en" and shown.strip_edges() != "" and shown not in names and shown != "×" and not shown.is_valid_int() and tr(shown) == shown:
+					english.append(shown)
+				if lang != "en" and shown.begins_with("Character: ") and "Veteran Pro" in tr(shown):
+					english.append(tr(shown))   # the role inside it stayed English
+				if shown.begins_with("Friend tag") and not tr(shown).ends_with("Home"):
+					english.append(tr(shown))   # the tag is shown as written
+			prof_over.append_array(_overflows(host).filter(func(t): return t not in names))   # a name sits under its face button
+			for c in host.get_children():
+				c.queue_free()
+			await get_tree().process_frame
+		App.character = keep_char
+		Net.friends.me = keep_me
+		check(english.is_empty() and prof_over.is_empty(), "%s: the new player's profile screen is translated and fits %s %s" % [lang, english.slice(0, 3), prof_over.slice(0, 3)])
+		host.queue_free()
+		await get_tree().process_frame
 		# the game screen (stage 2): score bar, buttons, messages fit their boxes
 		App.launch = {"game": "eight" if lang != "zh" else "snooker", "mode": "cpu", "level": "medium", "cue": "oak"}
 		var g8: Node = load("res://scenes/game/game.tscn").instantiate()
@@ -296,6 +339,19 @@ func _ready() -> void:
 			"leaving Chinese lets the big Chinese font go")
 	else:
 		check(OS.get_environment("CI") == "", "the Chinese font collection is installed for this check")
+	# iPhone: the phone's own Chinese font file, and in it the face named for this Chinese (Chinese drew empty
+	# boxes on the iPhone; then SC and TC both got the first face of the shared file, second review)
+	if FileAccess.file_exists(ttc):
+		var sc_face := I18n.system_face(["No Such Font", "Noto Sans CJK SC"])
+		var tc_face := I18n.system_face(["Noto Sans CJK TC"])
+		check(sc_face.size() == 3 and sc_face[2] == "Noto Sans CJK SC" and sc_face[0].get_font_name() == "Noto Sans CJK SC"
+			and tc_face.size() == 3 and tc_face[0].get_font_name() == "Noto Sans CJK TC" and tc_face[1].get_embolden(0) > 0.5,
+			"a device font is the face named for each Chinese, bold too (%s / %s)" % [sc_face[0].get_font_name() if sc_face.size() else "-", tc_face[0].get_font_name() if tc_face.size() else "-"])
+	I18n.apply("zh_Hant")
+	I18n.ensure_fonts("iOS")   # no PingFang on this computer
+	check(I18n._cjk == null and I18n._cjk_tag == "", "no Chinese font on the device: nothing added, tried again later")
+	check(I18n.system_face(["No Such Font"]).is_empty(), "a font the device does not have is not found")
+	I18n.apply("pt")
 	I18n.apply("en")
 	check(tr("Practice") == "Practice", "back to English")
 	print("i18n_check failures=%d" % fails)
