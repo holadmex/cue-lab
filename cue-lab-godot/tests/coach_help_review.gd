@@ -23,7 +23,7 @@ func _ready() -> void:
 	check(AI._hit_words(-0.5, 0.4) == "Hit the white low and right", "draw with side in plain words")
 	check(AI._hit_words(0.0, -0.4) == "Hit the white on the left", "side only in plain words")
 	check(AI._power_words(20) == "softly" and AI._power_words(40) == "with medium power" and AI._power_words(60) == "firmly" and AI._power_words(85) == "hard", "power in plain words")
-	for code in ["Opens cluster", "Good break zone", "Keeps key ball open", "Good angle", "Backup pot ready", "Hides white", "Safe to baulk", "Tough reply"]:
+	for code in ["Opens cluster", "Good break zone", "Keeps key ball open", "Good angle", "Backup pot ready", "Hides white", "Safe to baulk", "Tough reply", "Better position than the easier pot"]:
 		check(AI._plain_tip(code) != "", "every COACH note has plain words: " + code)
 	check("60%" in AI.review_line(saved,result,{}) and "40%" in AI.review_line(saved,result,{}), "review compares actual and suggested pace")
 	check(AI.review_line(saved,result,{"winner":"cpu","message":"Early 8-ball"}).begins_with("Frame lost"), "lost frame is not praised as a pot")

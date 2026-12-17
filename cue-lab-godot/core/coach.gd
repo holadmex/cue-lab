@@ -788,7 +788,7 @@ func _develop(list: Array, shapes: Array) -> Dictionary:
 				split += w_o * clampf(options - 1, 0, 2)
 			var tip := "" if j.win else _nn_tip_for(nn, false, cluster)
 			made += 1
-			tried.append(c.merged({"aim": aim, "power": power, "top": top, "side": side, "finish": {"x": cf.x, "y": cf.y}, "next": nx.info, "ease": leave_e, "nn_leave": float(nn.get("leave", leave_e)), "nn_tip": tip, "score": leave_e * human + split, "split": split, "win": j.win, "objPath": obj_path}, true))
+			tried.append(c.merged({"aim": aim, "power": power, "top": top, "side": side, "finish": {"x": cf.x, "y": cf.y}, "next": nx.info, "ease": leave_e, "nn_leave": float(nn.get("leave", leave_e)), "nn_tip": tip, "score": leave_e * human + split + _colour_value(c), "split": split, "win": j.win, "objPath": obj_path}, true))
 		_progress()
 	tried = _sort_desc(tried, "score")
 	if M != null and lesson == null and ask == null:
@@ -1550,6 +1550,24 @@ const WIDEN_GRID := [[22.0, -.8], [22.0, -.3], [22.0, .3], [22.0, .8], [30.0, -.
 	[52.0, -.8, .6], [52.0, -.8, -.6], [64.0, -.8, .6], [64.0, -.8, -.6], [75.0, -.8, .6], [75.0, -.8, -.6], [40.0, .8, .6], [40.0, .8, -.6]]
 
 # Practice: up to two different options (another ball, or the same pot played for a different position).
+## Snooker colours are worth what they score (handoff E, 2026-12-16): after a red the black is worth 5 more than the
+## green, so it is preferred unless a lower colour is clearly surer or leaves the next red clearly better. Worth more
+## when behind.
+func _colour_value(c: Dictionary) -> float:
+	# only when the colour is a free choice after a red: in the clearance one colour is on, and a free ball scores as
+	# the ball on whatever its colour (review R13-3)
+	if not snooker or M == null or M.get("phase") != "colour" or M.get("freeBall") != null or not VALUE.has(int(c.get("pot", -1))):
+		return 0.0
+	var w := .12
+	if M != null and M.get("scores") is Dictionary:
+		var me: String = "human" if M.get("turn", "human") == "human" else "cpu"
+		var them := "cpu" if me == "human" else "human"
+		if float(M.scores.get(me, 0)) < float(M.scores.get(them, 0)):
+			w = .2
+	# before its aim errors are tried a stroke has no pot rate yet: the cut stands in (the same scale as _ease)
+	var rate := clampf(float(c.rate) if c.has("rate") else 1.0 - float(c.get("cut", 0.0)) / 70.0, 0.0, 1.0)
+	return w * (VALUE[int(c.pot)] - 2) / 5.0 * rate * rate   # a likely miss is worth little
+
 func _pot_plan(best: Dictionary, top3: Array, tried: Array, skipped) -> Dictionary:
 	var selected := best
 	if M != null and lesson == null and ask == null:
@@ -1565,43 +1583,58 @@ func _pot_plan(best: Dictionary, top3: Array, tried: Array, skipped) -> Dictiona
 			if not pref.is_empty():
 				options.append(pref[0])
 		var widened := false
+		var easy_tried := false
 		var widen_from := 1 << 30
 		var skey := func(o: Dictionary) -> String:
 			return "%s|%s|%.1f|%.0f|%.1f|%.1f" % [o.get("pot"), o.get("pocket"), float(o.get("aim", 0.0)), float(o.get("power", 0.0)), float(o.get("top", 0.0)), float(o.get("side", 0.0))]
 		var scored := []   # every option that pots and keeps the turn, with its quality (review R1: re-compared after checks)
 		var qual := func(c: Dictionary, e: float) -> float:
 			var q: float = float(c.rate) * .45 + e * .55 + (float(c.get("split", 0)) if e > .3 else 0.0)
+			# a wide cut is harder to judge than its pot chance shows (the same aim errors are tried on every pot): when
+			# two pots leave about the same, the simpler one wins (pink 3 deg into the near corner vs 50 deg, 2026-12-16)
+			q -= .1 * (1.0 - cos(deg_to_rad(clampf(float(c.get("cut", 0.0)), 0.0, 89.0))))
 			if prefer >= 0 and int(c.get("pot", -1)) == prefer and float(c.get("rate", 0.0)) >= .5:
 				q += .1
-			return q
+			return q + _colour_value(c)
 		var i := 0
 		while true:
 			if i >= options.size():
 				# Hooked-leave replays (2026-12-15): the pick only compared other balls, so a pot that leaves the player
 				# snookered won when the same pot at another pace would not have. When the best leave is that poor,
 				# also compare up to three other paces / spins of that pot.
-				if widened or strongest_leave >= .3 or selected.get("pot") == null:
+				# And a much simpler pot that lost only on its leave (2026-12-16 screenshot: the pink 3 degrees into the
+				# near corner left no black on the few strokes tried, so a 50-degree cut won; other strokes of the
+				# straight pot leave the black just as well): its own grid of strokes is compared too, once.
+				var target = null
+				var hooked := false
+				if not widened and strongest_leave < .3 and selected.get("pot") != null:
+					target = selected
+					hooked = true
+					widened = true
+				elif not easy_tried and not selected.get("win", false):
+					easy_tried = true
+					target = _easier_lost(scored, selected)   # null: nothing simpler lost on its leave
+				if target == null:
 					break
-				widened = true
-				widen_from = options.size()
-				var same := tried.filter(func(t): return t.get("pot") == selected.get("pot") and t.get("pocket") == selected.get("pocket"))
+				widen_from = mini(widen_from, options.size())
+				var same := tried.filter(func(t): return t.get("pot") == target.get("pot") and t.get("pocket") == target.get("pocket"))
 				# The few paces tried so far can all leave a hook while other strokes of the same pot do not (saved UK
 				# hooked leave, 2026-12-16: 3 compared, all hooked; 41 of 94 solid strokes were not). Try a real grid.
-				var base: Dictionary = selected.duplicate()
-				for k in ["rate", "leave_ctx", "next_stroke", "next_checked", "quality", "recentred"]:
+				var base: Dictionary = target.duplicate()
+				for k in ["rate", "leave_ctx", "next_stroke", "next_checked", "quality", "recentred", "ease", "next"]:
 					base.erase(k)   # a widened stroke must not inherit another stroke's leave (round 5 review F5-1)
 				var grid: Array = (await _develop([base], WIDEN_GRID)).tried
 				same.append_array(grid)
 				# Other balls whose line only LOOKS blocked (saved UK hooked leave, 2026-12-16: the 7 into another corner,
 				# 27 deg cut, "blocked" by geometry, potted over 1.8 deg and left an easy next ball): simulate up to four.
 				var others := []
-				for c in _sort_desc(closed, "geo").slice(0, 4):
+				for c in (_sort_desc(closed, "geo").slice(0, 4) if hooked else []):
 					var w = await _window_full(c, 4, .2)
 					if w != null:
 						w.full_check = true
 						others.append_array((await _develop([w], CLOSED_SHAPES)).tried.slice(0, 2))
 				same.append_array(others)
-				pick_log.append(["widen", tried.size(), same.size()])
+				pick_log.append(["widen" if hooked else "widen_easier", tried.size(), same.size()])
 				for t in _sort_desc(same, "score"):
 					if options.size() >= i + 4:
 						break
@@ -1689,8 +1722,29 @@ func _pot_plan(best: Dictionary, top3: Array, tried: Array, skipped) -> Dictiona
 				lead.next_checked = v.info != null
 				lead.quality = qual.call(lead, float(v.e))
 				pick_log.append(["next_checked", lead.get("pot"), v.info, snappedf(v.e, .01), snappedf(lead.quality, .01)])
+		# a much simpler pot was there and lost on position: the card says why the harder one (handoff D)
+		if not selected.get("win", false) and _easier_lost(scored, selected) != null:
+			selected.nn_tip = "Better position than the easier pot"
 	# one shot only: the practice 1 / 2 options were dropped (user 2026-12-15)
 	return await _mk(selected, skipped)
+
+## A pot already compared that is much simpler than the pick (20 degrees less cut or more, at least as makeable)
+## and lost only on its leave: worth trying more strokes of. The simplest such pot, or null.
+## "Lost on its leave" only when the leave really is worse, not a hair worse while the pick won on colour value
+## (review R13-F1).
+const EASIER_MARGIN := .05
+
+static func _easier_lost(scored: Array, sel: Dictionary):
+	var best = null
+	for c in scored:
+		if c.get("pot") == sel.get("pot") and c.get("pocket") == sel.get("pocket"):
+			continue
+		var cut_c := float(c.get("cut", 90.0))
+		if cut_c + 20.0 > float(sel.get("cut", 0.0)) or float(c.get("rate", 0.0)) < float(sel.get("rate", 0.0)) or float(c.get("ease", 1.0)) > float(sel.get("ease", 0.0)) - EASIER_MARGIN:
+			continue
+		if best == null or cut_c < float(best.get("cut", 90.0)):
+			best = c
+	return best
 
 func _first_hit(angle: float, power := 55.0) -> bool:
 	var r := await _sim({"angle": angle, "power": power, "top": 0.0, "side": 0.0}, {"kind": "firstHit"})

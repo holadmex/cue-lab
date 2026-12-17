@@ -378,7 +378,8 @@ static func _plain_tip(code: String) -> String:
 	return {"Opens cluster": "this also breaks up the bunched balls", "Good break zone": "the white stays in a good spot",
 		"Keeps key ball open": "an easy ball stays for later", "Good angle": "the white stops with a good angle on the next ball",
 		"Backup pot ready": "you will have a second ball to choose from", "Hides white": "hide the white behind a ball",
-		"Safe to baulk": "send the white back to the far end", "Tough reply": "leave your opponent a hard shot"}.get(code, "")
+		"Safe to baulk": "send the white back to the far end", "Tough reply": "leave your opponent a hard shot",
+		"Better position than the easier pot": "this harder cut leaves the next ball better than the easier pot"}.get(code, "")
 
 static func _adiff(a: float, b: float) -> float:
 	var d := fmod(a - b, 360.0)

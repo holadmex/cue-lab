@@ -127,7 +127,7 @@ func _ready() -> void:
 		card_keys[coach._hit_effect(top)] = true
 	for pw in [10.0, 30.0, 60.0, 90.0]:
 		card_keys[coach._power_words(pw)] = true
-	for code in ["Opens cluster", "Good break zone", "Keeps key ball open", "Good angle", "Backup pot ready", "Hides white", "Safe to baulk", "Tough reply"]:
+	for code in ["Opens cluster", "Good break zone", "Keeps key ball open", "Good angle", "Backup pot ready", "Hides white", "Safe to baulk", "Tough reply", "Better position than the easier pot"]:
 		card_keys[coach._plain_tip(code)] = true
 	for w in ["white", "yellow", "blue", "red", "purple", "orange", "green", "maroon", "black", "brown", "pink", "{colour} stripe", "."]:
 		card_keys[w] = true

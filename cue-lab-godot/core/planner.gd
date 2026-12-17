@@ -200,6 +200,28 @@ func _position_score(m: Dictionary, result: Dictionary, me := "cpu") -> float:
 	var seeds := shot_seeds({"cue": cue, "objects": objects}, Rules.legal_targets(m, objects, me))
 	return minf(6, seeds.size()) * 3 + 25 / (1 + seeds[0].distance / 60) if seeds.size() else 0.0
 
+## Snooker points still available, counted generously: every red with a black, the colours on the table or going
+## back on their spots (`respot`, from the referee: a physics end state still shows them potted), and a black for
+## the colour owed after a red (or a free ball played as a red).
+static func points_on_table(balls: Array, colour_owed := false, respot: Array = []) -> int:
+	var total := 7 if colour_owed else 0
+	var counted := {}
+	for b in balls:
+		if b.get("active", true) == false:
+			continue
+		var id := int(b.id)
+		counted[id] = true
+		if id >= 1 and id <= 15:
+			total += 8
+		elif id >= 16 and id <= 21:
+			total += id - 14
+	for r in respot:
+		var id := int(r)
+		if id >= 16 and id <= 21 and not counted.has(id):
+			counted[id] = true
+			total += id - 14
+	return total
+
 static func pots_left(state: Dictionary, m: Dictionary) -> int:
 	var live := _live(state.objects).filter(func(b): return int(b.id) != 0)
 	if m.game == "snooker":
@@ -407,7 +429,7 @@ func choose_shot(state: Dictionary, m: Dictionary) -> Dictionary:
 							if _dist(b, o) > 1.5:
 								opened += 1
 							break
-		return candidate.merged({"score": score, "pots": pots, "aimed": aimed, "safety": safety, "opened": opened, "diff": diff, "wins": outcome.get("winner") == me, "foul": outcome.get("foul") != null}, true)
+		return candidate.merged({"score": score, "pots": pots, "aimed": aimed, "safety": safety, "opened": opened, "diff": diff, "wins": outcome.get("winner") == me, "secures": m.game == "snooker" and pots and outcome.get("foul") == null and my1 - float(outcome.get("scores", {}).get(them, 0) if outcome.get("scores") is Dictionary else 0.0) > points_on_table(result.end, outcome.get("phase") == "colour", outcome.get("respot", [])), "foul": outcome.get("foul") != null}, true)
 	var powers := [15, 22, 30, 40, 52, 68] if hard else ([22, 36, 52] if medium else [32, 48])
 	for seed in pool:
 		for power in powers:
@@ -559,13 +581,13 @@ func choose_shot(state: Dictionary, m: Dictionary) -> Dictionary:
 	var spare := maxi(0, budget - maxi(m.get("cpuMisses", 0), m.get("cpuLost", 0))) if budgeted else 0
 	var plain_pot: bool = chosen.get("pots", false) and chosen.get("pocket") != null and not chosen.has("contact") and not chosen.has("rail")
 	var used: int = m.get("cpuMisses", 0)
-	var give_chance: bool = budgeted and spare > 0 and plain_pot and not chosen.get("wins", false) and rng.call() < minf(.25, float(spare) / maxf(8.0, pots_left(state, m)))
+	var give_chance: bool = budgeted and spare > 0 and plain_pot and not chosen.get("wins", false) and not chosen.get("secures", false) and rng.call() < minf(.25, float(spare) / maxf(8.0, pots_left(state, m)))
 	# the old deliberate in-off (2.5–5 % of pots below Professional) is gone: the computer never fouls on purpose (user 2026-12-11)
 	var bank: bool = chosen.has("rail") and not chosen.has("contact")
 	var accuracy := (.5 if pro else (.35 if medium else .2)) if bank else (.85 if pro else (.65 if medium else .35))
 	var left := maxi(0, budget - used) if m.game == "snooker" else spare
 	var d: float = chosen.get("diff", 0.0)
-	var natural: bool = budgeted and not give_chance and plain_pot and not chosen.get("wins", false) and left > 0 and rng.call() < .55 * pow(d, 1.6)
+	var natural: bool = budgeted and not give_chance and plain_pot and not chosen.get("wins", false) and not chosen.get("secures", false) and left > 0 and rng.call() < .55 * pow(d, 1.6)
 	var clean: bool = not (give_chance or natural) if budgeted else rng.call() < accuracy * (1 - (.55 if pro else (.6 if medium else .7)) * pow(d, 1.4))
 	var shot: Dictionary = chosen.merged({"checked": checked}, true)
 	if clean or not chosen.get("pots", false):
