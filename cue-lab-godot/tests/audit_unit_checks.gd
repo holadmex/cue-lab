@@ -248,6 +248,28 @@ func _ready() -> void:
 	var FO := preload("res://core/faceoff.gd")
 	check(FO.clip("alex", "victor", "pool").src.ends_with("fo-male-mature-pool.ogv"), "FO.clip returns handshake video when both actors match (alex vs victor)")
 	check(FO.clip("david", "victor", "pool").src == "", "FO.clip returns empty src for unrecorded pair (david vs victor) so portraits match badges")
+	# handoff F: a pair recorded the other way round is never mirrored; the badges follow the actors instead
+	var mirrored := FO.VIDEO_PAIRS.keys().filter(func(k): return FO.clip(k.split(":")[0], k.split(":")[1], "pool").flip)
+	check(mirrored.is_empty(), "no face-off video is mirrored (right hands stay right hands) %s" % [mirrored])
+	var vi: Dictionary = FO.view_info("Dmex", "alex", "Marcus", "marcus", "pool", "8-ball · 1 on 1", true)
+	check(vi.src.ends_with("fo-marcus-male-pool.ogv") and vi.left_name == "Marcus" and vi.left_char == "marcus" and vi.right_name == "Dmex" and vi.right_char == "alex" and not vi.flip,
+		"Alex (player) vs Marcus: Marcus's recording as made, Marcus's badge under Marcus on the left")
+	var vi0: Dictionary = FO.view_info("Dmex", "alex", "Marcus", "marcus", "pool", "8-ball · 1 on 1", false)
+	check(vi0.left_name == "Dmex" and vi0.left_char == "alex" and vi0.right_name == "Marcus", "video not downloaded yet: no badge swap, the player stays on the left with the portraits")
+	var vi2: Dictionary = FO.view_info("Dmex", "marcus", "Alex", "alex", "snooker", "Snooker · 1 on 1")
+	check(vi2.left_name == "Dmex" and vi2.right_name == "Alex" and vi2.src.ends_with("fo-marcus-male-snooker.ogv"), "Marcus (player) vs Alex: recorded order, badges as they are")
+	# the coverage manifest is in step with the mapping (30 ordered pairings)
+	var doc := FileAccess.get_file_as_string("res://docs/faceoff-coverage.md")
+	var rows := 0
+	for a in FO.CHARS:
+		for b in FO.CHARS:
+			if a == b:
+				continue
+			var k: String = a + ":" + b
+			var want: String = ("video `%s`%s" % [FO.VIDEO_PAIRS[k][0], ", badges swapped" if FO.VIDEO_PAIRS[k][1] else ""]) if FO.VIDEO_PAIRS.has(k) else "portraits"
+			if ("| %s | %s | %s |" % [FO.META[a].name, FO.META[b].name, want]) in doc:
+				rows += 1
+	check(rows == 30, "docs/faceoff-coverage.md lists all 30 pairings as the code plays them (%d)" % rows)
 
 	# 13. Pro Neural Coach evaluator, offline policy & TCP removal
 	check(not ("tcp" in Shop.PRO_GRANTS), "TCP removed from Shop.PRO_GRANTS")

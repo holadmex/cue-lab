@@ -501,10 +501,27 @@ func _guide() -> void:
 		["Controls — Aim & Shoot", "Drag anywhere on the table to aim (small moves give fine control). Pull the power bar down and release to shoot, or slide sideways off the bar to cancel."],
 		["Controls — Spin, Guide & Bank", "Tap SPIN and drag the rulers to apply draw (low), follow (high), or left/right English. GUIDE shows ball paths and BANK displays 3-cushion rail shots."],
 	]
+	# First-play walkthroughs, replayable here (handoff G): each opens Practice and starts from step one.
+	var tour := preload("res://scenes/game/tour.gd")
+	var walk := []
+	for w in [["eight", "8-ball"], ["snooker", "Snooker"], ["coach", "COACH lesson"]]:
+		var b := UI.button(w[1], "dark", 26, 250)
+		var wid: String = w[0]
+		b.pressed.connect(func():
+			tour.replay(wid)
+			_close()
+			if wid == "coach":
+				App.open_lessons = true
+			App.start("snooker" if wid == "snooker" else "eight", "practice"))
+		walk.append(b)
+	var walk_head := UI.label("Walkthroughs", 27, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT)
+	_popup.box.add_child(walk_head)
+	_popup.box.add_child(UI.row(walk, 20))
+	_popup.box.add_child(UI.divider())
 	var scroll := UI.round_scroll(ScrollContainer.new(), false)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.scroll_deadzone = 8
-	var max_h := maxf(300.0, get_viewport_rect().size.y - 340.0)
+	var max_h := maxf(300.0, get_viewport_rect().size.y - 520.0)
 	scroll.custom_minimum_size = Vector2(1040, minf(520.0, max_h))
 	var list := VBoxContainer.new()
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL

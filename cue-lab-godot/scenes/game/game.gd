@@ -110,6 +110,9 @@ const AV := preload("res://core/avatars.gd")
 const FO := preload("res://core/faceoff.gd")
 var faceoff_view = null        # the face-off / ceremony overlay while it plays (scenes/game/faceoff_view.gd)
 var peer_char := ""            # online: the friend's face-off character (their "char:" choice)
+const Tour := preload("res://scenes/game/tour.gd")
+var tour_view = null           # first-play walkthrough overlay (scenes/game/tour.gd)
+var _tour_offer := ""          # Quick Play: mention this game's walkthrough once the face-off is over
 var tour = null                # this match is a tournament round: {id, round, opponent} (App.launch.tournament)
 static var no_intro := false   # tests: start matches without the face-off video
 
@@ -184,6 +187,11 @@ func _ready() -> void:
 	hud.emote_pressed.connect(_send_emote)
 	ai = preload("res://scenes/game/coach_ai.gd").new(self)
 	lessons = preload("res://scenes/game/lessons.gd").new(self)
+	var tour_layer := CanvasLayer.new()
+	tour_layer.layer = 5
+	add_child(tour_layer)
+	tour_view = Tour.new(self)
+	tour_layer.add_child(tour_view)
 	hud.coach_toggled.connect(func(on): ai.press(on))
 	table = Node3D.new()
 	table.set_script(load("res://scenes/table/table3d.gd"))
@@ -342,10 +350,36 @@ func new_game(g: String, play_mode := "", level := "", breaker := "") -> void:
 	_place_balls()
 	_sync_hud()
 	_schedule()
+	_maybe_tour()   # before the face-off: a resumed match calls _play_on straight away
 	_face_off(resumed)
+
+## First play of 8-ball or snooker (handoff G): the walkthrough in Practice; in Quick Play only a mention, once,
+## after the face-off (a match is never interrupted); never online, in Watch or in a lesson (it has its own).
+func _maybe_tour() -> void:
+	if tour_view == null or watching or App.open_lessons or (lessons != null and lessons.starting):
+		return
+	if tour_view.active():
+		if free_table and tour_view.id != "coach":
+			tour_view.stop()   # Clear table: the ball tray is no place for the aim/shoot steps; the step stays saved
+			return
+		if tour_view.id == "coach" or tour_view.id == game:
+			return
+		tour_view.stop()   # Practice switched game: this game's own walkthrough (or none) takes over
+	if mode == "practice" and game in ["eight", "snooker"] and not free_table and Tour.pending(game):
+		tour_view.start(game)
+	elif mode == "cpu" and tour == null and game in ["eight", "snooker"] and Tour.state(game) == null:
+		Tour.set_state(game, "offered")
+		_tour_offer = game
 
 ## The computer's first shot waits for the face-off (app faceOff(queueComputer)).
 func _play_on() -> void:
+	if _tour_offer != "":
+		var note: String = tr("New to %s? Practice has a short walkthrough · replay it from Guide") % tr(App.GAME_NAMES.get(_tour_offer, _tour_offer))
+		_tour_offer = ""
+		hud.toast(note)
+		get_tree().create_timer(6.0).timeout.connect(func():   # a few seconds, then the turn message is back
+			if is_instance_valid(hud) and hud.toast_text == note:
+				hud.toast(""))
 	if _cpu_due(match_state):
 		_cpu_turn.call_deferred()
 
@@ -392,12 +426,11 @@ func _run_face_off() -> void:
 	var right_name: String = str(opponent.get("name", "Opponent"))
 	var left_c: String = FO.opponent_char(left_name, null) if watching else (App.character if App.character != "" else "alex")
 	var right_c: String = peer_char if mode == "online" and peer_char in FO.CHARS else FO.opponent_char(right_name, left_c)
-	var clip: Dictionary = FO.clip(left_c, right_c, outfit)
+	var info: Dictionary = FO.view_info(left_name, left_c, right_name, right_c, outfit, mode_text)
 	var layer := CanvasLayer.new()
 	layer.layer = 20
 	add_child(layer)
-	faceoff_view = preload("res://scenes/game/faceoff_view.gd").play(layer, {"src": clip.src, "flip": clip.flip, "mode": mode_text,
-		"left_name": left_name, "left_char": left_c, "right_name": right_name, "right_char": right_c, "max_ms": 5600}, func():
+	faceoff_view = preload("res://scenes/game/faceoff_view.gd").play(layer, info, func():
 			faceoff_view = null
 			layer.queue_free()
 			_play_on())

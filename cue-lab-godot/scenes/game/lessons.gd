@@ -293,7 +293,12 @@ func start(key: String) -> void:
 			guide_was_off = true
 		else:
 			_guide_back()
-		_drill(false, true)
+		if G.tour_view != null and G.tour_view.active() and G.tour_view.id != "coach":
+			G.tour_view.stop()   # a lesson is not the 8-ball / snooker walkthrough's place; its step stays saved
+		var ln = now
+		await _drill(false, true)
+		if now != null and now == ln and G.tour_view != null and not G.tour_view.active() and G.Tour.pending("coach"):
+			G.tour_view.start("coach")   # first COACH lesson, once the drill is laid out: the lesson walkthrough
 	var free_all: bool = App.OFFLINE or not Shop.enabled or Shop.has("coach") or Shop.has_all_pro()
 	if not Net.is_online() and not free_all:
 		G.hud.toast("Offline lessons need Pro or AI COACH. Connect to the internet to play.")
@@ -309,6 +314,8 @@ func start(key: String) -> void:
 func stop(say := "") -> void:
 	if now == null:
 		return
+	if G.tour_view != null and G.tour_view.active() and G.tour_view.id == "coach":
+		G.tour_view.stop()   # the lesson walkthrough ends with the lesson (its step stays saved)
 	job += 1
 	busy = false
 	now = null

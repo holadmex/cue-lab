@@ -69,6 +69,17 @@ static func clean(p) -> Dictionary:
 	for k in ["streakRewards", "notifiedStreakRewards"]:
 		if _nat(p.get(k), 100000) > 0:
 			out[k] = _nat(p.get(k), 100000)
+	# first-play walkthroughs (scenes/game/tour.gd): "done", "offered" or the step to resume at
+	if p.get("tours") is Dictionary:
+		var tours := {}
+		for k in ["eight", "snooker", "coach"]:
+			var v = p.tours.get(k)
+			if v is String and v in ["done", "offered"]:
+				tours[k] = v
+			elif (v is int or v is float) and float(v) >= 0 and float(v) < 30 and float(v) == floor(float(v)):
+				tours[k] = int(v)
+		if not tours.is_empty():
+			out.tours = tours
 	# an unfinished tournament survives closing the app (app load: ready or playing only)
 	var t = clean_tournament(p.get("tournament"))
 	if t != null and t.status in ["ready", "playing"]:

@@ -65,12 +65,26 @@ const VIDEO_PAIRS := {
 
 ## app faceOffClip: only return a recorded handshake when BOTH actors match the video;
 ## otherwise return empty src so faceoff_view shows the exact matching character portraits.
+## A pair recorded the other way round is never mirrored (that turned the right-hand handshake and the cue grip
+## into left-handed ones, handoff F): the video plays as recorded and "swap" puts each name badge on the side its
+## actor stands. Coverage of every pairing: docs/faceoff-coverage.md (tests/audit_unit_checks.gd keeps it in step).
 static func clip(left: String, right: String, outfit: String) -> Dictionary:
 	var key := "%s:%s" % [left, right]
 	if VIDEO_PAIRS.has(key):
 		var entry: Array = VIDEO_PAIRS[key]
-		return {"src": "%svideos/%s-%s.ogv" % [DIR, entry[0], outfit], "flip": entry[1]}
-	return {"src": "", "flip": false}
+		return {"src": "%svideos/%s-%s.ogv" % [DIR, entry[0], outfit], "flip": false, "swap": entry[1]}
+	return {"src": "", "flip": false, "swap": false}
+
+## What the face-off shows for this pairing: the clip, and the names / characters under the left and right actor.
+## Badges are swapped only when the video will really play: without it the portraits show the player on the left.
+static func view_info(left_name: String, left_c: String, right_name: String, right_c: String, outfit: String, mode_text: String, present = null) -> Dictionary:
+	var c := clip(left_c, right_c, outfit)
+	var here: bool = (resolve(c.src) != "") if present == null else bool(present)
+	var info := {"src": c.src, "flip": false, "mode": mode_text, "left_name": left_name, "left_char": left_c, "right_name": right_name, "right_char": right_c, "max_ms": 5600}
+	if c.swap and here:
+		# recorded the other way round: each badge goes under its own actor (never a mirrored video)
+		info.merge({"left_name": right_name, "left_char": right_c, "right_name": left_name, "right_char": left_c}, true)
+	return info
 
 static func ceremony_clip(winner: String, outfit: String) -> String:
 	return DIR + "videos/cer-%s-%s.ogv" % [winner if winner in CHARS else "alex", outfit]
