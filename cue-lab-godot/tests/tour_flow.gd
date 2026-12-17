@@ -135,6 +135,36 @@ func _ready() -> void:
 	g.queue_free()
 	await _frames(2)
 	Tour().set_state("eight", "done")
+	# the snooker walkthrough, Quick Play, game switching, the COACH lesson and Guide run in tour_more, and the demo
+	# race checks in tour_races (same script, own runs: CI allows 180 s per test)
+	# --- the saved record: cleaned, nothing else changed
+	var dirty := {"tours": {"eight": "done", "snooker": 4, "coach": "bogus", "nine": 2, "x": 1}}
+	dirty.merge(Progress.fresh())
+	var clean: Dictionary = Progress.clean(dirty)
+	check(clean.get("tours") == {"eight": "done", "snooker": 4}, "tours cleaned on load")
+	check(Progress.clean(Progress.fresh()).get("tours") == null, "no tours key until one is seen")
+	# --- every walkthrough line has a translation
+	var lines := ["Skip walkthrough", "Next", "Done", "Walkthroughs", "COACH lesson", "Walkthrough done · replay it any time from Guide",
+		"Walkthrough skipped · replay it any time from Guide", "New to %s? Practice has a short walkthrough · replay it from Guide"]
+	for k in Tour().STEPS:
+		lines.append(Tour().TITLES[k])
+		for sd in Tour().STEPS[k]:
+			lines.append(sd[0])
+	for lang in ["pt", "es", "ar", "tr", "id", "it", "zh", "zh_Hant"]:
+		var strs: Dictionary = App.I18n.strings(lang)
+		var missing := lines.filter(func(l): return not strs.has(l) or str(strs[l]).strip_edges() == "")
+		check(missing.is_empty(), "%s has every walkthrough line %s" % [lang, missing.slice(0, 2)])
+	if saved.size() > 0:
+		var f := FileAccess.open("user://progress.json", FileAccess.WRITE)
+		f.store_buffer(saved)
+		f.close()
+	print("TOUR_FLOW %s" % ("OK" if fails == 0 else "FAILED %d" % fails))
+	get_tree().quit(1 if fails else 0)
+
+## Part two (run by tour_more): the snooker walkthrough, Quick Play, switching game, the COACH lesson, Guide.
+func _part_two() -> void:
+	var g: Node
+	var tv
 	# --- snooker: restart mid-walkthrough resumes at the saved step, then skip
 	Tour().set_state("snooker", 3)
 	g = await _open("snooker", "practice")
@@ -262,30 +292,6 @@ func _ready() -> void:
 	check(g.tour_view.active() and g.tour_view.step == 6 and "BANK" in g.tour_view._text.text, "a step picked in Guide opens Practice at that step (BANK)")
 	g.queue_free()
 	await _frames(2)
-	await _demo_races()
-	# --- the saved record: cleaned, nothing else changed
-	var dirty := {"tours": {"eight": "done", "snooker": 4, "coach": "bogus", "nine": 2, "x": 1}}
-	dirty.merge(Progress.fresh())
-	var clean: Dictionary = Progress.clean(dirty)
-	check(clean.get("tours") == {"eight": "done", "snooker": 4}, "tours cleaned on load")
-	check(Progress.clean(Progress.fresh()).get("tours") == null, "no tours key until one is seen")
-	# --- every walkthrough line has a translation
-	var lines := ["Skip walkthrough", "Next", "Done", "Walkthroughs", "COACH lesson", "Walkthrough done · replay it any time from Guide",
-		"Walkthrough skipped · replay it any time from Guide", "New to %s? Practice has a short walkthrough · replay it from Guide"]
-	for k in Tour().STEPS:
-		lines.append(Tour().TITLES[k])
-		for sd in Tour().STEPS[k]:
-			lines.append(sd[0])
-	for lang in ["pt", "es", "ar", "tr", "id", "it", "zh", "zh_Hant"]:
-		var strs: Dictionary = App.I18n.strings(lang)
-		var missing := lines.filter(func(l): return not strs.has(l) or str(strs[l]).strip_edges() == "")
-		check(missing.is_empty(), "%s has every walkthrough line %s" % [lang, missing.slice(0, 2)])
-	if saved.size() > 0:
-		var f := FileAccess.open("user://progress.json", FileAccess.WRITE)
-		f.store_buffer(saved)
-		f.close()
-	print("TOUR_FLOW %s" % ("OK" if fails == 0 else "FAILED %d" % fails))
-	get_tree().quit(1 if fails else 0)
 
 ## A demo step: the demo plays on its own set-up, pots what it shows, then the player's table is back as it was.
 func _demo_check(g: Node, game: String) -> void:

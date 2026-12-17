@@ -576,6 +576,13 @@ func choose_shot(state: Dictionary, m: Dictionary) -> Dictionary:
 		var safe := _sort(ranked.filter(func(c): return c.safety != null and c.score > -2000), func(c): return -c.safety)
 		if safe.size() and safe[0].safety >= 450:
 			chosen = safe[0].merged({"safetyReason": "no pot"}, true)
+	# Professional never trades a frame-winning stroke (or one that puts a snooker frame out of reach) for the bank
+	# preference, the random pick, the opener or the safety fallback (handoff F1, 2026-12-16): the stroke is checked
+	# again with the same physics and referee, and nothing below may turn it into a miss.
+	var decides := ""
+	if pro:
+		chosen = await _keep_decider(state, m, chosen, ranked)
+		decides = str(chosen.get("decider", ""))
 	var budgeted: bool = pro and not m.get("watch", false)
 	var budget: int = int(m.get("proChances", PRO_CHANCES.get(m.game, 1)))
 	var spare := maxi(0, budget - maxi(m.get("cpuMisses", 0), m.get("cpuLost", 0))) if budgeted else 0
@@ -588,7 +595,7 @@ func choose_shot(state: Dictionary, m: Dictionary) -> Dictionary:
 	var left := maxi(0, budget - used) if m.game == "snooker" else spare
 	var d: float = chosen.get("diff", 0.0)
 	var natural: bool = budgeted and not give_chance and plain_pot and not chosen.get("wins", false) and not chosen.get("secures", false) and left > 0 and rng.call() < .55 * pow(d, 1.6)
-	var clean: bool = not (give_chance or natural) if budgeted else rng.call() < accuracy * (1 - (.55 if pro else (.6 if medium else .7)) * pow(d, 1.4))
+	var clean: bool = decides != "" or (not (give_chance or natural) if budgeted else rng.call() < accuracy * (1 - (.55 if pro else (.6 if medium else .7)) * pow(d, 1.4)))
 	var shot: Dictionary = chosen.merged({"checked": checked}, true)
 	if clean or not chosen.get("pots", false):
 		return shot
@@ -658,6 +665,52 @@ func choose_shot(state: Dictionary, m: Dictionary) -> Dictionary:
 		if near <= 3.2 * R:
 			return miss.merged({"nearPocket": near / R}, true)
 	return shot
+
+## What a stroke does to the frame, simulated again with the same physics and referee as the ranking: "wins" (the
+## frame is won by a legal stroke), "secures" (snooker: a clean pot that leaves the opponent behind by more than is
+## on the table), or "".
+func _decides(state: Dictionary, m: Dictionary, c: Dictionary) -> String:
+	var me: String = "human" if m.turn == "human" else "cpu"
+	var them := "human" if me == "cpu" else "cpu"
+	var res := _simulate(state, c)
+	var o: Dictionary = Rules.resolve_shot(m, state.objects, res)
+	checked += 1
+	# a foul never counts: a foul on the last black still ends the frame for the higher score, but the computer
+	# never fouls on purpose (user 2026-12-11; review R17-O1)
+	if o.get("foul") != null:
+		return ""
+	if o.get("winner") == me:
+		return "wins"
+	if m.game != "snooker" or not (o.get("scores") is Dictionary):
+		return ""
+	var my0: float = m.get("scores", {}).get(me, 0)
+	var my1: float = o.scores.get(me, 0)
+	if my1 > my0 and my1 - float(o.scores.get(them, 0)) > points_on_table(res.end, o.get("phase") == "colour", o.get("respot", [])):
+		return "secures"
+	return ""
+
+## Professional's deciding stroke: the chosen stroke if it still wins the frame when simulated again, else the best
+## ranked stroke that does; failing a win, the same for a stroke that secures the frame. A ranked stroke's own flags
+## are only a claim: each is checked again before it is played. Otherwise the chosen stroke, unchanged.
+## Each check is one simulation with a look at the clock before it, like the rest of the search.
+func _keep_decider(state: Dictionary, m: Dictionary, chosen: Dictionary, ranked: Array) -> Dictionary:
+	for kind in ["wins", "secures"]:
+		# only what the ranking itself treats as deciding: a pot aimed at (an unaimed pool win by luck is ranked low on
+		# purpose and stays a normal choice; snooker ranks any frame win high), never a foul (review R17-F1/F2)
+		var claims := ranked.filter(func(c): return c.get(kind, false) and not c.get("foul", false) and (c.get("aimed", false) or (kind == "wins" and m.game == "snooker")))
+		if claims.is_empty():
+			continue
+		var mine: Array = [chosen] if chosen.get("aimed", false) or (kind == "wins" and m.game == "snooker") else []
+		for c in mine + claims:
+			await _maybe_yield()
+			if _decides(state, m, c) == kind:
+				return c.merged({"wins": kind == "wins", "secures": kind == "secures", "pots": true, "decider": kind}, true)
+	if chosen.get("wins", false) or chosen.get("secures", false):
+		# its own claim did not hold up: it is played as what it is, and nothing below treats it as deciding
+		await _maybe_yield()
+		var k := _decides(state, m, chosen)
+		return chosen.merged({"wins": k == "wins", "secures": k == "secures"}, true)
+	return chosen
 
 ## A legal miss of the chosen pot that leaves the table to the opponent: under-hit (short) or a clearer miss of the
 ## pocket (wide). null when no such shot is found (the caller falls back to the jaw near-miss).
