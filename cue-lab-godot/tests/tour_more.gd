@@ -10,13 +10,10 @@ func _ready() -> void:
 	get_tree().root.size = Vector2i(2340, 1080)
 	App.OFFLINE = true
 	App.character = "alex"
-	var saved := FileAccess.get_file_as_bytes("user://progress.json")
+	var saved := _keep_saves()
 	App.progress = Progress.fresh()
 	Tour().set_state("eight", "done")
 	await _part_two()
-	if saved.size() > 0:
-		var f := FileAccess.open("user://progress.json", FileAccess.WRITE)
-		f.store_buffer(saved)
-		f.close()
+	_put_back(saved)
 	print("TOUR_MORE %s" % ("OK" if fails == 0 else "FAILED %d" % fails))
 	get_tree().quit(1 if fails else 0)

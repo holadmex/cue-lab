@@ -1941,9 +1941,69 @@ func _cpu_ready(job: int, plan: Dictionary) -> void:
 	if plan.get("planMiss", false):
 		match_state.cpuMisses = int(match_state.get("cpuMisses", 0)) + 1
 	if plan.get("cue") != null:
-		cue = {"x": plan.cue.x, "y": plan.cue.y, "id": 0, "active": true}
-		table.set_ball(cue)
+		_cpu_place(job, plan)
+		return
 	_cpu_stroke(job, plan)
+
+## Ball in hand for the computer: the cue ball glides from where it lies to the computer's spot, in view, with the
+## stick following it, before the stroke (user 2026-12-17: "move the cue ball in real time for all to see").
+func _cpu_place(job: int, plan: Dictionary) -> void:
+	var to := Vector2(float(plan.cue.x), float(plan.cue.y))
+	var from := Vector2(float(cue.x), float(cue.y)) if cue.get("active", true) != false else to
+	var dist := from.distance_to(to)
+	cue = {"x": from.x, "y": from.y, "id": 0, "active": true}
+	var dur := CPU_PACE * (.45 + .55 * minf(1.0, dist / (Phys.W * .5)))
+	var bend := _place_bend(from, to)
+	var st := {"el": 0.0, "pv": 0.0}
+	hud.set_message(_thinking_text().replace(" is thinking…", "'s shot") if watching else "Opponent's shot")
+	cpu_anim = func(dt: float):
+		if job != cpu_job:
+			return
+		st.el += dt
+		var p := from.bezier_interpolate(bend[0], bend[1], to, _ease(st.el / dur)) if st.el < dur else to
+		cue.x = p.x
+		cue.y = p.y
+		table.set_ball(cue)
+		_place_cue_stick()
+		if st.el >= dur:
+			cpu_anim = null
+			_cpu_stroke(job, plan)
+			return
+		_cpu_aim_frame(st, dt)
+	if dist < .05:
+		st.el = dur
+		cpu_anim.call(0.0)
+
+## The two control points of the glide: the straight line when it is clear, else the smallest sideways bow that
+## keeps the cue ball off every ball on the table (and on the cloth); if none is fully clear, the one with most room.
+func _place_bend(from: Vector2, to: Vector2) -> Array:
+	var mid := (from + to) / 2
+	var n := (to - from).orthogonal().normalized()
+	var balls := _active()
+	# samples no more than half a ball radius apart along the longest path tried, so no ball slips between two
+	var steps := maxi(16, ceili((from.distance_to(to) + 4 * 70.0) / (.5 * Phys.R)))
+	# the least room the path leaves to any ball (negative: it overlaps one); off the cloth counts as no room at all
+	var room := func(c1: Vector2, c2: Vector2) -> float:
+		var least := INF
+		for i in range(1, steps):
+			var p := from.bezier_interpolate(c1, c2, to, float(i) / steps)
+			if p.x < Phys.R or p.y < Phys.R or p.x > Phys.W - Phys.R or p.y > Phys.H - Phys.R:
+				return -INF
+			for b in balls:
+				least = minf(least, p.distance_to(Vector2(b.x, b.y)) - 2 * Phys.R)
+		return least
+	var best := [mid, mid]
+	var best_room := -INF
+	for k in [0.0, 8.0, -8.0, 16.0, -16.0, 26.0, -26.0, 38.0, -38.0, 52.0, -52.0, 70.0, -70.0]:
+		# a bow through the middle, then one that leaves and arrives sideways (a ball beside either end: review R18-F1)
+		for c in [[mid + n * k, mid + n * k], [from + n * k, to + n * k]]:
+			var r: float = room.call(c[0], c[1])
+			if r >= .3:
+				return c
+			if r > best_room:
+				best_room = r
+				best = c
+	return best
 
 func _cpu_stroke(job: int, plan: Dictionary) -> void:
 	var spin_from := Vector2(top, side)

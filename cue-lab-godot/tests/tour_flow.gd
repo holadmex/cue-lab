@@ -10,6 +10,28 @@ func check(ok: bool, what: String) -> void:
 	if not ok:
 		fails += 1
 
+## The save files these tests write (progress, and the profile: Profile › Save sets a name and a character). CI runs
+## every test on one save, so they go back exactly as they were, or away if there were none (CI round 17: the
+## name "Dmex" left by the face-off check showed up untranslated on i18n_check's new-player profile screen).
+const KEPT := ["user://progress.json", "user://profile.cfg"]
+func _keep_saves() -> Dictionary:
+	var out := {}
+	for path in KEPT:
+		out[path] = FileAccess.get_file_as_bytes(path) if FileAccess.file_exists(path) else null
+	return out
+
+func _put_back(kept: Dictionary) -> void:
+	for path in kept:
+		if kept[path] == null:
+			if FileAccess.file_exists(path):
+				DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+		else:
+			var f := FileAccess.open(path, FileAccess.WRITE)
+			f.store_buffer(kept[path])
+			f.close()
+	check(kept.keys().all(func(path): return (not FileAccess.file_exists(path)) if kept[path] == null else FileAccess.get_file_as_bytes(path) == kept[path]),
+		"the save files are back as they were before the test")
+
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("shots="):
@@ -17,7 +39,7 @@ func _ready() -> void:
 	get_tree().root.size = Vector2i(2340, 1080)   # the phone's shape (headless starts square)
 	App.OFFLINE = true
 	App.character = "alex"
-	var saved := FileAccess.get_file_as_bytes("user://progress.json")   # the test writes progress; put the real one back
+	var saved := _keep_saves()   # the test writes progress and the profile; the real ones go back at the end
 	App.progress = Progress.fresh()
 	var before := App.progress.duplicate(true)
 	# --- 8-ball Practice, first time: the walkthrough starts at step one
@@ -154,10 +176,7 @@ func _ready() -> void:
 		var strs: Dictionary = App.I18n.strings(lang)
 		var missing := lines.filter(func(l): return not strs.has(l) or str(strs[l]).strip_edges() == "")
 		check(missing.is_empty(), "%s has every walkthrough line %s" % [lang, missing.slice(0, 2)])
-	if saved.size() > 0:
-		var f := FileAccess.open("user://progress.json", FileAccess.WRITE)
-		f.store_buffer(saved)
-		f.close()
+	_put_back(saved)
 	print("TOUR_FLOW %s" % ("OK" if fails == 0 else "FAILED %d" % fails))
 	get_tree().quit(1 if fails else 0)
 
