@@ -118,12 +118,9 @@ func _ready() -> void:
 		var what := App.open_on_menu
 		App.open_on_menu = ""
 		_open.call_deferred(what)
-	# app: a first-time player goes straight to creating a username (it never came up in the Godot build, user 2026-12-12)
+	# No username at the start (user 2026-12-17: only friends need one, so a first-time player goes straight to the
+	# menu: Quick Play, tournaments, Practice and lessons play as "You"). Friends Hangout asks for it (_friends).
 	preload("res://core/faceoff.gd").prefetch_for(App.character)   # iPhone: download this player's face-off clips
-	if not Net.valid_name() and not App.OFFLINE:
-		get_tree().create_timer(0.4).timeout.connect(func():
-			if is_inside_tree() and not Net.valid_name():
-				_profile_required())
 	if _reopen_settings:
 		_reopen_settings = false
 		_settings.call_deferred()
@@ -149,9 +146,9 @@ func _check_update() -> void:
 	if info.is_empty():
 		_update_checked = true
 		return
-	# after the first-time name picker (it opens 0.4 s in and closes whatever is up) and any open page
+	# after any open page
 	await get_tree().create_timer(0.8).timeout
-	while is_inside_tree() and (_popup != null or (not Net.valid_name() and not App.OFFLINE)):
+	while is_inside_tree() and _popup != null:
 		await get_tree().create_timer(0.5).timeout
 	if is_inside_tree():
 		_update_checked = true
@@ -593,7 +590,10 @@ func _friends() -> void:
 		var l := UI.label("Create a username first: friends find you by it.", 28, UI.TEXT, false)
 		box.add_child(l)
 		var make := UI.button("Create username", "go", 30, 360)
-		make.pressed.connect(func(): _profile(true))
+		# the profile editor, then back here (Save or Cancel) to find friends with the new name
+		make.pressed.connect(func():
+			_close()
+			_popup = preload("res://scenes/ui/profile.gd").open(self, _close, func(_editing := false): _open("friends"), true, false, true))
 		box.add_child(UI.row([make]))
 		return
 	# Layout (user 2026-12-11 "looks confusing and lost"): search on top (the keyboard rises from the bottom),
@@ -844,10 +844,12 @@ func _render_found(dyn: VBoxContainer) -> void:
 			act = add
 		rows.add_child(_fr_row(null, str(r.name), "Tag ID " + str(r.tag), UI.MUTED, [act]))
 
-## Online account deleted on the server: ask for a new username (net.gd sync_account "gone").
+## Online account deleted on the server (net.gd sync_account "gone"): the name goes with it. Nothing pops up; Friends
+## Hangout asks for a new username, straight away if it is the page open now.
 func account_removed() -> void:
 	App.set_profile("", App.profile_avatar)
-	_profile_required()
+	if _fr_render != null and Net.friends_changed.is_connected(_fr_render):
+		_open("friends")
 
 ## Cue Shop (user 2026-12-15: back to the 1.0.9 store-listing layout): a full page with Back, the title and
 ## All cues / My cues tabs; one card per cue (picture, name, guide reach, how to get it, price or status);
@@ -1539,10 +1541,6 @@ func _profile(editing := false) -> void:
 	_close()
 	_popup = preload("res://scenes/ui/profile.gd").open(self, _close, _profile, editing)
 
-func _profile_required() -> void:
-	_close()
-	_popup = preload("res://scenes/ui/profile.gd").open(self, _close, _profile, true, true)
-
 # ---------------------------------------------------------------- Store (app #mmPageStore, renderStore)
 var _feat_tag: Label
 var _feat_name: Label
@@ -1613,7 +1611,9 @@ func _on_purchase(_id: String, _state: String, msg: String) -> void:
 func _pro_text() -> String:
 	var id := Shop.pro_product()
 	var d := Shop.launch_days_left()
-	return (("Cue Lab Pro · everything · %s · launch week, 1 day left" % Shop.price_of(id)) if d == 1 else ("Cue Lab Pro · everything · %s · launch week, %d days left" % [Shop.price_of(id), d])) if id == "cue_lab_pro_launch" else "Cue Lab Pro · everything · " + Shop.price_of(id)
+	# "one-time" by the price and no "week" (a 1-star review, Arabic, 2026-12-15, read "launch week" as a weekly charge)
+	var once := "%s one-time" % Shop.price_of(id)
+	return (("Cue Lab Pro · everything · %s · launch price, 1 day left" % once) if d == 1 else ("Cue Lab Pro · everything · %s · launch price, %d days left" % [once, d])) if id == "cue_lab_pro_launch" else "Cue Lab Pro · everything · " + once
 
 ## Store icons (app STORE_ICONS), drawn white then tinted.
 const STORE_ICONS := {
@@ -1676,7 +1676,7 @@ func _store(note := "") -> void:
 	# ---- left: VIP Cue Lab Pro Spotlight Card (warm dark gold theme)
 	var hero := VBoxContainer.new()
 	hero.add_theme_constant_override("separation", 10)
-	var badge_text := (("LAST CHANCE · 1 DAY LEFT" if days == 1 else "LAST CHANCE · %d DAYS LEFT" % days) if days <= 2 else "50%% OFF · LAUNCH WEEK · %d DAYS LEFT" % days) if launch else ("YOU HAVE EVERYTHING" if all_pro else "BEST VALUE · ALL-IN-ONE")
+	var badge_text := (("LAST CHANCE · 1 DAY LEFT" if days == 1 else "LAST CHANCE · %d DAYS LEFT" % days) if days <= 2 else "50%% OFF · LAUNCH OFFER · %d DAYS LEFT" % days) if launch else ("YOU HAVE EVERYTHING" if all_pro else "BEST VALUE · ALL-IN-ONE")
 	var badge := UI.shell(UI.label(badge_text, 21, Color("#2a1c06")), UI.GOLD, 14, 14, 4)
 	badge.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	hero.add_child(badge)
@@ -1722,6 +1722,8 @@ func _store(note := "") -> void:
 			price_row.add_child(_vcenter(was))
 			price_row.add_child(_vcenter(UI.label("Half price", 24, UI.MINT, false)))
 	hero.add_child(price_row)
+	if not all_pro:
+		hero.add_child(UI.label("One-time payment, no subscription", 22, Color("#e8dfd0"), false, HORIZONTAL_ALIGNMENT_LEFT))
 	if not all_pro:
 		var cta := UI.button("Unlock Cue Lab Pro  ·  " + Shop.price_of(pro_id), "gold", 30)
 		cta.custom_minimum_size = Vector2(0, 78)

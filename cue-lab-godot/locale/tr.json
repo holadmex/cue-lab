@@ -271,7 +271,7 @@
  "Keep playing": "Oynamaya devam",
  "LAST CHANCE": "SON ŞANS",
  "LAST DAY": "SON GÜN",
- "LAUNCH WEEK": "LANSMAN HAFTASI",
+ "LAUNCH OFFER": "LANSMAN TEKLİFİ",
  "Language": "Dil",
  "Leave": "Ayrıl",
  "Leave match": "Maçtan ayrıl",
@@ -637,9 +637,9 @@
  "hard": "Çok sert",
  "hide the white behind a ball": "beyaz topu bir topun arkasına sakla",
  "hits the cushion": "bandaya çarpar",
- "launch week, %d days left": "lansman haftası, %d gün kaldı",
- "launch week, 1 day left": "lansman haftası, 1 gün kaldı",
- "launch week, 2 days left": "lansman haftası, 2 gün kaldı",
+ "launch price, %d days left": "lansman fiyatı, %d gün kaldı",
+ "launch price, 1 day left": "lansman fiyatı, 1 gün kaldı",
+ "launch price, 2 days left": "lansman fiyatı, 2 gün kaldı",
  "leave your opponent a hard shot": "rakibine zor bir atış bırak",
  "long object-ball line towards the pocket": "cebe doğru uzun hedef top çizgisi",
  "maroon": "bordo",
@@ -741,5 +741,7 @@
  "Table": "Masa",
  "Points": "Puanlar",
  "Colour order": "Renk sırası",
- "Stuck? Tap COACH for your best shot. Watch: it pots the first ball with draw (low spin), so the white comes back for the next one.": "Takıldın mı? En iyi vuruşun için COACH'a dokun. İzle: ilk topu geri çekmeyle (alt vuruş) sokar, beyaz bir sonraki top için geri gelir."
+ "Stuck? Tap COACH for your best shot. Watch: it pots the first ball with draw (low spin), so the white comes back for the next one.": "Takıldın mı? En iyi vuruşun için COACH'a dokun. İzle: ilk topu geri çekmeyle (alt vuruş) sokar, beyaz bir sonraki top için geri gelir.",
+ "%s one-time": "%s tek seferlik",
+ "One-time payment, no subscription": "Tek seferlik ödeme, abonelik yok"
 }

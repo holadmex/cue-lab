@@ -82,6 +82,74 @@ static func _first_cue(events: Array):
 			return e
 	return null
 
+## How hard a stroke is for a person: tip past a quarter of the ruler, side, and pace past 42 (0 = a plain roll or stun
+## at normal pace). _robust replays the finalists as a person plays them (human_errors), and both the quick and the polish
+## pass always check the best soft stroke of each pot beside the hard ones (user 2026-12-17: "he can play soft position
+## too, there should be a balance ... depending on situations, not a static rule").
+const SOFT_EFFORT := .25
+static func _effort(t: Dictionary) -> float:
+	return .5 * maxf(0, absf(float(t.get("top", 0.0))) - .5) + .6 * absf(float(t.get("side", 0.0))) + maxf(0, (float(t.get("power", 0.0)) - 42) / 24.0)
+
+## A person's errors on a stroke, the one model COACH judges position by: the pull-back pace off by 4% (7% at full pace,
+## a long drag is harder to stop on the mark); the spin dot 0.18 cm off the spot meant (it stops at the panel's edge, so
+## a full-ruler stroke is exact on that side: the game has no miscue), side 0.15 cm. A stroke whose leave only works
+## at its exact pace or spin loses here; a soft stroke whose leave holds up wins.
+static func human_spread(t: Dictionary) -> Vector3:
+	return Vector3(.04 + .03 * clampf((float(t.get("power", 0.0)) - 42) / 24.0, 0, 1), .18, .15)
+
+## The replays _robust plays for a stroke: each error alone, and pace with tip together (the usual human pair).
+## [pace factor, tip offset, side offset]; side only for a stroke with side.
+static func human_errors(t: Dictionary) -> Array:
+	var e := human_spread(t)
+	var out := [[1 + e.x, 0, 0], [1 - e.x, 0, 0], [1, e.y, 0], [1, -e.y, 0],
+		[1 + .7 * e.x, .7 * e.y, 0], [1 - .7 * e.x, -.7 * e.y, 0], [1 + .7 * e.x, -.7 * e.y, 0], [1 - .7 * e.x, .7 * e.y, 0]]
+	if float(t.get("side", 0.0)) != 0.0:
+		out.append_array([[1, 0, e.z], [1, 0, -e.z]])
+	return out
+
+## Position played off another ball (user 2026-12-17: "no sign of professional skill"): after the first contact the
+## white runs into one of the balls it must play next (in 8-ball also the 8). Where it ends is luck, and a knocked black
+## can drop: a professional plays the white round them, so such a leave keeps only KISS_KEEP of its ease. Pool only.
+## The ball the white hits first (and `pot`) do not count: a double kiss on it is not running into the next ball.
+const KISS_KEEP := .35
+static func _kissed(events: Array, pot: int, ids: Array, game: String, start: Array = [], end: Array = []) -> bool:
+	var first := -1
+	for e in events:
+		if e.type != "contact" or not (0 in e.balls):
+			continue
+		var o := _other(e)
+		if first < 0:
+			first = o
+			continue
+		if o != pot and o != first and (ids.any(func(v): return int(v) == o) or (game != "nine" and o == 8)) and _knocked(o, start, end):
+			return true
+	return false
+
+## A touch is not a knock (review R19b, rack 9 of coach_clearance): with the table before and after, the ball counts
+## only when it went in or moved more than KISS_MOVE; without them every touch counts.
+const KISS_MOVE := 6.0
+static func _knocked(id: int, start: Array, end: Array) -> bool:
+	if start.is_empty() or end.is_empty():
+		return true
+	var a = null
+	var b = null
+	for o in start:
+		if int(o.id) == id:
+			a = o
+	for o in end:
+		if int(o.id) == id:
+			b = o
+	if a == null or b == null:
+		return true
+	if b.get("active", true) == false:
+		return true
+	return Vector2(float(b.x) - float(a.x), float(b.y) - float(a.y)).length() > KISS_MOVE
+
+static func _kiss_keep(events: Array, pot: int, ids: Array, game: String, split: float, start: Array = [], end: Array = []) -> float:
+	if game == "snooker":
+		return 1.0
+	return KISS_KEEP if _kissed(events, pot, [] if split > 0 else ids, game, start, end) else 1.0
+
 static func _other(e: Dictionary) -> int:
 	return int(e.balls[1]) if int(e.balls[0]) == 0 else int(e.balls[0])
 
@@ -256,7 +324,12 @@ func _rail_factor(cue: Dictionary) -> float:
 
 # How easy the next shot is from a cue position (0..1), and which ball/pocket.
 # A lesson may ask for the next ball in particular pockets only (e.g. the middle pocket).
-func _ease(cue: Dictionary, ids: Array, balls: Array, snk: bool, only = null) -> Dictionary:
+# The object ball's run to the pocket: D2_WEIGHT for the player's own next shot (a long pot is position a player
+# misses), OPP_D2_WEIGHT for what a safety or kick leaves the computer opponent, who pots the long ones well (with
+# .35 there, safeties left long pots the hard computer made: coach_safety, 2026-12-17).
+const D2_WEIGHT := .35
+const OPP_D2_WEIGHT := .15
+func _ease(cue: Dictionary, ids: Array, balls: Array, snk: bool, only = null, opp := false) -> Dictionary:
 	var best := 0.0
 	var info = null
 	var rf := _rail_factor(cue)
@@ -271,7 +344,9 @@ func _ease(cue: Dictionary, ids: Array, balls: Array, snk: bool, only = null) ->
 			var g = _geom(cue, b, p, balls)
 			if g == null or not g.open or g.cut > MAX_CUT:
 				continue
-			var e: float = rf * (1 - g.cut / 70.0) * (1 - .5 * minf(1, maxf(0, g.d1 - 8 * R) / near)) * (1 - .15 * minf(1, g.d2 / W)) * (.5 if g.d1 < 2.6 * R else 1.0)
+			# the object ball's run to the pocket counts as a professional counts it (user 2026-12-17): any error grows
+			# with it, so a short pot beats one the length of the table (it weighed only 0.15 before)
+			var e: float = rf * (1 - g.cut / 70.0) * (1 - .5 * minf(1, maxf(0, g.d1 - 8 * R) / near)) * (1 - (.15 if snk else (OPP_D2_WEIGHT if opp else D2_WEIGHT)) * minf(1, g.d2 / W)) * (.5 if g.d1 < 2.6 * R else 1.0)
 			if snk and VALUE.has(int(id)):
 				e *= .55 + .45 * VALUE[int(id)] / 7.0
 			if e > best:
@@ -319,6 +394,9 @@ func _tied_up(balls: Array, ids: Array) -> int:
 			if (p == 1 or p == 4) and absf(uy) < .55:
 				continue
 			var g := {"x": b.x - ux * 2 * R, "y": b.y - uy * 2 * R}
+			# the white cannot reach a contact spot behind the cushion (a ball on the rail, played away from it)
+			if g.x < R - .5 or g.x > W - R + .5 or g.y < R - .5 or g.y > H - R + .5:
+				continue
 			var sits := false
 			for o in balls:
 				if _on(o) and int(o.id) != 0 and int(o.id) != int(id) and _dist(o, g) < 2 * R - .2:
@@ -347,6 +425,10 @@ func _yield() -> void:
 ## verified, when the pot plan is picked and in the over-pull check): one table per plan, keyed by the stroke.
 ## Callers change the returned balls (respotting), so each hit gets its own copy.
 var _full_cache := {}
+## The quick plan's strokes of this same table (coach_ai hands them to the polish pass): every stroke the quick pass
+## simulated is answered from them, the polish pass simulates only what is new (Fable review R19-2: the polished plan
+## re-ran the whole quick pass and was cut off on phones). Strokes only: the same table and match, or it stays empty.
+var warm_full := {}
 var prof := {}
 var pick_log := []   # diagnostics: the pot plans compared at the final pick [id, pocket, rate, leave, quality]
 var use_cache := true   # tests: false to compare against uncached planning
@@ -423,7 +505,12 @@ func _judge(r: Dictionary, t: Dictionary):
 	if first == null or not (int(t.hit) in first.balls.map(func(v): return int(v))):
 		return null
 	if M == null:
-		return {"next": _objects_of(r.end).filter(func(b): return _on(b)).map(func(b): return int(b.id)), "win": false}
+		var left: Array = _objects_of(r.end).filter(func(b): return _on(b)).map(func(b): return int(b.id))
+		# a free 9-ball table plays position the way its route is numbered and checked: the lowest next, the 9 last
+		# (review R19b: the plan set up the 9 while the route went on to the 6)
+		if S.get("game", "eight") == "nine" and left.size():
+			left = [left.min()]
+		return {"next": left, "win": false}
 	var out: Dictionary = Rules.resolve_shot(M, S.objects, r)
 	if out.get("foul"):
 		return null
@@ -714,6 +801,11 @@ func _develop(list: Array, shapes: Array) -> Dictionary:
 			var power: float = sh[0]
 			var top: float = sh[1]
 			var side: float = sh[2] if sh.size() > 2 else 0.0
+			var tip_len := Vector2(top, side).length()
+			if tip_len > 2.0:
+				# what the player can set: the ruler runs 2 cm from the centre (review R19b-7)
+				top *= 2.0 / tip_len
+				side *= 2.0 / tip_len
 			var aim: float = c.aim
 			var r := await _full({"angle": aim, "power": power, "top": top, "side": side})
 			var j = _judge(r, c)
@@ -744,7 +836,11 @@ func _develop(list: Array, shapes: Array) -> Dictionary:
 			# small-spin shot at a normal pace beats a screw, heavy side or power shot that leaves only a slightly better ball.
 			var human := 1.0
 			if lesson == null:
-				human -= .07 * maxf(0, absf(top) - .3) + .06 * absf(side) + .12 * minf(1, maxf(0, power - 42) / 24.0)
+				# on the pool ruler (2 cm each way) every spin is in play (user 2026-12-17: every spin, mixed freely, like a
+				# professional), each centimetre past a quarter of the ruler a little harder, so the plainer hit still wins
+				# when the leaves are close (review R19b-5)
+				var tip_cost: float = maxf(0, absf(top) - .3) if snooker else .6 * maxf(0, absf(top) - .5)
+				human -= .07 * tip_cost + (.06 if snooker else .04) * absf(side) + .12 * minf(1, maxf(0, power - 42) / 24.0)
 				# Guard straight-in / money-ball shots against follow-through scratch if the player pulls harder than suggested:
 				# prefer draw or stun over a center/follow shot that scratches on a +20% over-pull.
 				var straight_risk: bool = float(c.get("cut", 90.0)) < 22.0 or j.win or int(c.pot) == 8 or int(c.pot) == 9
@@ -772,6 +868,10 @@ func _develop(list: Array, shapes: Array) -> Dictionary:
 			if split > 0 and not j.win and leave_e < (.2 if runout else .35):
 				split = 0.0 # never split at the cost of the next shot
 			var cluster := split   # only a real cluster split earns the "breaks up the bunched balls" tip
+			# a kiss on the next ball costs the leave, except a split of my own cluster, which must touch them (it may
+			# still not touch the 8) (review R19b-1)
+			if not j.win:
+				leave_e *= _kiss_keep(r.events, int(c.pot), n_ids, S.get("game", "eight"), cluster, S.objects, r.end)
 			# Clearance: pot a problem ball while it can be potted, and finish with more than one ball to go to.
 			if runout and lesson == null and ask == null and not j.win:
 				if int(c.pot) in problem:
@@ -788,7 +888,7 @@ func _develop(list: Array, shapes: Array) -> Dictionary:
 				split += w_o * clampf(options - 1, 0, 2)
 			var tip := "" if j.win else _nn_tip_for(nn, false, cluster)
 			made += 1
-			tried.append(c.merged({"aim": aim, "power": power, "top": top, "side": side, "finish": {"x": cf.x, "y": cf.y}, "next": nx.info, "ease": leave_e, "nn_leave": float(nn.get("leave", leave_e)), "nn_tip": tip, "score": leave_e * human + split + _colour_value(c), "split": split, "win": j.win, "objPath": obj_path}, true))
+			tried.append(c.merged({"aim": aim, "power": power, "top": top, "side": side, "finish": {"x": cf.x, "y": cf.y}, "next": nx.info, "ease": leave_e, "nn_leave": float(nn.get("leave", leave_e)), "nn_tip": tip, "score": leave_e * human + split + _colour_value(c), "split": split, "cluster": cluster, "win": j.win, "objPath": obj_path}, true))
 		_progress()
 	tried = _sort_desc(tried, "score")
 	if M != null and lesson == null and ask == null:
@@ -847,8 +947,10 @@ func _progress() -> void:
 # ---------- the plan ----------
 func plan(state: Dictionary, match_in, polish := true) -> Dictionary:
 	_slice = Time.get_ticks_msec()
+	_fine = false
 	sims = 0
-	_full_cache = {}
+	_full_cache = warm_full
+	warm_full = {}
 	_leave_cache = {}
 	_leave_sims = 0
 	prof = {}
@@ -928,7 +1030,14 @@ func plan(state: Dictionary, match_in, polish := true) -> Dictionary:
 		if w != null:
 			pots.append(w)
 	_progress()
-	var SH := [[22, 0], [26, -.5], [30, -1], [30, 1], [34, -.3], [34, -.6], [40, 0], [40, -1], [40, 1], [52, -.6], [52, .6], [62, 0]]
+	# Tip heights on the player's ruler, which runs to 2 cm each way (user 2026-12-17: "medium is half of the ruler",
+	# and when medium is not enough "go above medium towards the end of draw"): a quarter (0.5), medium (1.0), strong
+	# (1.5) and full (2.0) draw, and medium draw with left or right side to hold the white back behind the next ball
+	# (the quick plan runs every one of these for every pot: side strokes cost an aim search each, so few of them)
+	var SH := [[22, 0], [26, -.5], [30, 1], [34, -1], [36, -2], [40, 0], [40, -1], [40, 1], [46, -2], [52, -1], [52, .6], [62, 0], [36, 2],
+		[34, -1, .5], [34, -1, -.5], [40, 1, .8], [40, 1, -.8]]
+	if snooker:
+		SH = [[22, 0], [26, -.5], [30, -1], [30, 1], [34, -.3], [34, -.6], [40, 0], [40, -1], [40, 1], [52, -.6], [52, .6], [62, 0]]
 	var D: Dictionary
 	if snooker and lesson == null and pots.size() > 2:
 		var lean := await _develop(pots, [[30, -1], [34, -.5], [40, 0], [40, 1], [52, -.6]])
@@ -979,7 +1088,7 @@ func plan(state: Dictionary, match_in, polish := true) -> Dictionary:
 				break
 		# Every pace × tip, not a few hand-picked shapes: whichever leaves the next ball easiest is found on any table.
 		var PACE := [18, 25, 33, 42, 52, 62] if snooker else [16, 21, 27, 33, 40, 48, 56, 64]
-		var TIP := [-1.3, -.8, -.3, .1, .6, 1.1] if snooker else [-1.3, -.8, -.4, 0, .3, .7, 1.1]
+		var TIP := [-1.3, -.8, -.3, .1, .6, 1.1] if snooker else [-2.0, -1.5, -1.0, -.5, 0, .5, 1.0, 1.5, 2.0]
 		var fresh := []
 		for sd0 in seeds:
 			var c = null
@@ -1002,6 +1111,15 @@ func plan(state: Dictionary, match_in, polish := true) -> Dictionary:
 							break
 					if not done:
 						shp.append([pw, tp, 0])
+				# draw with left / right side at every pace: the white held back on the side of the next ball (user 2026-12-17)
+				if not snooker:
+					shp.append([pw, -1.0, .5])
+					shp.append([pw, -1.0, -.5])
+				if not snooker and pw in [21, 33, 48]:
+					# and follow with side, and plain side, to send the white round off a cushion to the next ball (three
+					# paces: the refinement below moves the pace of the best of them)
+					for v in [[1.0, .8], [1.0, -.8], [0.0, 1.0], [0.0, -1.0]]:
+						shp.append([pw, v[0], v[1]])
 			var G: Array = (await _develop([c], shp)).tried
 			fresh.append_array(G)
 			# Then refine the three best (coarse to fine): softer/firmer, a little more or less tip, and side only if it really helps.
@@ -1010,9 +1128,14 @@ func plan(state: Dictionary, match_in, polish := true) -> Dictionary:
 			var ref := []
 			var key := {}
 			for t in best3:
-				for v in [[t.power - 5, t.top, 0], [t.power + 5, t.top, 0], [t.power, t.top - .3, 0], [t.power, t.top + .3, 0], [t.power, t.top, -.5], [t.power, t.top, .5]]:
+				var dt := .3 if snooker else .5
+				var sides := [-.5, .5] if snooker else [-.5, .5, -1.0, 1.0]
+				var vs := [[t.power - 5, t.top, 0], [t.power + 5, t.top, 0], [t.power, t.top - dt, 0], [t.power, t.top + dt, 0]]
+				for sd in sides:
+					vs.append([t.power, t.top, sd])
+				for v in vs:
 					var pw: float = v[0]
-					var tp: float = round(clampf(v[1], -1.4, 1.4) * 10) / 10.0
+					var tp: float = round(clampf(v[1], -1.4 if snooker else -2.0, 1.4 if snooker else 2.0) * 10) / 10.0
 					var k := "%s|%s|%s" % [pw, tp, v[2]]
 					if pw < 14 or pw > 66 or key.has(k):
 						continue
@@ -1030,6 +1153,16 @@ func plan(state: Dictionary, match_in, polish := true) -> Dictionary:
 			picked.append(t)
 			if picked.size() >= 4:
 				break
+		# and for each pot picked, its best soft stroke: replayed with a person's errors beside the hard ones, it wins
+		# wherever its leave holds up as well (a hard stroke's bigger errors cost it there), and loses where only the
+		# hard stroke gets the white to the next ball
+		for lead in picked.duplicate():
+			if _effort(lead) <= SOFT_EFFORT or picked.any(func(x): return x.id == lead.id and x.pocket == lead.pocket and _effort(x) <= SOFT_EFFORT):
+				continue
+			for t in pool:
+				if t.id == lead.id and t.pocket == lead.pocket and t.mode == lead.mode and _effort(t) <= SOFT_EFFORT:
+					picked.append(t)
+					break
 		for t in picked:
 			await _robust(t)
 		picked = _sort_desc(picked, "score")
@@ -1045,6 +1178,34 @@ func plan(state: Dictionary, match_in, polish := true) -> Dictionary:
 				top.append(t)
 		top = _sort_desc(top, "final")
 		D = {"tried": picked + D.tried.filter(func(t): return not _has_same(picked, t)) + fresh, "top": top.slice(0, 3)}
+		_progress()
+	elif lesson == null and ask == null and D.top.size() and not snooker:
+		# The quick plan (what a phone shows when the polish pass is cut off) weighs strokes the same way: each pot's
+		# best stroke, its next best of another shape and its best soft stroke are replayed as a person plays them, the
+		# steadier leave wins (review R19-O1). Pool only: snooker's quick list holds several strokes of one pot (the
+		# same stroke was replayed twice), it cost 0.8-2.2 s a plan on a desktop, and its replays turned the black
+		# after a red into a lower colour of equal leave (tests/snooker_scoring); snooker's polished plan replays them
+		# (Fable review R19-2, R19-3)
+		var finals := []
+		for lead in D.top:
+			var pair := [lead]
+			var same := func(t): return t.id == lead.id and t.pocket == lead.pocket and t.mode == lead.mode and bool(t.get("win", false)) == bool(lead.get("win", false))
+			for t in _sort_desc(D.tried, "score"):
+				if same.call(t) and not is_equal_approx(float(t.top), float(lead.top)):
+					pair.append(t)
+					break
+			if not pair.any(func(x): return _effort(x) <= SOFT_EFFORT):
+				for t in _sort_desc(D.tried, "score"):
+					if same.call(t) and _effort(t) <= SOFT_EFFORT:
+						pair.append(t)
+						break
+			for t in pair:
+				await _robust(t)
+			var pick: Dictionary = _sort_desc(pair, "score")[0]
+			pick.rate = null
+			await _rate_of(pick)
+			finals.append(pick)
+		D = {"tried": D.tried, "top": _sort_desc(finals, "final")}
 		_progress()
 
 	var all: Array = D.top.duplicate()
@@ -1083,7 +1244,7 @@ func plan(state: Dictionary, match_in, polish := true) -> Dictionary:
 			if w != null:
 				bw.append(w)
 		_progress()
-		var bshapes = [[35, 0], [45, 0], [55, 0], [45, -.6]] if lkind == "bank" else (lesson.get("shapes") if lesson != null and lesson.get("shapes") else [[35, 0], [45, 0], [55, 0], [45, -.6], [30, -1]])
+		var bshapes = [[35, 0], [45, 0], [55, 0], [45, -1]] if lkind == "bank" else (lesson.get("shapes") if lesson != null and lesson.get("shapes") else [[35, 0], [45, 0], [55, 0], [45, -1], [30, -1], [40, 1]])
 		var X := await _develop(bw, bshapes)
 		all.append_array(X.top)
 		tried.append_array(X.tried)
@@ -1191,7 +1352,7 @@ func plan(state: Dictionary, match_in, polish := true) -> Dictionary:
 				else:
 					theirs = _objects_of(r.end).filter(func(o): return _on(o)).map(func(o): return int(o.id))
 				var end_s := _objects_of(r.end)
-				var raw_opp: float = _ease(r.end[0], theirs, end_s, snooker).e
+				var raw_opp: float = _ease(r.end[0], theirs, end_s, snooker, null, true).e
 				var opp: float = raw_opp
 				var nn_s := _nn_eval(r.end[0], end_s, legal, theirs)
 				if not nn_s.is_empty():
@@ -1390,8 +1551,13 @@ func _robust(t: Dictionary) -> void:
 	var sum := 0.0
 	var n := 0
 	var sp := 0.0
-	for q in [[1.03, 0, 0], [.97, 0, 0], [1, .15, 0], [1, -.15, 0], [1, 0, .15 if t.side else 0.0]]:
-		var r := await _full({"angle": t.aim, "power": t.power * q[0], "top": t.top + q[1], "side": t.get("side", 0.0) + q[2]})
+	# the stroke as a person plays it (human_errors): a soft stroke is repeatable, a full screw at pace is not, so
+	# heavy spin is chosen only where its leave survives the bigger errors
+	for q in human_errors(t):
+		# the tip as the physics plays it (core/physics.gd: the offset stops at 2 cm), so a full-ruler stroke's replays
+		# that land on its own stroke are not simulated again (Fable review R19-4)
+		var tip := Vector2(float(t.get("side", 0.0)) + q[2], float(t.top) + q[1]).limit_length(2.0)
+		var r := await _full({"angle": t.aim, "power": t.power * q[0], "top": tip.y, "side": tip.x})
 		var j = _judge(r, t)
 		n += 1
 		if j == null:
@@ -1403,7 +1569,9 @@ func _robust(t: Dictionary) -> void:
 			var eo := _objects_of(r.end)
 			var ge: float = float(_ease(r.end[0], j.next, eo, snooker, ONLY).e)
 			var nn_r := _nn_eval(r.end[0], eo, j.next)
-			sum += ge if nn_r.is_empty() else (ge * 0.50 + float(nn_r.get("leave", ge)) * 0.50)
+			# only a planned cluster split may touch the next balls ("split" also carries the clearance bonuses: review R19-O2)
+			var kept := _kiss_keep(r.events, int(t.pot), j.next, S.get("game", "eight"), float(t.get("cluster", 0.0)), S.objects, r.end)
+			sum += kept * (ge if nn_r.is_empty() else (ge * 0.50 + float(nn_r.get("leave", ge)) * 0.50))
 		else:
 			sum += .8
 	t.zone = sum / n
@@ -1441,6 +1609,15 @@ func _recentre(t: Dictionary) -> Dictionary:
 		return t
 	var cf: Dictionary = r.end[0]
 	var n_ids := _next_ids(j)
+	# the window's middle must not knock a ball the player needs next when the stroke as chosen does not (Fable review
+	# R19-1, table 24: the full screw's middle aim moved the 8 by 9.6 cm)
+	if not j.win:
+		var game: String = S.get("game", "eight")
+		if _kiss_keep(r.events, int(t.pot), n_ids, game, float(t.get("cluster", 0.0)), S.objects, r.end) < 1.0:
+			var r0 := await _full(sh.merged({"angle": t.aim}))
+			var j0 = _judge(r0, t)
+			if j0 != null and _kiss_keep(r0.events, int(t.pot), _next_ids(j0), game, float(t.get("cluster", 0.0)), S.objects, r0.end) >= 1.0:
+				return t
 	var nx: Dictionary = {"e": 1.0, "info": null} if j.win else _ease(cf, n_ids, _objects_of(r.end), snooker, ONLY)
 	var obj_path = t.get("objPath")
 	if t.mode == "bank":
@@ -1460,6 +1637,9 @@ func _mk(best0: Dictionary, skipped) -> Dictionary:
 	# the "2" is only a simulated next shot (second review R2-1); free-table practice has no referee to check it
 	if best.get("next") != null and (best.get("next_checked", false) or M == null):
 		route.append(best.next.id)
+	route_checked = 0
+	route_strokes = []
+	route_clears = false
 	if lesson == null and ask == null and not snooker and (M == null or M.get("solo", false)):
 		route = await _clear_order(best, route)
 	# the cut the card describes (a sweep stroke has no geometry of its own: 0 there means unknown, not straight)
@@ -1473,29 +1653,51 @@ func _mk(best0: Dictionary, skipped) -> Dictionary:
 				cut = float(g.cut)   # practice: every ball numbered in COACH's clearance order
 	return {"kind": "pot", "mode": best.mode, "pot": best.pot, "objPath": best.get("objPath"), "id": best.id, "pocket": best.pocket, "aim": best.aim,
 		"power": best.power, "top": best.top, "side": best.get("side", 0.0), "tol": clampf(best.get("width", 0.0) / 3.0, .12, .45), "finish": best.finish, "cut": cut,
-		"rate": best.rate, "next": best.get("next"), "next_checked": best.get("next_checked", false), "route_checked": 2 if best.get("next_checked", false) and route.size() > 1 and best.get("next") != null and int(route[1]) == int(best.next.id) else 1, "next_stroke": best.get("next_stroke") if best.get("next_checked", false) else null, "route": route, "win": best.get("win", false), "ease": best.get("ease"), "zone": best.get("zone"),
+		"rate": best.rate, "next": best.get("next"), "next_checked": best.get("next_checked", false), "route_checked": route_checked if route_checked > 2 else (2 if best.get("next_checked", false) and route.size() > 1 and best.get("next") != null and int(route[1]) == int(best.next.id) else 1), "route_strokes": route_strokes if route_checked > 2 else [], "route_clears": route_clears, "next_stroke": best.get("next_stroke") if best.get("next_checked", false) else null, "route": route, "win": best.get("win", false), "ease": best.get("ease"), "zone": best.get("zone"),
 		"nn_leave": best.get("nn_leave", best.get("ease", 0.0)), "nn_tip": best.get("nn_tip", ""),
 		"spread": best.get("spread"), "skipped": skipped if skipped != null and skipped.rate < best.rate else null, "sims": sims}
 
 ## Practice (user 2026-12-15): the order COACH would clear the table in, after this pot and its planned next ball.
-## From where the white stops, the easiest open ball next (the white then taken to stop near where it struck that
-## ball), and so on. 8-ball / UK: this pot's group, the 8 last; 9-ball: lowest to highest; free table: every ball.
-## Only 1 and a checked 2 are simulated shots ("route_checked"); the rest is an ESTIMATED order (review R2,
-## 2026-12-16), drawn dimmer on the table. It starts from the layout this pot really leaves (balls it moves included).
+## The first balls are a CHECKED route (handoff F2, 2026-12-16): real simulated shots from the layout each pot
+## really leaves, every one refereed, with all other balls where they finish (_checked_route); "route_checked" counts
+## them. With few balls left the check runs to the last ball; otherwise only the checked depth is claimed. The rest
+## is an ESTIMATED order drawn dimmer (review R2): from where the white stops, the easiest open ball next (the white
+## then taken to stop near where it struck that ball), and so on. 8-ball / UK: this pot's group, the 8 last;
+## 9-ball: lowest to highest; free table: every ball.
+var route_checked := 0         # how many balls of the last route are real simulated, refereed shots (0: not run)
+var route_strokes: Array = []  # the strokes that pot the last route_strokes.size() checked balls (after 1, or a checked 2)
+var route_clears := false      # the checked route pots the last ball (never claimed from an estimate)
+var _fine := false             # check_route: the route is checked; a plan itself keeps the estimate (never waits)
 func _clear_order(best: Dictionary, route: Array) -> Array:
 	var first := int(route[0])
+	route_checked = 0
+	route_strokes = []
+	route_clears = false
 	if best.get("win", false):
+		route_checked = 1
+		route_clears = true
 		return [first]   # this shot wins the frame (a 9-ball combo on the 9): nothing to number after it
 	var after: Array = S.objects
+	var chain = null
 	if best.has("aim"):
 		var res := await _full({"angle": best.aim, "power": best.power, "top": best.get("top", 0.0), "side": best.get("side", 0.0)})
 		after = _objects_of(res.end)
+		if _fine:
+			chain = await _checked_route(best, route, res)
 	var left: Array = after.filter(func(b): return _on(b) and int(b.id) != 0 and int(b.id) != first)
 	var nine: bool = S.get("game", "eight") == "nine"
 	var free: bool = S.get("free_table", false)
 	var ids: Array = left.map(func(b): return int(b.id))
 	if nine:
 		ids.sort()
+		if chain != null and chain.seq.size() > 1:
+			# lowest first after the checked part, from the balls that part really leaves on the table
+			route_checked = chain.seq.size()
+			route_strokes = chain.strokes
+			route_clears = chain.done
+			var rest: Array = [] if chain.done else chain.objects.filter(func(b): return _on(b) and int(b.id) != 0).map(func(b): return int(b.id))
+			rest.sort()
+			return chain.seq + rest.filter(func(i): return not (i in chain.seq))
 		return [first] + ids
 	if first == 8 and not free:
 		return [8]
@@ -1507,6 +1709,19 @@ func _clear_order(best: Dictionary, route: Array) -> Array:
 	var order := [first]
 	var balls: Array = left.duplicate()
 	var cue: Dictionary = best.finish
+	if chain != null and chain.seq.size() > 1:
+		# the checked part first, then the estimate goes on from the layout it really leaves
+		order = chain.seq.duplicate()
+		route_checked = order.size()
+		route_strokes = chain.strokes
+		route_clears = chain.done
+		if chain.done:
+			return order
+		cue = chain.cue
+		balls = chain.objects.filter(func(b): return _on(b) and int(b.id) != 0)
+		ids = ids.filter(func(i): return not (i in order) and _find_live(balls, i) != null)
+		eight_last = eight_last and not (8 in order) and _find_live(balls, 8) != null
+		route = [first]
 	while not ids.is_empty():
 		var nxt := -1
 		var pocket = null
@@ -1541,6 +1756,276 @@ func _clear_order(best: Dictionary, route: Array) -> Array:
 	if eight_last:
 		order.append(8)
 	return order
+
+## The checked clearance route for a plan already shown (handoff F2), run by COACH behind the advice so the shot never
+## waits for it (on a phone the plan's fine pass is often cut off at its time limit). Practice pool only: returns
+## {route, route_checked, route_strokes, route_clears} to merge into the plan, or {} when there is nothing to check.
+func check_route(state: Dictionary, match_in, p: Dictionary) -> Dictionary:
+	_slice = Time.get_ticks_msec()
+	sims = 0
+	_full_cache = {}
+	S = state
+	M = match_in
+	var game: String = state.get("game", match_in.game if match_in != null else "eight")
+	if game == "" or game == "snooker" or p.get("kind") != "pot" or not p.has("aim") or state.get("lesson") != null:
+		return {}
+	Phys.set_table_profile(game)
+	R = Phys.R
+	W = Phys.W
+	H = Phys.H
+	snooker = false
+	me = M.get("turn", "human") if M != null else "human"
+	live = state.objects.filter(func(b): return _on(b))
+	if M != null and not M.get("solo", false):
+		return {}
+	var best := {"aim": p.aim, "power": p.power, "top": p.get("top", 0.0), "side": p.get("side", 0.0), "pocket": p.get("pocket"), "id": p.id,
+		"pot": p.pot, "mode": p.get("mode", "direct"), "win": p.get("win", false), "finish": p.get("finish", state.cue), "next": p.get("next"),
+		"next_checked": p.get("next_checked", false), "next_stroke": p.get("next_stroke")}
+	var route := [int(p.pot)]
+	if best.next != null and (best.next_checked or M == null):
+		route.append(int(best.next.id))
+	_fine = true
+	route = await _clear_order(best, route)
+	_fine = false
+	if stop:
+		return {}
+	# more than the plan already claimed (1, or a checked 2 with its own proving stroke): the beam's count and strokes
+	var base := int(p.get("route_checked", 1))
+	var more: bool = route_checked > base
+	return {"route": route, "route_checked": route_checked if more else base, "route_strokes": route_strokes if more else [], "route_clears": route_clears, "route_sims": sims}
+
+## The checked route (handoff F2): from the layout this pot really leaves (and the checked 2's stroke, replayed), a
+## small beam of real simulated states: each state keeps every ball where it finished, the referee's match state and
+## its legal balls. Each step is a pot a player can aim (_aimable: it drops at two aims 0.3 degrees apart and at the
+## one between them), refereed like the
+## real shot (no foul, still my turn, or the frame won). With ROUTE_FULL balls or fewer to go it runs to the last
+## ball; with more, ROUTE_DEPTH steps. ROUTE_BUDGET simulations at most, yielding like the rest of the plan.
+## Returns null (nothing checked past 1) or {seq: [1, 2, ...], strokes, cue, objects, done}.
+const ROUTE_BUDGET := 320
+const ROUTE_FULL := 4
+const ROUTE_DEPTH := 3
+const ROUTE_BEAM := 2
+const ROUTE_PAIRS := 3
+const ROUTE_AIM_STEP := .3
+const ROUTE_AIMS := [0, 1, -1, 2, -2, 3, -3]   # steps of ROUTE_AIM_STEP degrees off the geometric aim, nearest first
+const ROUTE_STROKES := [[34.0, 0.0], [44.0, -.5], [44.0, .45], [26.0, .25], [58.0, -.3]]
+func _checked_route(best: Dictionary, route: Array, res: Dictionary):
+	var first := int(route[0])
+	var start := {"cue": S.cue, "objects": S.objects, "m": M}
+	var one = _route_step(start, first, int(best.get("pocket", -1)), res, int(best.get("id", first)))
+	if one == null:
+		return null
+	var node := {"cue": one.cue, "objects": one.objects, "m": one.m, "next": one.next, "seq": [first], "strokes": [], "score": 0.0, "done": one.win}
+	if node.done:
+		return null
+	# the checked 2: its own proving stroke, replayed here so the route goes on from what it really leaves
+	if route.size() > 1 and best.get("next_checked", false) and best.get("next_stroke") is Dictionary:
+		var two_id := int(route[1])
+		var r2 := await _sim_from(node.cue, node.objects, best.next_stroke)
+		var two = _route_step(node, two_id, -1, r2)
+		if two == null:
+			return null
+		node = {"cue": two.cue, "objects": two.objects, "m": two.m, "next": two.next, "seq": [first, two_id], "strokes": [], "score": 0.0, "done": two.win}
+		if node.done:
+			return node
+	var to_go: int = _route_left(node)
+	var depth: int = to_go if to_go <= ROUTE_FULL else ROUTE_DEPTH
+	var s0 := sims
+	var beam := [node]
+	for d in depth:
+		var kids := []
+		for n in beam:
+			for cand in _route_pairs(n):
+				for sh in ROUTE_STROKES:
+					if sims - s0 >= ROUTE_BUDGET or stop:
+						break
+					var found = await _aimable(n, cand.id, cand.pocket, cand.aim, [sh[0], sh[1], 0.0], s0 + ROUTE_BUDGET)
+					if found == null:
+						continue
+					var step: Dictionary = found.step
+					var c: Dictionary = found.stroke
+					var done: bool = step.win or step.next.is_empty()
+					var e: float = 1.0 if done else float(_ease(step.cue, step.next, step.objects.filter(func(b): return _on(b)), false).e)
+					kids.append({"cue": step.cue, "objects": step.objects, "m": step.m, "next": step.next, "seq": n.seq + [cand.id],
+						"strokes": n.strokes + [c], "score": n.score + e, "done": done})
+					break   # the first stroke that pots it for this ball and pocket
+		if kids.is_empty():
+			break
+		kids.sort_custom(func(a, b): return a.done and not b.done or (a.done == b.done and a.score > b.score))
+		beam = kids.slice(0, ROUTE_BEAM)
+		node = beam[0]
+		if node.done:
+			break
+	return node
+
+## An aimable pot, as the plan's own sweep asks: from route state n, ball id drops in pocket at two neighbouring aims
+## ROUTE_AIM_STEP apart (throw and spin move the window off the geometric line, so it is looked for either side of
+## it); the stroke claimed is the one between the two, and only when it drops too. sh = [power, top, side]. Stops at sims_cap.
+## Returns null or {stroke, step}.
+func _aimable(n: Dictionary, id: int, pocket: int, aim: float, sh: Array, sims_cap: int, hit_id := -1):
+	var hits := {}
+	for k in ROUTE_AIMS:
+		if sims >= sims_cap or stop:
+			return null
+		var a: float = aim + k * ROUTE_AIM_STEP
+		var st = _route_step(n, id, pocket, await _sim_from(n.cue, n.objects, {"angle": a, "power": sh[0], "top": sh[1], "side": sh[2]}), hit_id)
+		hits[k] = st
+		var pair := [k - 1, k + 1].filter(func(x): return hits.get(x) != null)
+		if st != null and not pair.is_empty():
+			var c := {"angle": aim + (k + int(pair[0])) * ROUTE_AIM_STEP / 2, "power": sh[0], "top": sh[1], "side": sh[2]}
+			var mid = _route_step(n, id, pocket, await _sim_from(n.cue, n.objects, c), hit_id)
+			if mid != null:
+				return {"stroke": c, "step": mid}
+			# two aims pot but the one between them does not: no room to aim there, look further (review R19b: a
+			# stroke on the edge of a window was claimed as checked and missed 0.15 degrees off)
+	return null
+
+## The pot before the winning ball (user 2026-12-17: "play position for the black with draw, or draw left or right,
+## which keeps the cue ball behind the black"; handoff F2: verify small endgames). When the plan could not check a
+## next shot from its own leave, the same ball and pocket are tried at several paces with plain, stun, draw, draw
+## with left and right side and a little follow; the easiest leaves on the last ball are checked with real shots
+## (an aimable pot, refereed), and the first that checks out is played. null: keep the plan.
+const FINAL_PACE := [16.0, 21.0, 27.0, 33.0, 40.0, 48.0, 56.0]
+## draw on the player's ruler (to 2 cm): a quarter, medium (half, user 2026-12-17: "medium is half of the ruler"),
+## strong and full ("go above medium towards the end of draw"), medium and full also with left or right side; then
+## follow the same way, follow with side and plain side ("do this for other cue ball physics as well")
+const FINAL_SHAPES := [[0.0, 0.0], [-.5, 0.0], [-1.0, 0.0], [-1.0, .5], [-1.0, -.5], [-2.0, 0.0], [-2.0, .5], [-2.0, -.5],
+	[1.0, 0.0], [2.0, 0.0], [1.0, .8], [1.0, -.8]]
+const FINAL_BUDGET := 800
+const FINAL_LEAVES := 4
+func _final_position(sel: Dictionary):
+	if snooker or lesson != null or ask != null or sel.get("mode") != "direct" or sel.get("next_checked", false) or sel.get("win", false):
+		return null
+	if M != null and (M.get("ballInHand", false) or M.get("breaking", false)):
+		return null
+	var start := {"cue": S.cue, "objects": S.objects, "m": M}
+	# only the shot before the winning ball: counted first, before any simulation (review R19-O6)
+	if _route_left(start) != 2:
+		return null
+	var cap := sims + FINAL_BUDGET
+	var leaves := []
+	for pw in FINAL_PACE:
+		for sh in FINAL_SHAPES:
+			var found = await _aimable(start, int(sel.pot), int(sel.pocket), float(sel.aim), [pw, sh[0], sh[1]], cap, int(sel.id))
+			if found == null:
+				continue
+			var step: Dictionary = found.step
+			# only the pot that leaves just the winning ball
+			if step.win or step.next.size() != 1 or _route_left(step) != 1:
+				return null
+			if step.kiss:
+				continue   # the white knocks the last ball: luck, not position
+			var e := _ease(step.cue, step.next, step.objects.filter(func(b): return _on(b) and int(b.id) != 0), false)
+			if e.info != null:
+				leaves.append({"stroke": found.stroke, "step": step, "e": float(e.e)})
+	# judged like every other stroke (review R19-O3): the easiest exact leaves and the best soft one, each replayed as a
+	# person plays it (human_errors); the steadiest leave first, not the one that is only good when played exactly
+	leaves.sort_custom(func(a, b): return a.e > b.e)
+	var short: Array = leaves.slice(0, FINAL_LEAVES)
+	if not short.any(func(x): return _effort(x.stroke) <= SOFT_EFFORT):
+		for lv in leaves.slice(FINAL_LEAVES):
+			if _effort(lv.stroke) <= SOFT_EFFORT:
+				short.append(lv)
+				break
+	for lv in short:
+		var c0: Dictionary = lv.stroke
+		var t := sel.merged({"aim": c0.angle, "power": c0.power, "top": c0.top, "side": c0.side, "finish": {"x": lv.step.cue.x, "y": lv.step.cue.y},
+			"score": lv.e, "split": 0.0, "cluster": 0.0}, true)
+		await _robust(t)
+		lv.score = float(t.score)
+	short.sort_custom(func(a, b): return a.score > b.score)
+	for lv in short:
+		var node: Dictionary = lv.step
+		var c: Dictionary = lv.stroke
+		# the aim stays where the winning stroke below is proven (recentring would move the leave under it: review
+		# R19-O5); its window is the checked one, and the pot chance is measured for this stroke, never traded away
+		var base := sel.merged({"aim": c.angle, "power": c.power, "top": c.top, "side": c.side, "finish": {"x": node.cue.x, "y": node.cue.y},
+			"ease": lv.e, "score": lv.score, "final_position": true, "recentred": true, "width": ROUTE_AIM_STEP, "rate": null}, true)
+		base.erase("zone")
+		base.erase("spread")
+		await _rate_of(base)
+		if float(base.rate) < float(sel.get("rate", 0.0)) - .15:
+			continue   # this leave costs too much of the pot
+		for cand in _route_pairs(node):
+			for sh in ROUTE_STROKES:
+				var f = await _aimable(node, cand.id, cand.pocket, cand.aim, [sh[0], sh[1], 0.0], cap + 120)
+				if f == null or not f.step.win:
+					continue
+				pick_log.append(["final_position", int(sel.pot), cand.id, snappedf(lv.e, .01), [c.power, c.top, c.side]])
+				return base.merged({"next": {"id": cand.id, "pocket": cand.pocket}, "next_checked": true, "next_stroke": f.stroke}, true)
+	return null
+
+## Balls still to pot from a route state: the legal ones and those that become legal after them (8-ball: the
+## group then the 8; 9-ball and a free table: every ball).
+func _route_left(n: Dictionary) -> int:
+	var live_ids: Array = n.objects.filter(func(b): return _on(b) and int(b.id) != 0).map(func(b): return int(b.id))
+	if n.m == null or S.get("game", "eight") == "nine":
+		return live_ids.size()
+	var grp = n.m.get("groups", {}).get(me) if n.m.get("groups") is Dictionary else null
+	if grp == null:
+		return live_ids.size()
+	return live_ids.filter(func(i): return i == 8 or Rules.group_of(i) == grp).size()
+
+## The direct pots worth trying from a route state: legal ball, open line, cut a player makes; the easiest first.
+func _route_pairs(n: Dictionary) -> Array:
+	var out := []
+	var rf := _rail_factor(n.cue)
+	for id in n.next:
+		var b = _find_live(n.objects, int(id))
+		if b == null:
+			continue
+		for p in 6:
+			var g = _geom(n.cue, b, p, n.objects)
+			if g == null or not g.open or g.cut > MAX_CUT:
+				continue
+			out.append({"id": int(id), "pocket": p, "aim": float(g.aim), "e": rf * (1 - g.cut / 70.0) * (1 - .5 * minf(1, maxf(0, g.d1 - 8 * R) / (minf(W, 224) * .75)))})
+	out.sort_custom(func(a, b): return a.e > b.e)
+	return out.slice(0, ROUTE_PAIRS)
+
+## One route step refereed like the real shot: null unless the ball dropped (in that pocket, when one is named),
+## the white stayed up, the white hit it (or, for a combination, hit_id) first, and the referee calls no foul and leaves the table with me (or I won).
+func _route_step(n: Dictionary, id: int, pocket: int, r: Dictionary, hit_id := -1):
+	if r.is_empty() or r.get("end", []).is_empty():
+		return null
+	var c: Dictionary = r.end[0]
+	var tb = _find(r.end, id)
+	if not _on(c) or tb == null or _on(tb):
+		return null
+	if pocket >= 0 and tb.get("pocket") != null and int(tb.pocket) != pocket:
+		return null
+	var hit = _first_cue(r.events)
+	if hit == null or not ((hit_id if hit_id >= 0 else id) in hit.balls.map(func(v): return int(v))):
+		return null
+	var objs := _objects_of(r.end)
+	if n.m == null:
+		# a free table: no referee; 9-ball lowest first, 8-ball / UK the 8 last (as the estimated order numbers them)
+		var left: Array = objs.filter(func(b): return _on(b) and int(b.id) != 0).map(func(b): return int(b.id))
+		var nxt: Array
+		if S.get("game", "eight") == "nine":
+			nxt = [left.min()] if left.size() else []
+		else:
+			nxt = left.filter(func(i): return i != 8 or left.size() == 1)
+		return {"cue": c, "objects": objs, "m": null, "next": nxt, "win": left.is_empty(), "kiss": _kissed(r.events, id, nxt, S.get("game", "eight"), n.objects, r.end)}
+	var out: Dictionary = Rules.resolve_shot(n.m, n.objects, r.merged({"startCue": n.cue}, true))
+	if out.get("foul"):
+		return null
+	if out.get("winner") != null:
+		return {"cue": c, "objects": objs, "m": out, "next": [], "win": true} if out.winner == me else null
+	if out.get("turn") != me:
+		return null
+	var nxt: Array = Rules.legal_targets(out, objs).map(func(v): return int(v))
+	return {"cue": c, "objects": objs, "m": out, "next": nxt, "win": false, "kiss": not snooker and _kissed(r.events, id, nxt, S.get("game", "eight"), n.objects, r.end)}
+
+## One simulation from any layout (the route's later states), counted and yielding like _sim; never cached (the
+## cache is keyed by stroke for the plan's own layout).
+func _sim_from(cue: Dictionary, objects: Array, c: Dictionary) -> Dictionary:
+	if stop:
+		return {}
+	sims += 1
+	var o := {"game": S.get("game", "eight"), "cue": cue, "objects": objects, "angle": c.get("angle", 0.0), "power": c.get("power", 40.0), "top": c.get("top", 0.0), "side": c.get("side", 0.0), "record": false}
+	var r: Dictionary = sim.simulate(o) if sim else Phys.simulate(o)
+	await _yield()
+	return r
 
 const CLOSED_SHAPES := [[30.0, 0.0], [40.0, .4], [50.0, .4], [50.0, -.4], [40.0, -.8], [60.0, 0.0]]
 ## Strokes compared when the chosen pot's best leave is poor: 6 paces x 4 tip heights, and screw / follow with side.
@@ -1589,7 +2074,8 @@ func _pot_plan(best: Dictionary, top3: Array, tried: Array, skipped) -> Dictiona
 			return "%s|%s|%.1f|%.0f|%.1f|%.1f" % [o.get("pot"), o.get("pocket"), float(o.get("aim", 0.0)), float(o.get("power", 0.0)), float(o.get("top", 0.0)), float(o.get("side", 0.0))]
 		var scored := []   # every option that pots and keeps the turn, with its quality (review R1: re-compared after checks)
 		var qual := func(c: Dictionary, e: float) -> float:
-			var q: float = float(c.rate) * .45 + e * .55 + (float(c.get("split", 0)) if e > .3 else 0.0)
+			# a kiss on a ball needed next costs the leave here too, where the pot is chosen (Fable review R19-1)
+			var q: float = float(c.rate) * .45 + e * float(c.get("kiss", 1.0)) * .55 + (float(c.get("split", 0)) if e > .3 else 0.0)
 			# a wide cut is harder to judge than its pot chance shows (the same aim errors are tried on every pot): when
 			# two pots leave about the same, the simpler one wins (pink 3 deg into the near corner vs 50 deg, 2026-12-16)
 			q -= .1 * (1.0 - cos(deg_to_rad(clampf(float(c.get("cut", 0.0)), 0.0, 89.0))))
@@ -1621,7 +2107,7 @@ func _pot_plan(best: Dictionary, top3: Array, tried: Array, skipped) -> Dictiona
 				# The few paces tried so far can all leave a hook while other strokes of the same pot do not (saved UK
 				# hooked leave, 2026-12-16: 3 compared, all hooked; 41 of 94 solid strokes were not). Try a real grid.
 				var base: Dictionary = target.duplicate()
-				for k in ["rate", "leave_ctx", "next_stroke", "next_checked", "quality", "recentred", "ease", "next"]:
+				for k in ["rate", "leave_ctx", "next_stroke", "next_checked", "quality", "recentred", "ease", "next", "kiss"]:
 					base.erase(k)   # a widened stroke must not inherit another stroke's leave (round 5 review F5-1)
 				var grid: Array = (await _develop([base], WIDEN_GRID)).tried
 				same.append_array(grid)
@@ -1667,6 +2153,7 @@ func _pot_plan(best: Dictionary, top3: Array, tried: Array, skipped) -> Dictiona
 			if snooker and verdict.get("respot", []).size() > 0:
 				Rules.respot_colours(remaining, verdict.respot, result.end[0])
 			var follow := await _verified_leave(result.end[0], remaining, verdict)
+			candidate.kiss = _kiss_keep(result.events, int(candidate.pot), Rules.legal_targets(verdict, remaining), S.get("game", "eight"), float(candidate.get("cluster", 0.0)), S.objects, result.end)
 			candidate.next = follow.info
 			candidate.ease = follow.e
 			candidate.next_checked = follow.info != null and not follow.get("estimated", false)
@@ -1725,6 +2212,9 @@ func _pot_plan(best: Dictionary, top3: Array, tried: Array, skipped) -> Dictiona
 		# a much simpler pot was there and lost on position: the card says why the harder one (handoff D)
 		if not selected.get("win", false) and _easier_lost(scored, selected) != null:
 			selected.nn_tip = "Better position than the easier pot"
+	var fp = await _final_position(selected)
+	if fp != null:
+		selected = fp
 	# one shot only: the practice 1 / 2 options were dropped (user 2026-12-15)
 	return await _mk(selected, skipped)
 
@@ -1815,7 +2305,7 @@ func _find_kick():
 				if await _first_hit(f.aim, power * k):
 					pw += 1
 			var rails := path.size() - 1
-			var opp: float = 0.0 if stay else _ease(r.end[0], theirs, _objects_of(r.end), false).e
+			var opp: float = 0.0 if stay else _ease(r.end[0], theirs, _objects_of(r.end), false, null, true).e
 			var score: float = minf(1, f.width / 2) * .55 + (1 - opp) * .35 - (.15 if rails > 2 else 0.0) + (.05 if power < 60 else 0.0) + pw * .15
 			var tb = _find(S.objects, hit_id)
 			var wpos = first.get("pos", {}).get(0)

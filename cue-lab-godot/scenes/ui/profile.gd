@@ -5,7 +5,8 @@ extends RefCounted
 
 const AV := preload("res://core/avatars.gd")
 
-static func open(parent: Node, on_close: Callable, reopen: Callable, editing := false, required := false) -> Dictionary:
+## need_name: opened to create the username (Friends Hangout): an empty name is not accepted (Cancel still goes back).
+static func open(parent: Node, on_close: Callable, reopen: Callable, editing := false, required := false, need_name := false) -> Dictionary:
 	# required (app openProfile(true)): a first-time player creates a profile (username + avatar + character) before playing.
 	var pop := UI.popup(parent, "Create your profile" if required else "Your player profile", 1040, (func(): pass) if required else on_close)
 	var box: VBoxContainer = pop.box
@@ -18,7 +19,7 @@ static func open(parent: Node, on_close: Callable, reopen: Callable, editing := 
 		why.custom_minimum_size.x = 920
 		box.add_child(why)
 	if editing or required:
-		_editor(parent, box, reopen, on_close if required else Callable())
+		_editor(parent, box, reopen, on_close if required else Callable(), need_name)
 		return pop
 	var pic := TextureRect.new()
 	pic.texture = AV.texture(App.profile_avatar, 160)
@@ -102,7 +103,7 @@ static func open(parent: Node, on_close: Callable, reopen: Callable, editing := 
 		box.add_child(UI.row(row))
 	return pop
 
-static func _editor(parent: Node, box: VBoxContainer, reopen: Callable, done := Callable()) -> void:
+static func _editor(parent: Node, box: VBoxContainer, reopen: Callable, done := Callable(), need_name := false) -> void:
 	var required := done.is_valid()
 	var name_edit := LineEdit.new()
 	name_edit.text = "" if App.profile_name == "You" else App.profile_name
@@ -187,7 +188,7 @@ static func _editor(parent: Node, box: VBoxContainer, reopen: Callable, done := 
 	save.pressed.connect(func():
 		var n := name_edit.text.strip_edges()
 		# app validUsername: a real name, so friends can find you (not You / Player / Friend / Opponent)
-		if (n != "" or required) and not preload("res://core/net_check.gd").valid_username(n):
+		if (n != "" or required or need_name) and not preload("res://core/net_check.gd").valid_username(n):
 			warn.text = "2–16 letters or numbers (space . _ - allowed), and not You, Player, Friend or Opponent."
 			warn.visible = true
 			return

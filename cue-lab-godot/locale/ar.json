@@ -274,7 +274,7 @@
  "Keep playing": "واصل اللعب",
  "LAST CHANCE": "الفرصة الأخيرة",
  "LAST DAY": "اليوم الأخير",
- "LAUNCH WEEK": "أسبوع الإطلاق",
+ "LAUNCH OFFER": "عرض الإطلاق",
  "Language": "اللغة",
  "Leave": "مغادرة",
  "Leave match": "مغادرة المباراة",
@@ -640,9 +640,9 @@
  "hard": "بقوة",
  "hide the white behind a ball": "اخفِ البيضاء خلف كرة",
  "hits the cushion": "تصطدم بالحافة",
- "launch week, %d days left": "أسبوع الإطلاق، بقي %d أيام",
- "launch week, 1 day left": "أسبوع الإطلاق، بقي يوم واحد",
- "launch week, 2 days left": "أسبوع الإطلاق، بقي يومان",
+ "launch price, %d days left": "سعر الإطلاق، بقي %d أيام",
+ "launch price, 1 day left": "سعر الإطلاق، بقي يوم واحد",
+ "launch price, 2 days left": "سعر الإطلاق، بقي يومان",
  "leave your opponent a hard shot": "اترك لخصمك ضربة صعبة",
  "long object-ball line towards the pocket": "خط طويل للكرة المستهدفة نحو الجيب",
  "maroon": "الكستنائية",
@@ -749,5 +749,7 @@
  "Table": "الطاولة",
  "Points": "النقاط",
  "Colour order": "ترتيب الألوان",
- "Stuck? Tap COACH for your best shot. Watch: it pots the first ball with draw (low spin), so the white comes back for the next one.": "محتار؟ اضغط COACH لأفضل ضربة لك. شاهد: يُدخل الكرة الأولى بالسحب (ضربة سفلية)، فتعود البيضاء للكرة التالية."
+ "Stuck? Tap COACH for your best shot. Watch: it pots the first ball with draw (low spin), so the white comes back for the next one.": "محتار؟ اضغط COACH لأفضل ضربة لك. شاهد: يُدخل الكرة الأولى بالسحب (ضربة سفلية)، فتعود البيضاء للكرة التالية.",
+ "%s one-time": "%s لمرة واحدة",
+ "One-time payment, no subscription": "دفعة واحدة، بدون اشتراك"
 }

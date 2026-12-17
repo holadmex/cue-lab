@@ -41,12 +41,15 @@ const STEPS := {
 }
 ## The demo set-ups, in table units (Phys.W x Phys.H), found by simulating the shots (each pots on the real physics;
 ## tests/tour_flow plays them). shots: [angle, power, top]; coach: COACH plans and plays that many shots itself, here
-## a straight pot with draw (the SPIN panel opens to show it: the walkthrough's one draw shot, user 2026-12-16) that leaves the white on a short straight pot into the top corner (8-ball: ball 2 is a
-## near-impossible cut from the start, so the draw is what makes it).
+## a straight pot with draw (the SPIN panel opens to show it: the walkthrough's one draw shot, user 2026-12-16) that leaves the white on a short, gentle cut into a top pocket (8-ball: ball 2 is a
+## hard cut from the start, so the draw is what makes it).
 const DEMOS := {
 	"eight": {
 		"bank": {"cue": [150.08, 44.8], "balls": [[1, 140.0, 86.24]], "shots": [[103.67, 45.0, 0.0]]},
-		"coach": {"cue": [184.4, 72.4], "balls": [[1, 202.8, 90.8], [2, 169.5, 36.6]], "coach": 2},
+		# ball 2 where COACH's own choice is a medium draw (half the spin ruler) that brings the white back for a gentle
+		# cut on the 2 into the top middle pocket, played plain (2026-12-17: with every spin on the ruler, the old spot
+		# made full follow best; dead straight, the second pot needed a little draw so the white would not follow in)
+		"coach": {"cue": [184.4, 72.4], "balls": [[1, 202.8, 90.8], [2, 136.0, 28.0]], "coach": 2},
 		"cloth": {}, "character": {}, "hand": {}},
 	"snooker": {
 		"bank": {"cue": [199.86, 80.01], "balls": [[1, 196.3, 142.24]], "shots": [[92.98, 45.0, 0.0]]},

@@ -271,7 +271,7 @@
  "Keep playing": "Seguir jugando",
  "LAST CHANCE": "ÚLTIMA OPORTUNIDAD",
  "LAST DAY": "ÚLTIMO DÍA",
- "LAUNCH WEEK": "SEMANA DE LANZAMIENTO",
+ "LAUNCH OFFER": "OFERTA DE LANZAMIENTO",
  "Language": "Idioma",
  "Leave": "Salir",
  "Leave match": "Salir de la partida",
@@ -637,9 +637,9 @@
  "hard": "con fuerza",
  "hide the white behind a ball": "esconde la blanca detrás de una bola",
  "hits the cushion": "golpea la banda",
- "launch week, %d days left": "semana de lanzamiento, quedan %d días",
- "launch week, 1 day left": "semana de lanzamiento, queda 1 día",
- "launch week, 2 days left": "semana de lanzamiento, quedan 2 días",
+ "launch price, %d days left": "precio de lanzamiento, quedan %d días",
+ "launch price, 1 day left": "precio de lanzamiento, queda 1 día",
+ "launch price, 2 days left": "precio de lanzamiento, quedan 2 días",
  "leave your opponent a hard shot": "deja un tiro difícil a tu rival",
  "long object-ball line towards the pocket": "línea larga de bola objetivo hacia la tronera",
  "maroon": "granate",
@@ -741,5 +741,7 @@
  "Table": "Mesa",
  "Points": "Puntos",
  "Colour order": "Orden de colores",
- "Stuck? Tap COACH for your best shot. Watch: it pots the first ball with draw (low spin), so the white comes back for the next one.": "¿Atascado? Toca COACH para ver tu mejor tiro. Mira: mete la primera bola con retroceso (efecto bajo) y la blanca vuelve para la siguiente."
+ "Stuck? Tap COACH for your best shot. Watch: it pots the first ball with draw (low spin), so the white comes back for the next one.": "¿Atascado? Toca COACH para ver tu mejor tiro. Mira: mete la primera bola con retroceso (efecto bajo) y la blanca vuelve para la siguiente.",
+ "%s one-time": "%s pago único",
+ "One-time payment, no subscription": "Pago único, sin suscripción"
 }

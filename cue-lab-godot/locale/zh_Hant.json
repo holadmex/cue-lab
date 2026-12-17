@@ -271,7 +271,7 @@
  "Keep playing": "繼續遊戲",
  "LAST CHANCE": "最後機會",
  "LAST DAY": "最後一天",
- "LAUNCH WEEK": "上線週",
+ "LAUNCH OFFER": "首發優惠",
  "Language": "語言",
  "Leave": "離開",
  "Leave match": "退出對局",
@@ -637,9 +637,9 @@
  "hard": "大力",
  "hide the white behind a ball": "把母球藏在球後面",
  "hits the cushion": "撞到庫邊",
- "launch week, %d days left": "上線週，剩 %d 天",
- "launch week, 1 day left": "上線週，剩 1 天",
- "launch week, 2 days left": "上線週，剩 2 天",
+ "launch price, %d days left": "首發價，剩 %d 天",
+ "launch price, 1 day left": "首發價，剩 1 天",
+ "launch price, 2 days left": "首發價，剩 2 天",
  "leave your opponent a hard shot": "給對手留下難打的球",
  "long object-ball line towards the pocket": "目標球朝袋口的長線",
  "maroon": "褐紅球",
@@ -741,5 +741,7 @@
  "Table": "球檯",
  "Points": "分值",
  "Colour order": "彩球順序",
- "Stuck? Tap COACH for your best shot. Watch: it pots the first ball with draw (low spin), so the white comes back for the next one.": "不知道怎麼打？點 COACH 查看最佳擊球。看：它用縮桿（低桿）打進第一顆球，母球退回來打下一顆。"
+ "Stuck? Tap COACH for your best shot. Watch: it pots the first ball with draw (low spin), so the white comes back for the next one.": "不知道怎麼打？點 COACH 查看最佳擊球。看：它用縮桿（低桿）打進第一顆球，母球退回來打下一顆。",
+ "%s one-time": "%s 一次性買斷",
+ "One-time payment, no subscription": "一次性付款，無訂閱"
 }

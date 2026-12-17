@@ -271,7 +271,7 @@
  "Keep playing": "Lanjut main",
  "LAST CHANCE": "KESEMPATAN TERAKHIR",
  "LAST DAY": "HARI TERAKHIR",
- "LAUNCH WEEK": "MINGGU PELUNCURAN",
+ "LAUNCH OFFER": "PENAWARAN PELUNCURAN",
  "Language": "Bahasa",
  "Leave": "Keluar",
  "Leave match": "Keluar pertandingan",
@@ -637,9 +637,9 @@
  "hard": "dengan keras",
  "hide the white behind a ball": "sembunyikan bola putih di balik bola lain",
  "hits the cushion": "kena bantalan",
- "launch week, %d days left": "minggu peluncuran, sisa %d hari",
- "launch week, 1 day left": "minggu peluncuran, sisa 1 hari",
- "launch week, 2 days left": "minggu peluncuran, sisa 2 hari",
+ "launch price, %d days left": "harga peluncuran, sisa %d hari",
+ "launch price, 1 day left": "harga peluncuran, sisa 1 hari",
+ "launch price, 2 days left": "harga peluncuran, sisa 2 hari",
  "leave your opponent a hard shot": "tinggalkan pukulan sulit untuk lawan",
  "long object-ball line towards the pocket": "garis bola sasaran panjang ke arah lubang",
  "maroon": "merah marun",
@@ -741,5 +741,7 @@
  "Table": "Meja",
  "Points": "Poin",
  "Colour order": "Urutan warna",
- "Stuck? Tap COACH for your best shot. Watch: it pots the first ball with draw (low spin), so the white comes back for the next one.": "Bingung? Ketuk COACH untuk pukulan terbaikmu. Lihat: ia memasukkan bola pertama dengan tarik (efek bawah), jadi bola putih kembali untuk bola berikutnya."
+ "Stuck? Tap COACH for your best shot. Watch: it pots the first ball with draw (low spin), so the white comes back for the next one.": "Bingung? Ketuk COACH untuk pukulan terbaikmu. Lihat: ia memasukkan bola pertama dengan tarik (efek bawah), jadi bola putih kembali untuk bola berikutnya.",
+ "%s one-time": "%s sekali bayar",
+ "One-time payment, no subscription": "Sekali bayar, tanpa langganan"
 }

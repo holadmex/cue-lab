@@ -271,7 +271,7 @@
  "Keep playing": "Continua a giocare",
  "LAST CHANCE": "ULTIMA OCCASIONE",
  "LAST DAY": "ULTIMO GIORNO",
- "LAUNCH WEEK": "SETTIMANA DI LANCIO",
+ "LAUNCH OFFER": "OFFERTA DI LANCIO",
  "Language": "Lingua",
  "Leave": "Esci",
  "Leave match": "Esci dalla partita",
@@ -637,9 +637,9 @@
  "hard": "forte",
  "hide the white behind a ball": "nascondi la bianca dietro una palla",
  "hits the cushion": "colpisce la sponda",
- "launch week, %d days left": "settimana di lancio, mancano %d giorni",
- "launch week, 1 day left": "settimana di lancio, manca 1 giorno",
- "launch week, 2 days left": "settimana di lancio, mancano 2 giorni",
+ "launch price, %d days left": "prezzo di lancio, mancano %d giorni",
+ "launch price, 1 day left": "prezzo di lancio, manca 1 giorno",
+ "launch price, 2 days left": "prezzo di lancio, mancano 2 giorni",
  "leave your opponent a hard shot": "lascia un tiro difficile all'avversario",
  "long object-ball line towards the pocket": "linea lunga della palla bersaglio verso la buca",
  "maroon": "bordeaux",
@@ -741,5 +741,7 @@
  "Table": "Tavolo",
  "Points": "Punti",
  "Colour order": "Ordine dei colori",
- "Stuck? Tap COACH for your best shot. Watch: it pots the first ball with draw (low spin), so the white comes back for the next one.": "Bloccato? Tocca COACH per il tuo tiro migliore. Guarda: manda in buca la prima bilia con il retro (effetto basso), così la bianca torna indietro per la successiva."
+ "Stuck? Tap COACH for your best shot. Watch: it pots the first ball with draw (low spin), so the white comes back for the next one.": "Bloccato? Tocca COACH per il tuo tiro migliore. Guarda: manda in buca la prima bilia con il retro (effetto basso), così la bianca torna indietro per la successiva.",
+ "%s one-time": "%s una tantum",
+ "One-time payment, no subscription": "Pagamento una tantum, nessun abbonamento"
 }

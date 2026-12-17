@@ -2,4 +2,4 @@
 [ext_resource type="Script" path="res://tests/coach_runout.gd" id="1"]
 [node name="CoachClearance" type="Node"]
 script = ExtResource("1")
-metadata/args = ["racks=11", "modes=break", "only=0,9,10", "min_clear=100", "max_false=0"]
+metadata/args = ["racks=11", "modes=break", "only=0,3,10", "min_clear=100", "max_false=0"]

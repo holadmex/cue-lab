@@ -208,6 +208,9 @@ func _stop() -> void:
 	if _polish != null:
 		_polish.stop = true
 		_polish = null
+	if _router != null:
+		_router.stop = true
+		_router = null
 
 ## Re-plan when the table changes on the player's own turn (after each pot, or the white moved by hand); end the
 ## visit when the turn passes (miss, foul) or the frame is over. Called every frame from game._process.
@@ -271,6 +274,7 @@ func request() -> void:
 	if quick.get("kind") == "pot" and not G.lessons.active():
 		_polish = Coach.new()
 		_polish.slice_ms = 12
+		_polish.warm_full = eng._full_cache   # same table (key() checked above): the quick pass's strokes are not re-simulated
 		var pe := _polish
 		var box := {"fine": null}
 		var run := func(): box.fine = await pe.plan(_state(), _match(), true)
@@ -296,6 +300,27 @@ func request() -> void:
 			return
 		plan_for = key()
 	busy = false
+	show()
+	G._redraw_guide()
+	await _check_route(my)
+
+## Practice pool: COACH's clearance numbers show first as an estimate (dim). The route is then checked with real
+## shots behind the advice shown (handoff F2, core/coach.gd check_route) and each checked number turns bright; the
+## shot itself never waits for it, and a new table or a new plan drops the check.
+var _router = null
+func _check_route(my: int) -> void:
+	if G.mode != "practice" or G.game == "snooker" or plan == null or plan.get("kind") != "pot" or G.lessons.active() or G.demo:
+		return
+	var ce := Coach.new()
+	ce.slice_ms = 12
+	_router = ce
+	var shown: Dictionary = plan
+	var res: Dictionary = await ce.check_route(_state(), _match(), plan)
+	if _router == ce:
+		_router = null
+	if ce.stop or my != job or not on or key() != plan_for or not is_same(plan, shown) or res.is_empty():
+		return
+	plan.merge(res, true)
 	show()
 	G._redraw_guide()
 

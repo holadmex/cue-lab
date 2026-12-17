@@ -37,6 +37,12 @@ jobs:
           scons platform=linux target=template_debug -j2
           scons platform=linux target=template_release -j2
 
+      - name: Android store plugin checks (plain Java, no Android SDK)
+        run: |
+          set -euo pipefail
+          javac -d /tmp/adage cue-lab-godot/android-plugin/src/main/java/com/cuelab/store/AdAge.java cue-lab-godot/android-plugin/src/test/java/com/cuelab/store/AdAgeCheck.java
+          java -cp /tmp/adage com.cuelab.store.AdAgeCheck
+
       - name: Install the Chinese font collection (i18n_check draws its Simplified and Traditional faces)
         run: sudo apt-get install -y --no-install-recommends fonts-noto-cjk
 
@@ -47,7 +53,14 @@ jobs:
       - name: Run core parity, coach, rules, and unit test suites
         run: |
           set -euo pipefail
-          for t in net_parity audit_unit_checks coach_help_review coach_menu_review coach_revision lesson_grading position_review flow_check lesson_review coach_live_review regression_dec15 shop_layout online_protocol coach_bench hook_replay coach_scratch coach_live_play update_prompt coach_safety coach_chat_layout mem_budget rating_prompt coach_clearance coach_hard_pot coach_guide_draw coach_plan_follow coach_uk_last_red coach_next_checked coach_pocket_choice snooker_scoring pro_endgame_decider cpu_place_glide tour_flow tour_more tour_races gameplay_feel i18n_check i18n_quit; do
+          for t in net_parity audit_unit_checks coach_help_review coach_menu_review coach_revision lesson_grading position_review flow_check lesson_review coach_live_review regression_dec15 shop_layout store_one_time username_friends online_protocol coach_bench hook_replay coach_scratch coach_live_play update_prompt coach_chat_layout mem_budget rating_prompt coach_clearance coach_hard_pot coach_guide_draw coach_plan_follow coach_uk_last_red coach_next_checked coach_pocket_choice snooker_scoring pro_endgame_decider cpu_place_glide coach_route_checked coach_soft_hard tour_flow tour_more tour_races gameplay_feel i18n_check i18n_quit; do
             echo "=== Running $t ==="
             timeout 180 "$GODOT" --headless --path cue-lab-godot "res://tests/$t.tscn"
           done
+
+      # COACH pots more since round 19 (fewer safeties in 8 turns a board: 1, and the test needs 3 to prove anything),
+      # so its safeties are sampled over 12 turns a board, ~150 s on a desktop: its own step and time limit
+      - name: COACH safety sample (12 turns a board)
+        run: |
+          set -euo pipefail
+          timeout 300 "$GODOT" --headless --path cue-lab-godot "res://tests/coach_safety.tscn" -- plans=12

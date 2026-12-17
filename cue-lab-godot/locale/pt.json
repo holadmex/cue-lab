@@ -271,7 +271,7 @@
  "Keep playing": "Continuar jogando",
  "LAST CHANCE": "ÚLTIMA CHANCE",
  "LAST DAY": "ÚLTIMO DIA",
- "LAUNCH WEEK": "SEMANA DE LANÇAMENTO",
+ "LAUNCH OFFER": "OFERTA DE LANÇAMENTO",
  "Language": "Idioma",
  "Leave": "Sair",
  "Leave match": "Sair da partida",
@@ -637,9 +637,9 @@
  "hard": "com força",
  "hide the white behind a ball": "esconda a branca atrás de uma bola",
  "hits the cushion": "bate na tabela",
- "launch week, %d days left": "semana de lançamento, faltam %d dias",
- "launch week, 1 day left": "semana de lançamento, falta 1 dia",
- "launch week, 2 days left": "semana de lançamento, faltam 2 dias",
+ "launch price, %d days left": "preço de lançamento, faltam %d dias",
+ "launch price, 1 day left": "preço de lançamento, falta 1 dia",
+ "launch price, 2 days left": "preço de lançamento, faltam 2 dias",
  "leave your opponent a hard shot": "deixe uma tacada difícil para o adversário",
  "long object-ball line towards the pocket": "linha longa da bola alvo até a caçapa",
  "maroon": "bordô",
@@ -741,5 +741,7 @@
  "Table": "Mesa",
  "Points": "Pontos",
  "Colour order": "Ordem das cores",
- "Stuck? Tap COACH for your best shot. Watch: it pots the first ball with draw (low spin), so the white comes back for the next one.": "Travou? Toque em COACH para ver sua melhor jogada. Veja: ele encaçapa a primeira bola com puxada (efeito baixo), e a branca volta para a próxima."
+ "Stuck? Tap COACH for your best shot. Watch: it pots the first ball with draw (low spin), so the white comes back for the next one.": "Travou? Toque em COACH para ver sua melhor jogada. Veja: ele encaçapa a primeira bola com puxada (efeito baixo), e a branca volta para a próxima.",
+ "%s one-time": "%s pagamento único",
+ "One-time payment, no subscription": "Pagamento único, sem assinatura"
 }
