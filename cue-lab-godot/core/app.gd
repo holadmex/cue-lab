@@ -68,7 +68,6 @@ var progress: Dictionary = Progress.fresh()
 const PROGRESS_SAVE := "user://progress.json"
 var wins := 0
 var games := 0
-var just_won := false   # the last finished match was a win: the menu may show the "Rate Cue Lab" card (core/rating.gd)
 
 func _ready() -> void:
 	# which build this is (written by build-apk.sh; editor and test runs have none)
@@ -196,7 +195,6 @@ func buzz(ms := 60) -> void:
 func record_result(won: bool, id: String, reward_eligible := true) -> void:
 	if not Progress.record(progress, id, won, true, reward_eligible):
 		return
-	just_won = won
 	games += 1
 	if won:
 		wins += 1

@@ -107,6 +107,7 @@ var start_cue := {}
 var before_angle := 0.0
 var opponent := {"name": "Alex", "avatar": "p4"}   # Quick Play opponent (app pickCpuOpponent)
 const RESULT := preload("res://scenes/game/result_card.gd")
+const RATE := preload("res://core/rating.gd")
 const AV := preload("res://core/avatars.gd")
 const FO := preload("res://core/faceoff.gd")
 var faceoff_view = null        # the face-off / ceremony overlay while it plays (scenes/game/faceoff_view.gd)
@@ -228,6 +229,8 @@ func new_game(g: String, play_mode := "", level := "", breaker := "") -> void:
 		breaker = ("cpu" if match_state.get("breaker", "cpu") == "human" else "human") if not match_state.is_empty() else ("human" if randf() < .5 else "cpu")
 	var clear_table := g == "empty"
 	pre_plan = null
+	_result_left = true   # a new frame never gets the last frame's rating card
+	_close_rating()
 	away_for = 0.0   # an old outage never makes a new frame's win claim acceptable
 	activity_id = "%d-%d" % [Time.get_unix_time_from_system() * 1000, randi()]
 	recorded_ad = false
@@ -1175,10 +1178,43 @@ func _after_rules() -> void:
 		_cpu_turn()
 
 var _result_popup = null
+var _rating_layer = null
+
+## "Rate Cue Lab" over the result card of a won match, while the win is fresh (user 2026-12-17: not later on the menu).
+## Quick Play and online frames (record_result counted the match just before); practice, Watch and tournament rounds
+## never ask. Rules in core/rating.gd; closing it leaves the result card as it was.
+## Play again / Home set _result_left at the tap: the result card can stay up behind a between-games ad or an
+## online "Waiting for X…", and the card must not open there. Timer signals, not await: a scene freed in the
+## wait drops the connection instead of resuming on a freed instance.
+const RATING_DELAY := 1.6   # the fanfare and confetti first
+var _result_left := true
+func _rating_after_win() -> void:
+	_result_left = false
+	if watching or tour != null or not (mode in ["cpu", "online"]) or not RATE.decide(RATE.load_state(), true, App.games, preload("res://core/updates.gd").platform(), int(Time.get_unix_time_from_system()), RATE.shown_this_launch):
+		return
+	get_tree().create_timer(RATING_DELAY).timeout.connect(_rating_try)
+
+func _rating_try() -> void:
+	if _result_left or _result_popup == null or not is_instance_valid(_result_popup) or _rating_layer != null:
+		return   # the result card was already left (Play again, Home)
+	if is_instance_valid(Net._challenge):   # never over a friend's challenge card
+		get_tree().create_timer(0.5).timeout.connect(_rating_try)
+		return
+	_rating_layer = CanvasLayer.new()
+	_rating_layer.layer = 12   # above the result card (10)
+	add_child(_rating_layer)
+	RATE.show(_rating_layer, preload("res://core/updates.gd").platform(), _close_rating)
+
+func _close_rating() -> void:
+	if _rating_layer != null and is_instance_valid(_rating_layer):
+		_rating_layer.queue_free()
+	_rating_layer = null
 
 ## Phone Back in a game: back to the home menu.
 func back() -> void:
-	if faceoff_view != null and faceoff_view.has_method("finish"):
+	if _rating_layer != null:
+		_close_rating()   # saved as a Not now when it showed (core/rating.gd)
+	elif faceoff_view != null and faceoff_view.has_method("finish"):
 		faceoff_view.finish()
 	elif modal != null:
 		_close_modal()
@@ -1258,8 +1294,11 @@ func _show_result() -> void:
 		Shop.end_session()    # a one-session cue pass ends with the match
 	# a due between-games ad shows only when the player leaves the result card, never over a game (app pendingAd)
 	var kind := "" if solo else "match"
-	_result_popup.home.connect(func(): Shop.between_games(kind, App.to_menu) if kind != "" else App.to_menu())
+	_result_popup.home.connect(func():
+		_result_left = true
+		Shop.between_games(kind, App.to_menu) if kind != "" else App.to_menu())
 	_result_popup.again.connect(func():
+		_result_left = true
 		var go := func():
 			layer.queue_free()
 			_result_popup = null
@@ -1271,6 +1310,7 @@ func _show_result() -> void:
 	if won:
 		Sfx.win_fanfare()
 		App.buzz(35)
+		_rating_after_win()
 
 ## A tournament round finished (app finishMatch with a tournament): the bracket moves on; the champion
 ## sees the trophy ceremony first. Next round goes back to the bracket on Home; out/champion: View tournament.
@@ -3760,10 +3800,12 @@ func _show_online_result() -> void:
 		Shop.end_session()
 	# leaving to the menu may show a due between-games ad; Play again never waits on one (the friend is waiting)
 	_result_popup.home.connect(func():
+		_result_left = true
 		rematch = null
 		Net.end_online()
 		Shop.between_games("match", App.to_menu))
 	_result_popup.again.connect(func():
+		_result_left = true
 		if rematch != null and not Net.room.is_empty():
 			rematch.mine = true
 			Net.send_move({"kind": "choice", "call": "rematch"})
@@ -3777,6 +3819,7 @@ func _show_online_result() -> void:
 	if won:
 		Sfx.win_fanfare()
 		App.buzz(35)
+		_rating_after_win()
 
 func _start_rematch() -> void:
 	rematch = null

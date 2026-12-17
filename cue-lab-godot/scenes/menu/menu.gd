@@ -125,8 +125,7 @@ func _ready() -> void:
 		_reopen_settings = false
 		_settings.call_deferred()
 		return   # straight back to Settings: no update or rating card over it
-	_check_update()
-	_check_rating()
+	_check_update()   # the rating card shows on the result card after a win (scenes/game/game.gd _rating_after_win)
 
 ## A newer version in the store (core/updates.gd): once per launch, after anything more urgent on the menu.
 static var _update_checked := false
@@ -134,7 +133,6 @@ static var _update_shown := false   # an update card this launch: no rating card
 var _update_pending := false
 var _update_required := false   # "Update needed" is up: Back does not close it
 const Updates := preload("res://core/updates.gd")
-const Rating := preload("res://core/rating.gd")
 func _check_update() -> void:
 	if _update_checked or App.OFFLINE or OS.has_feature("editor"):
 		return
@@ -155,20 +153,6 @@ func _check_update() -> void:
 		_update_shown = true
 		_update_required = info.kind == "required"
 		_popup = Updates.show(self, info, _close)
-
-## Now and then after a win: "Rate Cue Lab" (rules in core/rating.gd). Never over another card or the update card.
-func _check_rating() -> void:
-	var won := App.just_won
-	App.just_won = false
-	var st := Rating.load_state()
-	var roll: float = Rating.test_roll if Rating.test_roll >= 0.0 else randf()
-	if not Rating.decide(st, won, App.games, App.wins, Updates.platform(), int(Time.get_unix_time_from_system()), roll, Rating.shown_this_launch or _update_required):
-		return
-	await get_tree().create_timer(1.2).timeout
-	while is_inside_tree() and (_popup != null or _update_pending):
-		await get_tree().create_timer(0.5).timeout
-	if is_inside_tree() and not _update_required and not _update_shown:
-		_popup = Rating.show(self, Updates.platform(), _close)
 
 # ---------------------------------------------------------------- header
 func _logo() -> void:
