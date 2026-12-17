@@ -393,11 +393,21 @@ static func _whose(m: Dictionary) -> String:
 ## Snooker touching ball: a ball on touching the white, played away from (not into), counts as the ball hit
 ## (Rules of Snooker, touching ball). Pool (WPA) has no such rule: playing away from a frozen ball is no hit.
 ## The ball, or null.
-static func touching_on(legal: Array, objects: Array, cue: Dictionary, angle_deg: float):
+static func touching_on(legal: Array, objects: Array, cue: Dictionary, angle_deg: float, side_on := 1e-6):
 	var R := Phys.R
 	var ang := deg_to_rad(angle_deg)
 	for b in objects:
-		if b.get("active", true) != false and legal.has(b.id) and abs(Vector2(b.x - cue.x, b.y - cue.y).length() - 2 * R) < 0.025 and ((b.x - cue.x) * cos(ang) + (b.y - cue.y) * sin(ang)) <= 0:
+		if b.get("active", true) != false and legal.has(b.id) and abs(Vector2(b.x - cue.x, b.y - cue.y).length() - 2 * R) < 0.025 and ((b.x - cue.x) * cos(ang) + (b.y - cue.y) * sin(ang)) <= side_on:
+			return b
+	return null
+
+## Snooker push stroke: the white shot into a ball it touches (any ball), so the tip is still on the white when
+## it meets that ball. A foul in the Rules of Snooker. Exactly side-on is a play-away, not a push. The ball, or null.
+static func push_into(objects: Array, cue: Dictionary, angle_deg: float):
+	var R := Phys.R
+	var ang := deg_to_rad(angle_deg)
+	for b in objects:
+		if b.get("active", true) != false and abs(Vector2(b.x - cue.x, b.y - cue.y).length() - 2 * R) < 0.025 and ((b.x - cue.x) * cos(ang) + (b.y - cue.y) * sin(ang)) > 1e-6:
 			return b
 	return null
 
@@ -409,7 +419,12 @@ func resolve_snooker(match: Dictionary, objects: Array, result: Dictionary) -> D
 	var legal := snooker_targets(m, objects)
 	var events: Array = result.events
 	var sc = result.get("startCue")
-	var touching = touching_on(legal, objects, sc, result.get("angle", 0.0) if result.get("angle") else 0.0) if sc else null
+	# push stroke (a foul): not in online matches until both phones have said they call it (game.gd "rules:push"),
+	# so a phone without the rule and one with it always agree. Then the ball pushed is the ball hit, not a
+	# touching ball played away from (white touching a red and the black, shot into the black: wrong ball, 7).
+	var push = push_into(objects, sc, float(result.angle)) if sc and result.has("angle") and not m.get("noPush", false) else null
+	# exactly side-on counts as played away only with the push rule (an older phone draws the line at 0)
+	var touching = touching_on(legal, objects, sc, result.get("angle", 0.0) if result.get("angle") else 0.0, 0.0 if m.get("noPush", false) else 1e-6) if sc and push == null else null
 	var first = {"type": "contact", "balls": [0, touching.id], "t": 0.0} if touching != null else _first_cue_contact(events)
 	var hit := _other_ball(first)
 	var pots := events.filter(func(e): return e.type == "pot")
@@ -438,6 +453,8 @@ func resolve_snooker(match: Dictionary, objects: Array, result: Dictionary) -> D
 		foul = "No ball on hit"
 	elif not legal.has(hit) and not simultaneous_free:
 		foul = "Wrong ball first"
+	if foul == null and push != null:
+		foul = "Push stroke"
 	if foul == null and simultaneous.size() > 1 and not simultaneous_free and not (m.phase == "red" and simultaneous.all(func(id): return id <= 15)):
 		foul = "Two balls first"
 	if foul == null and m.phase != "red" and pots.filter(func(e): return fb == null or e.ball != fb).size() > 1:

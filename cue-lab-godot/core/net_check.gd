@@ -174,6 +174,7 @@ const FOUL_WIRE := {
 	"No rail after contact": "no_rail_after_contact",
 	"Break must reach four rails or pot": "illegal_break",
 	"No ball on hit": "no_ball_on_hit",
+	"Push stroke": "push_stroke",
 	"Wrong ball first": "wrong_ball_first",
 	"Two balls first": "two_balls_first",
 	"Multiple colours potted": "multi_colour_pot",

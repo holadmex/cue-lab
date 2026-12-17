@@ -5,6 +5,8 @@ extends Node
 var fails := 0
 var g: Node3D
 
+const NC := preload("res://core/net_check.gd")
+
 func check(ok: bool, what: String) -> void:
 	print(("PASS " if ok else "FAIL ") + what)
 	if not ok: fails += 1
@@ -21,6 +23,7 @@ func _ready() -> void:
 	await _green_pace()
 	await _touching_safety()
 	await _touching_plan()
+	_push_foul()
 	print("gameplay_feel failures=%d" % fails)
 	get_tree().quit(1 if fails else 0)
 
@@ -115,6 +118,61 @@ func _touching_safety() -> void:
 	g.free_table = false
 	g.set_process(true)
 	check(not cases.any(func(x): return x.ends_with("(WRONG)")), "touching balls: %s" % [cases])
+
+## C: the snooker referee calls a push stroke (the white shot into a ball it touches) a foul; playing away or
+## exactly side-on is not one. The foul goes over the network under its own code (owner decision 2026-12-17).
+func _push_foul() -> void:
+	Phys.simulate({"game": "snooker", "cue": {"id": 0, "x": 50.0, "y": 50.0, "active": true}, "objects": [], "angle": 0.0, "power": 1.0, "top": 0.0, "side": 0.0, "record": false})   # snooker table size
+	var R: float = Phys.R
+	var red := {"id": 1, "x": 150.0, "y": 80.0, "active": true}
+	var black := {"id": 21, "x": 60.0, "y": 30.0, "active": true}
+	var cue := {"id": 0, "x": 150.0 - 2 * R, "y": 80.0, "active": true}   # touching the red, on its left
+	var m := {"game": "snooker", "turn": "human", "breaker": "human", "phase": "red", "scores": {"human": 0, "cpu": 0}, "ballInHand": false, "breaking": false, "groups": null}
+	var out := []
+	for c in [[0.0, "Push stroke"], [180.0, null], [90.0, null], [30.0, "Push stroke"]]:
+		var r: Dictionary = Phys.simulate({"game": "snooker", "cue": cue, "objects": [red, black], "angle": c[0], "power": 18.0, "top": 0.0, "side": 0.0, "record": false})
+		var v: Dictionary = Rules.resolve_shot(m, [red, black], r.merged({"startCue": cue}, true))
+		out.append("%d deg: %s" % [int(c[0]), v.get("foul")])
+		if v.get("foul") != c[1]:
+			out[-1] += " (WRONG)"
+	for lang in ["pt", "es", "ar", "tr", "id", "it", "zh", "zh_Hant"]:   # the foul is shown in every language
+		var tx = JSON.parse_string(FileAccess.get_file_as_string("res://locale/%s.json" % lang))
+		if not (tx is Dictionary and str(tx.get("Push stroke", "")) != ""):
+			out.append("%s: no translation (WRONG)" % lang)
+	# white touching a red behind it and the black in front, shot into the black: the black is the ball hit
+	# (wrong ball, 7 away), not the red played away from (that gave a 4-point push, review 2026-12-17)
+	var black2 := {"id": 21, "x": 150.0 - 4 * R, "y": 80.0, "active": true}
+	var r2: Dictionary = Phys.simulate({"game": "snooker", "cue": cue, "objects": [red, black2], "angle": 180.0, "power": 18.0, "top": 0.0, "side": 0.0, "record": false})
+	var v2: Dictionary = Rules.resolve_shot(m, [red, black2], r2.merged({"startCue": cue}, true))
+	out.append("into the black, red behind: %s, %d away" % [v2.get("foul"), int(v2.scores.cpu)])
+	if v2.get("foul") != "Wrong ball first" or int(v2.scores.cpu) != 7:
+		out[-1] += " (WRONG)"
+	# online before both phones have said they call it: no push foul (an older phone does not), then the
+	# other phone's "rules:push" or its answer turns it on
+	var r0: Dictionary = Phys.simulate({"game": "snooker", "cue": cue, "objects": [red, black], "angle": 0.0, "power": 18.0, "top": 0.0, "side": 0.0, "record": false})
+	var v0: Dictionary = Rules.resolve_shot(m.merged({"noPush": true}, true), [red, black], r0.merged({"startCue": cue}, true))
+	out.append("not agreed yet: %s" % v0.get("foul"))
+	if v0.get("foul") != null:
+		out[-1] += " (WRONG)"
+	var keep_mode: String = g.mode
+	g.mode = "online"
+	for call in ["rules:push", "rules:push-ok"]:
+		Net.push_rule = false
+		g.match_state["noPush"] = true
+		g.before_match = {"noPush": true}   # a shot in play: it ends from this copy
+		var seq0: int = Net.seq
+		g._on_net({"t": "move", "d": {"kind": "choice", "call": call, "n": 1}})
+		var sent: int = Net.seq - seq0
+		var ok: bool = not g.match_state.has("noPush") and not g.before_match.has("noPush") and Net.push_rule and sent == (1 if call == "rules:push" else 0)
+		out.append("%s: agreed %s, in-play copy too %s, kept for a reconnect %s, answers sent %d" % [call, not g.match_state.has("noPush"), not g.before_match.has("noPush"), Net.push_rule, sent])
+		if not ok:
+			out[-1] += " (WRONG)"
+	Net.push_rule = false
+	g.before_match = {}
+	g.mode = keep_mode
+	var wire = NC.encode_foul("Push stroke")
+	check(not out.any(func(x): return x.ends_with("(WRONG)")) and wire == "push_stroke" and NC.decode_foul(wire) == "Push stroke",
+		"snooker push stroke: %s; on the wire %s" % [out, wire])
 
 ## C: with the white touching a red in snooker, COACH's own suggestion can be played and go green: no push stroke
 ## into the touching ball, and its shot passes the same check the player's aim gets.

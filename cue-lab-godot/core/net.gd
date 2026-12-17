@@ -786,6 +786,7 @@ func _on_message(m: Dictionary) -> void:
 				if m.opponent != null:
 					seq = int(saved.get("seq", 0))
 					last_remote = int(saved.get("last", -1))
+					push_rule = bool(saved.get("push", false))   # agreed before the drop: still agreed
 					_start_game(m.game, m.role, m.opponent, maxi(0, int(saved.get("frame", 0))), true)
 					toast("Back in your game with %s." % m.opponent)
 					return
@@ -822,6 +823,7 @@ func _start_game(g: String, role: String, them: String, fr: int, resumed: bool) 
 	if not resumed:
 		seq = 0
 		last_remote = -1
+		push_rule = false
 	frame = fr
 	opponent = them
 	duel_live = true
@@ -837,6 +839,9 @@ func send_move(d: Dictionary) -> void:
 	send({"a": "move", "d": d})
 	_save()
 
+## Both phones call snooker push strokes (each said "rules:push"): kept with the room so a reconnect keeps it.
+var push_rule := false
+
 ## Live-only messages (aim, net): not numbered, never held by the server.
 func send_live(d: Dictionary) -> void:
 	d.n = seq
@@ -847,7 +852,7 @@ func _save() -> void:
 		return
 	var c := ConfigFile.new()
 	var vals := {"code": room.code, "role": room.role, "game": hosting.get("game", App.launch.get("game", "eight")), "opponent": opponent, "tag": opponent_tag,
-			"frame": frame, "seq": seq, "last": last_remote, "at": Time.get_unix_time_from_system()}
+			"frame": frame, "seq": seq, "last": last_remote, "push": push_rule, "at": Time.get_unix_time_from_system()}
 	for k in vals:
 		c.set_value("online", k, vals[k])
 	c.save(ONLINE_FILE)

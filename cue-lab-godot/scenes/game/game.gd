@@ -267,6 +267,10 @@ func new_game(g: String, play_mode := "", level := "", breaker := "") -> void:
 	objects = rack.objects
 	match_state = Rules.create_match(_rules_level(), g, breaker if _duel() else "human")
 	match_state.solo = mode == "practice"
+	if mode == "online" and not Net.push_rule:
+		match_state.noPush = true   # no push-stroke foul until both phones say they call it ("rules:push", _on_net)
+		if resumed:
+			Net.send_move({"kind": "choice", "call": "rules:push"})   # back after a drop, not agreed yet: ask again
 	tour = App.launch.get("tournament") if mode == "cpu" and not watching else null
 	if tour != null:
 		# tournament round: the bracket's opponent with its portrait (app continueTournament start)
@@ -357,6 +361,7 @@ func _face_off(resumed := false) -> void:
 	if mode == "online":
 		# tell the friend's phone who I am, then wait a moment for theirs (app: 650 ms)
 		Net.send_move({"kind": "choice", "call": "char:" + (App.character if App.character != "" else "alex")})
+		Net.send_move({"kind": "choice", "call": "rules:push"})   # this phone calls push strokes (see _on_net)
 		faceoff_view = RefCounted.new()   # holds the table still while we wait (not a node: a bare Control here leaked one node per game)
 		get_tree().create_timer(0.65).timeout.connect(func():
 			faceoff_view = null
@@ -3424,6 +3429,18 @@ func _on_net(m: Dictionary) -> void:
 				var c := call.substr(5)
 				if c in FO.CHARS:
 					peer_char = c   # the friend's own face-off character (app onlinePeerChar)
+				return
+			if d.kind == "choice" and call in ["rules:push", "rules:push-ok"]:
+				# Snooker push stroke (a foul since v1.1): an online match calls it only once both phones have said
+				# they do, so an older phone (which ignores these) and this one never judge a shot differently.
+				match_state.erase("noPush")
+				if before_match is Dictionary:
+					before_match.erase("noPush")   # a shot in play ends from this copy (it would bring the flag back)
+				if not Net.push_rule:
+					Net.push_rule = true
+					Net.save_progress()
+				if call == "rules:push":
+					Net.send_move({"kind": "choice", "call": "rules:push-ok"})
 				return
 			if d.kind == "choice" and call.begins_with("coach:"):
 				_coach_answer_in(call.substr(6))

@@ -556,8 +556,8 @@ static func _verdict_ok(m: Dictionary, objects: Array, r: Dictionary, want_turn 
 ## The ball the white hits first on the player's shot, as the referee counts it: in snooker a ball on that touches
 ## the white and is played away from counts as hit (the physics has no contact for it). The shot result gets the
 ## start and angle the referee needs for that (it found no ball hit, so a play-away safety never went green).
-## Playing into a ball that touches the white is a push stroke in snooker (a foul in the Rules of Snooker, which
-## the referee here does not call): never green.
+## Playing into a ball that touches the white is a push stroke in snooker (a foul in the Rules of Snooker, called
+## by the referee): never green.
 func _hits(r: Dictionary, id: int) -> bool:
 	if Coach.push_stroke(G.game, G.cue, G.objects, G.angle):
 		return false

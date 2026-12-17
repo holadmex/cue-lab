@@ -364,7 +364,7 @@ var _leave_cache := {}
 ## A stroke into a ball the white touches: a push stroke in snooker, a foul (Rules of Snooker, touching ball;
 ## the white may only be played away). COACH never plans one (it suggested one as a "safety", 2026-12-16).
 static func push_stroke(game: String, cue: Dictionary, objects: Array, angle: float) -> bool:
-	return game == "snooker" and Rules.touching_on(objects.map(func(b): return b.id), objects, cue, angle + 180.0) != null
+	return game == "snooker" and Rules.push_into(objects, cue, angle) != null   # the referee's own test (a foul)
 
 func _sim(c: Dictionary, until = null) -> Dictionary:
 	if stop:
