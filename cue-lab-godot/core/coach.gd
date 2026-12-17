@@ -438,6 +438,11 @@ var use_cache := true   # tests: false to compare against uncached planning
 var leave_seeds := 6
 var leave_budget := 150
 const SAFETY_CHECKS := 6   # safeties checked with real physics against every reply pot
+## The pick's re-checks of estimated leaves, past leave_budget: three full runs (leave_seeds x 3 strokes x 5 simulations
+## each), as many as it made before (one run cut the second colour's check: snooker_scoring). With other seeds it
+## follows them (Fable review R20-S1).
+func recheck_sims() -> int:
+	return leave_seeds * 15 * 3
 const REPLY_BUDGET := 600  # sims for those reply checks in one plan (phones: the screen keeps moving)
 var _reply_sims := 0
 var _leave_sims := 0
@@ -609,11 +614,12 @@ func _verified_leave(c: Dictionary, balls: Array, m: Dictionary) -> Dictionary:
 		return _leave_cache[lk].duplicate(true)
 	var best: Dictionary
 	if _leave_sims >= leave_budget:
-		var ids: Array = Rules.legal_targets(m, balls)
-		var g: Dictionary = _ease(c, ids, balls, snooker) if ids.size() else {"e": 0.0, "info": null}
-		best = {"e": (.55 + .45 * float(g.e)) if ids.size() and float(g.e) > 0.0 else 0.0, "info": g.get("info"), "estimated": true}   # no open pot = hooked, as verified
+		best = _leave_estimate(c, balls, m)
 	else:
-		best = await _verified_leave_run(c, balls, m)
+		# the run stops at the budget (round 20: it was checked only before a run, and plans ran 264-281 for 150)
+		best = await _verified_leave_run(c, balls, m, -1, leave_budget - _leave_sims)
+		if best.get("cut", false) and best.info == null:
+			best = _leave_estimate(c, balls, m)   # cut short before any stroke potted: no proof of a hooked leave
 	# Hooked (no straight line to any ball on): a lucky cushion pot from there is no position, so it stays below the
 	# .3 that makes _pot_plan look at other paces (hooked-leave replays 2026-12-15).
 	var on_ids: Array = Rules.legal_targets(m, balls)
@@ -623,6 +629,28 @@ func _verified_leave(c: Dictionary, balls: Array, m: Dictionary) -> Dictionary:
 	if not stop:
 		_leave_cache[lk] = best.duplicate(true)
 	return best
+
+## Past the follow-up budget a leave is judged by the geometric ease the Coach used before the checks existed.
+func _leave_estimate(c: Dictionary, balls: Array, m: Dictionary) -> Dictionary:
+	var ids: Array = Rules.legal_targets(m, balls)
+	var g: Dictionary = _ease(c, ids, balls, snooker) if ids.size() else {"e": 0.0, "info": null}
+	return {"e": (.55 + .45 * float(g.e)) if ids.size() and float(g.e) > 0.0 else 0.0, "info": g.get("info"), "estimated": true}   # no open pot = hooked, as verified
+
+## Every leave and reply check (a leave's next shot and its nearby aims, the opponent's reply pots) goes through here,
+## so the budgets and prof count the same simulations (round 20: prof.leave counted only the leave strokes, 72 shown
+## for 264 run). reply: the safety checks' own budget (REPLY_BUDGET) instead of the follow-up budget. The route checks
+## from later layouts (_sim_from) have their own ROUTE_BUDGET and are not counted here.
+func _follow_sim(opts: Dictionary, reply: bool) -> Dictionary:
+	var r: Dictionary = sim.simulate(opts) if sim != null else Phys.simulate(opts)
+	sims += 1
+	if reply:
+		_reply_sims += 1
+		prof["reply"] = prof.get("reply", 0) + 1
+	else:
+		_leave_sims += 1
+		prof["leave"] = prof.get("leave", 0) + 1
+	await _yield()   # every simulation: the clock is checked (it waited 12, 2026-12-16)
+	return r
 
 ## Does the opponent have a pot from this safety's leave? Every direct pot they could try (including lines the
 ## geometry calls blocked, which a fraction of aim may still clear), with real physics at three aims and two paces.
@@ -648,14 +676,11 @@ func _reply_pot(c: Dictionary, balls: Array, m: Dictionary) -> float:
 					var opts := state.merged({"angle": g.aim + da, "power": pw, "top": 0.0, "side": 0.0, "record": false}, true)
 					if push_stroke(state.game, state.cue, balls, opts.angle):
 						continue
-					var r: Dictionary = sim.simulate(opts) if sim != null else Phys.simulate(opts)
-					sims += 1
+					var r: Dictionary = await _follow_sim(opts, true)
 					n += 1
 					var v: Dictionary = Rules.resolve_shot(m, balls, r)
 					if not v.get("foul") and (v.get("winner") == null or v.winner == m.turn) and r.events.any(func(ev): return ev.type == "pot" and int(ev.ball) == int(b.id)) and _on(r.end[0]):
 						ok += 1
-					_reply_sims += 1
-					await _yield()   # every simulation: the clock is checked (it waited 12, 2026-12-16)
 					if _reply_sims >= REPLY_BUDGET:
 						return best
 			if ok > 0:
@@ -678,14 +703,11 @@ func _reply_pot(c: Dictionary, balls: Array, m: Dictionary) -> float:
 						var opts := state.merged({"angle": g.aim + da, "power": pw, "top": 0.0, "side": 0.0, "record": false}, true)
 						if push_stroke(state.game, state.cue, balls, opts.angle):
 							continue
-						var r: Dictionary = sim.simulate(opts) if sim != null else Phys.simulate(opts)
-						sims += 1
+						var r: Dictionary = await _follow_sim(opts, true)
 						n += 1
 						var v: Dictionary = Rules.resolve_shot(m, balls, r)
 						if not v.get("foul") and (v.get("winner") == null or v.winner == m.turn) and r.events.any(func(ev): return ev.type == "pot" and int(ev.ball) == int(b.id)) and _on(r.end[0]):
 							ok += 1
-						_reply_sims += 1
-						await _yield()   # every simulation: the clock is checked (it waited 12, 2026-12-16)
 						if _reply_sims >= REPLY_BUDGET:
 							return best
 				if ok > 0:
@@ -712,13 +734,10 @@ func _reply_pot(c: Dictionary, balls: Array, m: Dictionary) -> float:
 					var opts := state.merged({"angle": g.aim + da, "power": 40.0, "top": 0.0, "side": 0.0, "record": false}, true)
 					if push_stroke(state.game, state.cue, balls, opts.angle):
 						continue
-					var r: Dictionary = sim.simulate(opts) if sim != null else Phys.simulate(opts)
-					sims += 1
+					var r: Dictionary = await _follow_sim(opts, true)
 					var v: Dictionary = Rules.resolve_shot(m, balls, r)
 					if not v.get("foul") and (v.get("winner") == null or v.winner == m.turn) and v.get("turn") == m.turn and _on(r.end[0]) and r.events.any(func(ev): return ev.type == "pot" and int(ev.ball) == int(b.id)):
 						ok += 1
-					_reply_sims += 1
-					await _yield()   # every simulation: the clock is checked (it waited 12, 2026-12-16)
 					if _reply_sims >= REPLY_BUDGET:
 						return best
 				if ok > 0:
@@ -726,11 +745,14 @@ func _reply_pot(c: Dictionary, balls: Array, m: Dictionary) -> float:
 		await _yield()
 	return best
 
-func _verified_leave_run(c: Dictionary, balls: Array, m: Dictionary, max_seeds := -1) -> Dictionary:
+## limit: the most simulations this run may use (checked before each one, the nearby aims included); a run stopped
+## by it returns cut = true. reply: counted in the safety checks' budget (a leave left to the opponent).
+func _verified_leave_run(c: Dictionary, balls: Array, m: Dictionary, max_seeds := -1, limit := -1, reply := false) -> Dictionary:
 	var state := {"game": S.game, "cue": c, "objects": balls}
 	var ids: Array = Rules.legal_targets(m, balls)
 	var seeds := Planner.shot_seeds(state, ids, true).slice(0, leave_seeds if max_seeds < 0 else max_seeds)
 	var best := {"e": 0.0, "info": null}
+	var used := 0
 	for seed in seeds:
 		for shape in [[28.0, 0.0], [43.0, -.35], [58.0, .3]]:
 			if stop:
@@ -738,11 +760,11 @@ func _verified_leave_run(c: Dictionary, balls: Array, m: Dictionary, max_seeds :
 			var opts := state.merged({"angle": seed.angle, "power": shape[0], "top": shape[1], "side": 0.0, "record": false}, true)
 			if push_stroke(S.game, c, balls, seed.angle):
 				continue
-			var result: Dictionary = sim.simulate(opts) if sim != null else Phys.simulate(opts)
-			sims += 1
-			prof["leave"] = prof.get("leave", 0) + 1
-			_leave_sims += 1
-			await _yield()   # up to 15 simulations per seed: a frame between them (215 ms frames, 2026-12-16)
+			if limit >= 0 and used >= limit:
+				best.cut = true
+				return best
+			var result: Dictionary = await _follow_sim(opts, reply)   # up to 15 simulations per seed, a frame between them
+			used += 1
 			var verdict: Dictionary = Rules.resolve_shot(m, balls, result)
 			if verdict.get("foul") or (verdict.get("winner") != null and verdict.winner != m.turn):
 				continue
@@ -754,11 +776,12 @@ func _verified_leave_run(c: Dictionary, balls: Array, m: Dictionary, max_seeds :
 			# side; the seed is rarely the window's centre) must pot it too, or it is a fluke.
 			var near_ok := 0
 			for da in [-.25, .25, -.5, .5]:
+				if limit >= 0 and used >= limit:
+					best.cut = true
+					return best
 				var o2 := opts.merged({"angle": seed.angle + da}, true)
-				var r2: Dictionary = sim.simulate(o2) if sim != null else Phys.simulate(o2)
-				sims += 1
-				_leave_sims += 1
-				await _yield()
+				var r2: Dictionary = await _follow_sim(o2, reply)
+				used += 1
 				var v2: Dictionary = Rules.resolve_shot(m, balls, r2)
 				if not v2.get("foul") and r2.events.any(func(ev): return ev.type == "pot" and int(ev.ball) == int(seed.ball)) and (v2.get("winner") != null or v2.turn == m.turn):
 					near_ok += 1
@@ -1363,8 +1386,7 @@ func plan(state: Dictionary, match_in, polish := true) -> Dictionary:
 	# "safety still leaves an open shot". The best few are checked with real physics against every pot the opponent
 	# could try, on their own budget (the pot planning may have used the follow-up budget already).
 	safe_cands = _sort_asc(safe_cands, func(c): return c.opp)
-	var leave_before := _leave_sims   # the safety checks have their own budget: the pot plan keeps its follow-up checks
-	_reply_sims = 0
+	_reply_sims = 0   # the safety checks' own budget (REPLY_BUDGET): the pot plan keeps its follow-up checks
 	var checked := 0
 	for c in safe_cands:
 		if checked >= SAFETY_CHECKS or stop:
@@ -1385,9 +1407,13 @@ func plan(state: Dictionary, match_in, polish := true) -> Dictionary:
 		var opp: float = c.opp
 		var partial := false
 		if M != null:
-			var reply := await _verified_leave_run(c.end[0], _objects_of(c.end), c.reply, 24)
+			# the opponent's next shot from this leave, in the same budget as their reply pots (round 20: up to 24 seeds x 15
+			# simulations a safety ran outside every budget)
+			var reply := await _verified_leave_run(c.end[0], _objects_of(c.end), c.reply, 24, maxi(0, REPLY_BUDGET - _reply_sims), true)
 			opp = maxf(opp, reply.e)
-			if opp < .55:
+			# also out of budget when the run used it exactly (Opus review R20-F3: _reply_pot checks after a simulation)
+			partial = (reply.get("cut", false) and reply.info == null) or _reply_sims >= REPLY_BUDGET
+			if opp < .55 and not partial:
 				opp = maxf(opp, await _reply_pot(c.end[0], _objects_of(c.end), c.reply))
 				partial = _reply_sims >= REPLY_BUDGET
 		# second review R2-7: a check cut short by the budget looks tighter than a full one; keep the fully checked safety
@@ -1398,7 +1424,6 @@ func plan(state: Dictionary, match_in, polish := true) -> Dictionary:
 		if partial:
 			break
 	# Never play a loose safety that leaves the opponent an open pot when we have a makeable pot ourselves.
-	_leave_sims = leave_before
 	var safe_tight: bool = safe != null and safe.opp < .25 and float(safe.get("raw_opp", safe.opp)) < .22
 	# A pot of 30% or better is played (the user: Coach goes for the clearance); a tight safety only wins below that.
 	if best != null and (best.rate >= .30 or (best.rate >= .20 and not safe_tight and (safe == null or float(safe.get("raw_opp", safe.opp)) > .32))):
@@ -2173,8 +2198,9 @@ func _pot_plan(best: Dictionary, top3: Array, tried: Array, skipped) -> Dictiona
 				selected = candidate
 		# Second review R2-1 / review R1 (2026-12-16): once the leave budget is spent the pick compares geometric
 		# estimates. The leading option's leave gets a real run, its quality is recomputed, and the options are compared
-		# again, until the leader is a checked one (at most 3 extra runs; a frame-winning pot needs none).
+		# again, until the leader is a checked one (at most recheck_sims() simulations past the budget, three runs; a frame-winning pot needs none).
 		if not selected.get("win", false) and scored.size():
+			prof["leave_pick"] = _leave_sims   # the follow-up checks before the re-checks: within leave_budget (round 20)
 			var runs := 0
 			while not stop:
 				scored = _sort_desc(scored, "quality")
@@ -2198,7 +2224,11 @@ func _pot_plan(best: Dictionary, top3: Array, tried: Array, skipped) -> Dictiona
 					break
 				runs += 1
 				var lc: Array = lead.leave_ctx
-				var v := await _verified_leave_run(lc[0], lc[1], lc[2])
+				# its own allowance past the follow-up budget (round 20: these runs skipped the budget guard)
+				var v := await _verified_leave_run(lc[0], lc[1], lc[2], -1, maxi(0, leave_budget + recheck_sims() - _leave_sims))
+				if v.get("cut", false) and v.info == null:
+					runs = 3   # the allowance ran out before a stroke potted: no proof either way, decided as out of checks
+					continue
 				var on_ids: Array = Rules.legal_targets(lc[2], lc[1])
 				if on_ids.size() and Rules.snookered(lc[0], lc[1], on_ids):
 					v.e = minf(float(v.e), .25)
