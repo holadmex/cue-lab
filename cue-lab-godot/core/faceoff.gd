@@ -60,27 +60,45 @@ static func peer_char_after(current: String, c: String) -> String:
 		return current
 	return c
 
-## Exact actor pairs recorded in each handshake video (left actor, right actor -> stem).
-## Prevents showing the wrong actor (e.g. Alex in video while the badge says Victor).
-const VIDEO_PAIRS := {
-	"alex:victor": ["fo-male-mature", false],
-	"victor:alex": ["fo-male-mature", true],
-	"alex:amara": ["fo-mixed", false],
-	"amara:alex": ["fo-mixed", true],
-	"sofia:amara": ["fo-sofia-female", false],
-	"amara:sofia": ["fo-sofia-female", true],
-	"david:alex": ["fo-david-male", false],
-	"alex:david": ["fo-david-male", true],
-	"david:amara": ["fo-david-mixed", false],
-	"amara:david": ["fo-david-mixed", true],
-	"marcus:alex": ["fo-marcus-male", false],
-	"alex:marcus": ["fo-marcus-male", true],
-	"marcus:amara": ["fo-marcus-mixed", false],
-	"amara:marcus": ["fo-marcus-mixed", true],
-	"sofia:alex": ["fo-sofia-male", false],
-	"alex:sofia": ["fo-sofia-male", true],
-	"victor:amara": ["fo-victor-mixed", false],
-	"amara:victor": ["fo-victor-mixed", true],
+## The handshake videos recorded for each outfit: "left actor:right actor" -> stem; the file is <stem>-<outfit>.ogv.
+## Each pair is listed once, in the order it was recorded. Pool and snooker are separate recordings, so a pair can
+## stand the other way round in snooker, or have a clip in one outfit only.
+## fo2- clips (December 2026) are made one pair per outfit and named after their actors in order (fo2-<left>-<right>);
+## a new file name also keeps an iPhone from playing an older download of the same pair. The fo- clips are the
+## first recordings, still used where no fo2 clip has been made yet.
+const RECORDED := {
+	"pool": {
+		"alex:marcus": "fo2-alex-marcus",
+		"alex:david": "fo2-alex-david",
+		"alex:victor": "fo2-alex-victor",
+		"alex:amara": "fo-mixed",
+		"alex:sofia": "fo2-alex-sofia",
+		"alex:leo": "fo2-alex-leo",
+		"marcus:david": "fo2-marcus-david",
+		"marcus:amara": "fo-marcus-mixed",
+		"marcus:leo": "fo2-marcus-leo",
+		"david:amara": "fo-david-mixed",
+		"david:leo": "fo2-david-leo",
+		"victor:amara": "fo2-victor-amara",
+		"victor:leo": "fo2-victor-leo",
+		"amara:leo": "fo2-amara-leo",
+		"sofia:amara": "fo-sofia-female",
+		"sofia:leo": "fo2-sofia-leo",
+	},
+	"snooker": {
+		"marcus:alex": "fo-marcus-male",
+		"david:alex": "fo-david-male",
+		"alex:victor": "fo-male-mature",
+		"alex:amara": "fo-mixed",
+		"sofia:alex": "fo-sofia-male",
+		"leo:alex": "fo2-leo-alex",
+		"marcus:amara": "fo-marcus-mixed",
+		"david:amara": "fo-david-mixed",
+		"victor:amara": "fo2-victor-amara",
+		"leo:victor": "fo2-leo-victor",
+		"sofia:amara": "fo-sofia-female",
+		"sofia:leo": "fo2-sofia-leo",
+	},
 }
 
 ## app faceOffClip: only return a recorded handshake when BOTH actors match the video;
@@ -89,10 +107,11 @@ const VIDEO_PAIRS := {
 ## into left-handed ones, handoff F): the video plays as recorded and "swap" puts each name badge on the side its
 ## actor stands. Coverage of every pairing: docs/faceoff-coverage.md (tests/audit_unit_checks.gd keeps it in step).
 static func clip(left: String, right: String, outfit: String) -> Dictionary:
-	var key := "%s:%s" % [left, right]
-	if VIDEO_PAIRS.has(key):
-		var entry: Array = VIDEO_PAIRS[key]
-		return {"src": "%svideos/%s-%s.ogv" % [DIR, entry[0], outfit], "flip": false, "swap": entry[1]}
+	var rec: Dictionary = RECORDED.get(outfit, {})
+	for order in [[left, right, false], [right, left, true]]:
+		var key: String = "%s:%s" % [order[0], order[1]]
+		if left != right and rec.has(key):
+			return {"src": "%svideos/%s-%s.ogv" % [DIR, rec[key], outfit], "flip": false, "swap": order[2]}
 	return {"src": "", "flip": false, "swap": false}
 
 ## What the face-off shows for this pairing: the clip, and the names / characters under the left and right actor.
@@ -111,9 +130,9 @@ static func ceremony_clip(winner: String, outfit: String) -> String:
 		return ""   # not recorded yet: the trophy still, and nothing to download
 	return DIR + "videos/cer-%s-%s.ogv" % [winner if winner in CHARS else "alex", outfit]
 
-# ---------------------------------------------------------------- iPhone: videos downloaded, not bundled
-## The videos are kept out of git, so the iPhone build (made on GitHub) has none. It downloads each clip once
-## from the Cue Lab site and keeps it in user://faceoff/. Android builds bundle them and never download.
+# ---------------------------------------------------------------- store builds: videos downloaded, not bundled
+## The videos are kept out of git and out of the store builds (Play and iPhone export presets): those download each
+## clip once from the Cue Lab site and keep it in user://faceoff/. Local and test Android builds bundle them.
 const MEDIA := "https://cuelab.holadmex.online/media/faceoff-v1/"
 const CACHE := "user://faceoff/"
 static var _queue: Array = []

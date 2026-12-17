@@ -258,31 +258,82 @@ func _ready() -> void:
 	check(NetCheck.decode_foul("cue_ball_foul") == "Scratch", "decode_foul restores readable Scratch text")
 	# Face-off actor matching: mismatched actor pairs fall back to exact character portraits (never wrong actor video)
 	var FO := preload("res://core/faceoff.gd")
-	check(FO.clip("alex", "victor", "pool").src.ends_with("fo-male-mature-pool.ogv"), "FO.clip returns handshake video when both actors match (alex vs victor)")
+	check(FO.clip("alex", "victor", "snooker").src.ends_with("fo-male-mature-snooker.ogv"), "FO.clip returns handshake video when both actors match (alex vs victor)")
 	check(FO.clip("david", "victor", "pool").src == "", "FO.clip returns empty src for unrecorded pair (david vs victor) so portraits match badges")
 	# handoff F: a pair recorded the other way round is never mirrored; the badges follow the actors instead
-	var mirrored := FO.VIDEO_PAIRS.keys().filter(func(k): return FO.clip(k.split(":")[0], k.split(":")[1], "pool").flip)
+	var mirrored := []
+	for o in ["pool", "snooker"]:
+		for a in FO.CHARS:
+			for b in FO.CHARS:
+				if FO.clip(a, b, o).flip:
+					mirrored.append("%s:%s %s" % [a, b, o])
 	check(mirrored.is_empty(), "no face-off video is mirrored (right hands stay right hands) %s" % [mirrored])
-	var vi: Dictionary = FO.view_info("Dmex", "alex", "Marcus", "marcus", "pool", "8-ball · 1 on 1", true)
-	check(vi.src.ends_with("fo-marcus-male-pool.ogv") and vi.left_name == "Marcus" and vi.left_char == "marcus" and vi.right_name == "Dmex" and vi.right_char == "alex" and not vi.flip,
-		"Alex (player) vs Marcus: Marcus's recording as made, Marcus's badge under Marcus on the left")
-	var vi0: Dictionary = FO.view_info("Dmex", "alex", "Marcus", "marcus", "pool", "8-ball · 1 on 1", false)
+	var vi: Dictionary = FO.view_info("Dmex", "alex", "Marcus", "marcus", "snooker", "Snooker · 1 on 1", true)
+	check(vi.src.ends_with("fo-marcus-male-snooker.ogv") and vi.left_name == "Marcus" and vi.left_char == "marcus" and vi.right_name == "Dmex" and vi.right_char == "alex" and not vi.flip,
+		"Alex (player) vs Marcus in snooker: Marcus's recording as made, Marcus's badge under Marcus on the left")
+	var vi0: Dictionary = FO.view_info("Dmex", "alex", "Marcus", "marcus", "snooker", "Snooker · 1 on 1", false)
 	check(vi0.left_name == "Dmex" and vi0.left_char == "alex" and vi0.right_name == "Marcus", "video not downloaded yet: no badge swap, the player stays on the left with the portraits")
 	var vi2: Dictionary = FO.view_info("Dmex", "marcus", "Alex", "alex", "snooker", "Snooker · 1 on 1")
 	check(vi2.left_name == "Dmex" and vi2.right_name == "Alex" and vi2.src.ends_with("fo-marcus-male-snooker.ogv"), "Marcus (player) vs Alex: recorded order, badges as they are")
-	# the coverage manifest is in step with the mapping (every ordered pairing)
+	# fo2 clips (2026-12-17): pool and snooker are separate recordings, each with its own order and coverage
+	var am_pool: Dictionary = FO.clip("alex", "marcus", "pool")
+	var am_snk: Dictionary = FO.clip("alex", "marcus", "snooker")
+	check(am_pool.src.ends_with("/fo2-alex-marcus-pool.ogv") and not am_pool.swap and am_snk.src.ends_with("/fo-marcus-male-snooker.ogv") and am_snk.swap,
+		"Alex vs Marcus: the new pool clip (Alex left) and the older snooker clip (Marcus left) each keep their own side %s %s" % [am_pool, am_snk])
+	var lv_pool: Dictionary = FO.view_info("Dmex", "leo", "Alex", "alex", "pool", "", true)
+	var lv_snk: Dictionary = FO.view_info("Dmex", "leo", "Alex", "alex", "snooker", "", true)
+	check(lv_pool.src.ends_with("/fo2-alex-leo-pool.ogv") and lv_pool.left_char == "alex" and lv_pool.right_name == "Dmex"
+		and lv_snk.src.ends_with("/fo2-leo-alex-snooker.ogv") and lv_snk.left_char == "leo" and lv_snk.left_name == "Dmex",
+		"Leo (player) vs Alex: Leo stands right in the pool clip and left in the snooker clip, his badge under him in both")
+	check(FO.clip("marcus", "david", "pool").src.ends_with("/fo2-marcus-david-pool.ogv") and FO.clip("marcus", "david", "snooker").src == "",
+		"a pair with only a pool clip shows portraits in snooker, never the pool clip")
+	check(FO.clip("alex", "alex", "pool").src == "" and FO.clip("alex", "marcus", "uk").src == "", "same character, or an outfit with no recordings: portraits")
+	var bad_names := []
+	for o in FO.RECORDED:
+		for k in FO.RECORDED[o]:
+			var lr: PackedStringArray = k.split(":")
+			var stem: String = FO.RECORDED[o][k]
+			if lr.size() != 2 or not (lr[0] in FO.CHARS) or not (lr[1] in FO.CHARS) or lr[0] == lr[1] or FO.RECORDED[o].has(lr[1] + ":" + lr[0]):
+				bad_names.append("%s %s" % [o, k])
+			if stem.begins_with("fo2-") and stem != "fo2-%s-%s" % [lr[0], lr[1]]:
+				bad_names.append("%s %s -> %s" % [o, k, stem])
+	check(bad_names.is_empty(), "each recording is listed once, for two different characters, and every fo2 file is named after its actors in recorded order %s" % [bad_names])
+	if ResourceLoader.exists(FO.ceremony_clip("alex", "pool")):
+		var absent := []
+		for o in FO.RECORDED:
+			for k in FO.RECORDED[o]:
+				var src: String = FO.clip(k.split(":")[0], k.split(":")[1], o).src
+				if not ResourceLoader.exists(src):
+					absent.append(src.get_file())
+		check(absent.is_empty(), "every face-off clip the game names is in assets/faceoff/videos %s" % [absent])
+	else:
+		print("  (face-off videos not in this checkout: file presence not checked)")
+	# the coverage manifest is in step with the mapping (every ordered pairing, both outfits)
 	var doc := FileAccess.get_file_as_string("res://docs/faceoff-coverage.md")
 	var rows := 0
 	for a in FO.CHARS:
 		for b in FO.CHARS:
 			if a == b:
 				continue
-			var k: String = a + ":" + b
-			var want: String = ("video `%s`%s" % [FO.VIDEO_PAIRS[k][0], ", badges swapped" if FO.VIDEO_PAIRS[k][1] else ""]) if FO.VIDEO_PAIRS.has(k) else "portraits"
-			if ("| %s | %s | %s |" % [FO.META[a].name, FO.META[b].name, want]) in doc:
+			var wants := []
+			for o in ["pool", "snooker"]:
+				var c: Dictionary = FO.clip(a, b, o)
+				var stem: String = c.src.get_file().trim_suffix("-%s.ogv" % o)
+				wants.append(("video `%s`%s" % [stem, ", badges swapped" if c.swap else ""]) if c.src != "" else "portraits")
+			if ("| %s | %s | %s | %s |" % [FO.META[a].name, FO.META[b].name, wants[0], wants[1]]) in doc:
 				rows += 1
 	var want_rows: int = FO.CHARS.size() * (FO.CHARS.size() - 1)
-	check(rows == want_rows, "docs/faceoff-coverage.md lists all %d pairings as the code plays them (%d)" % [want_rows, rows])
+	var names := FO.CHARS.map(func(c): return FO.META[c].name)
+	var doc_rows := 0
+	for line in doc.split("\n"):
+		var cells: PackedStringArray = line.split(" | ")
+		if line.begins_with("| ") and cells.size() == 4 and cells[0].trim_prefix("| ") in names and cells[1] in names:
+			doc_rows += 1
+	check(rows == want_rows and doc_rows == want_rows, "docs/faceoff-coverage.md lists all %d pairings in both outfits as the code plays them, and no others (%d matching, %d rows)" % [want_rows, rows, doc_rows])
+	# Victor-Amara was re-cut on 2026-12-17 (no backpack, ends on the handshake): a new file name, so an iPhone that
+	# downloaded the old cut under the old name fetches the new one instead of playing its cached copy
+	check(FO.clip("victor", "amara", "pool").src.ends_with("/fo2-victor-amara-pool.ogv") and FO.clip("amara", "victor", "snooker").src.ends_with("/fo2-victor-amara-snooker.ogv"),
+		"the re-cut Victor-Amara clips have new names in both outfits")
 	# Leo (added 2026-12-16): a pickable character with his own pictures, a named opponent, no videos yet
 	check("leo" in FO.CHARS and FO.META.leo.name == "Leo" and FO.head("leo") != null and FO.preview("leo") != null, "Leo is a character with his badge and full-length picture")
 	check(FO.opponent_char("Leo") == "leo" and Progress.opponent_meta("Leo") != null, "the computer player Leo plays as Leo")
@@ -308,7 +359,7 @@ func _ready() -> void:
 	var av_leo: Array = preload("res://core/avatars.gd").OPPONENTS.filter(func(o): return o.name == "Leo")
 	check(Progress.opponent_meta("Leo").avatar == "p5" and av_leo.size() == 1 and av_leo[0].avatar == "p5", "Leo has his own round portrait (p5, not Alex's), the same in both opponent lists")
 	check(FO.ceremony_clip("leo", "pool") == "" and FO.ceremony_clip("alex", "pool") != "", "no ceremony video for Leo yet (trophy still, nothing downloaded)")
-	check(FO.view_info("Dmex", "leo", "Alex", "alex", "pool", "", true).src == "", "Leo's face-offs use the two portraits until his clips are recorded")
+	check(FO.view_info("Dmex", "leo", "Marcus", "marcus", "snooker", "", true).src == "", "a Leo pairing not recorded yet (Marcus, snooker) uses the two portraits")
 
 	# 13. Pro Neural Coach evaluator, offline policy & TCP removal
 	check(not ("tcp" in Shop.PRO_GRANTS), "TCP removed from Shop.PRO_GRANTS")
