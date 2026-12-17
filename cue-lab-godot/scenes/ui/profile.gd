@@ -33,6 +33,7 @@ static func open(parent: Node, on_close: Callable, reopen: Callable, editing := 
 	var tag_lbl := UI.label(("Friend tag: " + tag) if tag != "" else "Your username · friends see it when you play online", 20, UI.MUTED, false, HORIZONTAL_ALIGNMENT_LEFT)
 	who.add_child(tag_lbl)
 	var edit := UI.button("✎ Edit profile", "dark", 26)
+	edit.name = "EditProfile"
 	edit.pressed.connect(func(): reopen.call(true))
 	who.add_child(edit)
 	box.add_child(UI.row([pic, who], 30))
@@ -153,6 +154,7 @@ static func _editor(parent: Node, box: VBoxContainer, reopen: Callable, done := 
 	crow.add_theme_constant_override("separation", 14)
 	for cid in FO.CHARS:
 		var cb := Button.new()
+		cb.name = "Char_" + cid
 		cb.toggle_mode = true
 		cb.button_group = cg
 		cb.focus_mode = Control.FOCUS_NONE
@@ -177,9 +179,11 @@ static func _editor(parent: Node, box: VBoxContainer, reopen: Callable, done := 
 	box.add_child(crow)
 	box.add_child(UI.divider())
 	var cancel := UI.button("Cancel", "dark", 30, 260)
+	cancel.name = "ProfileCancel"
 	cancel.pressed.connect(func(): reopen.call(false))
 	cancel.visible = not required
 	var save := UI.button("Continue" if required else "Save", "go", 30, 260)
+	save.name = "ProfileSave"
 	save.pressed.connect(func():
 		var n := name_edit.text.strip_edges()
 		# app validUsername: a real name, so friends can find you (not You / Player / Friend / Opponent)

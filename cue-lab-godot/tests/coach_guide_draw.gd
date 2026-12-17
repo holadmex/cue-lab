@@ -6,6 +6,9 @@ extends Node
 func _ready() -> void:
 	App.OFFLINE = true
 	get_tree().root.size = Vector2i(1920, 864)   # phone shape (headless defaults to a square window)
+	# a returning player: the first-play walkthrough (its demos lock COACH) is tests/tour_flow's job
+	for t in ["eight", "snooker", "coach"]:
+		preload("res://scenes/game/tour.gd").set_state(t, "done")
 	App.launch = {"game": "eight", "mode": "practice", "level": "medium", "cue": "oak"}
 	var g: Node3D = load("res://scenes/game/game.tscn").instantiate()
 	add_child(g)

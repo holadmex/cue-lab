@@ -385,6 +385,8 @@ func _ready() -> void:
 		"a message made of parts is translated part by part (%s)" % tr("Wrong ball first · 4 points to Alex · their turn"))
 	check(tr("Cue ball foul. Your turn · table as it lies.") == "Falta da bola branca. Sua vez · mesa como está.",
 		"the most specific pattern wins over the catch-all (%s)" % tr("Cue ball foul. Your turn · table as it lies."))
+	check(tr("Scratch. Your turn · table as it lies.") == "Branca encaçapada. Sua vez · mesa como está.",
+		"a scratch is called Scratch in the language (%s)" % tr("Scratch. Your turn · table as it lies."))
 	# first review of round 7
 	check(tr("Potted 3, 5 · your shot") == "Encaçapou 3, 5 · sua tacada",
 		"a value stays inside its own part (R7-1: %s)" % tr("Potted 3, 5 · your shot"))
@@ -633,9 +635,25 @@ func _ready() -> void:
 			var pill: Control = c.get_parent() if c.get_parent() is PanelContainer else c   # the pill around the words too
 			if not screen_fo.encloses(c.get_global_rect()) or not screen_fo.encloses(pill.get_global_rect()):
 				off_fo.append(c)
+		var mp: Control = fo_host.find_child("ModePill", true, false)
+		check(mp != null and mp.size.x < 520 and absf(mp.get_global_rect().get_center().x - get_tree().root.size.x / 2.0) < 2,
+			"%s: the face-off title pill is as wide as its words, centred (%s), not a 760 px bar over the players' heads" % [lang, mp.size if mp else null])
 		check(want.all(func(w): return w in shown_fo) and off_fo.is_empty(), "%s: the face-off intro reads %s, all on screen (shows %s; off screen %s)" % [lang, want, shown_fo, off_fo.map(func(c): return c.text)])
 		fo_host.queue_free()
 		await get_tree().process_frame
+	# the trophy ceremony badge: the cup and the name apart ("🏆Victor" ran together)
+	var cer_host := Control.new()
+	cer_host.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(cer_host)
+	preload("res://scenes/game/faceoff_view.gd").play(cer_host, {"mode": "Tournament champion · Trophy ceremony", "left_name": "🏆 Victor", "left_char": "victor",
+		"max_ms": 60000, "ceremony": true}, func(): pass)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var cup_l: Control = cer_host.find_child("Cup", true, false)
+	var who_l: Control = cer_host.find_child("Who", true, false)
+	check(cup_l != null and who_l != null and who_l.text == "Victor" and cup_l.size.x >= 34 and who_l.get_global_rect().position.x - cup_l.get_global_rect().end.x >= 10,
+		"the ceremony badge shows the cup and the name apart")
+	cer_host.queue_free()
 	# the longest face-off titles fit their pill in every language (second review)
 	var long_off := []
 	for lang in I18n.LANGS:
@@ -649,7 +667,7 @@ func _ready() -> void:
 			await get_tree().process_frame
 			await get_tree().process_frame
 			for c in fo_host2.find_children("*", "Label", true, false):
-				if not c.get_parent() is PanelContainer or c.get_parent().custom_minimum_size.x != 760: continue
+				if not c.get_parent() is PanelContainer or c.get_parent().name != "ModePill": continue
 				var tw: float = c.get_theme_font("font").get_string_size(c.text, HORIZONTAL_ALIGNMENT_LEFT, -1, c.get_theme_font_size("font_size")).x
 				if tw > c.get_parent().size.x - 50 or c.get_parent().size.x > 762:
 					long_off.append("%s \"%s\" %d px" % [lang, c.text, tw])

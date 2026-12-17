@@ -107,6 +107,9 @@ func can_start() -> bool:
 
 ## The COACH button (app $('coach').onclick).
 func press(v: bool) -> void:
+	if G.demo:   # a walkthrough demo is driving COACH itself (or playing its own shots): the button waits
+		G.hud.coach_button.set_pressed_no_signal(on)
+		return
 	if not v:
 		armed = false
 		set_on(false)
@@ -178,7 +181,8 @@ func set_on(v: bool) -> void:
 		G.hud.toast("COACH helps in Quick Play and Practice.")
 		G.hud.coach_button.set_pressed_no_signal(false)
 		return
-	if v and not unlimited() and credits <= 0 and not G.lessons.active():   # lesson drills are coached without using shots
+	# lesson drills and the walkthrough's COACH demo are coached without using shots
+	if v and not unlimited() and credits <= 0 and not G.lessons.active() and not G.demo:
 		G.hud.coach_button.set_pressed_no_signal(false)
 		return
 	on = v
@@ -319,7 +323,7 @@ func shot_taken() -> void:
 	plan = null
 	plan_for = ""
 	busy = false
-	if coached and not unlimited() and not G.lessons.active():
+	if coached and not unlimited() and not G.lessons.active() and not G.demo:   # (a demo shot is free)
 		credits = maxi(0, credits - 1)
 		badge()
 		if credits <= 0:
@@ -512,7 +516,13 @@ func _dock_point() -> Vector2:
 	var spin_rect := Rect2()
 	var spin_open: bool = G.hud != null and G.hud.spin_panel != null and G.hud.spin_panel.visible
 	if spin_open:
-		spin_rect = G.hud.spin_panel.get_global_rect().grow(60.0)
+		spin_rect = G.hud.spin_panel.get_global_rect().grow(16.0)
+	# the card as it really is (its last size: three lines and the ball dots run far wider than a guess), placed
+	# where hud.show_coach_card clamps it (walkthrough COACH demo, 2026-12-16: it sat on the SPIN panel's corner)
+	var card_size := Vector2(520.0, 76.0)
+	if G.hud != null and G.hud.get("coach_card") != null and G.hud.coach_card.size.x > 0:
+		card_size = G.hud.coach_card.size
+	var vp: Vector2 = G.get_viewport().get_visible_rect().size
 	for i in 4:
 		var x: float = segs[i][0]
 		var y: float = segs[i][1]
@@ -530,9 +540,10 @@ func _dock_point() -> Vector2:
 				d -= .4
 		if spin_open:
 			var sp_pt: Vector2 = G.cam.unproject_position(Vector3(x, 0, -8.0 if y == 0.0 else H + 8.0))
-			var card_box := Rect2(sp_pt - Vector2(260.0, 38.0), Vector2(520.0, 76.0))
+			var at := Vector2(clampf(sp_pt.x - card_size.x / 2, 230, vp.x - 200 - card_size.x), clampf(sp_pt.y - card_size.y / 2, 90, vp.y - card_size.y - 4))
+			var card_box := Rect2(at, card_size)
 			if spin_rect.intersects(card_box):
-				d -= 12.0
+				d -= 12.0 + spin_rect.intersection(card_box).get_area() / 1000.0
 		if d > bd:
 			bd = d
 			best = i

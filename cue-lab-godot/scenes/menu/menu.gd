@@ -503,6 +503,7 @@ func _guide() -> void:
 	]
 	# First-play walkthroughs, replayable here (handoff G): each opens Practice and starts from step one.
 	var tour := preload("res://scenes/game/tour.gd")
+	var list_first: Control = null
 	var walk := []
 	for w in [["eight", "8-ball"], ["snooker", "Snooker"], ["coach", "COACH lesson"]]:
 		var b := UI.button(w[1], "dark", 26, 250)
@@ -518,6 +519,34 @@ func _guide() -> void:
 	_popup.box.add_child(walk_head)
 	_popup.box.add_child(UI.row(walk, 20))
 	_popup.box.add_child(UI.divider())
+	# a second look at one step (user 2026-12-16): each step by name, opening Practice right at it
+	var steps_box := VBoxContainer.new()
+	steps_box.add_theme_constant_override("separation", 6)
+	steps_box.add_child(UI.label("Go straight to a step", 24, UI.MUTED, false, HORIZONTAL_ALIGNMENT_LEFT))
+	for w in [["eight", "8-ball"], ["snooker", "Snooker"]]:
+		var flow := HFlowContainer.new()
+		flow.name = "Steps_" + w[0]
+		flow.add_theme_constant_override("h_separation", 8)
+		flow.add_theme_constant_override("v_separation", 8)
+		flow.custom_minimum_size.x = 1000
+		flow.add_child(UI.label(w[1], 24, UI.GOLD, true))
+		var names: Array = tour.TOPICS[w[0]]
+		var seen := {}
+		for i in names.size():
+			if seen.has(names[i]):
+				continue   # "Spin" twice (open, then set): the first
+			seen[names[i]] = true
+			var sb := UI.button(names[i], "dark", 22, 0)
+			sb.name = "Step_%s_%d" % [w[0], i]
+			var wid: String = w[0]
+			var at: int = i
+			sb.pressed.connect(func():
+				tour.set_state(wid, at)
+				_close()
+				App.start(wid, "practice"))
+			flow.add_child(sb)
+		steps_box.add_child(flow)
+	list_first = steps_box
 	var scroll := UI.round_scroll(ScrollContainer.new(), false)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.scroll_deadzone = 8
@@ -528,6 +557,8 @@ func _guide() -> void:
 	list.mouse_filter = Control.MOUSE_FILTER_PASS
 	list.add_theme_constant_override("separation", 8)
 	scroll.add_child(list)
+	list.add_child(list_first)
+	list.add_child(UI.divider())
 	for t in tips:
 		var head := UI.label(t[0], 27, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT)
 		head.mouse_filter = Control.MOUSE_FILTER_IGNORE

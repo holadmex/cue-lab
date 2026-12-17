@@ -239,7 +239,7 @@ func resolve_shot(match: Dictionary, objects: Array, result: Dictionary) -> Dict
 	var eight := pots.any(func(e): return e.ball == 8)
 	var foul = null
 	if events.any(func(e): return e.type == "scratch"):
-		foul = "Cue ball foul"
+		foul = "Scratch"   # the word players use in every game (user 2026-12-16); the wire code is unchanged
 	elif first == null:
 		foul = "No object ball hit"
 	elif not legal.has(hit):
@@ -302,7 +302,7 @@ func _resolve_nine(match: Dictionary, objects: Array, result: Dictionary) -> Dic
 	var push: bool = m.get("pushOut", false) and m.get("pushOutAvailable", false)
 	var foul = null
 	if events.any(func(e): return e.type == "scratch"):
-		foul = "Cue ball foul"
+		foul = "Scratch"   # the word players use in every game (user 2026-12-16); the wire code is unchanged
 	elif not push and first == null:
 		foul = "No object ball hit"
 	elif not push and not legal.has(hit):
@@ -448,7 +448,7 @@ func resolve_snooker(match: Dictionary, objects: Array, result: Dictionary) -> D
 		on = snooker_value(clr)
 	var foul = null
 	if scratch:
-		foul = "Cue ball foul"
+		foul = "Scratch"   # the word players use in every game (user 2026-12-16); the wire code is unchanged
 	elif first == null:
 		foul = "No ball on hit"
 	elif not legal.has(hit) and not simultaneous_free:

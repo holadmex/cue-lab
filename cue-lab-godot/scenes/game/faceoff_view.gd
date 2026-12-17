@@ -25,7 +25,9 @@ static func play(parent: Node, info: Dictionary, on_done: Callable) -> Control:
 	v._build(info)
 	return v
 
+var shown := {}   # what this face-off shows (tests: the player's current character)
 func _build(info: Dictionary) -> void:
+	shown = info.duplicate()
 	max_s = float(info.get("max_ms", 5600)) / 1000.0
 	var ceremony: bool = info.get("ceremony", false)
 	_curtain = ColorRect.new()
@@ -66,10 +68,13 @@ func _build(info: Dictionary) -> void:
 	# translated first, then in capitals (capitals first made a text no language has: "8-BALL · 1 ON 1")
 	var mode := UI.raw(UI.label(upper(tr(str(info.get("mode", "")))), 30, GOLD))
 	UI.fit(mode, 760 - 60)   # "Campeão do torneio · Cerimônia do troféu": smaller, inside the pill (second review)
+	# as wide as its words (up to 760): a fixed 760 px bar lay over the players' heads, the clips filling a wide
+	# phone screen put them right under it (Victor–Amara, user 2026-12-17)
 	var pill := UI.shell(mode, Color(0, 0, 0, .55), 30, 30, 10)
-	pill.position = Vector2((vp.x - 760) / 2, 26)
-	pill.custom_minimum_size.x = 760
+	pill.name = "ModePill"
 	add_child(pill)
+	pill.size = pill.get_combined_minimum_size()
+	pill.position = Vector2((vp.x - pill.size.x) / 2, 26)
 	# the players' badges below (app #foNames)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 60)
@@ -104,7 +109,18 @@ func _badge(name: String, c: String) -> Control:
 		r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		r.custom_minimum_size = Vector2(84, 84)
 		h.add_child(r)
-	h.add_child(UI.raw(UI.label(shown_name(name), 34)))
+	var shown := shown_name(name)
+	if shown.begins_with("🏆 "):
+		# the cup on its own, a gap from the name (the emoji font ate the space: "🏆Victor", user 2026-12-17)
+		var cup := UI.raw(UI.label("🏆", 34))
+		cup.name = "Cup"
+		cup.custom_minimum_size.x = 34   # the emoji font reports the cup narrower than it draws it: room for all of it
+		cup.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		h.add_child(cup)
+		shown = shown.trim_prefix("🏆 ")
+	var who := UI.raw(UI.label(shown, 34))
+	who.name = "Who"
+	h.add_child(who)
 	return UI.shell(h, Color(0, 0, 0, .55), 46, 22, 8)
 
 ## A player's name as written; the stand-in words for a player without a name are in the app's language.

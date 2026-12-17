@@ -98,6 +98,7 @@ var difficulty := "medium"
 var watching := false
 var player_a := {}
 var thinking := false
+var demo := false   # the walkthrough is playing a demo shot: no input, the table is put back afterwards
 var cpu_job := 0
 var cpu_anim = null       # running stick animation (look-around or stroke)
 var before_objects: Array = []
@@ -687,7 +688,7 @@ func _pull_finish_tick() -> void:
 
 # ---------------------------------------------------------------- input (table)
 func _unhandled_input(e: InputEvent) -> void:
-	if playing or charging or _cpu_has_table() or modal != null:
+	if playing or charging or demo or _cpu_has_table() or modal != null:
 		return
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		if e.pressed:
@@ -823,7 +824,8 @@ func _aim_move(pos: Vector2) -> void:
 
 # ---------------------------------------------------------------- power
 func _on_pull_started() -> void:
-	if playing or _cpu_has_table() or modal != null or match_state.get("winner") != null:
+	# (demo: a walkthrough demo plays its own shots; a pull then would shoot on the demo layout)
+	if playing or demo or _cpu_has_table() or modal != null or match_state.get("winner") != null:
 		return
 	charging = true
 	charge_old = power
@@ -1072,7 +1074,7 @@ func _finish_shot() -> void:
 		m.winner = null
 		var potted: Array = shot.events.filter(func(e): return e.type == "pot" and e.get("ball") != null and int(e.ball) > 0).map(func(e): return int(e.ball))
 		var left := objects.filter(func(b): return b.get("active", true) != false).size()
-		if left == 0 and not objects.is_empty():
+		if left == 0 and not objects.is_empty() and not demo:   # a walkthrough demo clearing its balls wins nothing
 			m.winner = "human"
 			m.message = "Table cleared"
 		elif not potted.is_empty():
@@ -1370,7 +1372,7 @@ func _safe_spot(x: float, y: float) -> Dictionary:
 	return {"x": 55.0, "y": Phys.H / 2}
 
 func _undo() -> void:
-	if undo_state == null or playing:
+	if undo_state == null or playing or demo:   # (a walkthrough demo puts the table back itself)
 		return
 	cue = undo_state.cue
 	objects = undo_state.objects
@@ -1725,7 +1727,7 @@ func _finish_mark(g, white: Dictionary, fade: float, end: Dictionary, real_miss)
 	if white.get("active", true) != false:
 		g.ring([white.x, white.y], Phys.R, 1.2 * g.px * 2, Color(1, 1, 1, .45 * fade))
 	elif fade >= 1.0 and (real_miss == null or not "scratch" in str(real_miss)):
-		_show_miss_tag("Cue ball foul", end)
+		_show_miss_tag("Scratch", end)
 
 ## Clips the object-ball aim ray smoothly at the pocket mouth or first blocking ball (no pocket-jaw flicker or dangling).
 func _clip_obj_ray(a: Array, b: Array, hit_id: int) -> Array:
@@ -1991,7 +1993,7 @@ func _cpu_stroke(job: int, plan: Dictionary) -> void:
 
 # ---------------------------------------------------------------- match helpers (app.mjs inputBlocked / personToPlay)
 func _input_blocked() -> bool:
-	return playing or thinking or match_state.get("winner") != null or _cpu_has_table() or modal != null
+	return playing or thinking or demo or match_state.get("winner") != null or _cpu_has_table() or modal != null
 
 func _human_to_play() -> bool:
 	return match_state.get("turn") == "human" and not watching
@@ -2590,8 +2592,8 @@ func _draw_coach_markers(g) -> void:
 
 ## Ball in hand in a match (app draw: head zone / snooker D, and drawHandBadge round the white).
 func _draw_ball_in_hand(g) -> void:
-	if not _duel() or not match_state.get("ballInHand", false) or not _human_to_play() or playing:
-		return
+	if not (_duel() or demo) or not match_state.get("ballInHand", false) or not _human_to_play() or playing:
+		return   # (a walkthrough demo shows the zone in Practice too)
 	var R: float = Phys.R
 	if match_state.get("placement") == "head":
 		var x := Phys.W / 4
@@ -2615,6 +2617,9 @@ func _draw_ball_in_hand(g) -> void:
 
 ## The miss reason beside the end of the aim line, on the open side towards the table's middle (app draw()).
 func _show_miss_tag(text: String, end: Dictionary) -> void:
+	if demo:   # a walkthrough demo plays shots known to work: a warning there is about an aim nobody chose
+		hud.hide_miss()
+		return
 	var e := cam.unproject_position(Vector3(end.x, Phys.R, end.y))
 	var c := cam.unproject_position(Vector3(cue.x, Phys.R, cue.y))
 	var m := cam.unproject_position(Vector3(Phys.W / 2, Phys.R, Phys.H / 2))

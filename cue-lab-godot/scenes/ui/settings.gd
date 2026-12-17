@@ -14,6 +14,7 @@ static func open(parent: Node, on_close: Callable, on_change: Callable, on_cue: 
 	var cue_b := UI.button("Change cue  ·  In use: " + App.CUES.get(App.launch.get("cue", "oak"), App.CUES.oak).name, "dark", 28)
 	cue_b.pressed.connect(on_cue)
 	var prof := UI.button("Profile", "dark", 28, 170)
+	prof.name = "ProfileBtn"   # the walkthrough's character demo taps it
 	prof.pressed.connect(on_profile)
 	box.add_child(UI.row([cue_b, prof], 18))
 	box.add_child(UI.divider())
@@ -26,6 +27,8 @@ static func open(parent: Node, on_close: Callable, on_change: Callable, on_cue: 
 	var sg := ButtonGroup.new()
 	var full := UI.chip("Full", sg, 28)
 	var med := UI.chip("Medium", sg, 28)
+	full.name = "SizeFull"   # named: the walkthrough taps these in its demo
+	med.name = "SizeMedium"
 	(med if App.board_size == "medium" else full).button_pressed = true
 	full.pressed.connect(func(): App.set_board_size("full"); on_change.call("size"))
 	med.pressed.connect(func(): App.set_board_size("medium"); on_change.call("size"))
@@ -60,6 +63,7 @@ static func open(parent: Node, on_close: Callable, on_change: Callable, on_cue: 
 	var sw: Array = [_name("Table colour")]
 	for id in ["ivory", "baize", "blue", "red"]:
 		var b := _swatch(id, cg)
+		b.name = "Cloth_" + id
 		b.button_pressed = App.cloth == id
 		b.pressed.connect(func(): App.set_cloth(id); on_change.call("cloth"))
 		sw.append(b)

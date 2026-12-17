@@ -243,6 +243,18 @@ func _ready() -> void:
 		var code: String = str(NetCheck.encode_foul(f_label))
 		check(wire_re.search(code) != null, "Foul wire code server-safe: " + code)
 	check(NetCheck.encode_foul("Scratch") == "cue_ball_foul" and NetCheck.encode_foul("Cue ball foul") == "cue_ball_foul", "encode_foul handles both Scratch and legacy Cue ball foul")
+	var scr_words := []
+	for gm in ["eight", "nine", "snooker"]:
+		var sm: Dictionary = Rules.create_match("medium", gm, "human")
+		sm.breaking = false
+		var rk: Dictionary = Rules.make_rack(gm)
+		var tid: int = int(Rules.legal_targets(sm, rk.objects)[0]) if gm != "snooker" else 1
+		var cue_end: Dictionary = rk.cue.duplicate()
+		cue_end.active = false
+		var res := {"events": [{"type": "cue", "ball": 0, "t": 0.0}, {"type": "contact", "balls": [0, tid], "t": 0.2}, {"type": "rail", "ball": tid, "t": 0.4},
+			{"type": "scratch", "ball": 0, "pocket": 0, "t": 0.8}], "end": [cue_end] + rk.objects, "startCue": rk.cue}
+		scr_words.append(str(Rules.resolve_shot(sm, rk.objects, res).get("foul")))
+	check(scr_words == ["Scratch", "Scratch", "Scratch"], "potting the white is called Scratch in 8-ball, 9-ball and snooker %s" % [scr_words])
 	check(NetCheck.decode_foul("cue_ball_foul") == "Scratch", "decode_foul restores readable Scratch text")
 	# Face-off actor matching: mismatched actor pairs fall back to exact character portraits (never wrong actor video)
 	var FO := preload("res://core/faceoff.gd")
