@@ -3,7 +3,11 @@ extends RefCounted
 ## The player picks their own character (never guessed from the name); the computer's comes from its name.
 ## Videos: assets/faceoff/videos/*.ogv (Theora, converted from the app's MP4s; kept out of git like the app's videos).
 
-const CHARS := ["alex", "marcus", "david", "victor", "amara", "sofia"]
+const CHARS := ["alex", "marcus", "david", "victor", "amara", "sofia", "leo"]
+## The first six: an unnamed computer opponent's character is hashed over these, so adding Leo changed no one's look.
+const HASH_CHARS := ["alex", "marcus", "david", "victor", "amara", "sofia"]
+## Characters with a trophy ceremony video (Leo has none yet: the trophy still is shown).
+const CEREMONY_CHARS := ["alex", "marcus", "david", "victor", "amara", "sofia"]
 const META := {
 	"alex": {"name": "Alex", "role": "Young Man", "gender": "m"},
 	"marcus": {"name": "Marcus", "role": "Young Man", "gender": "m"},
@@ -11,6 +15,7 @@ const META := {
 	"victor": {"name": "Victor", "role": "Veteran Pro", "gender": "m"},
 	"amara": {"name": "Amara", "role": "Young Woman", "gender": "f"},
 	"sofia": {"name": "Sofia", "role": "Young Woman", "gender": "f"},
+	"leo": {"name": "Leo", "role": "Young Man", "gender": "m"},
 }
 const DIR := "res://assets/faceoff/"
 
@@ -34,11 +39,26 @@ static func opponent_char(name: String, not_c = null) -> String:
 	var own := name.strip_edges().to_lower()
 	if own in CHARS and own != not_c:
 		return own
-	var others := CHARS.filter(func(c): return c != not_c)
+	var others := HASH_CHARS.filter(func(c): return c != not_c)
 	var h := 0
 	for ch in name:
 		h = (h * 31 + ch.unicode_at(0)) & 0xffffffff
 	return others[h % others.size()]
+
+## The online "char:" messages for my character. An older app knows only the first six and ignores a name it
+## doesn't know, so a newer character is preceded by Alex: the older phone shows Alex, a new one keeps the last.
+static func char_messages(c: String) -> Array:
+	var me: String = c if c in CHARS else "alex"
+	return (["char:alex"] if not (me in HASH_CHARS) else []) + ["char:" + me]
+
+## The friend's character after one of their "char:" messages. Messages can arrive out of order (each goes through
+## the relay on its own), so Alex sent ahead of a newer character never replaces that newer character.
+static func peer_char_after(current: String, c: String) -> String:
+	if not (c in CHARS):
+		return current
+	if c in HASH_CHARS and current in CHARS and not (current in HASH_CHARS):
+		return current
+	return c
 
 ## Exact actor pairs recorded in each handshake video (left actor, right actor -> stem).
 ## Prevents showing the wrong actor (e.g. Alex in video while the badge says Victor).
@@ -87,6 +107,8 @@ static func view_info(left_name: String, left_c: String, right_name: String, rig
 	return info
 
 static func ceremony_clip(winner: String, outfit: String) -> String:
+	if winner in CHARS and not (winner in CEREMONY_CHARS):
+		return ""   # not recorded yet: the trophy still, and nothing to download
 	return DIR + "videos/cer-%s-%s.ogv" % [winner if winner in CHARS else "alex", outfit]
 
 # ---------------------------------------------------------------- iPhone: videos downloaded, not bundled
@@ -116,7 +138,8 @@ static func prefetch_for(c: String) -> void:
 			var csrc: String = clip(c, opp, outfit).src
 			if csrc != "":
 				list.append(csrc)
-		list.append(ceremony_clip(c, outfit))
+		if ceremony_clip(c, outfit) != "":
+			list.append(ceremony_clip(c, outfit))
 	fetch(list)
 
 static func fetch(srcs: Array) -> void:

@@ -16,7 +16,8 @@ const OPPONENTS := [
 	{"name": "David", "character": "david", "avatar": "p2"}, {"name": "Daniel", "character": "david", "avatar": "p2"},
 	{"name": "Sam", "character": "alex", "avatar": "p0"}, {"name": "Amara", "character": "amara", "avatar": "p8"},
 	{"name": "Sofia", "character": "sofia", "avatar": "p1"}, {"name": "Claire", "character": "sofia", "avatar": "p3"},
-	{"name": "George", "character": "victor", "avatar": "p2"}, {"name": "Chloe", "character": "amara", "avatar": "p1"}]
+	{"name": "George", "character": "victor", "avatar": "p2"}, {"name": "Chloe", "character": "amara", "avatar": "p1"},
+	{"name": "Leo", "character": "leo", "avatar": "p5"}]
 
 static func opponent_meta(name: String):
 	var key := name.strip_edges().to_lower()

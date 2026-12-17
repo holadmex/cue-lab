@@ -394,7 +394,8 @@ func _face_off(resumed := false) -> void:
 		return
 	if mode == "online":
 		# tell the friend's phone who I am, then wait a moment for theirs (app: 650 ms)
-		Net.send_move({"kind": "choice", "call": "char:" + (App.character if App.character != "" else "alex")})
+		for cm in FO.char_messages(App.character):
+			Net.send_move({"kind": "choice", "call": cm})
 		Net.send_move({"kind": "choice", "call": "rules:push"})   # this phone calls push strokes (see _on_net)
 		faceoff_view = RefCounted.new()   # holds the table still while we wait (not a node: a bare Control here leaked one node per game)
 		get_tree().create_timer(0.65).timeout.connect(func():
@@ -3460,8 +3461,7 @@ func _on_net(m: Dictionary) -> void:
 			var call := str(d.get("call", ""))
 			if d.kind == "choice" and call.begins_with("char:"):
 				var c := call.substr(5)
-				if c in FO.CHARS:
-					peer_char = c   # the friend's own face-off character (app onlinePeerChar)
+				peer_char = FO.peer_char_after(peer_char, c)   # the friend's own face-off character (app onlinePeerChar)
 				return
 			if d.kind == "choice" and call in ["rules:push", "rules:push-ok"]:
 				# Snooker push stroke (a foul since v1.1): an online match calls it only once both phones have said

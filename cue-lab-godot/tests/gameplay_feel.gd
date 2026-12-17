@@ -156,6 +156,26 @@ func _push_foul() -> void:
 		out[-1] += " (WRONG)"
 	var keep_mode: String = g.mode
 	g.mode = "online"
+	# Leo online: "char:alex" then "char:leo" (for older phones); the relay may swap them, Leo must win either way
+	for order in [["alex", "leo"], ["leo", "alex"]]:
+		g.peer_char = ""
+		for i in 2:
+			g._on_net({"t": "move", "d": {"kind": "choice", "call": "char:" + order[i], "n": i + 1}})
+		out.append("friend sends %s then %s: shown as %s" % [order[0], order[1], g.peer_char])
+		if g.peer_char != "leo":
+			out[-1] += " (WRONG)"
+	g.peer_char = ""
+	g._on_net({"t": "move", "d": {"kind": "choice", "call": "char:alex", "n": 1}})
+	if g.peer_char != "alex":
+		out.append("a friend who is Alex shown as %s (WRONG)" % g.peer_char)
+	var seq_l: int = Net.seq
+	var keep_c: String = App.character
+	App.character = "leo"
+	for cm in g.FO.char_messages(App.character):
+		Net.send_move({"kind": "choice", "call": cm})
+	App.character = keep_c
+	if Net.seq - seq_l != 2:
+		out.append("Leo sent %d char messages (WRONG)" % (Net.seq - seq_l))
 	for call in ["rules:push", "rules:push-ok"]:
 		Net.push_rule = false
 		g.match_state["noPush"] = true

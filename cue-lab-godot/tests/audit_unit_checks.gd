@@ -258,7 +258,7 @@ func _ready() -> void:
 	check(vi0.left_name == "Dmex" and vi0.left_char == "alex" and vi0.right_name == "Marcus", "video not downloaded yet: no badge swap, the player stays on the left with the portraits")
 	var vi2: Dictionary = FO.view_info("Dmex", "marcus", "Alex", "alex", "snooker", "Snooker · 1 on 1")
 	check(vi2.left_name == "Dmex" and vi2.right_name == "Alex" and vi2.src.ends_with("fo-marcus-male-snooker.ogv"), "Marcus (player) vs Alex: recorded order, badges as they are")
-	# the coverage manifest is in step with the mapping (30 ordered pairings)
+	# the coverage manifest is in step with the mapping (every ordered pairing)
 	var doc := FileAccess.get_file_as_string("res://docs/faceoff-coverage.md")
 	var rows := 0
 	for a in FO.CHARS:
@@ -269,7 +269,34 @@ func _ready() -> void:
 			var want: String = ("video `%s`%s" % [FO.VIDEO_PAIRS[k][0], ", badges swapped" if FO.VIDEO_PAIRS[k][1] else ""]) if FO.VIDEO_PAIRS.has(k) else "portraits"
 			if ("| %s | %s | %s |" % [FO.META[a].name, FO.META[b].name, want]) in doc:
 				rows += 1
-	check(rows == 30, "docs/faceoff-coverage.md lists all 30 pairings as the code plays them (%d)" % rows)
+	var want_rows: int = FO.CHARS.size() * (FO.CHARS.size() - 1)
+	check(rows == want_rows, "docs/faceoff-coverage.md lists all %d pairings as the code plays them (%d)" % [want_rows, rows])
+	# Leo (added 2026-12-16): a pickable character with his own pictures, a named opponent, no videos yet
+	check("leo" in FO.CHARS and FO.META.leo.name == "Leo" and FO.head("leo") != null and FO.preview("leo") != null, "Leo is a character with his badge and full-length picture")
+	check(FO.opponent_char("Leo") == "leo" and Progress.opponent_meta("Leo") != null, "the computer player Leo plays as Leo")
+	var old_six := ["alex", "marcus", "david", "victor", "amara", "sofia"]
+	var moved := []
+	for nm in ["Rafael", "Kim", "Ola", "Priya", "Tom", "Zed", "Noor", "Ivan"]:
+		var h := 0
+		for ch in nm:
+			h = (h * 31 + ch.unicode_at(0)) & 0xffffffff
+		if FO.opponent_char(nm) != old_six[h % 6]:
+			moved.append(nm)
+	check(moved.is_empty(), "adding Leo changes no other opponent's character %s" % [moved])
+	var moved5 := []
+	for nm in ["Rafael", "Kim", "Ola", "Priya", "Tom", "Zed", "Noor", "Ivan"]:
+		var h := 0
+		for ch in nm:
+			h = (h * 31 + ch.unicode_at(0)) & 0xffffffff
+		var five := old_six.filter(func(c): return c != "alex")
+		if FO.opponent_char(nm, "alex") != five[h % 5] or FO.opponent_char(nm, "leo") != old_six[h % 6]:
+			moved5.append(nm)
+	check(moved5.is_empty(), "with the player's own character left out (as in a match), opponents look as before %s" % [moved5])
+	check(FO.char_messages("leo") == ["char:alex", "char:leo"] and FO.char_messages("marcus") == ["char:marcus"] and FO.char_messages("") == ["char:alex"], "online: Leo is preceded by Alex for an older friend's phone; the first six send only themselves")
+	var av_leo: Array = preload("res://core/avatars.gd").OPPONENTS.filter(func(o): return o.name == "Leo")
+	check(Progress.opponent_meta("Leo").avatar == "p5" and av_leo.size() == 1 and av_leo[0].avatar == "p5", "Leo has his own round portrait (p5, not Alex's), the same in both opponent lists")
+	check(FO.ceremony_clip("leo", "pool") == "" and FO.ceremony_clip("alex", "pool") != "", "no ceremony video for Leo yet (trophy still, nothing downloaded)")
+	check(FO.view_info("Dmex", "leo", "Alex", "alex", "pool", "", true).src == "", "Leo's face-offs use the two portraits until his clips are recorded")
 
 	# 13. Pro Neural Coach evaluator, offline policy & TCP removal
 	check(not ("tcp" in Shop.PRO_GRANTS), "TCP removed from Shop.PRO_GRANTS")
