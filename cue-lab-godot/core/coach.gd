@@ -333,7 +333,12 @@ func _tied_up(balls: Array, ids: Array) -> int:
 	return n
 
 # ---------- simulation ----------
+## The most simulations between two looks at the clock (a frame can only be given back at a look).
+var sims_between_checks := 0
+var _sims_at_check := 0
 func _yield() -> void:
+	sims_between_checks = maxi(sims_between_checks, sims - _sims_at_check)
+	_sims_at_check = sims
 	if slice_ms > 0 and Time.get_ticks_msec() - _slice >= slice_ms:
 		await Engine.get_main_loop().process_frame
 		_slice = Time.get_ticks_msec()
@@ -356,9 +361,19 @@ var _reply_sims := 0
 var _leave_sims := 0
 var _leave_cache := {}
 
+## A stroke into a ball the white touches: a push stroke in snooker, a foul (Rules of Snooker, touching ball;
+## the white may only be played away). COACH never plans one (it suggested one as a "safety", 2026-12-16).
+static func push_stroke(game: String, cue: Dictionary, objects: Array, angle: float) -> bool:
+	return game == "snooker" and Rules.touching_on(objects.map(func(b): return b.id), objects, cue, angle + 180.0) != null
+
 func _sim(c: Dictionary, until = null) -> Dictionary:
 	if stop:
 		return {"events": [], "end": [{"id": 0, "x": S.cue.x, "y": S.cue.y, "active": false}]}
+	if push_stroke(S.get("game", "eight"), S.cue, S.objects, float(c.get("angle", 0.0))):
+		var end := [{"id": 0, "x": S.cue.x, "y": S.cue.y, "active": false}]   # counted as a foul like a lost white
+		for b in S.objects:
+			end.append(b.duplicate())
+		return {"events": [{"type": "scratch", "ball": 0, "t": 0.0}], "end": end, "duration": 0.0, "startCue": S.cue, "angle": c.get("angle", 0.0)}
 	var ck := ""
 	if until == null:
 		ck = "%.6f|%.4f|%.4f|%.4f" % [float(c.get("angle", 0.0)), float(c.get("power", 40.0)), float(c.get("top", 0.0)), float(c.get("side", 0.0))]
@@ -544,6 +559,8 @@ func _reply_pot(c: Dictionary, balls: Array, m: Dictionary) -> float:
 					if stop:
 						return best
 					var opts := state.merged({"angle": g.aim + da, "power": pw, "top": 0.0, "side": 0.0, "record": false}, true)
+					if push_stroke(state.game, state.cue, balls, opts.angle):
+						continue
 					var r: Dictionary = sim.simulate(opts) if sim != null else Phys.simulate(opts)
 					sims += 1
 					n += 1
@@ -551,8 +568,7 @@ func _reply_pot(c: Dictionary, balls: Array, m: Dictionary) -> float:
 					if not v.get("foul") and (v.get("winner") == null or v.winner == m.turn) and r.events.any(func(ev): return ev.type == "pot" and int(ev.ball) == int(b.id)) and _on(r.end[0]):
 						ok += 1
 					_reply_sims += 1
-					if _reply_sims % 12 == 0:
-						await _yield()
+					await _yield()   # every simulation: the clock is checked (it waited 12, 2026-12-16)
 					if _reply_sims >= REPLY_BUDGET:
 						return best
 			if ok > 0:
@@ -573,6 +589,8 @@ func _reply_pot(c: Dictionary, balls: Array, m: Dictionary) -> float:
 						if stop:
 							return best
 						var opts := state.merged({"angle": g.aim + da, "power": pw, "top": 0.0, "side": 0.0, "record": false}, true)
+						if push_stroke(state.game, state.cue, balls, opts.angle):
+							continue
 						var r: Dictionary = sim.simulate(opts) if sim != null else Phys.simulate(opts)
 						sims += 1
 						n += 1
@@ -580,8 +598,7 @@ func _reply_pot(c: Dictionary, balls: Array, m: Dictionary) -> float:
 						if not v.get("foul") and (v.get("winner") == null or v.winner == m.turn) and r.events.any(func(ev): return ev.type == "pot" and int(ev.ball) == int(b.id)) and _on(r.end[0]):
 							ok += 1
 						_reply_sims += 1
-						if _reply_sims % 12 == 0:
-							await _yield()
+						await _yield()   # every simulation: the clock is checked (it waited 12, 2026-12-16)
 						if _reply_sims >= REPLY_BUDGET:
 							return best
 				if ok > 0:
@@ -606,14 +623,15 @@ func _reply_pot(c: Dictionary, balls: Array, m: Dictionary) -> float:
 					if stop:
 						return best
 					var opts := state.merged({"angle": g.aim + da, "power": 40.0, "top": 0.0, "side": 0.0, "record": false}, true)
+					if push_stroke(state.game, state.cue, balls, opts.angle):
+						continue
 					var r: Dictionary = sim.simulate(opts) if sim != null else Phys.simulate(opts)
 					sims += 1
 					var v: Dictionary = Rules.resolve_shot(m, balls, r)
 					if not v.get("foul") and (v.get("winner") == null or v.winner == m.turn) and v.get("turn") == m.turn and _on(r.end[0]) and r.events.any(func(ev): return ev.type == "pot" and int(ev.ball) == int(b.id)):
 						ok += 1
 					_reply_sims += 1
-					if _reply_sims % 12 == 0:
-						await _yield()
+					await _yield()   # every simulation: the clock is checked (it waited 12, 2026-12-16)
 					if _reply_sims >= REPLY_BUDGET:
 						return best
 				if ok > 0:
@@ -631,10 +649,13 @@ func _verified_leave_run(c: Dictionary, balls: Array, m: Dictionary, max_seeds :
 			if stop:
 				return best
 			var opts := state.merged({"angle": seed.angle, "power": shape[0], "top": shape[1], "side": 0.0, "record": false}, true)
+			if push_stroke(S.game, c, balls, seed.angle):
+				continue
 			var result: Dictionary = sim.simulate(opts) if sim != null else Phys.simulate(opts)
 			sims += 1
 			prof["leave"] = prof.get("leave", 0) + 1
 			_leave_sims += 1
+			await _yield()   # up to 15 simulations per seed: a frame between them (215 ms frames, 2026-12-16)
 			var verdict: Dictionary = Rules.resolve_shot(m, balls, result)
 			if verdict.get("foul") or (verdict.get("winner") != null and verdict.winner != m.turn):
 				continue
@@ -650,6 +671,7 @@ func _verified_leave_run(c: Dictionary, balls: Array, m: Dictionary, max_seeds :
 				var r2: Dictionary = sim.simulate(o2) if sim != null else Phys.simulate(o2)
 				sims += 1
 				_leave_sims += 1
+				await _yield()
 				var v2: Dictionary = Rules.resolve_shot(m, balls, r2)
 				if not v2.get("foul") and r2.events.any(func(ev): return ev.type == "pot" and int(ev.ball) == int(seed.ball)) and (v2.get("winner") != null or v2.turn == m.turn):
 					near_ok += 1
@@ -695,6 +717,7 @@ func _develop(list: Array, shapes: Array) -> Dictionary:
 			var aim: float = c.aim
 			var r := await _full({"angle": aim, "power": power, "top": top, "side": side})
 			var j = _judge(r, c)
+			await _yield()   # judging, the leave and the network each take a while: the screen gets a frame between them
 			# Side spin squirts the white and throws the ball off the no-spin line (research: squirt 1–3°, throw up to ~5°):
 			# look for this spin's own pot window around the plain aim before giving up on the shape. The rescue shapes too.
 			if j == null and (side != 0 or (rescue and qi > shapes.size())):
@@ -713,7 +736,9 @@ func _develop(list: Array, shapes: Array) -> Dictionary:
 			var end_objs := _objects_of(r.end)
 			var n_ids := _next_ids(j)
 			var nx: Dictionary = {"e": 1.0, "info": null} if j.win else (_ease(cf, n_ids, end_objs, snooker, ONLY) if n_ids.size() else {"e": .8, "info": null})
+			await _yield()
 			var nn: Dictionary = {} if j.win else (_nn_eval(cf, end_objs, n_ids) if n_ids.size() else {})
+			await _yield()
 			var leave_e: float = nx.e if (j.win or nn.is_empty()) else (nx.e * 0.50 + float(nn.get("leave", nx.e)) * 0.50)
 			# Easy and natural first (user: "easy when it can be, hard only when there is no easy option"): a centre-ball or
 			# small-spin shot at a normal pace beats a screw, heavy side or power shot that leaves only a slightly better ball.
@@ -1269,11 +1294,12 @@ func _sweep(mine: Array) -> Array:
 			if stop:
 				return []
 			var so := {"game": S.get("game", "eight"), "cue": S.cue, "objects": S.objects, "angle": i * SWEEP_STEP, "power": pw, "top": 0.0, "side": 0.0, "record": false}
+			if push_stroke(S.get("game", "eight"), S.cue, S.objects, so.angle):
+				continue
 			var r: Dictionary = sim.simulate(so) if sim != null else Phys.simulate(so)
 			sims += 1
 			_sweep_sims += 1
-			if _sweep_sims % 24 == 0:
-				await _yield()
+			await _yield()   # every simulation (it waited 24, 2026-12-16)
 			var bad := false
 			for e in r.events:
 				if e.type == "scratch" or (e.type == "pot" and int(e.ball) == 0):

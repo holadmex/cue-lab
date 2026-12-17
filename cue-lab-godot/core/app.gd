@@ -71,6 +71,8 @@ var games := 0
 var just_won := false   # the last finished match was a win: the menu may show the "Rate Cue Lab" card (core/rating.gd)
 
 func _ready() -> void:
+	# which build this is (written by build-apk.sh; editor and test runs have none)
+	print("CUELAB_BUILD %s" % (load("res://core/build_id.gd").ID if ResourceLoader.exists("res://core/build_id.gd") else "editor"))
 	if FileAccess.file_exists(PROGRESS_SAVE):
 		progress = Progress.clean(JSON.parse_string(FileAccess.get_file_as_string(PROGRESS_SAVE)))
 	var c := ConfigFile.new()

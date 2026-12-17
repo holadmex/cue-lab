@@ -25,7 +25,24 @@ var _shown_route: Array = []   # route ([1, 2] ball ids) of the plan shown when 
 var _shown_seq := -1            # G.shots of that shot: the "2" only counts for the very next shot (second review R2-11)
 const POLISH_WAIT := 3.0       # seconds the card thinks for the fine plan before showing the quick one
 var _cache := {"k": ""}
-var _last_verify_ms := 0
+var verify_sims := 0   # shots simulated by the live green check (tests count them)
+var _verify_ms := -100000
+const VERIFY_PACE_MS := 28   # as the snooker aim preview: a 22-ball check costs 8-16 ms on a phone
+
+var stale := false   # the colour on screen is the last check's, not this aim's: the game redraws once the pace allows
+
+## Snooker while dragging: one check per VERIFY_PACE_MS, the last answer in between. When the finger then stays
+## still, the game redraws the guide as soon as the pace allows (stale), so within a frame or two the colour is
+## the one for the aim held; lifting the finger is never paced. Other games: every frame.
+func _paced() -> bool:
+	return G.game == "snooker" and G.drag is String and G.drag == "aim" and _cache.k != "" and Time.get_ticks_msec() - _verify_ms < VERIFY_PACE_MS
+
+func pace_over() -> bool:
+	return stale and not _paced()
+
+func _count_verify() -> void:
+	verify_sims += 1
+	stale = false
 var _sync_at := 0.0
 var assistance: RefCounted
 var pending_review = null
@@ -235,7 +252,7 @@ func request() -> void:
 	var st := _state()
 	var m = _match()
 	_engine = Coach.new()
-	_engine.slice_ms = 6
+	_engine.slice_ms = 12   # with a frame between each heavy step: ~30 fps while thinking, thinking time kept
 	var eng := _engine
 	var t_ask := Time.get_ticks_msec()
 	var quick: Dictionary = await eng.plan(st, m, false)
@@ -249,7 +266,7 @@ func request() -> void:
 	# POLISH_WAIT s). After that the quick plan shows, and the shown advice stays for this position.
 	if quick.get("kind") == "pot" and not G.lessons.active():
 		_polish = Coach.new()
-		_polish.slice_ms = 6
+		_polish.slice_ms = 12
 		var pe := _polish
 		var box := {"fine": null}
 		var run := func(): box.fine = await pe.plan(_state(), _match(), true)
@@ -268,6 +285,7 @@ func request() -> void:
 			quick = _polished(quick, box.fine)
 	plan = quick
 	_cache = {"k": ""}
+	stale = false
 	if G.lessons.active():
 		# lesson hooks: deal again if the drill can't teach its step, pin / adjust the aim, add the next ball
 		if await G.lessons.on_plan() or my != job or not on:
@@ -535,32 +553,54 @@ static func _verdict_ok(m: Dictionary, objects: Array, r: Dictionary, want_turn 
 		return false
 	return true
 
+## The ball the white hits first on the player's shot, as the referee counts it: in snooker a ball on that touches
+## the white and is played away from counts as hit (the physics has no contact for it). The shot result gets the
+## start and angle the referee needs for that (it found no ball hit, so a play-away safety never went green).
+## Playing into a ball that touches the white is a push stroke in snooker (a foul in the Rules of Snooker, which
+## the referee here does not call): never green.
+func _hits(r: Dictionary, id: int) -> bool:
+	if Coach.push_stroke(G.game, G.cue, G.objects, G.angle):
+		return false
+	if G.game == "snooker":
+		var on_ids: Array = G.objects.map(func(b): return b.id) if G.free_table else Rules.snooker_targets(G.match_state, G.objects)   # free practice: any ball
+		var t = Rules.touching_on(on_ids, G.objects, G.cue, G.angle)
+		if t != null and int(t.id) == id:
+			return true
+	var first = Coach._first_cue(r.events)   # the ball the white runs into (the referee has the touching one first)
+	return first != null and id in first.balls.map(func(v): return int(v))
+
 func verified(p: Dictionary) -> bool:
 	if key() != plan_for:
 		return false
 	if p.kind != "pot" or p.get("pot") == null:
 		var live_key := var_to_str([plan_for, G.angle, G.power, G.charging, G.top, G.side, p.id, p.aim, p.power])
 		if _cache.k == live_key: return _cache.ok
+		if _paced():
+			stale = true
+			return _cache.ok
 		var pw0: float = G.power if G.charging else p.power
 		if G.charging and G.power < 2.0:
 			_cache = {"k": live_key, "ok": false}
 			return false
+		_count_verify()
 		var r: Dictionary = Phys.simulate({"game": G.game, "cue": G.cue, "objects": G.objects, "angle": G.angle, "power": pw0, "top": G.top, "side": G.side, "record": false})
-		var first = Coach._first_cue(r.events)
-		var safe: bool = not r.get("limited", false) and not r.get("partial", false) and Coach._on(r.end[0]) and first != null and int(p.id) in first.balls.map(func(v): return int(v)) and (G.free_table or _verdict_ok(G.match_state, G.objects, r, false))
+		var safe: bool = not r.get("limited", false) and not r.get("partial", false) and Coach._on(r.end[0]) and _hits(r, int(p.id)) and (G.free_table or _verdict_ok(G.match_state, G.objects, r, false))
+		_verify_ms = Time.get_ticks_msec()   # the pace counts from the end of the check
 		_cache = {"k": live_key, "ok": safe}
 		return safe
 	if G.charging and G.power < 2.0:
 		return false
 	var pw: float = G.power if G.charging else p.power
-	var dragging: bool = G.get("drag") == "aim"
-	var k := "%s|%.2f|%.2f|%.2f|%.1f|%s|%s|%s|%d" % [plan_for, G.angle, G.top, G.side, pw, p.pot, p.aim, p.get("finish"), 1 if dragging else 0]
+	# Green is about this exact shot: the answer is kept only for the same aim (to 0.0001 degree), pace and spin.
+	# (It was reused for 90 ms over 0.4 degrees while dragging, wider than a long cut's window: green beside the
+	# line, 2026-12-16.) Dragging or not, the same check, so letting go never changes the colour.
+	var k := "%s|%.4f|%.3f|%.3f|%.2f|%s|%s|%s" % [plan_for, G.angle, G.top, G.side, pw, p.pot, p.aim, p.get("finish")]
 	if _cache.k == k:
 		return _cache.ok
-	var now_ms := Time.get_ticks_msec()
-	if dragging and _cache.get("plan") == plan_for and now_ms - _last_verify_ms < 90 and absf(_adiff(G.angle, float(_cache.get("ang", 999.0)))) <= 0.4:
-		return _cache.get("ok", false)
-	_last_verify_ms = now_ms
+	if _paced():
+		stale = true
+		return _cache.ok
+	_count_verify()
 	var ok := true
 	var track = null
 	var in_pocket := false
@@ -569,7 +609,7 @@ func verified(p: Dictionary) -> bool:
 	var r: Dictionary = Phys.simulate(st)
 	var b = Coach._find(r.end, int(p.pot))
 	var fc = Coach._first_cue(r.events)
-	if p.get("id") != null and (fc == null or not (int(p.id) in fc.balls.map(func(v): return int(v)))):
+	if p.get("id") != null and not _hits(r, int(p.id)):
 		ok = false
 	if r.get("limited", false) or r.get("partial", false) or (not G.free_table and not _verdict_ok(G.match_state, G.objects, r, true)):
 		ok = false
@@ -578,23 +618,9 @@ func verified(p: Dictionary) -> bool:
 	in_pocket = b != null and b.get("active", true) == false and (b.get("pocket") == null or p.get("pocket") == null or int(b.pocket) == int(p.pocket))
 	if b == null or b.get("active", true) != false or r.end[0].get("active", true) == false or (p.get("pocket") != null and b.get("pocket") != null and int(b.pocket) != int(p.pocket)):
 		ok = false
-	# Banks & combos turn green immediately whenever the player's simulated shot cleanly pots the ball legally
-	# into the target pocket. Direct pots keep a tiny ±0.04° stability check (no punishing ±2% pace rejection).
-	var is_bank_or_combo: bool = str(p.get("mode", "direct")) in ["bank", "combo"]
-	if ok and not dragging and not is_bank_or_combo:
-		for da in [0.04, -0.04]:
-			var r2: Dictionary = Phys.simulate(st.merged({"angle": G.angle + da, "track": false}, true))
-			var pe = null
-			var bad := false
-			for e in r2.events:
-				if e.type == "scratch" or (e.type == "pot" and int(e.ball) == 0):
-					bad = true
-				if pe == null and e.type == "pot" and int(e.ball) == int(p.pot):
-					pe = e
-			var f2 = Coach._first_cue(r2.events)
-			if r2.get("limited", false) or r2.get("partial", false) or (not G.free_table and not _verdict_ok(G.match_state, G.objects, r2, true)) or bad or pe == null or (p.get("id") != null and (f2 == null or not (int(p.id) in f2.balls.map(func(v): return int(v))))) or (p.get("pocket") != null and pe.get("pocket") != null and int(pe.pocket) != int(p.pocket)):
-				ok = false
-				break
+	# Banks, combos and direct pots alike: green when the player's own shot, simulated exactly as it will be played,
+	# legally pots the ball in the planned pocket. (Direct pots also had to pot 0.04 degrees either side, but only
+	# after the finger lifted: green that went gold on release, 2026-12-16.)
 	var spot: bool = p.get("finish") == null or (w_end != null and Vector2(w_end.x - p.finish.x, w_end.y - p.finish.y).length() <= _spot_tol(p))
 	var extra_hit := false
 	var first_t := float(fc.t) if fc != null else -1.0
@@ -602,6 +628,7 @@ func verified(p: Dictionary) -> bool:
 		if e.type == "contact" and 0 in e.balls and first_t >= 0.0 and float(e.t) > first_t + 0.002:
 			extra_hit = true
 			break
+	_verify_ms = Time.get_ticks_msec()
 	_cache = {"k": k, "plan": plan_for, "ang": G.angle, "ok": ok, "spot": spot, "track": track, "inPocket": in_pocket, "w_end": w_end, "extra_hit": extra_hit}
 	return ok
 
@@ -693,6 +720,7 @@ func status():
 ## white finishes. Returns true when COACH drew (the normal white finish spot is then left out).
 var _draw_why := ""   # test builds: last reason the guide was / was not drawn (logged once per change)
 var drawn := 0        # times the guide was drawn (tests)
+var last_ghost = null  # where the last AIM HERE ring was drawn (tests)
 func draw(g, guide_on: bool) -> bool:
 	var p = plan
 	if not on or p == null or not p.has("aim") or G.playing:
@@ -709,7 +737,9 @@ func draw(g, guide_on: bool) -> bool:
 		print("CUELAB_COACH drawn: kind=%s id=%s pot=%s pocket=%s guide=%s" % [p.get("kind"), p.get("id"), p.get("pot"), p.get("pocket"), guide_on])
 	var s = status()
 	var R: float = Phys.R
-	var a := deg_to_rad(float(p.aim))
+	# Green marks are the player's own shot: the AIM HERE ring goes where their line meets the ball (it stayed on
+	# COACH's line, up to 4.5 degrees away: green beside the line, 2026-12-16). Gold marks show COACH's suggestion.
+	var a := deg_to_rad(G.angle if s.aim else float(p.aim))
 	var dx := cos(a)
 	var dy := sin(a)
 	var cue: Dictionary = G.cue
@@ -727,6 +757,7 @@ func draw(g, guide_on: bool) -> bool:
 		if t > 0 and dd <= r2:
 			var k := t - sqrt(r2 - dd)
 			ghost = [cue.x + dx * k, cue.y + dy * k]
+	last_ghost = ghost
 	var col := GREEN if s.aim else GOLD
 	var marks := []
 	var ring := func(c: Array, rad: float, ok: bool, label: String, away = null):

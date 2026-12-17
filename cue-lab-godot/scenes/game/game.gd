@@ -4,6 +4,10 @@ extends Node3D
 ## Practice and Quick Play (against the computer planner).
 
 const POT_ANIM := 0.6
+## Shot playback follows the clock: a slow frame moves the balls on by the time it took (not 1/30 s at most,
+## which played snooker in slow motion while the computer planned, 2026-12-16). Up to 0.1 s per frame, so a stall
+## never jumps far; a return from the background is not a slow frame (the first frame back counts 1/60 s).
+const PLAY_STEP_MAX := 0.1
 const STRIKE := 0.12   # app.mjs strikeUntil: the cue goes through the ball for 120 ms before the balls move
 const OBJECT_LINE := [14.0, 32.5, 65.0]
 const DEFLECT_LINE := [6.0, 11.0, 18.0]
@@ -510,16 +514,29 @@ func _paused() -> bool:
 	return bg_paused or modal != null or faceoff_view != null
 
 var _last_live_preview_ms := 0
+## Shot timing for the phone log (CUELAB_SHOT): working out the shot, then each frame of playback (seconds).
+var _shot_log := {}
+var pre_planner: Planner = null   # the planner thinking about the computer's next shot while this one plays
+var _back_from_bg := false   # the next frame follows a pause in the background, not a slow frame
 
 func _process(dt: float) -> void:
-	var elapsed := dt
+	var elapsed := dt   # the shot clock still counts all of it (time away included)
+	var play_dt := dt   # the shot's playback: the time away is not shown as a jump
+	if _back_from_bg:
+		_back_from_bg = false
+		play_dt = minf(play_dt, 1.0 / 60.0)
+	if App.LOCAL_BUILD and play_dt > 0.05:   # a slow frame in the phone log (test builds), with what was going on
+		print("CUELAB_FRAME %d ms game=%s playing=%s drag=%s pull=%.2f full_job=%s pre_plan=%s coach=%s" % [int(play_dt * 1000), game, playing, drag,
+			power, not full_job.is_empty(), pre_plan != null and not pre_plan.get("done", true), ai.plan != null])
 	dt = minf(dt, 1.0 / 30.0)
 	if mode == "online":
 		_online_tick(dt)
 	if _paused():
 		return
 	if playing:
-		_animate(dt)
+		if not _shot_log.is_empty():
+			_shot_log.frames.append(play_dt)
+		_animate(minf(play_dt, PLAY_STEP_MAX))
 		return
 	_run_clock(elapsed)
 	if mode == "online" and match_state.get("turn") == "cpu":
@@ -531,7 +548,7 @@ func _process(dt: float) -> void:
 	if dirty:
 		var now_ms := Time.get_ticks_msec()
 		# Snooker has 22 balls: pace live aim previews to ~35 Hz during continuous drag so cue motion stays buttery 60 fps.
-		if game == "snooker" and drag == "aim" and now_ms - _last_live_preview_ms < 28:
+		if game == "snooker" and drag is String and drag == "aim" and now_ms - _last_live_preview_ms < 28:
 			_redraw_guide()
 		else:
 			dirty = false
@@ -542,6 +559,8 @@ func _process(dt: float) -> void:
 		full_due = 0
 		_start_full_preview()
 	_full_preview_tick()
+	if ai.pace_over() and not playing:   # the paced green check: the colour for the aim held, a frame or two after the finger stops
+		_redraw_guide()
 	ai.sync(now)
 	_place_cue_stick()
 
@@ -838,7 +857,9 @@ func _execute_shot() -> void:
 			call = "nom:%d" % int(match_state.nomination)
 		if game == "nine" and match_state.get("pushOut", false):
 			call = "push"
+	var sim_from := Time.get_ticks_usec()
 	shot = Phys.simulate(_current(power, null, false).merged({"record": true}, true))
+	_shot_log = {"sim_ms": (Time.get_ticks_usec() - sim_from) / 1000.0, "from": Time.get_ticks_usec(), "frames": []}
 	shot.aim = angle
 	if mode == "online" and not remote_shot:
 		# sent at the strike, so the other phone plays it live
@@ -869,7 +890,7 @@ func _execute_shot() -> void:
 	_strike_cue_stick()
 
 func _animate(dt: float) -> void:
-	shot_t += minf(dt, 1.0 / 30.0)
+	shot_t += dt   # the caller caps it (PLAY_STEP_MAX)
 	_strike_cue_stick()
 	var t := maxf(0.0, shot_t)
 	var events: Array = shot.events
@@ -900,6 +921,24 @@ func _animate(dt: float) -> void:
 		table.set_ball(st)
 	if t >= shot.duration + POT_ANIM + .05:
 		_finish_shot()
+
+## One line per shot in the log: how long the shot took to work out, playback on the clock against the
+## simulated time it shows, the slowest frames, and the time frames over 1/30 s did not move the balls.
+func _log_shot() -> void:
+	if _shot_log.is_empty():
+		return
+	var f: Array = _shot_log.frames
+	var sorted := f.duplicate()
+	sorted.sort()
+	var lost := 0.0
+	var slow := 0
+	for x in f:
+		lost += maxf(0.0, x - 1.0 / 30.0)
+		if x > 1.0 / 30.0: slow += 1
+	print("CUELAB_SHOT game=%s balls=%d sim_ms=%.1f wall_ms=%d shown_ms=%d frames=%d max_ms=%.1f p95_ms=%.1f slow=%d lost_ms=%d" % [game,
+		objects.size() + 1, _shot_log.sim_ms, (Time.get_ticks_usec() - int(_shot_log.from)) / 1000, int((shot.duration + POT_ANIM + .05 + strike_dur) * 1000),
+		f.size(), (sorted[-1] if f.size() else 0.0) * 1000, (sorted[int(f.size() * .95)] if f.size() else 0.0) * 1000, slow, int(lost * 1000)])
+	_shot_log = {}
 
 ## app.mjs ballDraw: the ball runs into the cup, knocks against the far leather and rattles to a stop,
 ## then drops out of sight (shrinks to 70 %, fades and darkens). null once the 0.6 s are over.
@@ -975,6 +1014,7 @@ func _respot_into(m: Dictionary) -> void:
 
 func _finish_shot() -> void:
 	playing = false
+	_log_shot()
 	var end: Array = shot.end
 	_settle_into(end)
 	power = 0
@@ -1123,6 +1163,7 @@ func _notification(what: int) -> void:
 	elif what == NOTIFICATION_APPLICATION_RESUMED or what == NOTIFICATION_APPLICATION_FOCUS_IN:
 		var was_bg := bg_paused
 		bg_paused = false
+		_back_from_bg = _back_from_bg or was_bg   # resumed and focus-in both arrive on Android: keep it for the next frame
 		if was_bg and mode == "online" and match_state.get("winner") == null and not Net.room.is_empty():
 			# Returning from a full-screen rewarded ad or app switch: ask the peer for authoritative state
 			# so a win decided while we were away ends the match immediately instead of leaving the clock running.
@@ -1765,6 +1806,8 @@ func _cpu_turn() -> void:
 		_cpu_look(job)
 	var shot_plan = null
 	if pp != null:
+		if pre_planner != null:
+			pre_planner.slice_ms = 8   # playback is over: think at the same pace as a fresh plan
 		while not pp.done:
 			await get_tree().process_frame
 		shot_plan = pp.result
@@ -1813,6 +1856,7 @@ func _pre_plan_after_strike() -> void:
 	var pp := {"key": key, "done": false, "result": null}
 	pre_plan = pp
 	var p := Planner.new()
+	pre_planner = p   # tests read how it shares frames
 	p.slice_ms = 4
 	var res = await p.computer_shot(st, NC.swap_sides(next) if next.get("turn") == "human" else next)
 	pp.done = true

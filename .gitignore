@@ -85,3 +85,6 @@ cue-lab-godot/qa/
 cue-lab-godot/ios-plugin/**/*.os
 cue-lab-godot/ios-plugin/**/*.o
 cue-lab-godot/ios-plugin/.sconsign*
+
+# written by build-apk.sh: the commit an APK was built from
+cue-lab-godot/core/build_id.gd*

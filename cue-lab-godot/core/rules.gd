@@ -390,6 +390,17 @@ func snookered(cue: Dictionary, objects: Array, ids: Array) -> bool:
 static func _whose(m: Dictionary) -> String:
 	return "Your turn" if m.turn == "human" else _name(m, "Opponent") + "'s turn"
 
+## Snooker touching ball: a ball on touching the white, played away from (not into), counts as the ball hit
+## (Rules of Snooker, touching ball). Pool (WPA) has no such rule: playing away from a frozen ball is no hit.
+## The ball, or null.
+static func touching_on(legal: Array, objects: Array, cue: Dictionary, angle_deg: float):
+	var R := Phys.R
+	var ang := deg_to_rad(angle_deg)
+	for b in objects:
+		if b.get("active", true) != false and legal.has(b.id) and abs(Vector2(b.x - cue.x, b.y - cue.y).length() - 2 * R) < 0.025 and ((b.x - cue.x) * cos(ang) + (b.y - cue.y) * sin(ang)) <= 0:
+			return b
+	return null
+
 func resolve_snooker(match: Dictionary, objects: Array, result: Dictionary) -> Dictionary:
 	var R := Phys.R
 	var m := match.duplicate(true)
@@ -398,13 +409,7 @@ func resolve_snooker(match: Dictionary, objects: Array, result: Dictionary) -> D
 	var legal := snooker_targets(m, objects)
 	var events: Array = result.events
 	var sc = result.get("startCue")
-	var touching = null
-	if sc:
-		var ang := deg_to_rad(result.get("angle", 0.0) if result.get("angle") else 0.0)
-		for b in objects:
-			if b.get("active", true) != false and legal.has(b.id) and abs(Vector2(b.x - sc.x, b.y - sc.y).length() - 2 * R) < 0.025 and ((b.x - sc.x) * cos(ang) + (b.y - sc.y) * sin(ang)) <= 0:
-				touching = b
-				break
+	var touching = touching_on(legal, objects, sc, result.get("angle", 0.0) if result.get("angle") else 0.0) if sc else null
 	var first = {"type": "contact", "balls": [0, touching.id], "t": 0.0} if touching != null else _first_cue_contact(events)
 	var hit := _other_ball(first)
 	var pots := events.filter(func(e): return e.type == "pot")

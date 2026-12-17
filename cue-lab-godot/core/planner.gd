@@ -20,6 +20,10 @@ var slice_ms := 0          # 0: never yield (tests); 8: about 8 ms of work per f
 var checked := 0
 var _busy := 0             # thinking time before the current slice
 var _slice := 0            # start of the current slice
+## The most simulations run between two looks at the clock. A slice can only end at a look, so several in a row
+## can hold one frame for all of them: six snooker sims were 60-90 ms frames on the phone (2026-12-16).
+var sims_between_checks := 0
+var _since_check := 0
 
 func _init(random := Callable()) -> void:
 	if random.is_valid():
@@ -33,12 +37,15 @@ func _now() -> int:
 	return _busy + Time.get_ticks_msec() - _slice if clock else 0
 
 func _maybe_yield() -> void:
+	_since_check = 0
 	if slice_ms > 0 and Time.get_ticks_msec() - _slice >= slice_ms:
 		_busy += Time.get_ticks_msec() - _slice
 		await Engine.get_main_loop().process_frame
 		_slice = Time.get_ticks_msec()
 
 func _simulate(state: Dictionary, c: Dictionary, record := false) -> Dictionary:
+	_since_check += 1
+	sims_between_checks = maxi(sims_between_checks, _since_check)
 	var o := {"game": state.get("game", "eight"), "cue": state.cue, "objects": state.objects, "angle": c.get("angle", 0.0), "power": c.get("power", 40.0), "top": c.get("top", 0.0), "side": c.get("side", 0.0), "record": record, "packed": true}
 	return sim.simulate(o) if sim else Phys.simulate(o)
 
@@ -405,6 +412,7 @@ func choose_shot(state: Dictionary, m: Dictionary) -> Dictionary:
 	for seed in pool:
 		for power in powers:
 			ranked.append(evaluate.call(seed.merged({"power": float(power), "top": 0.0, "side": 0.0}, true)))
+			await _maybe_yield()
 		if checked % 24 == 0 and on_progress.is_valid():
 			on_progress.call(checked)
 		await _maybe_yield()
@@ -418,6 +426,7 @@ func choose_shot(state: Dictionary, m: Dictionary) -> Dictionary:
 		for da in das:
 			for power in ([14, 22, 30, 40] if pro else [26, 40]):
 				ranked.append(evaluate.call(seed.merged({"angle": seed.angle + da, "power": float(power), "top": 0.0, "side": 0.0}, true)))
+				await _maybe_yield()
 			await _maybe_yield()
 	ranked = _sort(ranked, func(c): return -c.score)
 	if hard:
@@ -428,6 +437,7 @@ func choose_shot(state: Dictionary, m: Dictionary) -> Dictionary:
 					if _now() > 3900:
 						break
 					ranked.append(evaluate.call(seed.merged({"angle": seed.angle + offset, "power": maxf(10, seed.power + (-3 if offset < 0 else 3)), "top": float(spin), "side": 0.0}, true)))
+					await _maybe_yield()
 				await _maybe_yield()
 		for seed in _sort(ranked, func(c): return -c.score).slice(0, 3):
 			for sd in [-1, 1]:
@@ -435,6 +445,7 @@ func choose_shot(state: Dictionary, m: Dictionary) -> Dictionary:
 					if _now() > 4500:
 						break
 					ranked.append(evaluate.call(seed.merged({"top": float(tp), "side": float(sd)}, true)))
+					await _maybe_yield()
 				await _maybe_yield()
 		ranked = _sort(ranked, func(c): return -c.score)
 	var best: Dictionary = ranked[0] if ranked.size() else {"angle": 0.0, "power": 35.0, "top": 0.0, "side": 0.0}
@@ -564,6 +575,7 @@ func choose_shot(state: Dictionary, m: Dictionary) -> Dictionary:
 		for off in [.45, .7, 1, 1.4, 2, 2.8, 3.8, 5]:
 			for sgn in [dir, -dir]:
 				var try_shot: Dictionary = chosen.merged({"angle": chosen.angle + sgn * off * (1.0 if pro else (1.3 if medium else 1.6))}, true)
+				await _maybe_yield()
 				var res := _simulate(state, try_shot)
 				var first = _first_contact(res)
 				if not res.events.any(func(e): return e.type == "pot") and not res.events.any(func(e): return e.type == "scratch") and first != null and Guide._has(first, int(chosen.ball)):
@@ -599,10 +611,12 @@ func choose_shot(state: Dictionary, m: Dictionary) -> Dictionary:
 				lo = mid
 			else:
 				hi = mid
+		await _maybe_yield()
 		var a2: Dictionary = attempt.call(sgn * hi)
 		for k in [1.15, 1.3, 1.5, 1.75, 2]:
 			if not a2.potted and a2.ok:
 				break
+			await _maybe_yield()
 			a2 = attempt.call(sgn * hi * k)
 		if a2.potted or not a2.ok:
 			continue
@@ -611,6 +625,7 @@ func choose_shot(state: Dictionary, m: Dictionary) -> Dictionary:
 			return miss
 		if a2.rattled:
 			return miss.merged({"nearPocket": 0.0}, true)
+		await _maybe_yield()
 		var path := _simulate(state, a2.t, true)
 		var near := INF
 		var k := Guide.frame_ids(path).find(int(chosen.ball))
