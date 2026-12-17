@@ -2226,7 +2226,11 @@ func _apply_setting(key: String) -> void:
 		_open_settings.call_deferred()
 		return
 	if key == "cloth":
+		# build() makes new ball meshes: put the balls back on the new cloth now, not at the next shot (user 2026-12-17)
 		table.build(game, App.cloth)
+		_frame()   # the new floor material fades into the side panels again (hud_edge)
+		_place_balls()
+		_schedule()
 	elif key == "power_side":
 		hud.apply_handedness()
 		if lessons != null:
