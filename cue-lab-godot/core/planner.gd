@@ -192,13 +192,25 @@ static func _first_contact(r: Dictionary):
 static func _other(e: Dictionary) -> int:
 	return int(e.balls[1]) if int(e.balls[0]) == 0 else int(e.balls[0])
 
+const KISS_COST := 24.0
 func _position_score(m: Dictionary, result: Dictionary, me := "cpu") -> float:
 	var cue: Dictionary = result.end[0]
 	if cue.get("active", true) == false:
 		return -100.0
 	var objects: Array = result.end.slice(1)
-	var seeds := shot_seeds({"cue": cue, "objects": objects}, Rules.legal_targets(m, objects, me))
-	return minf(6, seeds.size()) * 3 + 25 / (1 + seeds[0].distance / 60) if seeds.size() else 0.0
+	var ids: Array = Rules.legal_targets(m, objects, me)
+	var seeds := shot_seeds({"cue": cue, "objects": objects}, ids)
+	var old: float = minf(6, seeds.size()) * 3 + 25 / (1 + seeds[0].distance / 60) if seeds.size() else 0.0
+	if not (m.get("game") in ["eight", "uk"]) or ids != [8]:
+		# with balls of the group to play, how many stay pottable matters most (half the racks cleared without); 9-ball's
+		# next ball can be the 8 too, and snooker's 8 is a red: both keep this score (Opus review R31-1)
+		return old
+	# Only the 8 to play next (8-ball, Red & Yellow): never get there by running the white into it. A Professional
+	# does not knock the black about for position (round 19 probe: 3 of 3 seeds did; 4 kisses in 40 racks). Any touch
+	# counts, a light one too: the black is not to be touched at all.
+	if Coach._kissed(result.get("events", []), -1, ids, str(m.get("game", "eight"))):
+		return old - KISS_COST
+	return old
 
 ## Snooker points still available, counted generously: every red with a black, the colours on the table or going
 ## back on their spots (`respot`, from the referee: a physics end state still shows them potted), and a black for

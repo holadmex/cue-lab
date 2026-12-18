@@ -163,6 +163,38 @@ func _ready() -> void:
 		if row[2].get("winner") != "cpu":
 			bad_8.append("%d: ball %s pocket %s potted %s foul %s winner %s msg %s" % [row[0], row[1].get("ball"), row[1].get("pocket"), row[2].potted, row[2].get("foul"), row[2].get("winner"), row[2].get("message")])
 	_check(bad_8.is_empty(), "8-ball, the computer on the 8: wins on every seed (failed on %s)" % [bad_8])
+	# 10. The last solid before the black (round 19 probe, 2026-12-17): the Professional pots the 5 without running the
+	# white into the 8. Before the fix it kissed the black on seeds 1, 3 and 4 here (clock off; the round 19 probe,
+	# clock on, on 1, 2 and 3): a kiss leave scored as well as a clean one. 4 kisses in 40 broken racks, 1 after
+	var last := {"game": "eight", "cue": {"active": true, "id": 0, "x": 83.5646614001161, "y": 73.2979565083632},
+		"objects": [[5, 150, 75], [8, 185, 40], [11, 130, 100], [14, 60, 95]].map(func(b): return {"active": true, "id": b[0], "x": float(b[1]), "y": float(b[2])})}
+	var ml: Dictionary = Rules.create_match("pro", "eight", "human").merged({"turn": "cpu", "breaking": false, "ballInHand": false,
+		"placement": null, "groups": {"human": "stripes", "cpu": "solids"}, "cpuMisses": 0, "proChances": 0}, true)
+	var kissed := []
+	var no_pot := []
+	for row in await _plays(last, ml, [1, 2, 3, 4, 5, 6]):
+		var sh: Dictionary = row[1]
+		var res: Dictionary = Phys.simulate(last.merged({"angle": sh.angle, "power": sh.power, "top": sh.get("top", 0.0), "side": sh.get("side", 0.0), "record": false}, true))
+		if Coach._kissed(res.events, 5, [8], "eight"):
+			kissed.append("%d: power %.0f top %.2f side %.2f" % [row[0], sh.power, sh.get("top", 0.0), sh.get("side", 0.0)])
+		if not (5 in row[2].potted) or row[2].get("turn") != "cpu" or row[2].get("foul") != null:
+			no_pot.append("%d: potted %s turn %s" % [row[0], row[2].potted, row[2].get("turn")])
+	_check(no_pot.is_empty(), "8-ball, the last solid: the Professional pots it and keeps the table on every seed (%s)" % [no_pot])
+	_check(kissed.is_empty(), "8-ball, the last solid: it never gets position by kissing the black (kissed on %s)" % [kissed])
+	# the same leave scored directly: with only the 8 next a touch on it costs KISS_COST in 8-ball and Red & Yellow,
+	# and nothing in 9-ball, where the 8 can be the next ball too (Opus review R31-1)
+	var sc := Planner.new(func(): return .5)
+	var leave_end := [{"active": true, "id": 0, "x": 160.0, "y": 60.0}, {"active": true, "id": 8, "x": 186.0, "y": 41.0}, {"active": true, "id": 9, "x": 60.0, "y": 30.0}]
+	var kiss_leave := {"end": leave_end, "events": [{"type": "contact", "balls": [0, 7]}, {"type": "contact", "balls": [0, 8]}]}
+	var clean_leave := {"end": leave_end, "events": [{"type": "contact", "balls": [0, 7]}]}
+	var after8: Dictionary = ml.merged({"turn": "cpu"}, true)
+	var after9: Dictionary = Rules.create_match("pro", "nine", "human").merged({"turn": "cpu", "breaking": false, "ballInHand": false, "placement": null}, true)
+	var d8: float = sc._position_score(after8, clean_leave, "cpu") - sc._position_score(after8, kiss_leave, "cpu")
+	var d9: float = sc._position_score(after9, clean_leave, "cpu") - sc._position_score(after9, kiss_leave, "cpu")
+	var afteruk: Dictionary = ml.merged({"game": "uk", "turn": "cpu"}, true)
+	var duk: float = sc._position_score(afteruk, clean_leave, "cpu") - sc._position_score(afteruk, kiss_leave, "cpu")
+	_check(is_equal_approx(d8, Planner.KISS_COST) and is_equal_approx(duk, Planner.KISS_COST) and is_equal_approx(d9, 0.0) and Rules.legal_targets(after9, leave_end.slice(1), "cpu") == [8],
+		"a touch on the 8 costs %.0f with only the 8 next in 8-ball, %.0f in Red & Yellow, %.0f in 9-ball with the 8 next (Fable review R31)" % [d8, duk, d9])
 	Phys.set_table_profile("snooker")
 
 	print("PRO_ENDGAME_DECIDER ", "OK" if fails == 0 else "FAILED %d" % fails)
