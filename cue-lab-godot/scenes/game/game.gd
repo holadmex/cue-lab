@@ -753,6 +753,8 @@ func _unhandled_input(e: InputEvent) -> void:
 			# Android (Godot's gesture handler) sends no move events until the finger passes the touch slop
 			# (~27 px), so a small fine-aim nudge arrives only as the lift position: turn the stick by it now.
 			if drag is String and drag == "aim" and not aim_got_motion and aim_px != null:
+				if lessons != null and lessons.active() and e.position.distance_to(aim_px) > 2.0:
+					lessons.shrink_for_aim()
 				_aim_move(e.position)
 			drag = null
 			aim_px = null
@@ -761,6 +763,8 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e is InputEventMouseMotion and drag != null:
 		var p := _table_point(e.position)
 		if (drag is String and drag == "aim"):
+			if not aim_got_motion and lessons != null and lessons.active():
+				lessons.shrink_for_aim()   # aiming: the lesson card makes way (user 2026-12-17)
 			aim_got_motion = true
 			_aim_move(e.position)
 		elif drag is Dictionary:

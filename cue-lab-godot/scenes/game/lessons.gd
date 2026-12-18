@@ -1507,6 +1507,7 @@ func _feedback(end: Array) -> void:
 	var lines := parts.map(func(t): return _colour_line(str(t)))
 	var head := "Foul" if foul else ("✓ Great shot!" if clean else ("Potted. Nearly there!" if potted else "Missed"))
 	_show("[b]%s[/b]  [color=%s](%d/%d clean)[/color]\n%s%s" % [head, MUTED, ln.clean, ln.tries, "\n".join(lines), "" if more else "\n[font_size=19][color=%s]Free tries for this step used[/color][/font_size]" % MUTED], acts)
+	_result_up = true
 	G.match_state.message = "%s · %s · %s" % [ln.L.name, ln.P.name, head.trim_suffix(".").trim_suffix("!")]
 	G._sync_hud()
 
@@ -1618,6 +1619,9 @@ var _body: VBoxContainer
 var _notes := []
 var _base := ""
 var _minimized := false
+var _unread := false   # a note came in while the card was shrunk: the gold button shows a red dot until it opens
+var _pill_dot: Control
+var _result_up := false   # the card holds a shot's result (Next step / Finish live on it)
 const CARD_W := 940
 
 func _ui() -> void:
@@ -1714,6 +1718,17 @@ func _ui() -> void:
 		for x in [0.37, 0.50, 0.63]:
 			msg_ic.draw_circle(Vector2(x * s, 0.45 * s), 3.4, ink))
 	_pill.add_child(msg_ic)
+	var dot := Control.new()
+	dot.name = "NewNote"
+	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dot.position = Vector2(54, 2)
+	dot.size = Vector2(22, 22)
+	dot.draw.connect(func():
+		dot.draw_circle(Vector2(11, 11), 11.0, Color("#0b2219"))
+		dot.draw_circle(Vector2(11, 11), 8.5, Color("#e5484d")))
+	dot.visible = false
+	_pill.add_child(dot)
+	_pill_dot = dot
 	_pill.visible = false
 	_pill.pressed.connect(func(): _set_minimized(false))
 	_layer.add_child(_pill)
@@ -1721,17 +1736,29 @@ func _ui() -> void:
 func _pill_text() -> String:
 	return ""
 
+## The player has started aiming: the card (over the middle of the table) shrinks to the gold button, so the
+## table and the aim line are clear (user 2026-12-17). It opens again with the result of the shot.
+func shrink_for_aim() -> void:
+	if _card != null and is_instance_valid(_card) and _card.visible:
+		if _result_up:
+			_unread = true   # a shot's result and its Next step / Finish wait behind the gold button: say so
+		_set_minimized(true)
+
 func _set_minimized(m: bool) -> void:
 	_minimized = m
+	if not m:
+		_unread = false
 	if _card != null and is_instance_valid(_card):
 		_card.visible = not m
 	if _pill != null and is_instance_valid(_pill):
 		_pill.text = _pill_text()
 		_pill.visible = m
+	_show_dot()
 	_place.call_deferred()
 
 func _show(bb: String, acts: Array) -> void:
 	_ui()
+	_result_up = false
 	_base = bb
 	_notes = []
 	_text.text = bb
@@ -1777,7 +1804,17 @@ func _note(bb: String) -> void:
 	_ui()
 	_notes.append(bb)
 	_text.text = _base + "\n\n" + "\n\n".join(_notes)
+	# COACH's notes (why this spin, how much to turn for throw) come after its plan, often once the player has
+	# started aiming and the card has shrunk: the gold button then says there is something new to read
+	if _minimized and _pill != null and is_instance_valid(_pill) and _pill.visible:
+		_unread = true
+		_show_dot()
 	_place.call_deferred()
+
+func _show_dot() -> void:
+	if _pill_dot != null and is_instance_valid(_pill_dot):
+		_pill_dot.visible = _unread
+		_pill_dot.queue_redraw()
 
 ## COACH's card was redrawn (a new plan): keep bottom-left dock positioned cleanly.
 func replace() -> void:
@@ -1808,3 +1845,6 @@ func _hide_panel() -> void:
 	_layer = null
 	_card = null
 	_pill = null
+	_pill_dot = null
+	_unread = false
+	_result_up = false

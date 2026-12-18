@@ -39,7 +39,7 @@ const STEPS := {
 		["Drag to aim along COACH's line. Green means your aim pots; gold is only an estimate.", "table", "aim"],
 		["The gold mark on the power bar shows how hard COACH wants you to hit.", "power", "next"],
 		["When SPIN blinks, your spin does not match COACH's plan yet: tap it, move the dot onto COACH's ring until the ring turns green, then close the panel with ×.", "spin", "next"],
-		["Too many panels? Tap – to shrink the lesson card into the gold button, and × to close the SPIN panel. Tap the gold button or SPIN to bring them back.", "lesson", "next"],
+		["Too many panels? The lesson card shrinks into the gold button when you aim, or tap – to shrink it, and × closes the SPIN panel. Tap the gold button or SPIN to bring them back.", "lesson", "next"],
 		["Now pull and release to play the shot.", "power", "shot"],
 		["See where the white stopped and whether the next ball is open. Try the drill again or move on from the card.", "lesson", "next"]],
 }
@@ -715,6 +715,8 @@ func _target_rect() -> Rect2:
 		"lesson":
 			if G.lessons != null and G.lessons._card != null and G.lessons._card.visible:
 				c = G.lessons._card
+			elif G.lessons != null and G.lessons._pill != null and G.lessons._pill.visible:
+				c = G.lessons._pill   # shrunk while aiming: the gold button
 	if c == null or not c.is_visible_in_tree():
 		return Rect2()
 	return c.get_global_rect().grow(10)

@@ -97,6 +97,101 @@ func _lesson_card() -> void:
 	g.lessons._pill.pressed.emit()
 	await _frames(3)
 	check(g.lessons._card.visible and not g.lessons._pill.visible, "the gold button brings the lesson card back")
+	# user 2026-12-17: aiming shrinks the card by itself (it sits over the middle of the table); a plain tap does not
+	var tr: Rect2 = g.hud.table_rect()
+	var at := tr.position + Vector2(tr.size.x * 0.06, tr.size.y * 0.1)   # a corner of the cloth, off the card
+	check(not g.lessons._card.get_global_rect().has_point(at), "the touch starts on the cloth, off the card (%s)" % at)
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	press.position = at
+	g._unhandled_input(press)
+	var lift := InputEventMouseButton.new()
+	lift.button_index = MOUSE_BUTTON_LEFT
+	lift.pressed = false
+	lift.position = at
+	g._unhandled_input(lift)
+	await _frames(3)
+	check(g.lessons._card.visible, "a tap on the table (no aiming) leaves the lesson card open")
+	g._unhandled_input(press)
+	var move := InputEventMouseMotion.new()
+	move.position = at + Vector2(30, 18)
+	g._unhandled_input(move)
+	await _frames(3)
+	check(not g.lessons._card.visible and g.lessons._pill.visible, "aiming shrinks the lesson card into the gold button")
+	# the lesson walkthrough's card steps then point at the gold button (they found nothing to point at)
+	var tv = g.tour_view
+	var id0: String = tv.id
+	var step0: int = tv.step
+	tv.id = "coach"
+	tv.step = 0   # "This is your lesson card…"
+	var r: Rect2 = tv._target_rect()
+	tv.id = id0
+	tv.step = step0
+	check(r.size != Vector2.ZERO and r.has_point(g.lessons._pill.get_global_rect().get_center()), "the walkthrough's lesson-card step points at the gold button (%s)" % r)
+	lift.position = move.position
+	g._unhandled_input(lift)
+	g.lessons._pill.pressed.emit()
+	await _frames(3)
+	check(g.lessons._card.visible, "the gold button opens it again")
+	# Android sends no move events for a small fine-aim nudge (under the touch slop): only the lift says where
+	# the finger went, and that nudge is aiming too
+	press.position = at
+	g._unhandled_input(press)
+	lift.position = at + Vector2(12, 0)
+	g._unhandled_input(lift)
+	await _frames(3)
+	check(not g.lessons._card.visible and g.lessons._pill.visible, "a small nudge (only a lift, no move events) shrinks the card too")
+	# COACH's notes (the throw turn, why this spin) can arrive after the card shrank: the gold button shows a red dot
+	check(not g.lessons._pill_dot.visible, "no red dot on the gold button before anything new arrives")
+	g.lessons._note("ZZ note while shrunk")
+	await _frames(2)
+	check(g.lessons._pill_dot.visible, "a COACH note that arrives while the card is shrunk puts a red dot on the gold button")
+	g.lessons._pill.pressed.emit()
+	await _frames(3)
+	check(g.lessons._card.visible and not g.lessons._pill_dot.visible and "ZZ note while shrunk" in g.lessons._text.text,
+		"opening the card shows the note and clears the dot")
+	g.lessons._note("ZZ note while open")
+	g.lessons._set_minimized(true)
+	await _frames(2)
+	check(not g.lessons._pill_dot.visible, "a note read while the card was open leaves no dot when it shrinks")
+	g.lessons._set_minimized(false)
+	await _frames(2)
+	# after a shot the card holds its result, and its Next step / Finish buttons are the way on: aiming over it
+	# still shrinks it, and the gold button shows a red dot so the result is not lost
+	var t_plan := Time.get_ticks_msec() + 30000
+	while Time.get_ticks_msec() < t_plan and not (g.ai.plan != null and g.ai.plan.has("aim") and not g.ai.busy):
+		await _frames(2)
+	var pl: Dictionary = g.ai.plan
+	g.angle = pl.aim; g.power = pl.power; g.top = pl.top; g.side = pl.get("side", 0.0)
+	g._execute_shot()
+	g._finish_shot()
+	var t_res := Time.get_ticks_msec() + 30000
+	while Time.get_ticks_msec() < t_res and g.lessons.busy:
+		await _frames(2)
+	await _frames(3)
+	check(g.lessons._card.visible and g.lessons._acts.get_child_count() > 0 and not g.lessons._pill_dot.visible, "the shot's result card is up, with its buttons")
+	press.position = at
+	g._unhandled_input(press)
+	move.position = at + Vector2(30, 18)
+	g._unhandled_input(move)
+	lift.position = move.position
+	g._unhandled_input(lift)
+	await _frames(3)
+	check(not g.lessons._card.visible and g.lessons._pill_dot.visible, "aiming over a result card shrinks it with a red dot on the gold button")
+	g.lessons._pill.pressed.emit()
+	await _frames(3)
+	check(g.lessons._card.visible and not g.lessons._pill_dot.visible, "the gold button brings the result back and clears the dot")
+	g.lessons._act("again")   # ↺ Retry: the drill card again, no longer a result
+	var t_re := Time.get_ticks_msec() + 30000
+	while Time.get_ticks_msec() < t_re and (g.lessons.busy or not g.lessons._card.visible):
+		await _frames(2)
+	await _frames(3)
+	g._unhandled_input(press)
+	g._unhandled_input(move)
+	g._unhandled_input(lift)
+	await _frames(3)
+	check(not g.lessons._card.visible and not g.lessons._pill_dot.visible, "after Retry, aiming shrinks the drill card with no red dot")
 	g.lessons.stop("")
 	g.queue_free()
 	await _frames(3)
