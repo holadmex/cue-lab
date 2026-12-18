@@ -964,7 +964,29 @@ func _cue_shop(note := "") -> void:
 
 	# preview panel: small table + the selected cue's details and actions
 	box.add_child(_cue_preview_panel(_shop_preview, note))
+	_fit_page(margin, box)
 	_watch_purchases(func(): _cue_shop(_last_purchase_note))
+
+## A full-screen page whose words make it wider or taller than the screen is shrunk to fit: laid out on a larger
+## area and drawn smaller (the Cue Shop in Portuguese and Italian was wider than a 20:9 phone, in Thai taller,
+## 2026-12-18). Fitted again whenever its contents change size (a font arriving) or the screen does (a window
+## made narrower: the page anchored to the screen is resized with it; first review).
+func _fit_page(margin: MarginContainer, box: Control) -> void:
+	box.minimum_size_changed.connect(_fit_page_now.bind(margin, box))
+	margin.resized.connect(_fit_page_now.bind(margin, box))   # settles: the second call sets the same values
+	_fit_page_now(margin, box)
+
+func _fit_page_now(margin: MarginContainer, box: Control) -> void:
+	if not is_instance_valid(margin) or not is_instance_valid(box) or not margin.is_inside_tree() or margin.is_queued_for_deletion():
+		return
+	var pad := Vector2(margin.get_theme_constant("margin_left") + margin.get_theme_constant("margin_right"),
+		margin.get_theme_constant("margin_top") + margin.get_theme_constant("margin_bottom"))
+	var screen := margin.get_viewport_rect().size
+	var need := box.get_combined_minimum_size() + pad
+	var k := minf(1.0, minf(screen.x / need.x, screen.y / need.y))
+	margin.scale = Vector2.ONE * k
+	margin.offset_right = screen.x * (1.0 / k - 1.0)
+	margin.offset_bottom = screen.y * (1.0 / k - 1.0)
 
 func _cue_card(id: String) -> Control:
 	var k: Dictionary = App.CUES[id]

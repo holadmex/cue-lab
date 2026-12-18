@@ -100,6 +100,9 @@ static func _language_picker(parent: Node, picked: Callable) -> Dictionary:
 	for code in ["auto"] + App.I18n.LANGS.keys():
 		var c := UI.chip(_lang_name(code), g, 30)
 		c.name = "Lang_" + code
+		if code == "th" and App.I18n.thai_font(true) != null:
+			# "ไทย" in every language: the Thai font sits behind the app font only while the app is in Thai
+			c.add_theme_font_override("font", App.I18n.thai_font(true))
 		if code != "auto":
 			c.language = App.I18n.TEXT_LANG.get(code, code)   # "简体中文" marked Chinese: the phone draws it, no font to load
 		c.custom_minimum_size = Vector2(296, 76)

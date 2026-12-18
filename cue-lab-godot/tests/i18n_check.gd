@@ -98,6 +98,8 @@ func _ready() -> void:
 	check(I18n.pick("auto", "fr_FR") == "en", "a language we do not have -> English")
 	check(I18n.pick("es", "fr_FR") == "es", "a chosen language wins over the phone's")
 	check(I18n.pick("en", "pt_BR") == "en", "English can be chosen on a Portuguese phone")
+	check(I18n.pick("auto", "vi_VN") == "vi" and I18n.pick("auto", "th_TH") == "th" and I18n.pick("auto", "fil_PH") == "fil"
+		and I18n.pick("auto", "tl_PH") == "fil", "Vietnamese / Thai / Filipino phones (Filipino's old 'tl' code too)")
 	for lang in I18n.LANGS:
 		if lang == "en": continue
 		var d := I18n.strings(lang)
@@ -193,9 +195,11 @@ func _ready() -> void:
 			answers[m.get_string(1)] = true
 	var backspin: String = KB.answer("how do I play backspin", "eight", "en")
 	var asked := {"pt": "como faço efeito para trás?", "es": "¿cómo hago retroceso?", "ar": "كيف أعمل الدوران الخلفي؟", "tr": "geri falso nasıl yapılır",
-		"id": "bagaimana cara tarik?", "it": "come si fa l'effetto indietro?", "zh": "怎么打缩杆", "zh_Hant": "怎麼打縮桿"}
+		"id": "bagaimana cara tarik?", "it": "come si fa l'effetto indietro?", "zh": "怎么打缩杆", "zh_Hant": "怎麼打縮桿",
+		"vi": "làm sao đánh kéo lùi?", "th": "ตีลูกดึงยังไง", "fil": "paano pabalikin ang puti?"}
 	var rules: String = KB.answer("rules", "eight", "en")
-	var rules_asked := {"pt": "regras", "es": "reglas", "ar": "القواعد", "tr": "kurallar", "id": "aturan", "it": "regole", "zh": "规则", "zh_Hant": "規則"}
+	var rules_asked := {"pt": "regras", "es": "reglas", "ar": "القواعد", "tr": "kurallar", "id": "aturan", "it": "regole", "zh": "规则", "zh_Hant": "規則",
+		"vi": "luật chơi", "th": "กติกา", "fil": "patakaran"}
 	check(backspin.begins_with("Hit the white below centre") and KB.answer("how do I play backspin", "eight", "pt") == backspin,
 		"English questions find the same answers in every language (%s)" % backspin.left(30))
 	for lang in I18n.LANGS:
@@ -226,7 +230,19 @@ func _ready() -> void:
 		["es", "leccion"]: en_ask.call("lesson"), ["pt", "configuracoes"]: en_ask.call("settings"), ["tr", "cikis"]: en_ask.call("leave"),
 		["id", "aturannya apa"]: en_ask.call("rules"), ["id", "temanku"]: en_ask.call("friend"), ["zh", "規則"]: en_ask.call("rules"),
 		["zh_Hant", "缩杆"]: en_ask.call("backspin"), ["zh", "8球规则"]: en_ask.call("8 ball rules"), ["pt", "regras e faltas"]: en_ask.call("rules"),
-		["zh", "犯规规则"]: en_ask.call("foul"), ["tr", "sesler"]: en_ask.call("sound")}
+		["zh", "犯规规则"]: en_ask.call("foul"), ["tr", "sesler"]: en_ask.call("sound"),
+		# round 33: Vietnamese typed without its marks, Thai words inside a sentence, Filipino with a game named
+		["vi", "luat choi"]: en_ask.call("rules"), ["vi", "LÀM SAO KEO LUI"]: en_ask.call("backspin"), ["vi", "cửa hàng cơ ở đâu"]: en_ask.call("cue shop"),
+		["vi", "luật bi 9"]: en_ask.call("9 ball rules"), ["th", "กติกาสนุกเกอร์คืออะไร"]: en_ask.call("snooker rules"),
+		["th", "อยากเปิดเสียง"]: en_ask.call("sound"), ["fil", "patakaran sa snooker"]: en_ask.call("rules", "snooker"),
+		["fil", "paano mag-banda"]: en_ask.call("bank"), ["fil", "Mga Aralin"]: en_ask.call("lesson"),
+		["fil", "is it a foul if no ball reaches a cushion"]: en_ask.call("is it a foul if no ball reaches a cushion"),
+		["vi", "luật 8 bóng"]: en_ask.call("8 ball rules"), ["th", "กติกา 9บอล"]: en_ask.call("9 ball rules"),
+		["th", "สนุ้กคืออะไร"]: en_ask.call("snooker"), ["vi", "danh bang the nao"]: en_ask.call("bank"),
+		["th", "ฟาวล์ไหมถ้าลูกไม่โดนชิ่ง"]: en_ask.call("is it a foul if no ball reaches a cushion"), ["vi", "lỗi là gì"]: en_ask.call("foul"),
+		["th", "กฎ 8 บอล"]: en_ask.call("8 ball rules"), ["th", "กฎคืออะไร"]: en_ask.call("rules"), ["th", "กติกา ๙ บอล"]: en_ask.call("9 ball rules"), ["th", "สนุ๊กเกอร์"]: en_ask.call("snooker"),
+		["vi", "lua\u0323\u0302t cho\u031Bi"]: en_ask.call("rules"), ["th", "แทงชิ่งยังไง"]: en_ask.call("bank"),
+		["th", "สกรูยังไง"]: en_ask.call("backspin"), ["th", "ลูกขาวตก"]: en_ask.call("scratch"), ["th", "ไซด์"]: en_ask.call("side spin")}
 	var kb_wrong := []
 	for k in same:
 		var got: String = KB.answer(k[1], "eight", k[0])
@@ -235,7 +251,19 @@ func _ready() -> void:
 		["ar", "أخطأت الضربة لماذا"]: en_ask.call("rules"), ["zh", "连续犯规会怎样"]: en_ask.call("streak"), ["pt", "quanto tempo dura a partida"]: en_ask.call("timer"),
 		["tr", "sürekli faul"]: en_ask.call("timer"), ["pt", "quantas bolas faltam"]: en_ask.call("rules"), ["id", "tarik stik untuk tenaga"]: en_ask.call("cue shop"),
 		["ar", "درست القواعد"]: en_ask.call("lesson"), ["tr", "whose fault is it"]: en_ask.call("rules"), ["pt", "como jogar sinuca"]: en_ask.call("snooker"),
-		["pt", "o que fazer em seguida"]: en_ask.call("follow"), ["id", "bola keluar meja"]: en_ask.call("leave")}
+		["pt", "o que fazer em seguida"]: en_ask.call("follow"), ["id", "bola keluar meja"]: en_ask.call("leave"),
+		["vi", "lúc nào thì đánh"]: en_ask.call("power"), ["vi", "bằng cách nào"]: en_ask.call("bank"), ["th", "ขอบคุณครับ"]: en_ask.call("bank"),
+		["fil", "mahirap ba"]: en_ask.call("difficulty"), ["vi", "đánh bằng gậy nào"]: en_ask.call("bank"),
+		["vi", "đánh đúng bi"]: en_ask.call("stun"), ["vi", "bi bị lùi lại"]: en_ask.call("backspin"),
+		["vi", "đánh theo luật"]: en_ask.call("follow"), ["vi", "bi bị lỗi"]: en_ask.call("foul"),
+		["th", "เซฟเกมยังไง"]: en_ask.call("safety"), ["th", "ลูกขาวกระเด็นออกจากโต๊ะ"]: en_ask.call("leave"),
+		["th", "ต้องแทงลูกตามลำดับไหม"]: en_ask.call("follow"), ["th", "ลูกต้องชนชิ่งไหม"]: en_ask.call("bank"),
+		["vi", "điểm ngắm ở đâu"]: en_ask.call("snooker points"), ["vi", "điểm của COACH là gì"]: en_ask.call("snooker points"),
+		["th", "ลูกหยุดนิ่งเมื่อไหร่"]: en_ask.call("stun"), ["fil", "pabalik sa menu"]: en_ask.call("backspin"),
+		["fil", "kailangan bang tumama sa banda"]: en_ask.call("bank")}
+	# a phrase that stands for nothing is used up and adds no word (second review)
+	if KB.native_words("กติกา ลูกตามลำดับ", "th") != "rules":
+		kb_wrong.append("th \"กติกา ลูกตามลำดับ\" gave %s" % KB.native_words("กติกา ลูกตามลำดับ", "th"))
 	for k in not_this:
 		if KB.answer(k[1], "eight", k[0]) == not_this[k]: kb_wrong.append("%s \"%s\" took the wrong answer" % [k[0], k[1]])
 	# a suggested topic typed in the language finds the topic's answer (a rules topic may give that game's rules;
@@ -465,6 +493,13 @@ func _ready() -> void:
 	I18n.keep_name("Dr. No")
 	check(tr("Dr. No wins.") == "Dr. No 获胜。" and tr("4 points to Mr. Smith") == "4 分给Mr. Smith",
 		"Chinese keeps a player's full stop (%s / %s)" % [tr("Dr. No wins."), tr("4 points to Mr. Smith")])
+	# Thai ends a sentence with a space, not a full stop (round 33): messages joined from parts read without one
+	I18n.apply("th")
+	var th_join := tr("Wrong ball first. 4 points to Alex · Alex's turn")
+	check(th_join == "ชนผิดลูกก่อน 4 แต้มให้ Alex · ตาของ Alex" and tr("Your turn.") == "ตาของคุณ" and tr("Dr. No wins.") == "Dr. No ชนะ",
+		"Thai joins sentences with a space (%s / %s / %s)" % [th_join, tr("Your turn."), tr("Dr. No wins.")])
+	# the streak pill spells out days and wins: one letter each was a riddle on the phone (first review)
+	check(tr("7d · 1W") == "7 วัน · ชนะ 1", "Thai streak pill reads in words (%s)" % tr("7d · 1W"))
 	I18n.apply("pt")
 	# picking a language in Settings changes what is already on screen (first review 2026-12-16: it stayed English)
 	App.set_language("en")
@@ -645,6 +680,98 @@ func _ready() -> void:
 	check(I18n._cjk == null, "Android in another language lets the Chinese font go")
 	check(I18n.load_face(ProjectSettings.globalize_path("res://locale/pt.json"), 0).is_empty(),
 		"a file the font engine cannot read is not taken as the Chinese font (first review)")
+	# Nothing left in English by accident (round 33, second review: Filipino and Indonesian "(target: ...)"): a line
+	# kept as written is one of the pool words players there use in English, listed here on purpose.
+	var keep_en := {"*": ["Push out"], "id": ["Stop & stun"],
+		"fil": ["%s. %s — ball in hand.", "8-ball", "8-ball · 9-ball · Snooker", "9-ball", "Draw / follow", "Free ball", "Position play",
+			"Quarter-final", "Quarter-final, Semi-final, Final", "Semi-final", "Side spin", "UK 8-ball", "Push stroke", "ball in hand",
+			"scratch", "solids", "streak · %d/7", "stripes", "Ball in hand", "Contact point", "Stop shot", "Stun run-through", "Bank shot",
+			"stop shot", "follow", "draw", "%s · %s (%d/%d) · drill %d"]}
+	var as_english := []
+	var en_word := RegEx.create_from_string("\\b[a-z]{3,}\\b")
+	var slots := RegEx.create_from_string("\\{[^}]*\\}|%[sd]|\\[/?b\\]")
+	for lang in I18n.LANGS:
+		if lang == "en":
+			continue
+		var dl := I18n.strings(lang)
+		for k in dl:
+			if str(dl[k]) == str(k) and en_word.search(slots.sub(str(k), "", true)) != null and not (k in keep_en["*"] or k in keep_en.get(lang, [])):
+				as_english.append("%s %s" % [lang, k])
+	check(as_english.is_empty(), "no line is left in English unless it is a pool word kept on purpose %s" % [as_english.slice(0, 6)])
+	# Thai (round 33): the app font has no Thai letters. Its own Thai font sits behind the app font while the app is
+	# in Thai, bold text with the bold face; in any other language it is gone again (kept behind it everywhere, its
+	# taller lines made every label taller: shop_layout, round 33 full suite). The language list draws its "ไทย" with
+	# the Thai font in every language. Every letter of every translation but Chinese (checked above) and Arabic (the
+	# phone's own Arabic font) draws: Vietnamese and Filipino in the app font, Thai in its own.
+	var is_thai := func(f, file: String) -> bool: return f is FontFile and f.resource_path.ends_with(file)
+	var thai_count := func() -> Array:
+		return [ThemeDB.fallback_font.fallbacks.filter(func(f): return is_thai.call(f, "NotoSansThai-Regular.ttf")).size(),
+			UI.bold().fallbacks.filter(func(f): return is_thai.call(f, "NotoSansThai-Bold.ttf")).size()]
+	I18n.apply("pt")
+	var h_pt := [ThemeDB.fallback_font.get_height(30), UI.bold().get_height(30)]
+	I18n.apply("th")
+	I18n.apply("th")
+	var in_th: Array = thai_count.call()
+	var h_th := [ThemeDB.fallback_font.get_height(30), UI.bold().get_height(30)]
+	check(in_th == [1, 1], "in Thai the Thai font is behind the app font once, its bold face behind bold text %s" % [in_th])
+	I18n.apply("pt")
+	var in_pt: Array = thai_count.call()
+	var h_back := [ThemeDB.fallback_font.get_height(30), UI.bold().get_height(30)]
+	check(in_pt == [0, 0] and h_back == h_pt and h_th[0] > h_pt[0] and h_th[1] > h_pt[1],
+		"out of Thai the Thai font is gone %s and lines are as tall as before (%s, before %s; in Thai %s)" % [in_pt, h_back, h_pt, h_th])
+	var thai_reg: Font = I18n.thai_font(false)
+	var thai_bold: Font = I18n.thai_font(true)
+	var pick_host := Control.new()
+	add_child(pick_host)
+	var pick: Dictionary = preload("res://scenes/ui/settings.gd")._language_picker(pick_host, func(_c): pass)
+	var th_chip: Button = pick.root.find_child("Lang_th", true, false)
+	var th_font: Font = th_chip.get_theme_font("font") if th_chip else null
+	pick_host.queue_free()
+	# drawn by the app font itself or by the Thai font, not by the Chinese font that is also behind it (first review)
+	var ts := TextServerManager.get_primary_interface()
+	var own_rids: Array = [ThemeDB.fallback_font.get_rids()[0], thai_reg.get_rids()[0]]
+	var chip_draws_thai: bool = th_font != null and Array(str(I18n.LANGS["th"]).split("")).all(
+		func(ch): return th_font.get_rids().any(func(r): return ts.font_has_char(r, ch.unicode_at(0))))
+	check(th_chip != null and chip_draws_thai and th_font == thai_bold,
+		"the language list draws \"%s\" with the Thai bold font while the app is in Portuguese" % I18n.LANGS["th"])
+	var draws := func(c: int) -> bool: return own_rids.any(func(r): return ts.font_has_char(r, c))
+	var undrawn := {}
+	for lang in I18n.LANGS:
+		if lang in ["en", "zh", "zh_Hant", "ar"]:
+			continue
+		var dl := I18n.strings(lang)
+		for k in dl:
+			for ch in str(dl[k]):
+				var c := ch.unicode_at(0)
+				if c > 0x7E and not (ch in str(k)) and not draws.call(c):
+					undrawn[lang + " " + ch] = true
+	for code in I18n.LANGS:
+		for ch in str(I18n.LANGS[code]):
+			if not draws.call(ch.unicode_at(0)) and not code in ["zh", "zh_Hant", "ar", "th"]:
+				undrawn["name " + ch] = true
+	check(undrawn.is_empty(), "every letter of the translations and language names draws in the app's fonts %s" % [undrawn.keys().slice(0, 6)])
+	# the filters are matched as the exporter matches them, pattern by pattern (first review)
+	var thai_out := []
+	var globs := func(sec: String, key: String) -> Array:
+		return Array(str(presets.get_value(sec, key, "")).split(",", false)).map(func(g): return g.strip_edges())
+	for sec in presets.get_sections():
+		if sec.ends_with(".options") or not presets.has_section_key(sec, "platform"):
+			continue
+		var inc: Array = globs.call(sec, "include_filter")
+		var exc: Array = globs.call(sec, "exclude_filter")
+		var dropped := ["assets/thai/NotoSansThai-Regular.ttf", "assets/thai/NotoSansThai-Bold.ttf", "assets/thai/OFL.txt"].any(
+			func(path): return exc.any(func(g): return path.matchn(g)))
+		if dropped or presets.get_value(sec, "export_filter", "") != "all_resources" or not inc.any(func(g): return "assets/thai/OFL.txt".matchn(g)):
+			thai_out.append(presets.get_value(sec, "name"))
+	check(thai_out.is_empty(), "the Thai font and its licence are in every build %s" % [thai_out])
+	# Thai is written without spaces between words: lines break between words with the text engine's dictionary,
+	# which an exported app only has when the project includes it
+	# (in a label set to English too: the dictionary goes by the letters, first review)
+	var thai_words := ts.string_get_word_breaks("แทงลูกขาวด้านบนแล้วมันจะไหลตาม", "th")
+	var thai_in_en := ts.string_get_word_breaks("แทงลูกขาวด้านบนแล้วมันจะไหลตาม", "en")
+	check(ProjectSettings.get_setting("internationalization/locale/include_text_server_data", false) == true and thai_words.size() >= 10
+			and thai_in_en.size() >= 10,
+		"Thai lines can break between words, and exported apps keep the dictionary for it (%s)" % [thai_words])
 	# the face-off intro: mode line, stand-in names and "Tap to skip" in the language, real names as written
 	App.OFFLINE = true
 	for lang in ["en", "pt", "zh"]:

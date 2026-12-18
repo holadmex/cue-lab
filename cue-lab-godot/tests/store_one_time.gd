@@ -15,9 +15,11 @@ func _texts(n: Node, acc: Array) -> Array:
 	return acc
 
 ## the word "week" in each language as the old offer text said it ("launch week")
-const WEEK := {"en": "week", "ar": "أسبوع", "es": "semana", "id": "minggu", "it": "settimana", "pt": "semana", "tr": "hafta", "zh": "周", "zh_Hant": "週"}
+const WEEK := {"en": "week", "ar": "أسبوع", "es": "semana", "id": "minggu", "it": "settimana", "pt": "semana", "tr": "hafta", "zh": "周", "zh_Hant": "週",
+	"vi": "tuần", "th": "สัปดาห์", "fil": "linggo"}
 ## and "one-time" as the new text must say it
-const ONCE := {"en": "one-time", "ar": "لمرة واحدة", "es": "pago único", "id": "sekali bayar", "it": "una tantum", "pt": "pagamento único", "tr": "tek seferlik", "zh": "一次性", "zh_Hant": "一次性"}
+const ONCE := {"en": "one-time", "ar": "لمرة واحدة", "es": "pago único", "id": "sekali bayar", "it": "una tantum", "pt": "pagamento único", "tr": "tek seferlik", "zh": "一次性", "zh_Hant": "一次性",
+	"vi": "một lần", "th": "ครั้งเดียว", "fil": "isang beses"}
 
 func _ready() -> void:
 	var had_name: String = App.profile_name
@@ -47,7 +49,12 @@ func _ready() -> void:
 		check(("%s one-time" % lines[d][1]) in lines[d][0] and not "week" in lines[d][0].to_lower(), "banner (%d days left): one-time by the price, no 'week' [%s]" % [d, lines[d][0]])
 	check(store.has("One-time payment, no subscription"), "store: says one-time payment, no subscription")
 	check(badge != "" and not "WEEK" in badge, "store badge: no 'week' [%s]" % badge)
-	for lang in ["ar", "es", "id", "it", "pt", "tr", "zh", "zh_Hant"]:
+	for lang in I18n.LANGS:   # every language the app offers (round 33)
+		if lang == "en":
+			continue
+		if not (WEEK.has(lang) and ONCE.has(lang)):
+			check(false, "%s: the test knows its words for 'week' and 'one-time'" % lang)
+			continue
 		I18n.apply(lang)
 		var shown := []
 		for d in lines:

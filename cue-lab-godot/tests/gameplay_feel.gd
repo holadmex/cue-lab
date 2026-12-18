@@ -135,7 +135,9 @@ func _push_foul() -> void:
 		out.append("%d deg: %s" % [int(c[0]), v.get("foul")])
 		if v.get("foul") != c[1]:
 			out[-1] += " (WRONG)"
-	for lang in ["pt", "es", "ar", "tr", "id", "it", "zh", "zh_Hant"]:   # the foul is shown in every language
+	for lang in App.I18n.LANGS:   # the foul is shown in every language (all of them, round 33)
+		if lang == "en":
+			continue
 		var tx = JSON.parse_string(FileAccess.get_file_as_string("res://locale/%s.json" % lang))
 		if not (tx is Dictionary and str(tx.get("Push stroke", "")) != ""):
 			out.append("%s: no translation (WRONG)" % lang)

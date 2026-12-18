@@ -183,42 +183,50 @@ func _ready() -> void:
 	# Chinese across the card's other branches (first review R32A-1: a sentence added without T() must fail here):
 	# in Chinese any Latin word left on the card is English. Cushion step, two-cushion step, "In a game" (Why rows),
 	# pocket side (aim note), snooker, and a badly played shot (too thick/thin, spin, pace lines).
-	I18n.apply("zh")
+	# Thai too (round 33): no Latin letters either, and its sentences join with a space, not a full stop
 	var latin := RegEx.create_from_string("[A-Za-z]{2,}")
 	var tags := RegEx.create_from_string("\\[[^\\]]*\\]")
 	var allowed := ["COACH", "GUIDE", "SPIN", "AI", "Pro"]
-	for run in [["position", 3, "eight", false], ["position", 10, "eight", false], ["position", 12, "eight", false], ["stun", 3, "eight", false], ["english", 4, "eight", false],
-			["follow", 0, "snooker", false], ["draw", 0, "eight", true]]:
-		g.lessons.pick_game = run[2]
-		g.lessons.start(run[0])
-		await get_tree().process_frame
-		if run[1] > 0:
-			g.lessons._phase(run[1])
-			g.lessons._drill(false, true)
-		var planned := await _ready_plan(g)
-		await get_tree().create_timer(.5).timeout
-		var seen: String = g.lessons._text.text + "\n" + g.lessons._title_lbl.text + "\n" + " ".join(g.lessons._acts.get_children().map(func(b): return str(b.text)))
-		if planned:
-			var q: Dictionary = g.ai.plan
-			g.angle = q.aim + (6.0 if run[3] else 0.0); g.power = q.power - (25.0 if run[3] else 0.0)
-			g.top = -q.get("top", 0.0) if run[3] else q.get("top", 0.0); g.side = q.get("side", 0.0)
-			if run[3] and absf(g.top) < .3:
-				g.top = .8
+	for lang in ["zh", "th"]:
+		I18n.apply(lang)
+		var who: String = {"zh": "Chinese", "th": "Thai"}[lang]
+		for run in [["position", 3, "eight", false], ["position", 10, "eight", false], ["position", 12, "eight", false], ["stun", 3, "eight", false], ["english", 4, "eight", false],
+				["follow", 0, "snooker", false], ["draw", 0, "eight", true]]:
+			g.lessons.pick_game = run[2]
+			g.lessons.start(run[0])
 			await get_tree().process_frame
-			g._execute_shot()
-			g._finish_shot()
-			var t1 := Time.get_ticks_msec()
-			while (g.lessons.busy or not g.lessons._result_up) and Time.get_ticks_msec() - t1 < 30000:
+			if run[1] > 0:
+				g.lessons._phase(run[1])
+				g.lessons._drill(false, true)
+			var planned := await _ready_plan(g)
+			await get_tree().create_timer(.5).timeout
+			var seen: String = g.lessons._text.text + "\n" + g.lessons._title_lbl.text + "\n" + " ".join(g.lessons._acts.get_children().map(func(b): return str(b.text)))
+			if planned:
+				var q: Dictionary = g.ai.plan
+				g.angle = q.aim + (6.0 if run[3] else 0.0); g.power = q.power - (25.0 if run[3] else 0.0)
+				g.top = -q.get("top", 0.0) if run[3] else q.get("top", 0.0); g.side = q.get("side", 0.0)
+				if run[3] and absf(g.top) < .3:
+					g.top = .8
 				await get_tree().process_frame
-			seen += "\n" + g.lessons._text.text + "\n" + " ".join(g.lessons._acts.get_children().map(func(b): return str(b.text)))
-		var plain := tags.sub(seen, " ", true)
-		var leftover: Array = latin.search_all(plain).map(func(m): return m.get_string()).filter(func(w): return not (w in allowed))
-		# the result's lines join in Chinese too: "：" and "（…）", never ":" or " (" (second review R32B-4)
-		var lines: Array = Array(tags.sub(g.lessons._text.text, "", true).split("\n")).filter(func(l): return "✓" in l or "✗" in l or "次干净" in l)
-		var ascii: Array = lines.filter(func(l): return ":" in l or "(" in l)
-		check(ascii.is_empty() and lines.size() >= 2, "Chinese %s %s step %d: result lines use Chinese punctuation %s" % [run[2], run[0], run[1] + 1, ascii])
-		check(planned and g.lessons._result_up and leftover.is_empty(), "Chinese %s %s step %d%s: card, result and buttons have no English %s (%s)"
-			% [run[2], run[0], run[1] + 1, " (badly played)" if run[3] else "", leftover.slice(0, 6), plain.replace("\n", " / ").left(200)])
+				g._execute_shot()
+				g._finish_shot()
+				var t1 := Time.get_ticks_msec()
+				while (g.lessons.busy or not g.lessons._result_up) and Time.get_ticks_msec() - t1 < 30000:
+					await get_tree().process_frame
+				seen += "\n" + g.lessons._text.text + "\n" + " ".join(g.lessons._acts.get_children().map(func(b): return str(b.text)))
+			var plain := tags.sub(seen, " ", true)
+			var leftover: Array = latin.search_all(plain).map(func(m): return m.get_string()).filter(func(w): return not (w in allowed))
+			# the result's lines join in Chinese too: "：" and "（…）", never ":" or " (" (second review R32B-4)
+			var lines: Array = Array(tags.sub(g.lessons._text.text, "", true).split("\n")).filter(func(l): return "✓" in l or "✗" in l or "次干净" in l or "ทำได้สวย" in l)
+			var ascii: Array = lines.filter(func(l): return ":" in l or "(" in l)
+			if lang == "th":
+				# Thai has no full stop: only "ซม." (cm) and decimals keep one (the "." key is a space in Thai)
+				var stops := RegEx.create_from_string("(?<!ซม)\\.(?!\\d)").search_all(plain)
+				check(stops.is_empty(), "Thai %s %s step %d: sentences end without a full stop (%s)" % [run[2], run[0], run[1] + 1, plain.replace("\n", " / ").left(160)])
+			if lang == "zh":
+				check(ascii.is_empty() and lines.size() >= 2, "Chinese %s %s step %d: result lines use Chinese punctuation %s" % [run[2], run[0], run[1] + 1, ascii])
+			check(planned and g.lessons._result_up and leftover.is_empty() and lines.size() >= 2, "%s %s %s step %d%s: card, result and buttons have no English %s (%s)"
+				% [who, run[2], run[0], run[1] + 1, " (badly played)" if run[3] else "", leftover.slice(0, 6), plain.replace("\n", " / ").left(200)])
 	# Arabic: COACH's reasons read right to left, so the arrow points on to the result; and no lesson line starts with a
 	# Latin word, which would turn the whole line left to right (second review R32B-1, R32B-2)
 	var ar := I18n.strings("ar")

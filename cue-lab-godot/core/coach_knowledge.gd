@@ -48,8 +48,8 @@ const ENTRIES := [
 	[["safety", "snookered", "escape"], "When there is no good pot, COACH shows a safe shot or a way off the cushion to hit your ball."],
 ]
 ## A question typed in the app's language: its words for each topic, added as the English keyword the answers
-## are found by ("efeito lateral" -> "side spin"). Latin-script words match at the start of a word; Arabic and
-## Chinese ones anywhere (they join to the words around them).
+## are found by ("efeito lateral" -> "side spin"). Latin-script and Arabic words match whole; Chinese and Thai ones
+## anywhere (they are written without spaces between words).
 const NATIVE := {
 	"pt": {"efeito para trás": "backspin", "puxada": "backspin", "efeito para frente": "follow", "efeito lateral": "side spin",
 		"tacada seca": "stun", "parar a branca": "stun", "tabela": "bank", "força": "power", "branca caiu": "scratch", "encaçapar a branca": "scratch",
@@ -109,14 +109,57 @@ const NATIVE := {
 		"好友": "friend", "恢復購買": "restore", "商店": "cue shop", "課程": "lesson", "離線": "offline", "聲音": "sound",
 		"設定": "settings", "計時": "timer", "防守": "safety", "安全球": "safety", "難度": "difficulty", "離開": "leave",
 		"退出": "leave", "個人資料": "profile", "頭像": "profile", "球台顏色": "table colour", "開球": "break", "瞄準": "aiming", "接觸點": "contact point", "連勝紀錄": "streak", "倒數計時": "timer", "庫邊": "cushion", "碰庫": "cushion", "犯規分值": "foul points", "犯規扣分": "foul points", "罰分": "foul points", "推出": "push out", "線上": "online", "在線": "online", "8球": "8 ball", "9球": "9 ball", "黑八": "8 ball", "設置": "settings", "資料": "profile"},
+	"vi": {"kéo lùi": "backspin", "xoáy lùi": "backspin", "bi lùi": "backspin", "xoáy theo": "follow", "xoáy lên": "follow",
+		"xoáy ngang": "side spin", "xoáy trái": "side spin", "xoáy phải": "side spin", "cú dừng": "stun", "đánh dừng": "stun", "đánh băng": "bank",
+		"chạm băng": "cushion", "dội băng": "cushion", "lực đánh": "power", "thanh lực": "power", "bi trắng vào lỗ": "scratch",
+		"bóng trắng vào lỗ": "scratch", "bi cái vào lỗ": "scratch", "bóng trong tay": "ball in hand", "bi trong tay": "ball in hand",
+		"phạm lỗi": "foul", "luật": "rules", "luật chơi": "rules", "bi 8": "8 ball", "bóng 8": "8 ball", "bi 9": "9 ball",
+		"bóng 9": "9 ball", "điểm số": "snooker points", "điểm snooker": "snooker points", "bao nhiêu điểm": "snooker points", "điểm ngắm": "aiming", "tính điểm": "snooker points", "bóng tự do": "free ball", "bi tự do": "free ball",
+		"vị trí": "position play", "chạy vị trí": "position play", "đi bi": "position play", "chuỗi": "streak", "chuỗi thắng": "streak",
+		"giải đấu": "tournament", "bạn bè": "friend", "kết bạn": "friend", "khôi phục": "restore", "cửa hàng": "cue shop", "bài học": "lesson",
+		"ngoại tuyến": "offline", "không có mạng": "offline", "mất mạng": "offline", "âm thanh": "sound", "tắt tiếng": "sound",
+		"cài đặt": "settings", "đồng hồ": "timer", "thời gian": "timer", "phòng thủ": "safety", "an toàn": "safety", "độ khó": "difficulty",
+		"thoát": "leave", "rời trận": "leave", "rời đi": "leave", "hồ sơ": "profile", "ảnh đại diện": "profile", "màu bàn": "table colour",
+		"khai cuộc": "break", "phá bi": "break", "ngắm": "aiming", "điểm tiếp xúc": "contact point", "điểm phạt": "foul points",
+		"luật anh": "uk rules", "trực tuyến": "online", "đẩy bóng": "push out",
+		"8 bóng": "8 ball", "9 bóng": "9 ball", "8 bi": "8 ball", "9 bi": "9 ball",
+		"lỗi là gì": "foul", "lỗi gì": "foul", "các lỗi": "foul"},
+	"th": {"ลูกดึง": "backspin", "ดึงกลับ": "backspin", "ลูกตาม": "follow", "ไหลตาม": "follow", "สปินข้าง": "side spin", "ลูกหยุด": "stun",
+		"สตัน": "stun", "แทงชิ่ง": "bank", "ชิ่ง": "bank", "ชนขอบ": "cushion", "ขอบโต๊ะ": "cushion", "พลัง": "power", "แรงแค่ไหน": "power",
+		"ลูกขาวลง": "scratch", "วางลูกขาว": "ball in hand", "ฟาวล์": "foul", "กติกา": "rules", "8 บอล": "8 ball", "แปดบอล": "8 ball",
+		"9 บอล": "9 ball", "เก้าบอล": "9 ball", "สนุกเกอร์": "snooker", "แต้ม": "snooker points", "ลูกฟรี": "free ball",
+		"เดินลูก": "position play", "ต่อเนื่อง": "streak", "ชนะติด": "streak", "ทัวร์นาเมนต์": "tournament", "เพื่อน": "friend",
+		"กู้คืน": "restore", "ร้านคิว": "cue shop", "ร้านค้า": "cue shop", "บทเรียน": "lesson", "ออฟไลน์": "offline", "ไม่มีเน็ต": "offline",
+		"เสียง": "sound", "ตั้งค่า": "settings", "นาฬิกา": "timer", "หมดเวลา": "timer", "เล่นเซฟ": "safety", "แทงเซฟ": "safety", "ช็อตเซฟ": "safety", "ลูกเซฟ": "safety", "ติดสนุ้ก": "snookered",
+		"ความยาก": "difficulty", "ระดับ": "difficulty", "ออกจากเกม": "leave", "ออกจากแมตช์": "leave", "ออกเกม": "leave", "โปรไฟล์": "profile", "สีโต๊ะ": "table colour", "เบรก": "break",
+		"เล็ง": "aiming", "จุดสัมผัส": "contact point", "แต้มฟาวล์": "foul points", "กติกาอังกฤษ": "uk rules", "ออนไลน์": "online",
+		"พุชเอาต์": "push out", "8บอล": "8 ball", "9บอล": "9 ball", "สนุ้กเกอร์": "snooker", "สนุ้ก": "snooker",
+		"สนุ๊กเกอร์": "snooker", "สนุ๊ก": "snooker", "ติดสนุ๊ก": "snookered", "กฎ": "rules", "กฏ": "rules", "ลูกขาวตก": "scratch",
+		"ไซด์": "side spin", "สกรู": "backspin", "ชนชิ่ง": "cushion", "โดนชิ่ง": "cushion", "ถึงชิ่ง": "cushion",
+		"ไม่โดนชิ่ง": "cushion", "ไม่ถึงชิ่ง": "cushion", "หยุดนิ่ง": "",   # ชิ่ง alone is the BANK button; หยุดนิ่ง (balls at rest) holds ลูกหยุด (stun)
+		"ตามลำดับ": ""},   # "in order" holds ลูกตาม (follow): it is used up and stands for nothing
+	"fil": {"pabalikin": "backspin", "pabalik ang puti": "backspin", "tirang pabalik": "backspin", "patuluyin": "follow", "spin sa gilid": "side spin", "kaliwa o kanan": "side spin",
+		"banda": "bank", "tumama sa banda": "cushion", "umabot sa banda": "cushion", "patalbog": "bank", "lakas": "power", "gaano kalakas": "power", "pumasok ang puti": "scratch",
+		"nahulog ang puti": "scratch", "bola sa kamay": "ball in hand", "patakaran": "rules", "tuntunin": "rules", "puntos": "snooker points",
+		"sunod na panalo": "streak", "torneo": "tournament", "paligsahan": "tournament", "kaibigan": "friend", "tindahan": "cue shop",
+		"aralin": "lesson", "walang internet": "offline", "tunog": "sound", "orasan": "timer", "oras ng tira": "timer", "hirap": "difficulty",
+		"antas": "difficulty", "umalis": "leave", "lumabas": "leave", "karakter": "profile", "kulay ng mesa": "table colour", "tutok": "aiming",
+		"tumutok": "aiming", "pagtutok": "aiming", "itutok": "aiming", "mga foul": "foul", "patakarang uk": "uk rules", "uk na patakaran": "uk rules"},
 }
 
-## Letters folded before a native word is matched (both sides): accents off, so "leccion" is "lección" and "cikis" is
-## "çıkış"; Arabic hamza seats, alef maqsura and taa marbuta in one form; Arabic-Indic digits as 0-9 (second review).
+## Letters folded before a native word is matched (both sides): accents off, so "leccion" is "lección", "cikis" is
+## "çıkış" and "luat" is "luật"; Arabic hamza seats, alef maqsura and taa marbuta in one form; Arabic-Indic digits as 0-9 (second review).
 const FOLD := {"á": "a", "à": "a", "â": "a", "ã": "a", "ä": "a", "é": "e", "è": "e", "ê": "e", "ë": "e", "í": "i", "ì": "i", "î": "i",
 	"ï": "i", "ı": "i", "ó": "o", "ò": "o", "ô": "o", "õ": "o", "ö": "o", "ú": "u", "ù": "u", "û": "u", "ü": "u", "ç": "c", "ñ": "n",
 	"ş": "s", "ğ": "g", "أ": "ا", "إ": "ا", "آ": "ا", "ى": "ي", "ة": "ه", "ؤ": "و", "ئ": "ي", "٠": "0", "١": "1", "٢": "2", "٣": "3",
-	"٤": "4", "٥": "5", "٦": "6", "٧": "7", "٨": "8", "٩": "9"}
+	"٤": "4", "٥": "5", "٦": "6", "٧": "7", "٨": "8", "٩": "9",
+	"๐": "0", "๑": "1", "๒": "2", "๓": "3", "๔": "4", "๕": "5", "๖": "6", "๗": "7", "๘": "8", "๙": "9",   # Thai digits
+	# Vietnamese, often typed without its marks ("luat choi" is "luật chơi")
+	"ả": "a", "ạ": "a", "ă": "a", "ằ": "a", "ắ": "a", "ẳ": "a", "ẵ": "a", "ặ": "a", "ầ": "a", "ấ": "a", "ẩ": "a",
+	"ẫ": "a", "ậ": "a", "ẻ": "e", "ẽ": "e", "ẹ": "e", "ề": "e", "ế": "e", "ể": "e", "ễ": "e", "ệ": "e", "ỉ": "i",
+	"ĩ": "i", "ị": "i", "ỏ": "o", "ọ": "o", "ồ": "o", "ố": "o", "ổ": "o", "ỗ": "o", "ộ": "o", "ơ": "o", "ờ": "o",
+	"ớ": "o", "ở": "o", "ỡ": "o", "ợ": "o", "ủ": "u", "ũ": "u", "ụ": "u", "ư": "u", "ừ": "u", "ứ": "u", "ử": "u",
+	"ữ": "u", "ự": "u", "ỳ": "y", "ý": "y", "ỷ": "y", "ỹ": "y", "ỵ": "y", "đ": "d"}
 const ID_ENDINGS := ["nya", "kah", "lah", "ku", "mu"]   # "aturannya", "temanku"
 
 static var _split_re: RegEx = null
@@ -125,13 +168,16 @@ static var _marks_re: RegEx = null
 ## The words of a text as they are matched: lower case, folded, split on anything that is not
 ## a letter or a digit ("¡Reglas!", "bola-8", "(regras)"); Arabic words lose و and ال in front ("والقواعد" is
 ## "قواعد") and Indonesian words their -nya/-ku/-mu ending.
-static func match_words(text: String, lang: String) -> PackedStringArray:
+static func match_words(text: String, lang: String, fold := true) -> PackedStringArray:
 	if _split_re == null:
 		_split_re = RegEx.create_from_string("[^\\p{L}\\p{N}]+")
-		_marks_re = RegEx.create_from_string("[\\x{064B}-\\x{0652}\\x{0640}]")   # Arabic vowel marks and tatweel
+		# Arabic vowel marks and tatweel; marks typed as separate characters (a Vietnamese keyboard can send "ậ" as a
+		# and two marks): such a word is taken as typed without its marks (second review)
+		_marks_re = RegEx.create_from_string("[\\x{064B}-\\x{0652}\\x{0640}\\x{0300}-\\x{036F}]")
 	var t := _marks_re.sub(text.to_lower(), "", true)   # Turkish "ÇIKIŞ": I, ı, İ and i all fold to i below
-	for k in FOLD:
-		t = t.replace(k, FOLD[k])
+	if fold:
+		for k in FOLD:
+			t = t.replace(k, FOLD[k])
 	var out := PackedStringArray()
 	for w in _split_re.sub(t, " ", true).split(" ", false):
 		if lang == "ar":
@@ -149,7 +195,8 @@ static func match_words(text: String, lang: String) -> PackedStringArray:
 
 ## The English keywords a question in the app's language stands for ("" when there are none).
 ## Words match whole, after match_words ("poin" is not "point", "falta" is not "faltam", "سحب" is not "اسحب"); a
-## Turkish word ending in "*" is a stem ("kural*" finds "kurallar"); Chinese matches anywhere, in either script.
+## Turkish word ending in "*" is a stem ("kural*" finds "kurallar"); Chinese matches anywhere, in either script, and Thai
+## anywhere too.
 ## Longer phrases go first and use up their words ("pontos de falta" is not also "pontos").
 static func native_words(question: String, lang: String) -> String:
 	var words: Dictionary = NATIVE.get(lang, {})
@@ -160,7 +207,7 @@ static func native_words(question: String, lang: String) -> String:
 	var keys: Array = words.keys()
 	keys.sort_custom(func(a, b): return a.length() > b.length() or (a.length() == b.length() and a < b))
 	var found := []
-	if lang in ["zh", "zh_Hant"]:
+	if lang in ["zh", "zh_Hant", "th"]:
 		var low := question.to_lower()
 		for d in FOLD:
 			low = low.replace(d, FOLD[d])
@@ -169,27 +216,35 @@ static func native_words(question: String, lang: String) -> String:
 			if at < 0:
 				continue
 			low = low.left(at) + " ".repeat(w.length()) + low.substr(at + w.length())
-			if not words[w] in found:
+			if words[w] != "" and not words[w] in found:
 				found.append(words[w])
 		return " ".join(found)
+	# A Vietnamese word typed with its marks matches them exactly: folded, "đánh bằng" (hit with) would be "đánh băng"
+	# (bank) and "bị lùi" (pushed back) "bi lùi" (backspin); a word typed without them matches folded ("keo lui").
+	var vi := lang == "vi"
 	var said := match_words(question, lang)
+	var said_as_typed := match_words(question, lang, false) if vi else said
 	for w in keys:
 		var stem: bool = w.ends_with("*")
 		var want := match_words(w.trim_suffix("*"), lang)
+		var want_as_typed := match_words(w.trim_suffix("*"), lang, false) if vi else want
 		if want.is_empty():
 			continue
 		for at in range(said.size() - want.size() + 1):
 			var hit := true
 			for n in want.size():
 				var last: bool = n == want.size() - 1
-				if not (said[at + n] == want[n] or (stem and last and said[at + n].begins_with(want[n]))):
+				var typed: String = said_as_typed[at + n]
+				var same: bool = typed == want_as_typed[n] or (typed == said[at + n] and said[at + n] == want[n])
+				if not (same or (stem and last and said[at + n].begins_with(want[n]))):
 					hit = false
 					break
 			if not hit:
 				continue
 			for n in want.size():
 				said[at + n] = " "   # used up
-			if not words[w] in found:
+				said_as_typed[at + n] = " "
+			if words[w] != "" and not words[w] in found:
 				found.append(words[w])
 			break
 	return " ".join(found)

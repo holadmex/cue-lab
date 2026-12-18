@@ -989,7 +989,7 @@
  "left": "kiri",
  "right": "kanan",
  "{pct}%": "{pct}%",
- "{main} (target: {what})": "{main} (target: {what})",
+ "{main} (target: {what})": "{main} (sasaran: {what})",
  "{what}: {got} ({try})": "{what}: {got} ({try})",
  "{side}: {turn}": "{side}: {turn}",
  "({clean}/{tries} clean)": "({clean}/{tries} bersih)"

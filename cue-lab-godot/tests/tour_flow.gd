@@ -172,7 +172,9 @@ func _ready() -> void:
 		lines.append(Tour().TITLES[k])
 		for sd in Tour().STEPS[k]:
 			lines.append(sd[0])
-	for lang in ["pt", "es", "ar", "tr", "id", "it", "zh", "zh_Hant"]:
+	for lang in App.I18n.LANGS:   # every language the app offers (round 33)
+		if lang == "en":
+			continue
 		var strs: Dictionary = App.I18n.strings(lang)
 		var missing := lines.filter(func(l): return not strs.has(l) or str(strs[l]).strip_edges() == "")
 		check(missing.is_empty(), "%s has every walkthrough line %s" % [lang, missing.slice(0, 2)])
