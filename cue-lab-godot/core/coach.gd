@@ -41,6 +41,11 @@ var _sweep_sims := 0
 var w_p := .06   # potting a problem ball while it can be potted
 var w_o := .05   # each extra ball to go to from the finish (up to 2)
 var w_s := .2    # each ball freed from a cluster
+var _scoring_breakouts := false   # _develop is scoring the breakout's strokes (only they carry what freeing is worth)
+var break_on := true       # step 1a of plan(): the breakout search (off: for A/B checks, tests/coach_breakout)
+var stuck0: Array = []    # my balls no pocket can be reached from even with all my other balls gone (opponent balls or the 8 in the way)
+var w_b := .5    # freeing a stuck ball while I still have a ball to pot after it: now or never, it is most of
+                 # the difference between clearing and not (scaled by how few are left, and by how often a person frees it)
 var problem: Array = []   # my balls that are hard to pot later: one open pocket or less, or touching another ball
 var lesson = null
 var ONLY = null
@@ -410,6 +415,47 @@ func _tied_up(balls: Array, ids: Array) -> int:
 			n += 1
 	return n
 
+## My balls that stay tied up whatever I pot: only the opponent's balls and the 8 kept on the table (handoff F2: a
+## ball my own pots will free is not a cluster to break; one only a breakout can free is).
+func _stuck(balls: Array) -> Array:
+	var out := []
+	var others: Array = balls.filter(func(o): return not (int(o.id) in group))
+	for id in group:
+		var b = _find_live(balls, int(id))
+		if b != null and _tied_up(others + [b], [int(id)]) > 0:
+			out.append(int(id))
+	return out
+
+## At the final pick: a pot that splits a cluster or frees a stuck ball earns it only with a next ball to play (leave
+## over .3); freeing counts as the replays scaled it (_robust).
+func _pick_bonus(c: Dictionary, e: float) -> float:
+	return (float(c.get("split", 0)) + float(c.get("freed", 0.0))) if e > .3 else 0.0
+
+## My balls on the table that are not stuck (the ones a breakout can come back to).
+func _open_mine(balls: Array) -> int:
+	var n := 0
+	for b in balls:
+		if _on(b) and int(b.id) in group and not (int(b.id) in stuck0):
+			n += 1
+	return n
+
+## The groups are mine and the opponent's (not an open table, not a free table): a ball freed now stays mine.
+func _groups_decided() -> bool:
+	return M != null and M.get("groups") is Dictionary and M.groups.get(me) != null
+
+## How much a stroke's table is worth for the stuck balls it frees: more the fewer other balls I have left to pot
+## (the breakout needs a ball to come back to: with two or fewer it is now or never; with more, the opponent's balls
+## may yet be moved off its lines in normal play).
+func _freed_value(end: Array) -> float:
+	if stuck0.is_empty():
+		return 0.0
+	var still := _stuck(end)
+	var freed := stuck0.filter(func(id): return not (id in still)).size()
+	if freed == 0:
+		return 0.0
+	var open_left := _open_mine(end)
+	return w_b * freed * (1.0 if open_left <= 2 else .4)
+
 # ---------- simulation ----------
 ## The most simulations between two looks at the clock (a frame can only be given back at a look).
 var sims_between_checks := 0
@@ -430,6 +476,8 @@ var _full_cache := {}
 ## re-ran the whole quick pass and was cut off on phones). Strokes only: the same table and match, or it stays empty.
 var warm_full := {}
 var prof := {}
+var break_log := []   # diagnostics: the breakout strokes developed in the last plan (tests/coach_breakout)
+var break_gate := false   # this plan searches for a breakout: the game gives it a little longer (coach_ai polish_wait)
 var pick_log := []   # diagnostics: the pot plans compared at the final pick [id, pocket, rate, leave, quality]
 var use_cache := true   # tests: false to compare against uncached planning
 ## Follow-up checks are the costliest part of a plan (snooker: ~60 % of 1,000-1,800 simulations, 10-18 s on a
@@ -911,9 +959,11 @@ func _develop(list: Array, shapes: Array) -> Dictionary:
 							options += 1
 							break
 				split += w_o * clampf(options - 1, 0, 2)
+			# a stuck ball freed (only a breakout can do it), with a next ball to come back to
+			var freed := _freed_value(r.end) if _scoring_breakouts and not j.win and leave_e >= .2 else 0.0
 			var tip := "" if j.win else _nn_tip_for(nn, false, cluster)
 			made += 1
-			tried.append(c.merged({"aim": aim, "power": power, "top": top, "side": side, "finish": {"x": cf.x, "y": cf.y}, "next": nx.info, "ease": leave_e, "nn_leave": float(nn.get("leave", leave_e)), "nn_tip": tip, "score": leave_e * human + split + _colour_value(c), "split": split, "cluster": cluster, "win": j.win, "objPath": obj_path}, true))
+			tried.append(c.merged({"aim": aim, "power": power, "top": top, "side": side, "finish": {"x": cf.x, "y": cf.y}, "next": nx.info, "ease": leave_e, "nn_leave": float(nn.get("leave", leave_e)), "nn_tip": tip, "score": leave_e * human + split + _colour_value(c) + freed, "split": split, "cluster": cluster, "freed": freed, "win": j.win, "objPath": obj_path}, true))
 		_progress()
 	tried = _sort_desc(tried, "score")
 	if M != null and lesson == null and ask == null:
@@ -929,6 +979,10 @@ func _develop(list: Array, shapes: Array) -> Dictionary:
 			candidate.next = follow.info
 			candidate.score = candidate.score * .4 + follow.e * .6
 			candidate.ease = minf(candidate.ease, follow.e)
+			if float(candidate.get("freed", 0.0)) > 0 and candidate.ease < .2:
+				# a breakout whose checked leave has no next ball: freeing is worth nothing without one (the insurance)
+				candidate.score -= .4 * float(candidate.freed)
+				candidate.freed = 0.0
 		tried = _sort_desc(tried, "score")
 	var top := []
 	for t in tried:
@@ -946,6 +1000,83 @@ func _develop(list: Array, shapes: Array) -> Dictionary:
 	top = _sort_desc(top, "final")
 	return {"tried": tried, "top": top}
 
+const BREAK_GRID := [[45.0, -1.5], [45.0, -.5], [45.0, .5], [45.0, 1.5], [60.0, -1.5], [60.0, -.5], [60.0, .5], [60.0, 1.5],
+	[75.0, -1.5], [75.0, -.5], [75.0, .5], [75.0, 1.5], [88.0, -1.0], [88.0, 0.0], [88.0, 1.0]]
+const BREAK_POTS := 4
+const BREAK_BUDGET := 420   # simulations for the whole breakout search
+const BREAK_LEAVE := 60     # follow-up (leave) simulations for the breakout strokes, apart from leave_budget
+const BREAK_OPEN := 3       # searched only with this many other balls of mine or fewer (with more, freeing is worth
+                            # little and rarely wins: the search's cost is saved, review R30-3)
+const BREAK_KEEP := 5       # freeing strokes developed (best geometric leave first), at most two from one pot (each is scored like any stroke: leave, next ball, replays)
+var _break_sims := 0
+## Strokes that pot one of the pots and free a stuck ball of mine, developed (scored) like any other stroke.
+func _breakouts(pots: Array) -> Array:
+	var found := []   # [the pot at this stroke's aim, [power, top], the next ball's ease by geometry]
+	var seen := {}
+	_break_sims = 0
+	var tried_pots := 0
+	for c in pots:
+		if tried_pots >= BREAK_POTS or _break_sims >= BREAK_BUDGET or stop:
+			break
+		var key := "%s/%s/%s" % [c.pot, c.pocket, c.mode]
+		if seen.has(key):
+			continue
+		seen[key] = true
+		tried_pots += 1
+		for sh in BREAK_GRID:
+			if _break_sims >= BREAK_BUDGET or stop:
+				break
+			var aim: float = c.aim
+			var r := await _full({"angle": aim, "power": sh[0], "top": sh[1], "side": 0.0})
+			_break_sims += 1
+			var j = _judge(r, c)
+			if j == null and r.events.any(func(e): return e.type == "pot" and int(e.ball) == int(c.pot)):
+				continue   # it pots, but fouls (the white in, or the wrong ball first): no window to look for
+			if j == null:
+				# pace and tip throw the pot off the plain line: a short aim search for this stroke's own window
+				var ok := []
+				for k in range(-6, 7):
+					if k == 0 or _break_sims >= BREAK_BUDGET:
+						continue
+					_break_sims += 1
+					if await _quick({"angle": c.aim + k * .12, "power": sh[0], "top": sh[1], "side": 0.0}, c):
+						ok.append(c.aim + k * .12)
+				if ok.is_empty():
+					continue
+				aim = (ok[0] + ok[-1]) / 2
+				if _break_sims >= BREAK_BUDGET:
+					break
+				r = await _full({"angle": aim, "power": sh[0], "top": sh[1], "side": 0.0})
+				_break_sims += 1
+				j = _judge(r, c)
+				if j == null:
+					continue
+			if j.win or _freed_value(r.end) <= 0:
+				continue
+			var at: Dictionary = c.duplicate()
+			at.aim = aim
+			# the next ball it leaves, by geometry (no simulation): the strokes developed are the ones with somewhere to go
+			var n_ids := _next_ids(j)
+			var e0: float = float(_ease(r.end[0], n_ids, _objects_of(r.end), snooker, ONLY).e) if n_ids.size() else 0.0
+			found.append([at, [sh[0], sh[1]], e0])
+	# the best leaves first, at most two from one pot
+	found.sort_custom(func(a, b): return float(a[2]) > float(b[2]))
+	var keep := []
+	var per := {}
+	for f in found:
+		var k: String = "%s/%s" % [f[0].pot, f[0].pocket]
+		if int(per.get(k, 0)) < 2 and keep.size() < BREAK_KEEP:
+			per[k] = int(per.get(k, 0)) + 1
+			keep.append(f)
+	var out := []
+	for f in keep:
+		for t in (await _develop([f[0]], [f[1]])).tried:
+			t.breakout = true
+			t.freed_dev = t.freed   # as developed (break_log): _robust scales freed later
+			out.append(t)
+	prof["breakout"] = prof.get("breakout", 0) + _break_sims
+	return out
+
 func _rate_of(t: Dictionary) -> float:
 	if t.get("rate") != null:
 		return t.rate
@@ -962,7 +1093,7 @@ func _rate_of(t: Dictionary) -> float:
 		var r_op := await _full({"angle": t.aim, "power": minf(90.0, float(t.power) * 1.18), "top": float(t.top), "side": float(t.get("side", 0.0))})
 		if not _on(r_op.end[0]):
 			scratch_pen = 0.28
-	t.final = t.rate * .6 + t.get("score", 0.0) * .4 - (0.0 if t.mode == "direct" else .08) - scratch_pen
+	t.final = t.rate * .6 + t.get("score", 0.0) * .4 + float(t.get("freed", 0.0)) - (0.0 if t.mode == "direct" else .08) - scratch_pen
 	return t.rate
 
 func _progress() -> void:
@@ -980,6 +1111,7 @@ func plan(state: Dictionary, match_in, polish := true) -> Dictionary:
 	_leave_sims = 0
 	prof = {}
 	pick_log = []
+	break_gate = false
 	S = state
 	M = match_in
 	var game: String = state.get("game", match_in.game if match_in != null else "eight")
@@ -1006,6 +1138,7 @@ func plan(state: Dictionary, match_in, polish := true) -> Dictionary:
 	else:
 		group = legal.filter(func(i): return i != 8)
 	tied0 = _tied_up(state.objects, group)
+	stuck0 = _stuck(state.objects) if runout and not snooker and game != "nine" else []
 	problem = _problem_balls(state.objects, group) if runout else []
 	lesson = state.get("lesson")
 	ONLY = {"id": lesson.second, "pockets": lesson.pockets} if lesson != null and lesson.get("second") != null and lesson.get("pockets") != null else null
@@ -1091,6 +1224,33 @@ func plan(state: Dictionary, match_in, polish := true) -> Dictionary:
 	else:
 		var shapes = ask.get("shapes") if ask != null and ask.get("shapes") else (lesson.get("shapes") if lesson != null and lesson.get("shapes") else SH)
 		D = await _develop(pots, shapes)
+
+	# 1a. Breakout (handoff F2): one of my balls has no way to any pocket even with all my other balls gone (the
+	# opponent's balls or the 8 on its lines or its contact spot), and another ball is still there to pot. Search
+	# strokes that pot a ball now and send the white on into what blocks it, kept only where the simulated table frees
+	# the ball; _develop scores them (leave, the next ball, what freeing it is worth), _robust counts how often a
+	# person's stroke still frees it, and the best is weighed against the polished plan at the end of 1b. Apart from
+	# the rest: its own follow-up budget (BREAK_LEAVE) and leave cache, and its strokes are not in the pots' lists, so
+	# COACH plays exactly as without it unless a breakout wins. Bounded: a few pots, a small pace × tip grid, a short
+	# aim search when a stroke throws the pot.
+	var brk := []
+	if break_on and polish and runout and lesson == null and ask == null and not snooker and stuck0.size() and pots.size() \
+			and D.top.size() and _groups_decided() and _open_mine(state.objects) <= BREAK_OPEN:
+		break_gate = true
+		var used := _leave_sims
+		var lb := leave_budget
+		var cache := _leave_cache
+		_leave_sims = 0
+		leave_budget = BREAK_LEAVE
+		_leave_cache = {}
+		_scoring_breakouts = true
+		brk = await _breakouts(pots)
+		break_log = brk
+		_scoring_breakouts = false
+		prof["breakout_leave"] = _leave_sims
+		_leave_sims = used
+		leave_budget = lb
+		_leave_cache = cache   # (its simulations stay in prof.leave: every follow-up simulation is counted there)
 
 	# 1b. Position like a pro: fine-tune pace, tip and side (english) around the best shapes for the two best pots, and judge
 	# each position by where a normal player's white lands (pace ±3%, spin ±0.15), not the exact spot: a forgiving zone wins.
@@ -1202,7 +1362,22 @@ func plan(state: Dictionary, match_in, polish := true) -> Dictionary:
 			if not top.any(func(x): return x.id == t.id and x.pocket == t.pocket):
 				top.append(t)
 		top = _sort_desc(top, "final")
-		D = {"tried": picked + D.tried.filter(func(t): return not _has_same(picked, t)) + fresh, "top": top.slice(0, 3)}
+		# the breakout's two best, replayed as a person plays them and rated like the rest: one that beats the polished
+		# best (its worth includes freeing the stuck ball) goes first; otherwise nothing changes
+		if brk.size() and top.size():
+			var bs := _sort_desc(brk, "score").slice(0, 2)
+			for t in bs:
+				await _robust(t)
+				t.rate = null
+				await _rate_of(t)
+			var frees_still: Array = bs.filter(func(x): return float(x.get("freed", 0.0)) > 0)   # replays may scale one to 0
+			var b: Dictionary = _sort_desc(frees_still, "final")[0] if frees_still.size() else {}
+			if b.size() and float(b.final) > float(top[0].final):
+				prof["breakout_polished"] = top.size()   # the polished pots it goes in front of (tests)
+				top.push_front(b)
+				picked.append(b)
+		# a breakout put first keeps the three polished pots behind it (the pick still compares all of them)
+		D = {"tried": picked + D.tried.filter(func(t): return not _has_same(picked, t)) + fresh, "top": top.slice(0, 4 if top.size() and top[0].get("breakout", false) else 3)}
 		_progress()
 	elif lesson == null and ask == null and D.top.size() and not snooker:
 		# The quick plan (what a phone shows when the polish pass is cut off) weighs strokes the same way: each pot's
@@ -1282,7 +1457,7 @@ func plan(state: Dictionary, match_in, polish := true) -> Dictionary:
 			all.append_array(X2.top)
 			tried.append_array(X2.tried)
 	all = _sort_desc(all, "final")
-	var top3 := all.slice(0, 3)
+	var top3 := all.slice(0, 4 if all.size() and all[0].get("breakout", false) else 3)   # a breakout first: three more
 	_progress()
 	var best = top3[0] if top3.size() else null
 	# The tempting thin cut it is skipping, with its real odds.
@@ -1578,6 +1753,7 @@ func _robust(t: Dictionary) -> void:
 	var sum := 0.0
 	var n := 0
 	var sp := 0.0
+	var frees := 0   # replays that still pot and free the stuck ball (a breakout's spread of balls is chaotic)
 	# the stroke as a person plays it (human_errors): a soft stroke is repeatable, a full screw at pace is not, so
 	# heavy spin is chosen only where its leave survives the bigger errors
 	for q in human_errors(t):
@@ -1589,6 +1765,8 @@ func _robust(t: Dictionary) -> void:
 		n += 1
 		if j == null:
 			continue
+		if float(t.get("freed", 0.0)) > 0 and _freed_value(r.end) > 0:
+			frees += 1
 		sp += _dist(r.end[0], t.finish)
 		if j.win:
 			sum += 1.0
@@ -1604,6 +1782,13 @@ func _robust(t: Dictionary) -> void:
 	t.zone = sum / n
 	t.spread = sp / n
 	t.score = t.score * .45 + t.zone * .55
+	if float(t.get("freed", 0.0)) > 0:
+		# worth only as often as a person's stroke really frees it (the exact stroke may be the lucky one). The score
+		# now holds .18 of it (.4 left by _develop's checked-leave rerank, then .45 here): that part is scaled too
+		var scaled: float = float(t.freed) * frees / n
+		t.score = float(t.score) - .18 * (float(t.freed) - scaled)
+		t.freed = scaled
+		t.free_rate = float(frees) / n
 
 # The aim is the middle of the pocket window FOR THE PACE AND SPIN THAT WILL BE PLAYED (throw, swerve and pace move
 # the window): found with a plain hit first, it could sit on the edge after the spin was chosen (user saw it miss).
@@ -1634,6 +1819,8 @@ func _recentre(t: Dictionary) -> Dictionary:
 	var j = _judge(r, t)
 	if j == null:
 		return t
+	if float(t.get("freed", 0.0)) > 0 and _freed_value(r.end) <= 0:
+		return t   # a breakout: the window's middle no longer frees the stuck ball, the checked aim does
 	var cf: Dictionary = r.end[0]
 	var n_ids := _next_ids(j)
 	# the window's middle must not knock a ball the player needs next when the stroke as chosen does not (Fable review
@@ -1679,7 +1866,7 @@ func _mk(best0: Dictionary, skipped) -> Dictionary:
 			var g = _geom(S.cue, pb, int(best.pocket), S.objects)
 			if g != null:
 				cut = float(g.cut)   # practice: every ball numbered in COACH's clearance order
-	return {"kind": "pot", "mode": best.mode, "pot": best.pot, "objPath": best.get("objPath"), "id": best.id, "pocket": best.pocket, "aim": best.aim,
+	return {"frees": float(best.get("freed", 0.0)) > 0, "kind": "pot", "mode": best.mode, "pot": best.pot, "objPath": best.get("objPath"), "id": best.id, "pocket": best.pocket, "aim": best.aim,
 		"power": best.power, "top": best.top, "side": best.get("side", 0.0), "tol": clampf(best.get("width", 0.0) / 3.0, .12, .45), "finish": best.finish, "cut": cut,
 		"rate": best.rate, "next": best.get("next"), "next_checked": best.get("next_checked", false), "route_checked": route_checked if route_checked > 2 else (2 if best.get("next_checked", false) and route.size() > 1 and best.get("next") != null and int(route[1]) == int(best.next.id) else 1), "route_strokes": route_strokes if route_checked > 2 else [], "route_clears": route_clears, "next_stroke": best.get("next_stroke") if best.get("next_checked", false) else null, "route": route, "win": best.get("win", false), "ease": best.get("ease"), "zone": best.get("zone"),
 		"nn_leave": best.get("nn_leave", best.get("ease", 0.0)), "nn_tip": best.get("nn_tip", ""),
@@ -2073,7 +2260,7 @@ func _final_position(sel: Dictionary):
 	for lv in short:
 		var c0: Dictionary = lv.stroke
 		var t := sel.merged({"aim": c0.angle, "power": c0.power, "top": c0.top, "side": c0.side, "finish": {"x": lv.step.cue.x, "y": lv.step.cue.y},
-			"score": lv.e, "split": 0.0, "cluster": 0.0}, true)
+			"score": lv.e, "split": 0.0, "cluster": 0.0, "freed": 0.0}, true)
 		await _robust(t)
 		lv.score = float(t.score)
 	short.sort_custom(func(a, b): return a.score > b.score)
@@ -2083,7 +2270,7 @@ func _final_position(sel: Dictionary):
 		# the aim stays where the winning stroke below is proven (recentring would move the leave under it: review
 		# R19-O5); its window is the checked one, and the pot chance is measured for this stroke, never traded away
 		var base := sel.merged({"aim": c.angle, "power": c.power, "top": c.top, "side": c.side, "finish": {"x": node.cue.x, "y": node.cue.y},
-			"ease": lv.e, "score": lv.score, "final_position": true, "recentred": true, "width": ROUTE_AIM_STEP, "rate": null}, true)
+			"ease": lv.e, "score": lv.score, "final_position": true, "recentred": true, "width": ROUTE_AIM_STEP, "rate": null, "freed": 0.0}, true)
 		base.erase("zone")
 		base.erase("spread")
 		await _rate_of(base)
@@ -2215,7 +2402,16 @@ func _pot_plan(best: Dictionary, top3: Array, tried: Array, skipped) -> Dictiona
 		var strongest := -INF
 		var strongest_leave := 1.0
 		var seen := {}
-		var options: Array = ([best] + top3).slice(0, 4)
+		var options: Array = ([best] + top3).slice(0, top3.size() + 1)
+		# a breakout is compared after the plain pots: their follow-up checks come first from the budget, so it cannot
+		# leave them with estimated leaves (Fable review R30-1)
+		options = options.filter(func(o): return not o.get("breakout", false)) + options.filter(func(o): return o.get("breakout", false))
+		if options.any(func(o): return o.get("breakout", false)):
+			var plain := {}
+			for o in options:
+				if not o.get("breakout", false):
+					plain["%s/%s/%s/%s" % [o.get("pot"), o.get("pocket"), o.get("power"), o.get("top")]] = true
+			prof["breakout_plain_options"] = plain.size()   # the plain pots compared beside a breakout (tests)
 		# Keep to the plan shown (user 2026-12-15): the ball COACH labelled "2" last shot is compared too, and wins
 		# when it is about as good, so the "2" really becomes the next "1".
 		var prefer := int(S.get("prefer", -1))
@@ -2231,7 +2427,7 @@ func _pot_plan(best: Dictionary, top3: Array, tried: Array, skipped) -> Dictiona
 		var scored := []   # every option that pots and keeps the turn, with its quality (review R1: re-compared after checks)
 		var qual := func(c: Dictionary, e: float) -> float:
 			# a kiss on a ball needed next costs the leave here too, where the pot is chosen (Fable review R19-1)
-			var q: float = float(c.rate) * .45 + e * float(c.get("kiss", 1.0)) * .55 + (float(c.get("split", 0)) if e > .3 else 0.0)
+			var q: float = float(c.rate) * .45 + e * float(c.get("kiss", 1.0)) * .55 + _pick_bonus(c, e)
 			# a wide cut is harder to judge than its pot chance shows (the same aim errors are tried on every pot): when
 			# two pots leave about the same, the simpler one wins (pink 3 deg into the near corner vs 50 deg, 2026-12-16)
 			q -= .1 * (1.0 - cos(deg_to_rad(clampf(float(c.get("cut", 0.0)), 0.0, 89.0))))
@@ -2263,8 +2459,8 @@ func _pot_plan(best: Dictionary, top3: Array, tried: Array, skipped) -> Dictiona
 				# The few paces tried so far can all leave a hook while other strokes of the same pot do not (saved UK
 				# hooked leave, 2026-12-16: 3 compared, all hooked; 41 of 94 solid strokes were not). Try a real grid.
 				var base: Dictionary = target.duplicate()
-				for k in ["rate", "leave_ctx", "next_stroke", "next_checked", "quality", "recentred", "ease", "next", "kiss"]:
-					base.erase(k)   # a widened stroke must not inherit another stroke's leave (round 5 review F5-1)
+				for k in ["rate", "leave_ctx", "next_stroke", "next_checked", "quality", "recentred", "ease", "next", "kiss", "breakout", "freed", "free_rate"]:
+					base.erase(k)   # a widened stroke must not inherit another stroke's leave (round 5 review F5-1) or a breakout's freeing
 				var grid: Array = (await _develop([base], WIDEN_GRID)).tried
 				same.append_array(grid)
 				# Other balls whose line only LOOKS blocked (saved UK hooked leave, 2026-12-16: the 7 into another corner,
@@ -2292,6 +2488,8 @@ func _pot_plan(best: Dictionary, top3: Array, tried: Array, skipped) -> Dictiona
 				continue
 			seen[sk] = true
 			var candidate := await _recentre(option)
+			if candidate.get("breakout", false):
+				prof["breakout_pick"] = prof.get("breakout_pick", 0) + 1   # a breakout weighed at the final pick
 			var unrated: bool = candidate.get("rate") == null
 			if unrated:
 				await _rate_of(candidate)

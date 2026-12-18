@@ -24,6 +24,12 @@ const ESTIMATED := Color(1, 1, 1, .55)   # table numbers COACH has not simulated
 var _shown_route: Array = []   # route ([1, 2] ball ids) of the plan shown when the last shot was played
 var _shown_seq := -1            # G.shots of that shot: the "2" only counts for the very next shot (second review R2-11)
 const POLISH_WAIT := 3.0       # seconds the card thinks for the fine plan before showing the quick one
+const BREAK_WAIT := 1.0        # a second more where the fine plan searches for a breakout (a ball trapped for good, 3 or
+                               # fewer others left): owner 2026-12-18, so its extra 0.5-0.8 s does not cut the fine plan off
+
+## How long the card waits for this fine plan: POLISH_WAIT, plus BREAK_WAIT once it is searching for a breakout.
+static func polish_wait(pe: Coach) -> float:
+	return POLISH_WAIT + (BREAK_WAIT if pe != null and pe.break_gate else 0.0)
 var _cache := {"k": ""}
 var verify_sims := 0   # shots simulated by the live green check (tests count them)
 var _verify_ms := -100000
@@ -270,7 +276,8 @@ func request() -> void:
 	_engine = null
 	# The fine pass usually changes the shot a little. Showing the quick plan and then swapping it moved the guide
 	# in front of the player (user 2026-12-15), so the card keeps thinking until the fine plan is in (up to
-	# POLISH_WAIT s). After that the quick plan shows, and the shown advice stays for this position.
+	# POLISH_WAIT s, BREAK_WAIT more on a breakout table). After that the quick plan shows, and the shown advice stays for
+	# this position.
 	if quick.get("kind") == "pot" and not G.lessons.active():
 		_polish = Coach.new()
 		_polish.slice_ms = 12
@@ -280,12 +287,12 @@ func request() -> void:
 		var run := func(): box.fine = await pe.plan(_state(), _match(), true)
 		run.call()
 		var t0 := Time.get_ticks_msec()
-		while box.fine == null and Time.get_ticks_msec() - t0 < int(POLISH_WAIT * 1000.0):
+		while box.fine == null and Time.get_ticks_msec() - t0 < int(polish_wait(pe) * 1000.0):
 			await G.get_tree().process_frame
 			if pe.stop or my != job or not on or key() != plan_for:
 				return
 		if App.LOCAL_BUILD:
-			print("CUELAB_COACH fine %s after %d ms total" % ["ready" if box.fine != null else "cut off", Time.get_ticks_msec() - t_ask])
+			print("CUELAB_COACH fine %s after %d ms total%s" % ["ready" if box.fine != null else "cut off", Time.get_ticks_msec() - t_ask, " (breakout search)" if pe.break_gate else ""])
 		if box.fine == null:
 			pe.stop = true
 		_polish = null
