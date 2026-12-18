@@ -1665,7 +1665,8 @@ func _mk(best0: Dictionary, skipped) -> Dictionary:
 	route_checked = 0
 	route_strokes = []
 	route_clears = false
-	if lesson == null and ask == null and not snooker and (M == null or M.get("solo", false)):
+	# every game and mode (user 2026-12-17: practice, 1-on-1, tournament, online and snooker); lessons keep their drill
+	if lesson == null and ask == null:
 		route = await _clear_order(best, route)
 	# the cut the card describes (a sweep stroke has no geometry of its own: 0 there means unknown, not straight)
 	var cut: float = float(best.get("cut", 90.0))
@@ -1702,6 +1703,8 @@ func _clear_order(best: Dictionary, route: Array) -> Array:
 		route_checked = 1
 		route_clears = true
 		return [first]   # this shot wins the frame (a 9-ball combo on the 9): nothing to number after it
+	if snooker:
+		return await _snooker_order(best, route)
 	var after: Array = S.objects
 	var chain = null
 	if best.has("aim"):
@@ -1782,8 +1785,115 @@ func _clear_order(best: Dictionary, route: Array) -> Array:
 		order.append(8)
 	return order
 
+## Snooker (user 2026-12-17): the order after this pot, red and colour in turn while reds are left, then the colours
+## yellow to black. The checked part comes first (_checked_route: every pot refereed, each colour put back on its
+## spot as the referee asks); then an estimate from the layout it leaves: the easiest red, the colour that is easy
+## and worth most (respotted, so it can come up again), and so on. A full frame is up to 36 pots: with reds left the
+## numbers stop at SNOOKER_SHOWN; with two reds or fewer the order runs to the black.
+const SNOOKER_SHOWN := 8   # a colour comes back every other pot: more numbers crowd the black (review R24-F2)
+func _snooker_order(best: Dictionary, route: Array) -> Array:
+	var first := int(route[0])
+	var objs: Array = S.objects.map(func(b): return b.duplicate())
+	var cue: Dictionary = best.get("finish", S.cue)
+	var chain = null
+	if best.has("aim"):
+		var res := await _full({"angle": best.aim, "power": best.power, "top": best.get("top", 0.0), "side": best.get("side", 0.0)})
+		objs = _objects_of(res.end).map(func(b): return b.duplicate())
+		cue = res.end[0]
+		if _fine:
+			chain = await _checked_route(best, route, res)
+	for b in objs:
+		if int(b.id) == first:
+			b.active = false
+	var reds_left := func(list: Array) -> bool: return list.any(func(b): return _on(b) and int(b.id) <= 15)
+	# the phase after this pot, as the referee moves it on (a free ball in the red phase counts as a red)
+	var was: String = M.get("phase", "red") if M != null else ("red" if first <= 15 else "clearance")
+	# a free ball (after a foul that left a snooker) scores as the ball on and goes back on its spot (review R24-F1)
+	var free: bool = M != null and M.get("freeBall") != null and int(M.freeBall) == first
+	var phase := "colour" if was == "red" else ("red" if reds_left.call(objs) else "clearance")
+	var clr := 16
+	if was == "clearance":
+		clr = int(M.get("clearance", 16)) if free and M.get("clearance") else first + 1
+	if first >= 16 and (was == "colour" or free):
+		Rules.respot_colours(objs, [first], cue)   # the colour after a red (the last red too) goes back on its spot
+	var order := [first]
+	if chain != null and chain.seq.size() > 1:
+		order = chain.seq.duplicate()
+		route_checked = order.size()
+		route_strokes = chain.strokes
+		route_clears = chain.done
+		if chain.done:
+			return order
+		cue = chain.cue
+		objs = chain.objects.map(func(b): return b.duplicate())
+		phase = str(chain.m.get("phase", "red")) if chain.m != null else phase
+		clr = int(chain.m.get("clearance", 16)) if chain.m != null and chain.m.get("clearance") else 16
+		route = [first]
+	var cap: int = SNOOKER_SHOWN if objs.filter(func(b): return _on(b) and int(b.id) <= 15).size() > 2 else 40
+	while order.size() < cap:
+		var balls: Array = objs.filter(func(b): return _on(b))
+		var ids: Array
+		if phase == "red":
+			ids = balls.filter(func(b): return int(b.id) <= 15).map(func(b): return int(b.id))
+		elif phase == "colour":
+			ids = balls.filter(func(b): return int(b.id) >= 16).map(func(b): return int(b.id))
+		else:
+			ids = [clr] if balls.any(func(b): return int(b.id) == clr) else []
+		if ids.is_empty():
+			break
+		var nxt := -1
+		var pocket = null
+		if order.size() == 1 and route.size() > 1 and int(route[1]) in ids:
+			nxt = int(route[1])   # the next ball the simulated leave found
+			pocket = best.next.get("pocket") if best.get("next") != null else null
+		elif phase == "colour":
+			var top := -1.0
+			for id in ids:
+				var g := _ease(cue, [id], balls, true)
+				var v: float = float(g.e) * (.6 + .4 * Rules.snooker_value(id) / 7.0)
+				if g.info != null and v > top:
+					top = v
+					nxt = id
+					pocket = g.info.pocket
+		else:
+			var e := _ease(cue, ids, balls, true)
+			if e.info != null:
+				nxt = int(e.info.id)
+				pocket = e.info.pocket
+		if nxt < 0:   # nothing open from here: the nearest legal ball (a later shot would play position for it)
+			var near := INF
+			for id in ids:
+				var b = _find_live(balls, id)
+				if b != null and _dist(cue, b) < near:
+					near = _dist(cue, b)
+					nxt = id
+		if nxt < 0:
+			break
+		order.append(nxt)
+		var nb = _find_live(balls, nxt)
+		if nb != null:
+			cue = {"x": nb.x, "y": nb.y}
+			if pocket != null:
+				var pk := _pt(int(pocket))
+				var L := _hyp(pk.x - nb.x, pk.y - nb.y)
+				if L > 0:
+					cue = {"x": nb.x - (pk.x - nb.x) / L * 2 * R, "y": nb.y - (pk.y - nb.y) / L * 2 * R}
+		if phase == "red":
+			nb.active = false
+			phase = "colour"
+		elif phase == "colour":
+			nb.active = false
+			Rules.respot_colours(objs, [nxt], cue)   # the colour goes back on its spot (review R24-F3)
+			phase = "red" if reds_left.call(objs) else "clearance"
+			clr = 16
+		else:
+			nb.active = false
+			clr = nxt + 1
+	return order
+
 ## The checked clearance route for a plan already shown (handoff F2), run by COACH behind the advice so the shot never
-## waits for it (on a phone the plan's fine pass is often cut off at its time limit). Practice pool only: returns
+## waits for it (on a phone the plan's fine pass is often cut off at its time limit). Every game and mode (user
+## 2026-12-17), refereed with the match's own rules; lessons keep their drill. Returns
 ## {route, route_checked, route_strokes, route_clears} to merge into the plan, or {} when there is nothing to check.
 func check_route(state: Dictionary, match_in, p: Dictionary) -> Dictionary:
 	_slice = Time.get_ticks_msec()
@@ -1792,17 +1902,15 @@ func check_route(state: Dictionary, match_in, p: Dictionary) -> Dictionary:
 	S = state
 	M = match_in
 	var game: String = state.get("game", match_in.game if match_in != null else "eight")
-	if game == "" or game == "snooker" or p.get("kind") != "pot" or not p.has("aim") or state.get("lesson") != null:
+	if game == "" or p.get("kind") != "pot" or not p.has("aim") or state.get("lesson") != null:
 		return {}
 	Phys.set_table_profile(game)
 	R = Phys.R
 	W = Phys.W
 	H = Phys.H
-	snooker = false
+	snooker = game == "snooker"
 	me = M.get("turn", "human") if M != null else "human"
 	live = state.objects.filter(func(b): return _on(b))
-	if M != null and not M.get("solo", false):
-		return {}
 	var best := {"aim": p.aim, "power": p.power, "top": p.get("top", 0.0), "side": p.get("side", 0.0), "pocket": p.get("pocket"), "id": p.id,
 		"pot": p.pot, "mode": p.get("mode", "direct"), "win": p.get("win", false), "finish": p.get("finish", state.cue), "next": p.get("next"),
 		"next_checked": p.get("next_checked", false), "next_stroke": p.get("next_stroke")}
@@ -1827,6 +1935,11 @@ func check_route(state: Dictionary, match_in, p: Dictionary) -> Dictionary:
 ## ball; with more, ROUTE_DEPTH steps. ROUTE_BUDGET simulations at most, yielding like the rest of the plan.
 ## Returns null (nothing checked past 1) or {seq: [1, 2, ...], strokes, cue, objects, done}.
 const ROUTE_BUDGET := 320
+## snooker: a full table's simulation costs about twice a pool table's, and the check runs while the player aims
+## (review R24-S1: 2.1 s for 280 sims on desktop with 15 reds): half the simulations, about the same time as pool
+const ROUTE_BUDGET_SNOOKER := 160
+static func route_budget(game: String) -> int:
+	return ROUTE_BUDGET_SNOOKER if game == "snooker" else ROUTE_BUDGET
 const ROUTE_FULL := 4
 const ROUTE_DEPTH := 3
 const ROUTE_BEAM := 2
@@ -1856,21 +1969,24 @@ func _checked_route(best: Dictionary, route: Array, res: Dictionary):
 	var to_go: int = _route_left(node)
 	var depth: int = to_go if to_go <= ROUTE_FULL else ROUTE_DEPTH
 	var s0 := sims
+	var budget: int = route_budget(S.get("game", "eight"))
 	var beam := [node]
 	for d in depth:
 		var kids := []
 		for n in beam:
 			for cand in _route_pairs(n):
 				for sh in ROUTE_STROKES:
-					if sims - s0 >= ROUTE_BUDGET or stop:
+					if sims - s0 >= budget or stop:
 						break
-					var found = await _aimable(n, cand.id, cand.pocket, cand.aim, [sh[0], sh[1], 0.0], s0 + ROUTE_BUDGET)
+					var found = await _aimable(n, cand.id, cand.pocket, cand.aim, [sh[0], sh[1], 0.0], s0 + budget)
 					if found == null:
 						continue
 					var step: Dictionary = found.step
 					var c: Dictionary = found.stroke
 					var done: bool = step.win or step.next.is_empty()
-					var e: float = 1.0 if done else float(_ease(step.cue, step.next, step.objects.filter(func(b): return _on(b)), false).e)
+					var e: float = 1.0 if done else float(_ease(step.cue, step.next, step.objects.filter(func(b): return _on(b)), snooker).e)
+					if snooker and cand.id >= 16:
+						e *= .6 + .4 * Rules.snooker_value(cand.id) / 7.0   # a colour is worth its points, not only its ease
 					kids.append({"cue": step.cue, "objects": step.objects, "m": step.m, "next": step.next, "seq": n.seq + [cand.id],
 						"strokes": n.strokes + [c], "score": n.score + e, "done": done})
 					break   # the first stroke that pots it for this ball and pocket
@@ -1984,6 +2100,13 @@ func _final_position(sel: Dictionary):
 ## group then the 8; 9-ball and a free table: every ball).
 func _route_left(n: Dictionary) -> int:
 	var live_ids: Array = n.objects.filter(func(b): return _on(b) and int(b.id) != 0).map(func(b): return int(b.id))
+	if snooker:
+		# a red and a colour for each red left (the colour back on its spot), then the six colours
+		var reds: int = live_ids.filter(func(i): return i <= 15).size()
+		var cols: int = live_ids.filter(func(i): return i >= 16).size()
+		if reds == 0:
+			return cols + (1 if n.m != null and n.m.get("phase") == "colour" else 0)   # the colour owed after the last red
+		return reds * 2 + cols + (1 if n.m != null and n.m.get("phase") == "colour" else 0)
 	if n.m == null or S.get("game", "eight") == "nine":
 		return live_ids.size()
 	var grp = n.m.get("groups", {}).get(me) if n.m.get("groups") is Dictionary else null
@@ -2022,6 +2145,8 @@ func _route_step(n: Dictionary, id: int, pocket: int, r: Dictionary, hit_id := -
 	if hit == null or not ((hit_id if hit_id >= 0 else id) in hit.balls.map(func(v): return int(v))):
 		return null
 	var objs := _objects_of(r.end)
+	if n.m == null and snooker:
+		return null   # a snooker table being set up has no phase to say which ball is on: nothing is checked
 	if n.m == null:
 		# a free table: no referee; 9-ball lowest first, 8-ball / UK the 8 last (as the estimated order numbers them)
 		var left: Array = objs.filter(func(b): return _on(b) and int(b.id) != 0).map(func(b): return int(b.id))
@@ -2038,6 +2163,10 @@ func _route_step(n: Dictionary, id: int, pocket: int, r: Dictionary, hit_id := -
 		return {"cue": c, "objects": objs, "m": out, "next": [], "win": true} if out.winner == me else null
 	if out.get("turn") != me:
 		return null
+	if snooker and out.get("respot", []).size():
+		# the colour goes back on its spot (the referee names it; the game puts it there): the next state has it
+		objs = objs.map(func(b): return b.duplicate())
+		Rules.respot_colours(objs, out.respot, c)
 	var nxt: Array = Rules.legal_targets(out, objs).map(func(v): return int(v))
 	return {"cue": c, "objects": objs, "m": out, "next": nxt, "win": false, "kiss": not snooker and _kissed(r.events, id, nxt, S.get("game", "eight"), n.objects, r.end)}
 

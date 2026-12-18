@@ -11,9 +11,9 @@ func ok(cond: bool, what: String) -> void:
 	if not cond:
 		fails += 1
 
-func _m(game: String, groups) -> Dictionary:
+func _m(game: String, groups, solo := true) -> Dictionary:
 	var m: Dictionary = Rules.create_match("medium", game, "human")
-	return m.merged({"turn": "human", "breaking": false, "ballInHand": false, "placement": null, "groups": groups, "solo": true}, true)
+	return m.merged({"turn": "human", "breaking": false, "ballInHand": false, "placement": null, "groups": groups, "solo": solo}, true)
 
 func _objs(list: Array) -> Array:
 	return list.map(func(b): return {"id": b[0], "x": float(b[1]), "y": float(b[2]), "active": true})
@@ -66,14 +66,17 @@ func _replay(game: String, cue: Dictionary, objects: Array, m: Dictionary, plan:
 		if out.get("turn") != "human":
 			break
 		cue = r.end[0]
-		objects = r.end.slice(1)
+		objects = r.end.slice(1).map(func(b): return b.duplicate())
+		if out.get("respot", []).size():
+			Rules.respot_colours(objects, out.respot, cue)   # snooker: the colour goes back on its spot, as in the game
 		m = out
 	return {"done": done, "won": won, "strokes": strokes.size()}
 
-func _case(name: String, game: String, cue: Array, balls: Array, groups, expect_clear, fine := true) -> Dictionary:
+func _case(name: String, game: String, cue: Array, balls: Array, groups, expect_clear, fine := true, m0 = null) -> Dictionary:
+	Phys.set_table_profile(game)
 	var objects := _objs(balls)
 	var c0 := {"id": 0, "x": float(cue[0]), "y": float(cue[1]), "active": true}
-	var m := _m(game, groups)
+	var m: Dictionary = m0 if m0 != null else _m(game, groups)
 	var p := Coach.new()
 	var t0 := Time.get_ticks_msec()
 	var plan: Dictionary = await p.plan({"game": game, "cue": c0, "objects": objects}, m, fine)
@@ -83,10 +86,11 @@ func _case(name: String, game: String, cue: Array, balls: Array, groups, expect_
 	# the plan alone never waits for the route check: past the 1 and a checked 2 it is an estimate
 	ok(int(plan.get("route_checked", 0)) <= 2 and not plan.get("route_clears", false) and plan.get("route_strokes", []).is_empty(),
 		"%s: the plan itself claims no checked route (%d)" % [name, int(plan.get("route_checked", 0))])
+	plan.pre_route = plan.get("route", []).duplicate()   # what the card numbers before the check comes back
 	var cr := Coach.new()
 	plan.merge(await cr.check_route({"game": game, "cue": c0, "objects": objects}, m, plan), true)
 	var ms := Time.get_ticks_msec() - t0
-	ok(int(plan.get("route_sims", 0)) <= Coach.ROUTE_BUDGET + 4, "%s: the route check stays inside its budget (%d sims)" % [name, int(plan.get("route_sims", 0))])
+	ok(int(plan.get("route_sims", 0)) <= Coach.route_budget(game) + 4, "%s: the route check stays inside its budget (%d of %d sims)" % [name, int(plan.get("route_sims", 0)), Coach.route_budget(game)])
 	var rep := _replay(game, c0, objects, m, plan)
 	print("%s: route %s, checked %d, clears %s, replayed %d, won %s, %d + %d sims, %d ms" % [name, str(plan.route), int(plan.route_checked), plan.get("route_clears"), rep.done, rep.won, p.sims, int(plan.get("route_sims", 0)), ms])
 	ok(int(plan.route_checked) <= plan.route.size(), name + ": never more checked balls than balls in the route")
@@ -165,12 +169,53 @@ func _ready() -> void:
 	var knocked := [{"id": 3, "x": 130.0, "y": 80.0, "active": true}, {"id": 8, "x": 150.0, "y": 50.0, "active": true}]
 	ok(is_equal_approx(Coach._kiss_keep(into3, 5, [3, 8], "eight", 0.0, st0, brushed), 1.0), "kiss keep: brushing the next ball 2 cm costs nothing")
 	ok(is_equal_approx(Coach._kiss_keep(into3, 5, [3, 8], "eight", 0.0, st0, knocked), Coach.KISS_KEEP), "kiss keep: knocking it 40 cm costs the leave")
-	# 5. a match (not practice): nothing to check, the 1 and 2 stay as the plan made them
-	var mm: Dictionary = _m("eight", solids)
-	mm.solo = false
-	var st5 := {"game": "eight", "cue": {"id": 0, "x": 60.0, "y": 56.0, "active": true}, "objects": _objs([[2, 100, 40], [5, 150, 75], [8, 185, 40]])}
-	var pm: Dictionary = await Coach.new().plan(st5, mm, true)
-	ok((await Coach.new().check_route(st5, mm, pm)).is_empty(), "match play: no route check (only 1 and 2 are shown)")
+	# 5. a match (1-on-1, tournament, online; user 2026-12-17: the route in every mode): checked with the match's
+	# own referee to the 8, as in practice
+	var mt := await _case("eight endgame, match", "eight", [60, 56], [[2, 100, 40], [5, 150, 75], [8, 185, 40], [11, 130, 100], [14, 60, 95]], solids, true, true, _m("eight", solids, false))
+	ok(mt.get("pre_route", []).size() == 3, "match play: the plan itself numbers the whole order before the check (%s)" % str(mt.get("pre_route")))
+	ok(int(mt.get("route_checked", 0)) > 2 and mt.get("route", []).slice(-1) == [8], "match play: the route is checked past the 1 and 2, the 8 last (%s, %d)" % [str(mt.get("route")), int(mt.get("route_checked", 0))])
+	# 5c. snooker, two reds left (user 2026-12-17): red and colour in turn, each colour back on its spot, and every
+	# checked pot replays through the referee with the respots
+	var spots: Dictionary = Rules.snooker_spots()
+	var colours := []
+	for id in [16, 17, 18, 19, 20, 21]:
+		colours.append([id, spots[id].x, spots[id].y])
+	var sm := _m("snooker", null, false).merged({"phase": "red", "scores": {"human": 20, "cpu": 30}}, true)
+	var sk := await _case("snooker two reds", "snooker", [292, 52], [[1, 330, 30], [2, 330, 150]] + colours, null, null, true, sm)
+	var sr: Array = sk.get("route", [])
+	var alt := true
+	for k in mini(4, sr.size()):
+		if (int(sr[k]) <= 15) != (k % 2 == 0):
+			alt = false
+	ok(sr.size() >= 4 and alt, "snooker two reds: red, colour, red, colour (%s)" % str(sr))
+	ok(sk.get("pre_route", []).size() == 2 * 2 + 6, "snooker two reds: the plan itself numbers the order to the black before the check (%s)" % str(sk.get("pre_route")))
+	ok(int(sk.get("route_checked", 0)) >= 3, "snooker two reds: the check goes past the 1 and 2 (%d)" % int(sk.get("route_checked", 0)))
+	ok(sr.size() == 2 * 2 + 6, "snooker two reds: two reds or fewer, the order runs to the black (%d numbers)" % sr.size())
+	ok(sr.slice(-6) == [16, 17, 18, 19, 20, 21], "snooker two reds: then the colours yellow to black (%s)" % str(sr.slice(-6)))
+	# 5c2. snooker, fifteen reds spread (review R24-S1, S4): the check keeps to the snooker budget, every checked pot
+	# replays, and the order shows at most 8 numbers
+	var reds15 := []
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2412
+	while reds15.size() < 15:
+		var q := Vector2(rng.randf_range(120, 340), rng.randf_range(15, 163))
+		if reds15.all(func(r): return q.distance_to(Vector2(r[1], r[2])) > 8.0) and colours.all(func(cc): return q.distance_to(Vector2(cc[1], cc[2])) > 8.0):
+			reds15.append([reds15.size() + 1, q.x, q.y])
+	var sf := await _case("snooker fifteen reds", "snooker", [60, 70], reds15 + colours, null, null, true, _m("snooker", null, false).merged({"phase": "red"}, true))
+	ok(sf.get("route", []).size() <= Coach.SNOOKER_SHOWN, "snooker fifteen reds: at most %d numbers (%s)" % [Coach.SNOOKER_SHOWN, str(sf.get("route"))])
+	# 5d. snooker, the colours (blue, pink, black): in order, checked to the black, the frame won on replay
+	var cm := _m("snooker", null, false).merged({"phase": "clearance", "clearance": 19, "scores": {"human": 40, "cpu": 30}}, true)
+	var cl := await _case("snooker colours", "snooker", [178.45, 130], [[19, spots[19].x, spots[19].y], [20, spots[20].x, spots[20].y], [21, spots[21].x, spots[21].y]], null, null, true, cm)
+	ok(cl.get("route", []) == [19, 20, 21], "snooker colours: blue, pink, black (%s)" % str(cl.get("route")))
+	# 5e. the estimate's phases (review R24-F1, F5): a colour after a red goes back on its spot and the reds go on;
+	# a free ball in the colours scores as the ball on (yellow), goes back on its spot, and yellow is still next
+	var est_c: Array = await _est_order(_m("snooker", null, false).merged({"phase": "colour"}, true), [[1, 120, 60]] + colours, 21, [300, 120])
+	ok(est_c.size() == 1 + 2 + 6 and est_c[1] == 1 and est_c.slice(-6) == [16, 17, 18, 19, 20, 21], "snooker estimate from the colour phase: black, the red, a colour, then yellow to black (%s)" % str(est_c))
+	var est_f: Array = await _est_order(_m("snooker", null, false).merged({"phase": "clearance", "clearance": 16, "freeBall": 20}, true), colours, 20, [250, 120])
+	ok(est_f == [20, 16, 17, 18, 19, 20, 21], "snooker estimate, a free ball on the pink: then yellow to black, the pink back on its spot (%s)" % str(est_f))
+	var est_r: Array = await _est_order(_m("snooker", null, false), [[1, 120, 60], [2, 200, 40], [3, 250, 140], [4, 300, 60]] + colours, 1, [100, 80])
+	ok(est_r.size() == Coach.SNOOKER_SHOWN and est_r.size() <= 8, "snooker estimate with reds left: at most 8 numbers, so the black is not buried in them (%s)" % str(est_r))
+	Phys.set_table_profile("eight")
 	# 5b. a free table (no referee) in 9-ball: the checked part goes lowest first, the 9 last (review R19-O5)
 	var fst := {"game": "nine", "free_table": true, "cue": {"id": 0, "x": 60.0, "y": 56.0, "active": true}, "objects": _objs([[3, 110, 40], [6, 160, 78], [9, 190, 35]])}
 	var fpl: Dictionary = await Coach.new().plan(fst, null, true)
@@ -185,11 +230,27 @@ func _ready() -> void:
 	ok(fck.size() >= 2 and fck == sorted_ck and (not fpl.get("route_clears", false) or int(fck[-1]) == 9), "free table nine: the checked balls go lowest first (%s)" % str(fck))
 	# 6. in the game: COACH shows its advice first, then the checked numbers turn bright on the table
 	var kept := _keep_saves()
-	await _in_game()
+	await _in_game("practice")
+	await _in_game("cpu")   # 1-on-1 against the computer (user 2026-12-17: the route in every mode)
 	_put_back(kept)
 	ok(aim_fails == 0, "every checked route stroke still drops 0.15 degrees either side (%d misses)" % aim_fails)
 	print("COACH_ROUTE_CHECKED " + ("OK" if fails == 0 else "FAILED (%d)" % fails))
 	get_tree().quit(1 if fails else 0)
+
+## COACH's estimated snooker order alone (no stroke: the ball is taken as potted where it lies).
+func _est_order(m: Dictionary, balls: Array, first: int, cue: Array) -> Array:
+	Phys.set_table_profile("snooker")
+	var c := Coach.new()
+	var c0 := {"id": 0, "x": float(cue[0]), "y": float(cue[1]), "active": true}
+	c.S = {"game": "snooker", "cue": c0, "objects": _objs(balls)}
+	c.M = m
+	c.snooker = true
+	c.me = "human"
+	c.R = Phys.R
+	c.W = Phys.W
+	c.H = Phys.H
+	c.live = c.S.objects.filter(func(b): return Coach._on(b))
+	return await c._snooker_order({"pot": first, "id": first, "finish": c0}, [first])
 
 ## The game writes progress (the walkthroughs marked done); CI runs every test on one save, so it goes back after.
 func _keep_saves() -> Dictionary:
@@ -209,11 +270,11 @@ func _put_back(kept: Dictionary) -> void:
 			f.close()
 	ok(kept.keys().all(func(path): return (not FileAccess.file_exists(path)) if kept[path] == null else FileAccess.get_file_as_bytes(path) == kept[path]), "the save files are back as they were")
 
-func _in_game() -> void:
+func _in_game(mode: String) -> void:
 	App.OFFLINE = true
 	for t in ["eight", "snooker", "coach"]:
 		preload("res://scenes/game/tour.gd").set_state(t, "done")
-	App.launch = {"game": "eight", "mode": "practice", "level": "medium", "cue": "oak"}
+	App.launch = {"game": "eight", "mode": mode, "level": "medium", "cue": "oak"}
 	var g: Node3D = load("res://scenes/game/game.tscn").instantiate()
 	add_child(g)
 	await get_tree().create_timer(1.0).timeout
@@ -223,6 +284,7 @@ func _in_game() -> void:
 	g.match_state.ballInHand = false
 	g.match_state.placement = null
 	g.match_state.groups = {"human": "solids", "cpu": "stripes"}
+	g.match_state.turn = "human"
 	g.objects = _objs([[2, 100, 40], [5, 150, 75], [8, 185, 40], [11, 130, 100], [14, 60, 95]])
 	g.cue = {"id": 0, "x": 60.0, "y": 56.0, "active": true}
 	g._place_balls()
@@ -247,7 +309,26 @@ func _in_game() -> void:
 	for l in g.hud._coach_marks:
 		if l.visible and l.text.is_valid_int() and (l as Label).get_theme_color("font_color") != g.ai.ESTIMATED:
 			bright += 1
-	print("in game: advice shown after %d ms (route then %s), route %s checked %d, %d bright numbers" % [shown_at, "estimated" if dim_first else "already checked", str(p.get("route") if p else null), int(p.get("route_checked", 0)) if p else -1, bright])
-	ok(p != null and int(p.get("route_checked", 0)) == p.get("route", []).size() and p.get("route_clears", false), "in game: the route is checked to the 8")
-	ok(p != null and bright == p.get("route", []).size(), "in game: every checked number is bright on the table (%d)" % bright)
+	print("in game (" + mode + "): advice shown after %d ms (route then %s), route %s checked %d, %d bright numbers" % [shown_at, "estimated" if dim_first else "already checked", str(p.get("route") if p else null), int(p.get("route_checked", 0)) if p else -1, bright])
+	ok(p != null and int(p.get("route_checked", 0)) == p.get("route", []).size() and p.get("route_clears", false), "in game (" + mode + "): the route is checked to the 8")
+	ok(p != null and bright == p.get("route", []).size(), "in game (" + mode + "): every checked number is bright on the table (%d)" % bright)
+	# a ball the order comes back to (a snooker colour on its spot): one label with its numbers, and a checked
+	# number never shares a label with an estimated one (user 2026-12-17: the route in every mode and snooker)
+	if p != null:
+		g.ai.plan = p.merged({"route": [2, 5, 8, 5, 8, 2], "route_checked": 4}, true)
+		g._redraw_guide()
+		var texts: Array = g.hud._coach_marks.filter(func(l): return l.visible).map(func(l): return l.text)
+		var est: Array = g.hud._coach_marks.filter(func(l): return l.visible and (l as Label).get_theme_color("font_color") == g.ai.ESTIMATED).map(func(l): return l.text)
+		var golds: Array = g.hud._coach_marks.filter(func(l): return l.visible and l.text.left(1).is_valid_int() and (l as Label).get_theme_color("font_color") == g.ai.GOLD).map(func(l): return l.text)
+		print(mode + ", in game, repeated balls: %s (estimated %s, gold %s)" % [str(texts), str(est), str(golds)])
+		ok("2·4" in texts and "3" in texts and "5" in texts and "6" in texts and est.has("5") and est.has("6") and not est.has("2·4") and not est.has("3"),
+			"in game (" + mode + "): a repeated ball carries its numbers in one label, checked and estimated apart")
+		ok(golds == ["1"], "in game (" + mode + "): only the 1 is gold, a later visit to the same ball is not (%s)" % str(golds))
+		# the ball potted now comes back within the checked part (a snooker colour): its 3 is white, apart from the gold 1
+		g.ai.plan = p.merged({"route": [2, 5, 2, 8], "route_checked": 3}, true)
+		g._redraw_guide()
+		var g2: Array = g.hud._coach_marks.filter(func(l): return l.visible and l.text.left(1).is_valid_int() and (l as Label).get_theme_color("font_color") == g.ai.GOLD).map(func(l): return l.text)
+		var t2: Array = g.hud._coach_marks.filter(func(l): return l.visible).map(func(l): return l.text)
+		ok(g2 == ["1"] and "3" in t2, "in game (" + mode + "): the gold 1 stands alone, the same ball's checked 3 is its own white label (%s, %s)" % [str(g2), str(t2)])
+		g.ai.plan = p
 	g.queue_free()

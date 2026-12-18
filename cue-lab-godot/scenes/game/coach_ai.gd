@@ -304,12 +304,12 @@ func request() -> void:
 	G._redraw_guide()
 	await _check_route(my)
 
-## Practice pool: COACH's clearance numbers show first as an estimate (dim). The route is then checked with real
+## Every game and mode (user 2026-12-17; practice pool only before): COACH's clearance numbers show first as an estimate (dim). The route is then checked with real
 ## shots behind the advice shown (handoff F2, core/coach.gd check_route) and each checked number turns bright; the
 ## shot itself never waits for it, and a new table or a new plan drops the check.
 var _router = null
 func _check_route(my: int) -> void:
-	if G.mode != "practice" or G.game == "snooker" or plan == null or plan.get("kind") != "pot" or G.lessons.active() or G.demo:
+	if plan == null or plan.get("kind") != "pot" or G.lessons.active() or G.demo:
 		return
 	var ce := Coach.new()
 	ce.slice_ms = 12
@@ -864,19 +864,26 @@ func draw(g, guide_on: bool) -> bool:
 
 ## COACH's plan on the table (user 2026-12-15): a gold "1" beside the ball to pot now, then "2" (and in practice
 ## pool every ball, in COACH's clearance order) in white, so the player can follow and check the plan.
-## Quick play and snooker: 1 and 2 only.
+## Every mode and snooker too (user 2026-12-17). A ball the order comes back to (a snooker colour, back on its spot)
+## carries all its numbers in one label ("2·4"); checked numbers and estimated ones never share a label.
 func _route_marks(marks: Array, ghost = null) -> void:
 	var route: Array = plan.get("route", [])
 	var R: float = Phys.R
-	var n: int = route.size() if G.mode == "practice" and G.game != "snooker" else mini(2, route.size())
-	var seen := {}
-	for k in n:
-		if seen.has(int(route[k])):
+	var checked := int(plan.get("route_checked", 1))
+	var groups := []   # [first k, ball id, numbers, checked]
+	var at_key := {}
+	for k in route.size():
+		var key := "%d:%s:%s" % [int(route[k]), k < checked, k == 0]   # the gold 1 stands alone (review R24-F2)
+		if at_key.has(key):
+			groups[at_key[key]][2].append(k + 1)
 			continue
-		seen[int(route[k])] = true
+		at_key[key] = groups.size()
+		groups.append([k, int(route[k]), [k + 1], k < checked])
+	for grp in groups:
+		var k: int = grp[0]
 		var ball = null
 		for b in G._active():
-			if int(b.id) == int(route[k]):
+			if int(b.id) == int(grp[1]):
 				ball = b
 		if ball == null:
 			continue
@@ -894,17 +901,19 @@ func _route_marks(marks: Array, ghost = null) -> void:
 			if push.length() > .1:
 				away = push.normalized()
 		# first free spot (above, below, left, right) that does not touch a word already on the table (AIM HERE...)
+		var label := "·".join(grp[2].map(func(v): return str(v)))
 		var at := sp + away * (rp + 20)
 		for dir in [away, Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
 			var c: Vector2 = sp + dir * (rp + 20)
-			if not marks.any(func(m): return absf(m[1].x - c.x) < 7.0 * str(m[0]).length() + 16.0 and absf(m[1].y - c.y) < 26.0):
+			# both labels' half widths (a "2·4" is wider than a "2": review R24-F2)
+			if not marks.any(func(m): return absf(m[1].x - c.x) < 3.5 * (str(m[0]).length() + label.length()) + 16.0 and absf(m[1].y - c.y) < 26.0):
 				at = c
 				break
 		# 1 and a simulation-checked 2 in full; the rest of the order is an estimate: dimmer and smaller (review R2)
-		if k < int(plan.get("route_checked", 1)):
-			marks.append([str(k + 1), at, GOLD if k == 0 else Color.WHITE, 21])
+		if grp[3]:
+			marks.append([label, at, GOLD if k == 0 else Color.WHITE, 21])
 		else:
-			marks.append([str(k + 1), at, ESTIMATED, 17])
+			marks.append([label, at, ESTIMATED, 17])
 
 ## The shot is over: no words from COACH after it (user 2026-12-15: the after-shot line is not needed), the
 ## advice is simply replanned for the next shot. review_line stays for the help answers and its tests.
