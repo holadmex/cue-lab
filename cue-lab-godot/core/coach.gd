@@ -776,6 +776,8 @@ func _verified_leave_run(c: Dictionary, balls: Array, m: Dictionary, max_seeds :
 			# side; the seed is rarely the window's centre) must pot it too, or it is a fluke.
 			var near_ok := 0
 			for da in [-.25, .25, -.5, .5]:
+				if stop:   # cancelled: no more simulations (round 28 review: the nearby aims ran on after a stop)
+					return best
 				if limit >= 0 and used >= limit:
 					best.cut = true
 					return best
@@ -1412,10 +1414,10 @@ func plan(state: Dictionary, match_in, polish := true) -> Dictionary:
 			var reply := await _verified_leave_run(c.end[0], _objects_of(c.end), c.reply, 24, maxi(0, REPLY_BUDGET - _reply_sims), true)
 			opp = maxf(opp, reply.e)
 			# also out of budget when the run used it exactly (Opus review R20-F3: _reply_pot checks after a simulation)
-			partial = (reply.get("cut", false) and reply.info == null) or _reply_sims >= REPLY_BUDGET
+			partial = (reply.get("cut", false) and reply.info == null) or _reply_sims >= REPLY_BUDGET or stop   # a cancel: not checked
 			if opp < .55 and not partial:
 				opp = maxf(opp, await _reply_pot(c.end[0], _objects_of(c.end), c.reply))
-				partial = _reply_sims >= REPLY_BUDGET
+				partial = _reply_sims >= REPLY_BUDGET or stop
 		# second review R2-7: a check cut short by the budget looks tighter than a full one; keep the fully checked safety
 		if partial and safe != null:
 			break

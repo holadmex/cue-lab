@@ -18,7 +18,7 @@ class CountingSim extends RefCounted:
 		return inner.eval_position(o)
 func _ready() -> void:
 	App.OFFLINE = true
-	var games := ["snooker"]
+	var games := ["snooker", "eight"]   # round 28: the 8-ball positions too (release probe: snooker only)
 	var plans := 8
 	var out := ""
 	var cache := true
@@ -48,6 +48,7 @@ func _ready() -> void:
 		while times.size() < plans and m.get("winner") == null and guard < 80:
 			guard += 1
 			var planner := Planner.new(func(): return rr.randf())
+			planner.clock = false   # the computer's turns without wall-clock limits: the same positions on any machine
 			var shot: Dictionary
 			if m.turn == "human" and not m.breaking and not m.get("ballInHand", false):
 				var coach := Coach.new()

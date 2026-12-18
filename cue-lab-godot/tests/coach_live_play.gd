@@ -46,6 +46,10 @@ func _play(game: String, per_game: int) -> Dictionary:
 	var g: Node3D = load("res://scenes/game/game.tscn").instantiate()
 	add_child(g)
 	await get_tree().create_timer(0.8).timeout
+	# the same rack and break every run (round 28: an unseeded 9-ball rack once made COACH's pot scratch, then passed on
+	# reruns). Later turns still vary: the computer has its own clock-limited planner and COACH shows its quick plan if
+	# the fine one takes over 3 s, so a scratch logs the whole table below to keep it as a fixed position.
+	seed(2026 + ["eight", "nine", "snooker", "uk"].find(game))
 	g.new_game(game, "cpu", "medium", "human")
 	g.faceoff_view = null
 	var res := {"shots": 0, "pots": 0, "scratch": 0, "flips": 0}
@@ -98,6 +102,7 @@ func _play(game: String, per_game: int) -> Dictionary:
 			get_viewport().get_texture().get_image().save_png(out.path_join("coach_%s_%d.png" % [game, res.shots + 1]))
 		var before: int = g._active().size()
 		var turn_was: String = g.match_state.turn
+		var table_was := JSON.stringify({"game": game, "cue": g.cue, "objects": g.objects, "match": g.match_state, "plan": p})
 		g._execute_shot()
 		res.shots += 1
 		var white_in: bool = not g.shot.end[0].get("active", true)
@@ -110,6 +115,7 @@ func _play(game: String, per_game: int) -> Dictionary:
 		if white_in:
 			res.scratch += 1
 			check(false, "%s: COACH's %s shot pocketed the white" % [game, p.get("kind")])
+			say("SCRATCH TABLE " + table_was)   # a fixed position for a regression test
 	say("%s: frame %s after %d coached shots" % [game, "won by " + str(g.match_state.winner) if g.match_state.get("winner") != null else "still on", res.shots])
 	g.queue_free()
 	await get_tree().process_frame
