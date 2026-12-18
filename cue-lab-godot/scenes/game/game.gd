@@ -960,6 +960,13 @@ func _animate(dt: float) -> void:
 		if ev.get("type") == "pot" and not watching:
 			App.buzz(15)
 		sound_index += 1
+	_draw_shot(t)
+	if t >= shot.duration + POT_ANIM + .05:
+		_finish_shot()
+
+## The balls as the shot shows them at time t (also after the table is rebuilt mid-shot: a new cloth
+## while the balls roll, offline the game pauses behind Settings, round 27).
+func _draw_shot(t: float) -> void:
 	var times: PackedFloat64Array = shot.frameTimes
 	var ids: PackedInt32Array = shot.frameIds
 	var data: PackedFloat64Array = shot.frameData
@@ -979,8 +986,6 @@ func _animate(dt: float) -> void:
 		if not st.active and pot_t >= 0:
 			st.pot = _pot_drop(st, t - pot_t)
 		table.set_ball(st)
-	if t >= shot.duration + POT_ANIM + .05:
-		_finish_shot()
 
 ## One line per shot in the log: how long the shot took to work out, playback on the clock against the
 ## simulated time it shows, the slowest frames, and the time frames over 1/30 s did not move the balls.
@@ -1445,11 +1450,16 @@ func _place_balls() -> void:
 	for id in table.balls.keys():
 		table.balls[id].visible = false
 		table.shadows[id].visible = false
+	if playing and shot != null:
+		_draw_shot(maxf(0.0, shot_t))   # mid-shot: where the balls are now, not where they started
+		return
 	table.set_ball(cue)
 	for b in objects:
 		table.set_ball(b)
 
 func _tray_add(id: int) -> void:
+	if playing:   # the shot's end state would drop it (and it would not show while the balls roll)
+		return
 	for b in _active():
 		if int(b.id) == id:
 			hud.toast("That ball is already on the table.")
@@ -1489,7 +1499,7 @@ func _tray_add(id: int) -> void:
 	_schedule()
 
 func _tray_remove() -> void:
-	if selected_ball < 0:
+	if selected_ball < 0 or playing:
 		return
 	objects = objects.filter(func(b): return int(b.id) != selected_ball)
 	selected_ball = -1

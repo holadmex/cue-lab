@@ -18,6 +18,102 @@ func _shown(g: Node) -> Dictionary:
 			out[id] = mi.global_position
 	return out
 
+## Round 27: a new colour while the balls roll. Offline, Settings pauses the shot; the balls stay where the shot
+## has them (they used to jump back to where they were before the shot until Settings closed), then roll on.
+func _mid_shot() -> void:
+	for game in ["eight", "snooker"]:
+		App.cloth = "baize"
+		App.launch = {"game": game, "mode": "practice", "level": "medium", "cue": "oak"}
+		var g = load("res://scenes/game/game.tscn").instantiate()
+		add_child(g)
+		await get_tree().create_timer(0.6).timeout
+		if g.faceoff_view != null and g.faceoff_view.has_method("finish"):
+			g.faceoff_view.finish()
+		g.tour_view.stop()
+		await get_tree().create_timer(0.3).timeout
+		var start := _shown(g)
+		g.set_process(false)   # the test drives the clock
+		g.angle = 0.0
+		g.power = 90.0
+		g._execute_shot()
+		# a new colour during the cue's strike (shot_t < 0): the balls are still where they started
+		g._apply_setting("cloth")
+		await get_tree().process_frame
+		_check(_same(start, _shown(g)), "%s, new colour during the strike (t %.2f): the balls stay at the start" % [game, g.shot_t])
+		while g.playing and g.shot_t < 0.7:
+			g._process(1.0 / 30.0)
+		_check(g.playing, "%s: the break is still rolling at %.2f s" % [game, g.shot_t])
+		var rolling := _shown(g)
+		var moved := 0
+		for id in rolling:
+			if start.has(id) and rolling[id].distance_to(start[id]) > 0.01:
+				moved += 1
+		_check(moved >= 2, "%s: balls have moved from the start (%d)" % [game, moved])
+		g._open_settings()
+		_check(g._paused(), "%s: Settings pauses the shot offline" % game)
+		App.cloth = "blue"
+		g._apply_setting("cloth")
+		await get_tree().process_frame
+		var after := _shown(g)
+		var same := after.size() == rolling.size()
+		for id in rolling:
+			same = same and after.has(id) and after[id].distance_to(rolling[id]) < 0.01
+		_check(same, "%s, new colour mid-shot: the balls stay where the shot has them (%d/%d)" % [game, after.size(), rolling.size()])
+		g._apply_setting("power_side")   # the other setting that rebuilds the view
+		await get_tree().process_frame
+		_check(_same(rolling, _shown(g)), "%s, left/right-handed mid-shot: the balls stay where the shot has them" % game)
+		# Clear table's tray while the balls roll: nothing added or taken (the shot's end state would drop it)
+		var n0: int = g.objects.size()
+		g._tray_add(30)
+		g.selected_ball = int(g.objects[0].id)
+		g._tray_remove()
+		_check(g.objects.size() == n0, "%s: the ball tray changes nothing while the balls roll (%d → %d)" % [game, n0, g.objects.size()])
+		g.selected_ball = -1
+		var t_paused: float = g.shot_t
+		for i in 5:
+			g._process(1.0 / 30.0)
+		_check(is_equal_approx(g.shot_t, t_paused), "%s: the shot waits while Settings is open" % game)
+		g._close_modal()
+		g._process(1.0 / 30.0)
+		var resumed := _shown(g)
+		var on_from_pause := 0
+		for id in rolling:
+			if resumed.has(id) and resumed[id].distance_to(rolling[id]) > 0.001:
+				on_from_pause += 1
+		_check(on_from_pause >= 1 and g.shot_t > t_paused, "%s: Settings closed, the balls roll on from there (%d moving)" % [game, on_from_pause])
+		# the last frame of the shot shows the balls where the shot ends (shot.end), on the new cloth
+		var last := {}
+		var guard := 0
+		while g.playing and guard < 2000:
+			last = _local(g)
+			g._process(1.0 / 30.0)
+			guard += 1
+		var ends_ok := not last.is_empty()
+		var shown_n := 0
+		for e in g.shot.end:
+			var id := int(e.id)
+			if e.get("active", true) != false:
+				shown_n += 1
+				ends_ok = ends_ok and last.has(id) and last[id].distance_to(Vector2(float(e.x), float(e.y))) < 0.05
+		_check(ends_ok and not g.playing, "%s: the shot's last frame shows all %d balls where the shot ends" % [game, shown_n])
+		g.queue_free()
+		await get_tree().process_frame
+
+func _same(a: Dictionary, b: Dictionary) -> bool:
+	var ok := a.size() == b.size() and a.size() > 0
+	for id in a:
+		ok = ok and b.has(id) and b[id].distance_to(a[id]) < 0.01
+	return ok
+
+## ball id -> table position (Phys units, x and y) of every ball mesh showing
+func _local(g: Node) -> Dictionary:
+	var out := {}
+	for id in g.table.balls.keys():
+		var mi: Node3D = g.table.balls[id]
+		if is_instance_valid(mi) and not mi.is_queued_for_deletion() and mi.is_visible_in_tree():
+			out[id] = Vector2(mi.position.x, mi.position.z)
+	return out
+
 func _ready() -> void:
 	App.OFFLINE = true
 	var cloth0 := App.cloth
@@ -53,6 +149,7 @@ func _ready() -> void:
 		g._close_modal()
 		g.queue_free()
 		await get_tree().process_frame
+	await _mid_shot()
 	App.cloth = cloth0
 	print("cloth_keeps_balls failures=%d" % fails)
 	get_tree().quit(1 if fails > 0 else 0)
