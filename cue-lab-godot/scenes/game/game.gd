@@ -291,11 +291,12 @@ func new_game(g: String, play_mode := "", level := "", breaker := "") -> void:
 		match_state.opponentName = opponent.name
 		App.I18n.keep_name(str(opponent.name))
 	elif mode == "cpu":
-		opponent = AV.pick_opponent(App.profile_name, App.character)
+		# Watch: the player's own character is not in the match (review R25-F4)
+		opponent = AV.pick_opponent(App.profile_name, "" if watching else App.character, "" if watching else FO.outfit_of(game))
 		match_state.opponentName = opponent.name
 		App.I18n.keep_name(str(opponent.name))
 		if watching:
-			player_a = AV.pick_opponent(str(opponent.name))
+			player_a = AV.pick_opponent(str(opponent.name), FO.opponent_char(str(opponent.name), null), FO.outfit_of(game))
 			match_state.watch = true
 			match_state.playerAName = player_a.name
 	elif mode == "online":
@@ -397,14 +398,12 @@ func _face_off(resumed := false) -> void:
 		_play_on()
 		return
 	if mode == "online":
-		# tell the friend's phone who I am, then wait a moment for theirs (app: 650 ms)
+		# tell the friend's phone who I am (an older app shows its face-off with it) and that this phone calls push strokes
 		for cm in FO.char_messages(App.character):
 			Net.send_move({"kind": "choice", "call": cm})
 		Net.send_move({"kind": "choice", "call": "rules:push"})   # this phone calls push strokes (see _on_net)
-		faceoff_view = RefCounted.new()   # holds the table still while we wait (not a node: a bare Control here leaked one node per game)
-		get_tree().create_timer(0.65).timeout.connect(func():
-			faceoff_view = null
-			_run_face_off())
+		# Friends Hangout: no face-off for now (user 2026-12-17: until the rest are recorded); the match starts
+		_play_on()
 		return
 	if not watching and App.character == "":
 		# first match: the player picks their own character once (editable under Profile)
@@ -414,14 +413,31 @@ func _face_off(resumed := false) -> void:
 			if c == "":
 				_play_on()
 				return
-			if tour == null and FO.opponent_char(str(opponent.name), null) == c:
-				opponent = AV.pick_opponent(App.profile_name, c)
-				match_state.opponentName = opponent.name
-				App.I18n.keep_name(str(opponent.name))
-				_sync_hud()
+			_character_picked(c)
 			_run_face_off())
 		return
 	_run_face_off()
+
+## The first match's character pick: a Quick Play opponent without a recorded face-off with it is replaced; a
+## tournament started before the pick keeps the character, so its coin rounds steer by it (review R25-F2).
+func _character_picked(c: String) -> void:
+	var oc: String = FO.opponent_char(str(opponent.name), null)
+	if tour == null and (oc == c or not FO.has_clip(c, oc, FO.outfit_of(game))):
+		opponent = AV.pick_opponent(App.profile_name, c, FO.outfit_of(game))
+		match_state.opponentName = opponent.name
+		App.I18n.keep_name(str(opponent.name))
+		_sync_hud()
+	var pt = App.progress.get("tournament") if App.progress is Dictionary else null
+	if tour != null and pt is Dictionary and pt.get("id") == tour.get("id"):
+		if Progress.seat_recorded(pt, c):
+			# this round's opponent had no recorded face-off with the character just picked (review R25-S1)
+			tour.opponent = pt.players[1]
+			var meta = Progress.opponent_meta(str(tour.opponent))
+			opponent = {"name": str(tour.opponent), "avatar": meta.avatar if meta != null else "p2"}
+			match_state.opponentName = opponent.name
+			App.I18n.keep_name(str(opponent.name))
+			_sync_hud()
+		App.save_progress()
 
 func _run_face_off() -> void:
 	var outfit := "snooker" if game == "snooker" else "pool"

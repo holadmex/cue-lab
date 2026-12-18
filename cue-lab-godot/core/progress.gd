@@ -119,6 +119,9 @@ static func clean_tournament(t):
 		out.champion = t.champion.strip_edges().substr(0, 24)
 	if t.get("portraits") is Dictionary:
 		out.portraits = t.portraits
+	# the player's face-off character, kept over a relaunch: the coin rounds steer by it (review R25-F1)
+	if t.get("character") is String and t.character in preload("res://core/faceoff.gd").CHARS:
+		out.character = t.character
 	return out
 
 ## A finished tournament (won / lost) is not kept once the app closes (app save).
@@ -129,13 +132,66 @@ static func for_saving(p: Dictionary) -> Dictionary:
 	return out
 
 ## app newTournament: you and 7 computer players (never one with your character), shuffled.
+## Face-offs (user 2026-12-17, until the rest are recorded): the places you meet (your first opponent, one of the
+## next pair, one of the far half) go to opponents whose face-off with your character is recorded, and the coin
+## rounds let a recorded one through (finish_round), so every opponent you play has a face-off.
 static func new_tournament(game: String, level: String, name := "You", exclude_char = null) -> Dictionary:
+	var fo := preload("res://core/faceoff.gd")
 	var ex := name.strip_edges().to_lower()
 	var names := OPPONENTS.filter(func(o): return o.name.to_lower() != ex and (exclude_char == null or o.character != exclude_char)).map(func(o): return o.name)
 	names.shuffle()
-	var players := [name] + names.slice(0, 7)
+	var field: Array = names.slice(0, 7)
+	if exclude_char != null:
+		field = _seed_field(names, str(exclude_char), game)
+	var players := [name] + field
 	return {"id": "%x-%x" % [int(Time.get_unix_time_from_system() * 1000), randi()], "game": game, "level": level, "round": 0,
-		"players": players.duplicate(), "entrants": players.duplicate(), "history": [], "status": "ready", "finalAdHandled": false}
+		"players": players.duplicate(), "entrants": players.duplicate(), "history": [], "status": "ready", "finalAdHandled": false,
+		"character": exclude_char if exclude_char != null else ""}
+
+## The round's opponent has a recorded face-off with the player's character c (user 2026-12-17, until the rest are
+## recorded). If not, a recorded player from another pair of this round takes that place (their pairs are not played
+## yet). The tournament keeps c as its character: a save from before this, a tournament made before the first pick, or
+## a character changed in Profile all steer by the character played now (review R25-S1, S2, S3). true: players moved.
+static func seat_recorded(t: Dictionary, c: String) -> bool:
+	var fo := preload("res://core/faceoff.gd")
+	if not (c in fo.CHARS) or not (t.get("players") is Array) or t.players.size() < 2:
+		return false
+	t.character = c
+	var outfit: String = fo.outfit_of(str(t.get("game", "eight")))
+	var rec := func(n) -> bool: return fo.has_clip(c, fo.opponent_char(str(n), null), outfit)
+	if int(t.get("round", 0)) == 0 and (t.get("history", []) as Array).is_empty() and t.players.size() == 8:
+		# nothing played yet and the places you meet (1, one of 2-3, one of 4-7) lack recorded face-offs: seed the
+		# same seven again for this character, as new_tournament does (a bracket already right is left as it is)
+		var ok_seed: bool = not t.players.slice(1).any(func(n): return fo.opponent_char(str(n), null) == c) and rec.call(t.players[1]) and (rec.call(t.players[2]) or rec.call(t.players[3])) and t.players.slice(4).any(func(n): return rec.call(n))
+		if not ok_seed:
+			# a fresh field as new_tournament draws it (never my character), since nothing has been played
+			var me := str(t.players[0]).strip_edges().to_lower()
+			var names := OPPONENTS.filter(func(o): return o.name.to_lower() != me and o.character != c).map(func(o): return o.name)
+			names.shuffle()
+			var field := _seed_field(names, c, str(t.get("game", "eight")))
+			if field.size() == 7:
+				t.players = [t.players[0]] + field
+				t.entrants = t.players.duplicate()
+				return true
+	if rec.call(t.players[1]):
+		return false
+	for i in range(2, t.players.size()):
+		if rec.call(t.players[i]):
+			var x = t.players[1]
+			t.players[1] = t.players[i]
+			t.players[i] = x
+			return true
+	return false
+
+## Seven opponents from names (shuffled), the places you meet (1, 2 and 4) given to ones with a recorded face-off
+## with c; fewer than three recorded: the first seven as they come.
+static func _seed_field(names: Array, c: String, game: String) -> Array:
+	var fo := preload("res://core/faceoff.gd")
+	var rec: Array = names.filter(func(n): return fo.has_clip(c, fo.opponent_char(str(n), null), fo.outfit_of(game)))
+	if rec.size() < 3 or names.size() < 7:
+		return names.slice(0, 7)
+	var rest: Array = names.filter(func(n): return not (n in rec.slice(0, 3)))
+	return [rec[0], rec[1], rest[0], rec[2]] + rest.slice(1, 4)
 
 ## app finishRound: your match decides your pair; the other pairs are decided by a coin.
 static func finish_round(p: Dictionary, won: bool, qualifies := true) -> bool:
@@ -147,8 +203,16 @@ static func finish_round(p: Dictionary, won: bool, qualifies := true) -> bool:
 	var winners := [t.players[0 if won else 1]]
 	var results := ["%s beat %s" % [t.players[0 if won else 1], t.players[1 if won else 0]]]
 	var i := 2
+	var fo := preload("res://core/faceoff.gd")
+	var mine := str(t.get("character", ""))
 	while i < t.players.size():
 		var j := i if randf() < .5 else i + 1
+		if mine != "" and i + 1 < t.players.size():
+			# a pair you may meet next: the one with a recorded face-off goes through (see new_tournament)
+			var ri: bool = fo.has_clip(mine, fo.opponent_char(str(t.players[i]), null), fo.outfit_of(t.game))
+			var rj: bool = fo.has_clip(mine, fo.opponent_char(str(t.players[i + 1]), null), fo.outfit_of(t.game))
+			if ri != rj:
+				j = i if ri else i + 1
 		winners.append(t.players[j])
 		results.append("%s beat %s" % [t.players[j], t.players[i + 1 if j == i else i]])
 		i += 2
@@ -167,6 +231,8 @@ static func finish_round(p: Dictionary, won: bool, qualifies := true) -> bool:
 		t.players = winners
 		t.round = int(t.round) + 1
 		t.status = "ready"
+		if mine != "":
+			seat_recorded(t, mine)   # the next opponent shown on the bracket already has a recorded face-off
 	return true
 
 static func final_ad_due(t, ads_removed: bool) -> bool:

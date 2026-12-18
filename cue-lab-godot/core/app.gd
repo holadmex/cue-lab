@@ -85,6 +85,7 @@ func _ready() -> void:
 		character = str(c.get_value("profile", "character", ""))
 		if not (character in preload("res://core/faceoff.gd").CHARS):
 			character = ""
+		seat_tournament()   # a tournament saved before this release steers by my character too (review R25-S3)
 		if not preload("res://core/avatars.gd").ids().has(profile_avatar):
 			profile_avatar = "p0"
 		cloth = c.get_value("settings", "cloth", "baize")
@@ -154,6 +155,7 @@ func set_character(c: String) -> void:
 	if c in preload("res://core/faceoff.gd").CHARS:
 		character = c
 		save()
+		seat_tournament()
 		preload("res://core/faceoff.gd").prefetch_for(c)
 
 func set_vibrate(on: bool) -> void:
@@ -222,10 +224,22 @@ func start_round() -> void:
 	var t = progress.get("tournament")
 	if not (t is Dictionary) or t.status in ["won", "lost"]:
 		return
-	t.status = "playing"
+	launch = round_launch(t)
 	save_progress()
-	launch = {"game": t.game, "mode": "cpu", "level": t.level, "cue": launch.get("cue", "oak"), "tournament": {"id": t.id, "round": int(t.round), "opponent": t.players[1]}}
 	get_tree().change_scene_to_file("res://scenes/game/game.tscn")
+
+## A tournament waiting for my next match: its opponent has a recorded face-off with my character (user 2026-12-17).
+func seat_tournament() -> void:
+	var t = progress.get("tournament") if progress is Dictionary else null
+	if character != "" and t is Dictionary and t.get("status") == "ready" and Progress.seat_recorded(t, character):
+		save_progress()
+
+## The launch of a tournament round: the opponent has a recorded face-off with my character (Progress.seat_recorded).
+func round_launch(t: Dictionary) -> Dictionary:
+	t.status = "playing"
+	if character != "":
+		Progress.seat_recorded(t, character)
+	return {"game": t.game, "mode": "cpu", "level": t.level, "cue": launch.get("cue", "oak"), "tournament": {"id": t.id, "round": int(t.round), "opponent": t.players[1]}}
 
 ## An online frame with a friend (Net: challenge accepted, or back in after a reconnect).
 func start_online(info: Dictionary) -> void:

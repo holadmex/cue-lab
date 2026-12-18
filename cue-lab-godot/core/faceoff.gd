@@ -106,6 +106,14 @@ const RECORDED := {
 ## A pair recorded the other way round is never mirrored (that turned the right-hand handshake and the cue grip
 ## into left-handed ones, handoff F): the video plays as recorded and "swap" puts each name badge on the side its
 ## actor stands. Coverage of every pairing: docs/faceoff-coverage.md (tests/audit_unit_checks.gd keeps it in step).
+## A recorded face-off for these two in this outfit, either order (user 2026-12-17: until the rest are recorded
+## in January, the computer is picked only from opponents with one, so a face-off never falls back to two portraits).
+static func has_clip(a: String, b: String, outfit: String) -> bool:
+	return a != "" and b != "" and str(clip(a, b, outfit).src) != ""
+
+static func outfit_of(game: String) -> String:
+	return "snooker" if game == "snooker" else "pool"
+
 static func clip(left: String, right: String, outfit: String) -> Dictionary:
 	var rec: Dictionary = RECORDED.get(outfit, {})
 	for order in [[left, right, false], [right, left, true]]:
@@ -151,15 +159,20 @@ static func resolve(src: String) -> String:
 static func prefetch_for(c: String) -> void:
 	if c == "" or App.OFFLINE or ResourceLoader.exists(ceremony_clip("alex", "pool")):
 		return   # no character yet, offline build, or videos are bundled
+	fetch(prefetch_list(c))
+
+## Every recorded face-off of this character, both outfits, and its ceremonies: the computer is now always one of
+## these opponents (user 2026-12-17), so the first meeting with any of them plays the video (review R25-F3).
+static func prefetch_list(c: String) -> Array:
 	var list := []
 	for outfit in ["pool", "snooker"]:
-		for opp in ["alex", "amara", "victor"]:
+		for opp in CHARS:
 			var csrc: String = clip(c, opp, outfit).src
 			if csrc != "":
 				list.append(csrc)
 		if ceremony_clip(c, outfit) != "":
 			list.append(ceremony_clip(c, outfit))
-	fetch(list)
+	return list
 
 static func fetch(srcs: Array) -> void:
 	for s in srcs:
