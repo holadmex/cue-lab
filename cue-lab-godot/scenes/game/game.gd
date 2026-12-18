@@ -255,6 +255,7 @@ func new_game(g: String, play_mode := "", level := "", breaker := "") -> void:
 	if level != "":
 		difficulty = level
 	cpu_job += 1
+	cpu_shot = null
 	thinking = false
 	cpu_anim = null
 	for c in get_children():
@@ -517,8 +518,20 @@ func _aim_level() -> int:
 func _guide_scale() -> float:
 	return Phys.W / SNOOKER_LENGTH * (0.65 if _medium() else 1.0)
 
+## The power and spin the guide works the shot out with: the computer's planned stroke while it plays it (the power
+## bar filling and the spin dot gliding are only its animation: user 2026-12-18 saw "Too soft to reach" early in
+## every computer pull), else the player's controls.
+var cpu_shot = null   # the computer's plan from the moment it is ready until the shot is over
+func _cpu_inputs() -> bool:
+	return cpu_shot != null and _cpu_has_table()
+
 func _guide_power() -> float:
+	if _cpu_inputs():
+		return float(cpu_shot.power)
 	return 100.0 if not charging and power < 2 else power
+
+func _guide_spin() -> Vector2:
+	return Vector2(float(cpu_shot.get("top", 0.0)), float(cpu_shot.get("side", 0.0))) if _cpu_inputs() else Vector2(top, side)
 
 static func pull_power(f: float) -> float:
 	var v: float = Phys.power_to_speed(100) * pow(f, 1.35)
@@ -528,7 +541,8 @@ static func pull_share(p: float) -> float:
 	return pow(Phys.power_to_speed(maxf(0, p)) / Phys.power_to_speed(100), 1 / 1.35)
 
 func _current(pw: float, until = null, track := true) -> Dictionary:
-	var o := {"game": game, "cue": cue, "objects": objects, "angle": angle, "power": pw, "top": top, "side": side, "track": track, "record": false, "packed": true}
+	var sp := _guide_spin()
+	var o := {"game": game, "cue": cue, "objects": objects, "angle": angle, "power": pw, "top": sp.x, "side": sp.y, "track": track, "record": false, "packed": true}
 	if until != null:
 		o.until = until
 	return o
@@ -556,7 +570,7 @@ func _preview(live: bool) -> void:
 	if not prediction.partial:
 		prediction.finish_key = _full_key()
 		last_full = prediction
-	if top != 0.0 or side != 0.0:
+	if _guide_spin() != Vector2.ZERO:
 		aim_ref = Phys.simulate(_current(60.0, {"kind": "aimRef"}, false).merged({"top": 0.0, "side": 0.0}, true))
 		aim_ref.aim = angle
 		aim_ref.cueX = cue.x
@@ -638,7 +652,8 @@ func _full_key() -> String:
 	var h := 0.0
 	for b in objects:
 		h += float(b.x) * 1.37 + float(b.y) * 7.13 + (0.0 if b.get("active", true) != false else 1000.0 + int(b.id))
-	return "%.5f,%.4f,%.4f,%.3f,%.4f,%.4f,%d,%.4f" % [angle, cue.x, cue.y, _guide_power(), top, side, objects.size(), h]
+	var sp := _guide_spin()
+	return "%.5f,%.4f,%.4f,%.3f,%.4f,%.4f,%d,%.4f" % [angle, cue.x, cue.y, _guide_power(), sp.x, sp.y, objects.size(), h]
 
 func _start_full_preview() -> void:
 	if playing:
@@ -679,6 +694,8 @@ func _pull_key() -> String:
 	return "%.5f,%.4f,%.4f,%.3f,%.4f,%.4f" % [angle, cue.x, cue.y, power, top, side]
 
 func _pull_finish_tick() -> void:
+	if _cpu_inputs():
+		return   # the computer's pull: its finish is the plan's own full guide (_cpu_stroke), not the animated bar
 	if not pull_job.is_empty():
 		if not WorkerThreadPool.is_task_completed(pull_job.task):
 			return
@@ -922,7 +939,8 @@ func _execute_shot() -> void:
 		if game == "nine" and match_state.get("pushOut", false):
 			call = "push"
 	var sim_from := Time.get_ticks_usec()
-	shot = Phys.simulate(_current(power, null, false).merged({"record": true}, true))
+	# the stroke as the controls hold it (top/side): the guide's inputs are only what it is drawn from (second review)
+	shot = Phys.simulate(_current(power, null, false).merged({"record": true, "top": top, "side": side}, true))
 	_shot_log = {"sim_ms": (Time.get_ticks_usec() - sim_from) / 1000.0, "from": Time.get_ticks_usec(), "frames": []}
 	shot.aim = angle
 	if mode == "online" and not remote_shot:
@@ -1083,6 +1101,7 @@ func _respot_into(m: Dictionary) -> void:
 
 func _finish_shot() -> void:
 	playing = false
+	cpu_shot = null
 	_log_shot()
 	var end: Array = shot.end
 	_settle_into(end)
@@ -1639,7 +1658,7 @@ func _set_cue_stick(back: float) -> void:
 func _aim_hit() -> Dictionary:
 	# Zero-dangle aiming: with no spin the contact is pure geometry (straight line from the cue ball), so the
 	# guide never flips between a live estimate and the simulated path while the finger moves.
-	if top == 0 and side == 0:
+	if _guide_spin() == Vector2.ZERO:
 		return Guide.aim_hit_at(cue, angle, _active(), null)
 	if aim_ref == null or aim_ref.aim != angle or aim_ref.cueX != cue.x or aim_ref.cueY != cue.y:
 		return Guide.aim_hit_at(cue, angle, _active(), prediction)
@@ -1669,13 +1688,14 @@ func _shot_misses(id: int, r) -> Variant:
 	if ev.any(func(e): return e.type == "rail" and int(e.ball) == 0 and e.jaw):
 		return "Hits the jaw first"
 	if ev.any(func(e): return e.type == "rail" and int(e.ball) == 0):
-		return "Too soft · hits the cushion" if _guide_power() < 25 else ("Spin takes it off line" if top != 0 or side != 0 else "Hits the cushion first")
+		return "Too soft · hits the cushion" if _guide_power() < 25 else ("Spin takes it off line" if _guide_spin() != Vector2.ZERO else "Hits the cushion first")
 	return "Too soft to reach"
 
 func _hole_centre(i: int) -> Array:
 	return Guide._hole_centre_of(i)
 
 func _redraw_guide() -> void:
+	finish_shown = false
 	if not playing:
 		_place_cue_stick()
 	var g := guide_mesh
@@ -1705,7 +1725,7 @@ func _redraw_guide() -> void:
 		return
 	# while pulling: the current shot's lines once it reaches the ball, else the guide from before the pull
 	var gp = prediction
-	if charging and pull_base != null and end.hit != null and not (prediction != null and not prediction.partial and _reaches(prediction, int(end.hit.id))):
+	if charging and pull_base != null and not _cpu_inputs() and end.hit != null and not (prediction != null and not prediction.partial and _reaches(prediction, int(end.hit.id))):
 		gp = pull_base
 	var illegal: bool = end.hit != null and not free_table and not match_state.get("pushOut", false) and not (int(end.hit.id) in Rules.legal_targets(match_state, objects))
 	var lvl := _aim_level()
@@ -1732,7 +1752,9 @@ func _redraw_guide() -> void:
 		var bcol := red if illegal else (Color("#ff9b8a") if real_miss != null else Color("#e7c77d"))
 		g.line([bridge.from, bridge.to], bcol, 2.8, real_miss != null, Guide_draw_y(1), real_miss == null)
 		g.disc(bridge.to, 2.6 * g.px, bcol, 16, Guide_draw_y(1))
-	if real_miss != null:
+	# the warning words coach the player's own shot: none while the computer (or, online, the friend) has the table;
+	# the lines still show that shot as it will really go (a roll-up that stops short keeps its dashed contact)
+	if real_miss != null and not _cpu_has_table():
 		_show_miss_tag(str(real_miss), end)
 	else:
 		hud.hide_miss()
@@ -1783,8 +1805,13 @@ func _redraw_guide() -> void:
 	_draw_ball_in_hand(g)
 	g.finish()
 
+var finish_shown := false   # the last guide drew the white's finish (tests: none before the computer has a plan)
 func _draw_live_finish(g, end: Dictionary, real_miss) -> void:
-	if charging:
+	if mode == "cpu" and _cpu_has_table() and not _cpu_inputs():
+		# the computer looking round before it has a plan: no finish from inputs it will not play (online the
+		# friend's streamed inputs are their real shot, so their finish may show)
+		return
+	if charging and not _cpu_inputs():
 		# one steady look (no fading between results, so it never blinks); each result is the exact shot at
 		# that power, and the next one (~20 ms) replaces it, so it lands exactly where the release sends the white
 		if pull_finish != null and pull_finish.key == _pull_key():
@@ -1794,9 +1821,10 @@ func _draw_live_finish(g, end: Dictionary, real_miss) -> void:
 
 ## The white's finish, or a cue-ball foul warning when it is predicted to be potted.
 func _finish_mark(g, white: Dictionary, fade: float, end: Dictionary, real_miss) -> void:
+	finish_shown = true
 	if white.get("active", true) != false:
 		g.ring([white.x, white.y], Phys.R, 1.2 * g.px * 2, Color(1, 1, 1, .45 * fade))
-	elif fade >= 1.0 and (real_miss == null or not "scratch" in str(real_miss)):
+	elif fade >= 1.0 and (real_miss == null or not "scratch" in str(real_miss)) and not _cpu_has_table():
 		_show_miss_tag("Scratch", end)
 
 ## Clips the object-ball aim ray smoothly at the pocket mouth or first blocking ball (no pocket-jaw flicker or dangling).
@@ -1896,6 +1924,12 @@ static func _ease(t: float) -> float:
 func _cpu_turn() -> void:
 	thinking = true
 	cpu_job += 1
+	cpu_shot = null
+	pull_base = null   # nor are the player's held-pull guide and finish (a pull cut off by the clock or the background)
+	pull_finish = null
+	hud.hide_miss()   # a warning from the player's last aim is not about the computer's shot
+	if not playing:
+		_redraw_guide()   # ...nor the player's finish ring, which stayed through the computer's first beat
 	var job := cpu_job
 	hud.set_message(_thinking_text())
 	# app queueComputer: a short beat (350 ms) before the computer steps up, so it never looks robotic
@@ -2008,6 +2042,7 @@ func _cpu_ready(job: int, plan: Dictionary) -> void:
 	if job != cpu_job:
 		return
 	thinking = false
+	cpu_shot = plan
 	if plan.get("planMiss", false):
 		match_state.cpuMisses = int(match_state.get("cpuMisses", 0)) + 1
 	if plan.get("cue") != null:
@@ -2105,6 +2140,9 @@ func _cpu_stroke(job: int, plan: Dictionary) -> void:
 		elif t - turn_s < settle_s:
 			angle = Guide.wrap_angle(target + over * (1 - _ease((t - turn_s) / settle_s)))
 		elif t - turn_s - settle_s < wait_s:
+			if not st.has("full"):   # aim settled on the plan: its full guide (finish ring), kept through the pull
+				st.full = true
+				full_due = Time.get_ticks_msec() / 1000.0
 			angle = target
 		elif t - turn_s - settle_s - wait_s < pull_s:
 			angle = target
@@ -2183,6 +2221,7 @@ func _apply_timeout(remote := false, claim := false) -> void:
 	if mode == "online" and not remote and not claim:
 		Net.send_move({"kind": "choice", "call": "timeout"})
 	cpu_job += 1
+	cpu_shot = null
 	if charging:
 		charging = false
 		power = charge_old
@@ -2949,13 +2988,14 @@ static func cue_scratched(r: Dictionary) -> bool:
 
 # ---------------------------------------------------------------- bank guide (app drawBankPaths + bank power window)
 func _bank_key(id: int) -> String:
-	var parts := [game, id, angle, cue.x, cue.y, top, side]
+	var sp := _guide_spin()
+	var parts := [game, id, angle, cue.x, cue.y, sp.x, sp.y]
 	for b in _active():
 		parts.append("%d:%s,%s" % [int(b.id), b.x, b.y])
 	return "|".join(parts.map(func(v): return str(v)))
 
 func _request_bank_window() -> void:
-	if not bank_on or playing or not guide_on:
+	if not bank_on or playing or not guide_on or _cpu_has_table():
 		return
 	var end := _aim_hit()
 	if end.get("hit") == null:
@@ -2969,7 +3009,8 @@ func _request_bank_window() -> void:
 	bank_busy = key
 	var bw := preload("res://core/bank_window.gd").new()
 	var state := {"game": game, "cue": cue.duplicate(), "objects": _active().map(func(b): return b.duplicate())}
-	var res = await bw.compute(state, {"angle": angle, "top": top, "side": side}, id)
+	var sp := _guide_spin()
+	var res = await bw.compute(state, {"angle": angle, "top": sp.x, "side": sp.y}, id)
 	if job != bank_job:
 		return
 	bank_busy = ""
@@ -2985,7 +3026,8 @@ func _draw_bank(g, end: Dictionary, gp) -> void:
 	var live: Dictionary = BW.bank_guide(gp, id)
 	var banked: bool = live.pocket >= 0
 	var foul: bool = live.foul
-	var checked = bank_res if bank_key == _bank_key(id) else null
+	# the computer's shot shows only its own bank line and pocket: the power window and "pull to" route are the player's
+	var checked = bank_res if bank_key == _bank_key(id) and not _cpu_has_table() else null
 	var found = checked if checked != null and checked.pocket != null else null
 	var win = found if found != null and not found.blocked else null
 	hud.set_power_window([win.min, win.max] if win != null else null)
@@ -3016,7 +3058,7 @@ func _draw_bank(g, end: Dictionary, gp) -> void:
 		tag = "Ball in the way"
 	elif none:
 		tag = "No bank at this aim"
-	if tag == "":
+	if tag == "" or _cpu_has_table():   # the bank window's advice and warnings are the player's too (first review)
 		return
 	var col := Color("#ff746d") if foul else (Color("#7af1ad") if banked and not tight else (Color("#f2c46b") if win != null or tight else Color("#ff9b8a")))
 	var k = live.pocket if banked else (int(win.pocket) if win != null else null)
