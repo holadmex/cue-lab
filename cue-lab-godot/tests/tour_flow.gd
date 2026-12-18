@@ -302,7 +302,7 @@ func _part_two() -> void:
 	var f8: Node = menu.find_child("Steps_eight", true, false)
 	var fs: Node = menu.find_child("Steps_snooker", true, false)
 	var bank_b: Node = menu.find_child("Step_eight_6", true, false)
-	check(f8 != null and fs != null and bank_b != null and f8.get_child_count() == 1 + 10 and fs.get_child_count() == 1 + 11,
+	check(f8 != null and fs != null and bank_b != null and f8.get_child_count() == 1 + 11 and fs.get_child_count() == 1 + 12,
 		"Guide lists the steps of each walkthrough (%s, %s)" % [f8.get_child_count() if f8 else -1, fs.get_child_count() if fs else -1])
 	menu.queue_free()
 	await _frames(2)
@@ -501,7 +501,7 @@ func _demo_races() -> void:
 	# Practice left in the middle of the table demo: the player's colour and size are back
 	var mine: String = App.cloth
 	var my_size: String = App.board_size
-	Tour().set_state("eight", 8)
+	Tour().set_state("eight", Tour().TOPICS["eight"].find("Table"))
 	g = await _open("eight", "practice")
 	tv = g.tour_view
 	t_end = Time.get_ticks_msec() + 30000
@@ -595,7 +595,7 @@ func _demo_races() -> void:
 	g.queue_free()
 	await _frames(2)
 	# a panel the player had open is theirs: the table and character demos neither use nor close it
-	for at in [8, 9]:
+	for at in [Tour().TOPICS["eight"].find("Table"), Tour().TOPICS["eight"].find("Character")]:
 		Tour().set_state("eight", at)
 		g = await _open("eight", "practice")
 		tv = g.tour_view

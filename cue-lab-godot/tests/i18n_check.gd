@@ -75,11 +75,11 @@ func _coach_plans(snooker: bool) -> Array:
 		aim.merged({"kind": "pot", "mode": "bank", "id": 6, "pot": 6, "cut": 50.0, "top": 0.4, "side": -0.3, "power": 30.0}, true),
 	]
 const COACH_CARD_EN := [
-	"[color=#ffd76a]✦[/color] Pot the [b]red 3[/b].\n[color=#e8efe9]Hit the white low and right firmly, so it comes back.[/color]\n[color=#b9c7bd]Next you play the orange 5. The white stops with a good angle on the next ball.[/color]\n[color=#ffd76a]▸ First tap SPIN and set it: hit the white low and right.[/color]",
+	"[color=#ffd76a]✦[/color] Pot the [b]red 3[/b].\n[color=#e8efe9]Hit the white low and right firmly, so it comes back.[/color]\n[color=#b9c7bd]Next you play the orange 5. The white stops with a good angle on the next ball.[/color]\n[color=#ffd76a]▸ Tap the blinking SPIN and set it: hit the white low and right.[/color]",
 	"[color=#ffd76a]✦[/color] No easy pot. Play safe: just hit the [b]red stripe 11[/b] and hide the white behind a ball.\n[color=#e8efe9]Hit the white in the middle softly.[/color]",
 	"[color=#ffd76a]✦[/color] Bounce the white off 2 cushions to hit the [b]blue 2[/b].\n[color=#e8efe9]Hit the white in the middle with medium power.[/color]",
-	"[color=#ffd76a]✦[/color] Hit the [b]yellow 1[/b] so it knocks the [b]yellow stripe 9[/b] in.\n[color=#e8efe9]Hit the white low and right hard.[/color]\n[color=#ffd76a]▸ First tap SPIN and set it: hit the white low and right.[/color]",
-	"[color=#ffd76a]✦[/color] Pot the [b]green 6[/b] off the cushion.\n[color=#e8efe9]Hit the white high and left with medium power.[/color]\n[color=#ffd76a]▸ First tap SPIN and set it: hit the white high and left.[/color]",
+	"[color=#ffd76a]✦[/color] Hit the [b]yellow 1[/b] so it knocks the [b]yellow stripe 9[/b] in.\n[color=#e8efe9]Hit the white low and right hard.[/color]\n[color=#ffd76a]▸ Tap the blinking SPIN and set it: hit the white low and right.[/color]",
+	"[color=#ffd76a]✦[/color] Pot the [b]green 6[/b] off the cushion.\n[color=#e8efe9]Hit the white high and left with medium power.[/color]\n[color=#ffd76a]▸ Tap the blinking SPIN and set it: hit the white high and left.[/color]",
 ]
 
 func _ready() -> void:
@@ -111,6 +111,37 @@ func _ready() -> void:
 			var b: Array = spec.search_all(str(d[k])).map(func(m): return m.get_string())
 			if a != b: bad.append(k)
 		check(bad.is_empty(), "%s keeps every value slot (%s)" % [lang, bad.slice(0, 3)])
+	# every walkthrough step, step name and title is in every language (round 26: new spin and panel wording)
+	var tour := load("res://scenes/game/tour.gd")
+	var tour_keys := []
+	for k in tour.STEPS:
+		for s in tour.STEPS[k]:
+			tour_keys.append(str(s[0]))
+		tour_keys.append(str(tour.TITLES[k]))
+	for k in tour.TOPICS:
+		tour_keys.append_array(tour.TOPICS[k])
+	for lang in I18n.LANGS:
+		if lang == "en": continue
+		var d := I18n.strings(lang)
+		var gone := tour_keys.filter(func(s): return (not d.has(s) or str(d[s]).strip_edges() == "") and s not in ["COACH", "BANK", "GUIDE"])
+		check(gone.is_empty(), "%s has every walkthrough line (%s)" % [lang, gone.slice(0, 3)])
+	# user 2026-12-17: the walkthroughs say SPIN blinks while your spin is off COACH's shot, and how to close panels to shoot
+	var eight_txt: Array = tour.STEPS["eight"].map(func(s): return str(s[0]))
+	var sn_txt: Array = tour.STEPS["snooker"].map(func(s): return str(s[0]))
+	var co_txt: Array = tour.STEPS["coach"].map(func(s): return str(s[0]))
+	for pair in [["eight", eight_txt], ["snooker", sn_txt], ["coach", co_txt]]:
+		check(pair[1].any(func(t): return "SPIN blinks" in t and "COACH" in t), "%s walkthrough: says when SPIN blinks" % pair[0])
+	for pair in [["eight", eight_txt], ["snooker", sn_txt]]:
+		var at: int = pair[1].find(tour.PANELS[0])
+		check(at > 0 and "Tap COACH" in pair[1][at - 1] and "×" in tour.PANELS[0] and "turn it off" in tour.PANELS[0] and tour.PANELS[1] != "coach"
+			and tour.TOPICS[pair[0]][at] == "Panels", "%s walkthrough: the panels step follows COACH" % pair[0])
+	var co_pan := -1
+	for i in co_txt.size():
+		if co_txt[i].begins_with("Too many panels?"):
+			co_pan = i
+	check(co_pan > 0 and co_pan < co_txt.find("Now pull and release to play the shot.") and "–" in co_txt[co_pan] and "×" in co_txt[co_pan] and "gold button" in co_txt[co_pan],
+		"COACH lesson walkthrough: how to shrink the card and close SPIN comes before the shot")
+	# (walkthrough_panels checks the game does what these lines say: the blinking, ×, –, the gold button, COACH off/on)
 	# every sentence and word the COACH card can say is in every language, with the same {slots} and bold marks
 	# (first review: the sample plans reach only some branches)
 	var coach := load("res://scenes/game/coach_ai.gd")

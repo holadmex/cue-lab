@@ -514,7 +514,7 @@ func show() -> void:
 		_spin_hint_on = needs_spin
 		if needs_spin:
 			var how := _t(_hit_words(float(plan.get("top", 0.0)), float(plan.get("side", 0.0))))
-			bb += "\n[color=#ffd76a]▸ %s[/color]" % _t("First tap SPIN and set it: {hit}.", {"hit": how[0].to_lower() + how.substr(1)})
+			bb += "\n[color=#ffd76a]▸ %s[/color]" % _t("Tap the blinking SPIN and set it: {hit}.", {"hit": how[0].to_lower() + how.substr(1)})
 		ok = s != null and s.aim and s.spin and s.power
 		G.hud.set_coach_targets(plan.power, s != null and s.power, [plan.top, plan.get("side", 0.0)])
 	var ball_ids: Array = []

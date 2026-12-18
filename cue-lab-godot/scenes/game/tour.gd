@@ -13,6 +13,9 @@ const AIM := ["Drag anywhere on the table to aim. The line shows where the white
 const SHOOT := ["Pull the power bar down, then let go to shoot.", "power", "shot"]
 const BANK := ["BANK shows shots off a cushion: the ball bounces off a rail into the pocket.", "bank", "next", "bank"]
 const COACH := ["Stuck? Tap COACH for your best shot. Watch: it pots the first ball with draw (low spin), so the white comes back for the next one.", "coach", "next", "coach"]
+## user 2026-12-17: "tell them to minimize stuff or cancel some panel so they can take their shot". It points at no
+## button: the COACH demo before it leaves COACH off, and a tap on COACH then would spend a free COACH shot.
+const PANELS := ["Panel in the way of your shot? Close the SPIN panel with ×. With COACH on, tap COACH to turn it off: its card and lines go. Tap it again to bring them back.", "none", "next"]
 const CLOTH := ["Tap the gear button to change the table: colour (green, blue, red or snow) and size (full or medium).", "settings", "next", "cloth"]
 const CLOTH_SN := ["Tap the gear button to change the table colour: green, blue, red or snow. Snooker is always the full-size table.", "settings", "next", "cloth"]
 const CHARACTER := ["Your face-off character: tap the gear, then Profile, then Edit profile. Your next match shows the new one.", "settings", "next", "character"]
@@ -20,22 +23,23 @@ const HAND := ["Ball in hand: before the break, drag the white anywhere behind t
 const HAND_SN := ["Ball in hand: before the break, place the white anywhere in the D. If the white goes in (a foul), your opponent places it in the D.", "table", "next", "hand"]
 const STEPS := {
 	"eight": [HAND, AIM, SHOOT,
-		["Tap SPIN to choose where the cue hits the white.", "spin", "spin_open"],
-		["Drag the dot: low brings the white back, high makes it follow. Close the panel when you are done.", "spin_panel", "spin_set"],
+		["Tap SPIN to choose where the cue hits the white. With COACH on, SPIN blinks when your spin does not match COACH's shot: tap it and set it.", "spin", "spin_open"],
+		["Drag the dot: low brings the white back, high makes it follow. Then close the panel with × so you can see the table and take your shot.", "spin_panel", "spin_set"],
 		["GUIDE shows where the balls will go. Tap it to hide or show the lines.", "guide", "next"],
-		BANK, COACH, CLOTH, CHARACTER,
+		BANK, COACH, PANELS, CLOTH, CHARACTER,
 		["In a match, pot your group (solids or stripes), then the 8-ball to win. Pot the 8-ball early and you lose the frame.", "none", "next"]],
 	"snooker": [HAND_SN, AIM, SHOOT,
 		["Pot a red (1 point), then any colour: yellow 2, green 3, brown 4, blue 5, pink 6, black 7. While reds are left, a potted colour goes back on its spot.", "table", "next", "values"],
 		["When the reds are gone, pot the colours in order: yellow, green, brown, blue, pink, black.", "none", "next"],
 		["Fouls give your opponent at least 4 points: missing the ball you are on, hitting the wrong ball first, potting the white, or potting two colours in one shot.", "table", "next", "twocolours"],
-		["Think about the next ball: SPIN and power decide where the white stops.", "spin", "next"],
-		BANK, COACH, CLOTH_SN, CHARACTER],
+		["Think about the next ball: SPIN and power decide where the white stops. With COACH on, SPIN blinks until your spin matches its shot: tap it and set it before you shoot.", "spin", "next"],
+		BANK, COACH, PANELS, CLOTH_SN, CHARACTER],
 	"coach": [
 		["This is your lesson card. COACH has set up the drill and planned the shot.", "lesson", "next"],
 		["Drag to aim along COACH's line. Green means your aim pots; gold is only an estimate.", "table", "aim"],
 		["The gold mark on the power bar shows how hard COACH wants you to hit.", "power", "next"],
-		["If the plan uses spin, SPIN shows it. Match it before you shoot.", "spin", "next"],
+		["When SPIN blinks, your spin does not match COACH's plan yet: tap it, move the dot onto COACH's ring until the ring turns green, then close the panel with ×.", "spin", "next"],
+		["Too many panels? Tap – to shrink the lesson card into the gold button, and × to close the SPIN panel. Tap the gold button or SPIN to bring them back.", "lesson", "next"],
 		["Now pull and release to play the shot.", "power", "shot"],
 		["See where the white stopped and whether the next ball is open. Try the drill again or move on from the card.", "lesson", "next"]],
 }
@@ -62,8 +66,8 @@ const DEMOS := {
 }
 ## A short name for each step (Guide › Walkthroughs lists them: go straight to one for a second look).
 const TOPICS := {
-	"eight": ["Ball in hand", "Aim", "Shoot", "Spin", "Spin", "GUIDE", "BANK", "COACH", "Table", "Character", "Rules"],
-	"snooker": ["Ball in hand", "Aim", "Shoot", "Points", "Colour order", "Fouls", "Spin", "BANK", "COACH", "Table", "Character"],
+	"eight": ["Ball in hand", "Aim", "Shoot", "Spin", "Spin", "GUIDE", "BANK", "COACH", "Panels", "Table", "Character", "Rules"],
+	"snooker": ["Ball in hand", "Aim", "Shoot", "Points", "Colour order", "Fouls", "Spin", "BANK", "COACH", "Panels", "Table", "Character"],
 }
 const TITLES := {"eight": "8-ball walkthrough", "snooker": "Snooker walkthrough", "coach": "COACH lesson walkthrough"}
 

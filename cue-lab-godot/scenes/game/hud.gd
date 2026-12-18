@@ -703,10 +703,14 @@ func _draw_spin_ruler(c: Control, axis: int) -> void:
 	c.draw_line(Vector2(xt, cy - 16.0), Vector2(xt, cy + 16.0), col, 3.5)
 	c.draw_circle(Vector2(xt, cy - 16.0), 4.5, col)
 
+## The SPIN button blinks while COACH has a plan and the player's spin is off it (the walkthroughs say so).
+func spin_blinks() -> bool:
+	return coach_spin != null and not (absf(top - float(coach_spin[0])) <= 0.3 and absf(side - float(coach_spin[1])) <= 0.3)
+
 func _draw_spin_frame_ring() -> void:
 	if coach_spin == null or spin_ring == null:
 		return
-	var ok: bool = absf(top - float(coach_spin[0])) <= 0.3 and absf(side - float(coach_spin[1])) <= 0.3
+	var ok: bool = not spin_blinks()
 	var a := 1.0 if ok else 0.30 + 0.70 * absf(sin(Time.get_ticks_msec() / 1000.0 * PI * 1.6))
 	var col := Color("#7be08f") if ok else Color("#ffd76a")
 	var sb := StyleBoxFlat.new()
