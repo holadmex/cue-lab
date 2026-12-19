@@ -330,6 +330,7 @@ func _demo(kind: String) -> void:
 		G.top = save.top
 		G.side = save.side
 		G.hud._set_spin(save.top, save.side)
+		G.hud.toast("")   # the demo's "+5" or "Foul: …" is not about the player's table (phone 2026-12-19, F1)
 		G._place_balls()
 		G._sync_hud()
 		G._schedule()

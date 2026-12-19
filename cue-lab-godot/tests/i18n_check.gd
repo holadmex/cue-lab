@@ -78,11 +78,11 @@ func _coach_plans(snooker: bool) -> Array:
 		aim.merged({"kind": "pot", "mode": "bank", "id": 6, "pot": 6, "cut": 50.0, "top": 0.4, "side": -0.3, "power": 30.0}, true),
 	]
 const COACH_CARD_EN := [
-	"[color=#ffd76a]✦[/color] Pot the [b]red 3[/b].\n[color=#e8efe9]Draw: hit the white low and right firmly to bring it back for the maroon stripe 15.[/color]\n[color=#b9c7bd]The white stops with a good angle on the next ball.[/color]\n[color=#ffd76a]▸ Tap the blinking SPIN and set it: hit the white low and right.[/color]",
+	"[color=#ffd76a]✦[/color] Pot the [b]red 3[/b].\n[color=#e8efe9]Draw: hit the white low and right firmly to bring it back for the maroon stripe 15.[/color]\n[color=#b9c7bd]The white stops with a good angle on the next ball.[/color]\n[color=#ffd76a]▸ Tap the blinking SPIN and set it.[/color]",
 	"[color=#ffd76a]✦[/color] No easy pot. Play safe: just hit the [b]red stripe 11[/b] and hide the white behind a ball.\n[color=#e8efe9]Hit the white in the middle softly.[/color]",
 	"[color=#ffd76a]✦[/color] Bounce the white off 2 cushions to hit the [b]blue 2[/b].\n[color=#e8efe9]Hit the white in the middle with medium power.[/color]",
-	"[color=#ffd76a]✦[/color] Hit the [b]yellow 1[/b] so it knocks the [b]yellow stripe 9[/b] in.\n[color=#e8efe9]Hit the white low and right hard.[/color]\n[color=#ffd76a]▸ Tap the blinking SPIN and set it: hit the white low and right.[/color]",
-	"[color=#ffd76a]✦[/color] Pot the [b]green 6[/b] off the cushion.\n[color=#e8efe9]Hit the white high and left with medium power.[/color]\n[color=#ffd76a]▸ Tap the blinking SPIN and set it: hit the white high and left.[/color]",
+	"[color=#ffd76a]✦[/color] Hit the [b]yellow 1[/b] so it knocks the [b]yellow stripe 9[/b] in.\n[color=#e8efe9]Hit the white low and right hard.[/color]\n[color=#ffd76a]▸ Tap the blinking SPIN and set it.[/color]",
+	"[color=#ffd76a]✦[/color] Pot the [b]green 6[/b] off the cushion.\n[color=#e8efe9]Hit the white high and left with medium power.[/color]\n[color=#ffd76a]▸ Tap the blinking SPIN and set it.[/color]",
 ]
 
 func _ready() -> void:
@@ -377,8 +377,8 @@ func _ready() -> void:
 					shown = str(c.placeholder_text)
 				if lang != "en" and shown.strip_edges() != "" and shown not in names and shown != "×" and not shown.is_valid_int() and tr(shown) == shown:
 					english.append(shown)
-				if lang != "en" and shown.begins_with("Character: ") and "Veteran Pro" in tr(shown):
-					english.append(tr(shown))   # the role inside it stayed English
+				if pass_no == 2 and shown.begins_with("Character: ") and ("Veteran Pro" in shown or not tr(shown).ends_with("Victor")):
+					english.append(tr(shown))   # the name only, no picker words after it (F19)
 				if shown.begins_with("Friend tag") and not tr(shown).ends_with("Home"):
 					english.append(tr(shown))   # the tag is shown as written
 			prof_over.append_array(_overflows(host).filter(func(t): return t not in names))   # a name sits under its face button

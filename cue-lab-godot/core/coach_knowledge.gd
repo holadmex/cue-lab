@@ -44,7 +44,7 @@ const ENTRIES := [
 	[["online", "friend", "remote"], "Friends Hangout plays online. To use COACH in a friend game, your friend has to agree."],
 	[["sound", "settings", "mute"], "Change the sound in Settings. Fouls still show on screen when sound is off."],
 	[["break", "breaking"], "Break first. COACH helps from your next shot."],
-	[["timer", "clock", "pause"], "The shot clock keeps running while you use COACH or ask a question."],
+	[["timer", "clock", "pause"], "In a match you have 45 seconds for each shot. The clock keeps running while you use COACH or ask a question."],
 	[["safety", "snookered", "escape"], "When there is no good pot, COACH shows a safe shot or a way off the cushion to hit your ball."],
 ]
 ## A question typed in the app's language: its words for each topic, added as the English keyword the answers

@@ -1797,6 +1797,8 @@ func _set_minimized(m: bool) -> void:
 		_unread = false
 	if _card != null and is_instance_valid(_card):
 		_card.visible = not m
+	if is_instance_valid(G) and G.hud != null:
+		G.hud.hold_coach_card(not m and _card != null and is_instance_valid(_card))   # one card at a time (F16)
 	if _pill != null and is_instance_valid(_pill):
 		_pill.text = _pill_text()
 		_pill.visible = m
@@ -1881,8 +1883,9 @@ func _place() -> void:
 	_scroll.custom_minimum_size.y = minf(_text.get_content_height() + 8.0, maxf(160.0, cap))
 	_card.reset_size()
 	var sz := _card.size
-	# Centered prominently on screen when expanded (easy to read & tap with big thumbs)
-	_card.position = Vector2((vp.x - sz.x) * 0.5, (vp.y - sz.y) * 0.5)
+	# Centred on screen when expanded (easy to read & tap with big thumbs), moved up or down when the middle would
+	# cover the white or the lesson's balls (phone 2026-12-19, F16: it opened over the white and the target ball)
+	_card.position = _card_spot(vp, sz)
 	if _pill != null and is_instance_valid(_pill):
 		_pill.size = Vector2(78, 78)
 		var rail = G.hud.rail_panel
@@ -1891,7 +1894,41 @@ func _place() -> void:
 		py = maxf(py, vp.y - 96.0)
 		_pill.position = Vector2(cx - 39.0, py)
 
+func _card_spot(vp: Vector2, sz: Vector2) -> Vector2:
+	var ids: Array = [0]
+	if now != null and now.get("ids") is Dictionary:
+		for k in ["target", "second"]:
+			if now.ids.has(k):
+				ids.append(int(now.ids[k]))
+	var pts := []
+	if G.cam != null:
+		for b in [G.cue] + G.objects:
+			if int(b.get("id", -1)) in ids and b.get("active", true) != false:
+				pts.append(G.cam.unproject_position(Vector3(b.x, Phys.R, b.y)))
+	return card_spot_for(vp, sz, pts)
+
+## Centred on screen when it covers none of pts (easy to read and tap with big thumbs), else up, down, then beside the
+## middle (left of it, right of it, and their top and bottom corners): the first spot that covers none. Never over
+## the header (96) or off the bottom; the power bar column (230) and the tool rail (200) stay clear at the sides.
+## (Phone 2026-12-19: the white low and the target high covered all three middle spots, and it opened over both.)
+static func card_spot_for(vp: Vector2, sz: Vector2, pts: Array) -> Vector2:
+	var cx := (vp.x - sz.x) * 0.5
+	var ys := [(vp.y - sz.y) * 0.5, 96.0, vp.y - sz.y - 12.0]
+	var xs := [cx, minf(cx, 230.0), maxf(cx, vp.x - sz.x - 200.0)]
+	var spots := []
+	for x in xs:
+		for y in ys:
+			if y >= 96.0 and y + sz.y <= vp.y - 4.0 and not spots.has(Vector2(x, y)):
+				spots.append(Vector2(x, y))
+	for p in spots:
+		var r := Rect2(p, sz).grow(18.0)
+		if not pts.any(func(q): return r.has_point(q)):
+			return p
+	return spots[0] if not spots.is_empty() else Vector2(cx, ys[0])   # (a card taller than the screen: centred)
+
 func _hide_panel() -> void:
+	if is_instance_valid(G) and G.hud != null:
+		G.hud.hold_coach_card(false)
 	if _layer != null and is_instance_valid(_layer):
 		_layer.queue_free()
 	_layer = null

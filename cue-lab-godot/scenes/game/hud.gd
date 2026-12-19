@@ -692,10 +692,20 @@ func _draw_spin_ruler(c: Control, axis: int) -> void:
 		return
 	var target: float = clampf(float(coach_spin[axis]), -2.0, 2.0)
 	var cur: float = top if axis == 0 else side
-	var ok: bool = absf(cur - target) <= 0.3
+	var ok: bool = Coach.spin_axis_ok(cur, target)   # the card's word too (F3, second review)
 	var col := Color("#7be08f") if ok else Color("#ffd76a")
-	var x0 := pad + ((clampf(target - 0.3, -2.0, 2.0) + 2.0) / 4.0) * w
-	var x1 := pad + ((clampf(target + 0.3, -2.0, 2.0) + 2.0) / 4.0) * w
+	# the band: 0.3 either side, cut to the card's word (low below -0.15, middle within it, high above 0.15)
+	var lo := target - 0.3
+	var hi := target + 0.3
+	if target < -0.15:
+		hi = minf(hi, -0.1501)
+	elif target > 0.15:
+		lo = maxf(lo, 0.1501)
+	else:
+		lo = maxf(lo, -0.15)
+		hi = minf(hi, 0.15)
+	var x0 := pad + ((clampf(lo, -2.0, 2.0) + 2.0) / 4.0) * w
+	var x1 := pad + ((clampf(hi, -2.0, 2.0) + 2.0) / 4.0) * w
 	var xt := pad + ((target + 2.0) / 4.0) * w
 	# Green/gold target zone band + vertical marker pin on the ruler
 	c.draw_rect(Rect2(Vector2(x0, cy - 11.0), Vector2(maxf(8.0, x1 - x0), 22.0)), Color(col, 0.35), true)
@@ -705,7 +715,7 @@ func _draw_spin_ruler(c: Control, axis: int) -> void:
 
 ## The SPIN button blinks while COACH has a plan and the player's spin is off it (the walkthroughs say so).
 func spin_blinks() -> bool:
-	return coach_spin != null and not (absf(top - float(coach_spin[0])) <= 0.3 and absf(side - float(coach_spin[1])) <= 0.3)
+	return coach_spin != null and not (Coach.spin_axis_ok(top, float(coach_spin[0])) and Coach.spin_axis_ok(side, float(coach_spin[1])))
 
 func _draw_spin_frame_ring() -> void:
 	if coach_spin == null or spin_ring == null:
@@ -758,7 +768,7 @@ func _draw_ball_face(c: Control, big: bool) -> void:
 	var R: float = Phys.R
 	if coach_spin != null and big:
 		# COACH's spin: a ring where the tip should strike, red until the dot sits in it, then green
-		var ok: bool = absf(top - coach_spin[0]) <= .3 and absf(side - coach_spin[1]) <= .3
+		var ok: bool = Coach.spin_axis_ok(top, float(coach_spin[0])) and Coach.spin_axis_ok(side, float(coach_spin[1]))   # the card's words (F3)
 		var cp := m + Vector2(coach_spin[1] / R * r, -coach_spin[0] / R * r)
 		var cr := sz * 0.085
 		c.draw_arc(cp, cr, 0, TAU, 32, Color(1, 1, 1, 0.8), sz * 0.05, true)
@@ -802,8 +812,8 @@ func _sync_spin_ui() -> void:
 	top_slider.value = top
 	side_slider.value = side
 	_syncing = false
-	var top_ok: bool = coach_spin != null and absf(top - float(coach_spin[0])) <= 0.3
-	var side_ok: bool = coach_spin != null and absf(side - float(coach_spin[1])) <= 0.3
+	var top_ok: bool = coach_spin != null and Coach.spin_axis_ok(top, float(coach_spin[0]))
+	var side_ok: bool = coach_spin != null and Coach.spin_axis_ok(side, float(coach_spin[1]))
 	top_out.text = ("%.2f cm ✓" if top_ok else "%.2f cm") % top
 	side_out.text = ("%.2f cm ✓" if side_ok else "%.2f cm") % side
 	top_out.add_theme_color_override("font_color", Color("#7be08f") if top_ok else GOLD)
@@ -1083,6 +1093,11 @@ func set_match_mode(on: bool) -> void:
 	_place_rail()
 	_layout_match()
 
+## Watch: the viewer never shoots, so no SPIN / GUIDE / BANK column and no power bar (phone 2026-12-19, F9).
+func set_watch(on: bool) -> void:
+	rail_panel.visible = not on
+	_power_col.visible = not on
+
 func set_coach_badge(t: String) -> void:
 	coach_badge.text = t
 	coach_badge.visible = t != ""
@@ -1326,7 +1341,8 @@ func show_coach_card(bb: String, at: Vector2, ok := false, ball_ids: Array = [],
 		coach_balls_box.add_child(CoachBallDot.new(int(ball_ids[i]), game_id, 30.0))
 	var sb: StyleBoxFlat = coach_card.get_theme_stylebox("panel")
 	sb.border_color = Color("#7be08f") if ok else Color("#e7c77d")
-	coach_card.visible = true
+	coach_card_on = true
+	coach_card.visible = not coach_card_held
 	# one line per sentence; a sentence longer than the lane between the power bar and the buttons wraps
 	# (Indonesian safety advice ran under the power bar)
 	var vp := get_viewport_rect().size
@@ -1355,8 +1371,18 @@ func set_coach_ok(ok: bool) -> void:
 		sb.border_color = Color("#7be08f") if ok else Color("#e7c77d")
 
 func hide_coach_card() -> void:
+	coach_card_on = false
 	if coach_card != null:
 		coach_card.visible = false
+
+## A lesson's own card is open in the middle of the screen: COACH's card waits behind it, so only one card shows at a
+## time (phone 2026-12-19, F16). It comes back with the plan it holds once the lesson card shrinks.
+var coach_card_on := false     # COACH has a card to show
+var coach_card_held := false   # ... and a lesson card is open over the table
+func hold_coach_card(held: bool) -> void:
+	coach_card_held = held
+	if coach_card != null:
+		coach_card.visible = coach_card_on and not held
 
 ## Words on the table: [[text, screen position, colour], ...]; the rest of the pool hides.
 func coach_marks(list: Array) -> void:

@@ -119,7 +119,7 @@ var tour = null                # this match is a tournament round: {id, round, o
 static var no_intro := false   # tests: start matches without the face-off video
 
 # shot clock (app SHOT_TIME / startClock / applyTimeout) — Quick Play only
-const SHOT_TIME := 40.0
+const SHOT_TIME := 45.0   # 40 s until COACH waited for its careful plan (owner 2026-12-19: 45 s for every game)
 const SNOOKER_SHOT_TIME := 45.0   # snooker plans take longer (phone 16 Dec 2026: COACH 6.3 s): 5 s more (user 2026-12-16)
 func shot_time() -> float:
 	return SNOOKER_SHOT_TIME if game == "snooker" else SHOT_TIME
@@ -233,6 +233,10 @@ func new_game(g: String, play_mode := "", level := "", breaker := "") -> void:
 	_close_rating()
 	away_for = 0.0   # an old outage never makes a new frame's win claim acceptable
 	activity_id = "%d-%d" % [Time.get_unix_time_from_system() * 1000, randi()]
+	_ad_ms_seen = Shop.ad_ms   # ads before this frame (the menu's) are no credit for its clock (first review)
+	_ad_credit = 0.0
+	if hud != null:
+		hud.toast("")   # the last table's note ("Setup restored…") is not about the new rack (phone 2026-12-19, F12)
 	recorded_ad = false
 	match_pass = {}
 	Shop.begin_session("practice" if (play_mode if play_mode != "" else mode) == "practice" else ("watch" if watching else "match"))
@@ -314,6 +318,7 @@ func new_game(g: String, play_mode := "", level := "", breaker := "") -> void:
 	hud.set_match_mode(_duel())
 	hud.clock.get_parent().visible = not watching   # app: no shot clock in Watch
 	hud.react_button.visible = _duel() and not watching
+	hud.set_watch(watching)
 	hud.hide_foul()
 	_foul_key = ""
 	clock_left = 0.0
@@ -591,10 +596,21 @@ var _last_live_preview_ms := 0
 var _shot_log := {}
 var pre_planner: Planner = null   # the planner thinking about the computer's next shot while this one plays
 var _back_from_bg := false   # the next frame follows a pause in the background, not a slow frame
+var _ad_ms_seen := 0         # Shop.ad_ms at the last frame
+var _ad_credit := 0.0        # seconds an ad of ours was up, not yet taken off the shot clock's next step
 
 func _process(dt: float) -> void:
-	var elapsed := dt   # the shot clock still counts all of it (time away included)
+	var elapsed := dt   # the shot clock still counts all of it (time away included), except our own ads (below)
 	var play_dt := dt   # the shot's playback: the time away is not shown as a jump
+	# Away on our own ad (COACH's reward ad, F5): no clock while it is up, and the resume frame's long step loses the
+	# ad's time, whichever comes first, the close report or that frame. Online the other phone waits on this clock,
+	# so there it keeps counting.
+	var ad_gap := float(Shop.ad_ms - _ad_ms_seen) / 1000.0
+	_ad_ms_seen = Shop.ad_ms
+	if mode != "online":
+		_ad_credit += ad_gap
+		if Shop.ad_up():
+			elapsed = 0.0
 	if _back_from_bg:
 		_back_from_bg = false
 		play_dt = minf(play_dt, 1.0 / 60.0)
@@ -611,6 +627,9 @@ func _process(dt: float) -> void:
 			_shot_log.frames.append(play_dt)
 		_animate(minf(play_dt, PLAY_STEP_MAX))
 		return
+	if _ad_credit > 0.0:
+		elapsed = maxf(0.0, elapsed - _ad_credit)
+		_ad_credit = 0.0
 	_run_clock(elapsed)
 	if mode == "online" and match_state.get("turn") == "cpu":
 		_step_remote_aim(dt)
@@ -1407,7 +1426,8 @@ func _show_watch_result() -> void:
 	var layer := CanvasLayer.new()
 	layer.layer = 10
 	add_child(layer)
-	_result_popup = RESULT.open(layer, {won = false, title = str(w.get("name", "Computer")) + " wins the frame", detail = detail, avatar = str(w.get("avatar", "p0"))})
+	_result_popup = RESULT.open(layer, {won = false, title = str(w.get("name", "Computer")) + " wins the frame", detail = detail, avatar = str(w.get("avatar", "p0")),
+		again_text = "Watch again"})   # the viewer did not play (phone 2026-12-19, F10)
 	Shop.finish_watch()
 	Shop.end_session()
 	_result_popup.home.connect(func(): Shop.between_games("watch", App.to_menu))
@@ -1835,7 +1855,12 @@ func _finish_mark(g, white: Dictionary, fade: float, end: Dictionary, real_miss)
 	if white.get("active", true) != false:
 		g.ring([white.x, white.y], Phys.R, 1.2 * g.px * 2, Color(1, 1, 1, .45 * fade))
 	elif fade >= 1.0 and (real_miss == null or not "scratch" in str(real_miss)) and not _cpu_has_table():
-		_show_miss_tag("Scratch", end)
+		# Before the pull this preview plays the shot at full power (or the last one). On COACH's line, green means
+		# COACH's own stroke keeps the white on the table, so a "Scratch" about a power nobody chose said the
+		# opposite (phone 2026-12-19, F15). It waits for the pull, whose preview is the real power.
+		var s = ai.status() if ai != null and not charging else null
+		if s == null or not s.aim:
+			_show_miss_tag("Scratch", end)
 
 ## Clips the object-ball aim ray smoothly at the pocket mouth or first blocking ball (no pocket-jaw flicker or dangling).
 func _clip_obj_ray(a: Array, b: Array, hit_id: int) -> Array:
@@ -3092,9 +3117,27 @@ func _draw_bank(g, end: Dictionary, gp) -> void:
 		at = ep + (ctr - ep) / d * Vector2(minf(d, tw / 2 + 20 * CSS), minf(d, 30 * CSS))
 	var tl := cam.unproject_position(Vector3(0, Phys.R, 0))
 	var br := cam.unproject_position(Vector3(Phys.W, Phys.R, Phys.H))
-	at.x = clampf(at.x, tl.x + tw / 2 + 4, br.x - tw / 2 - 4)
-	at.y = clampf(at.y, tl.y + 15 * CSS, br.y - 15 * CSS)
+	at = _tag_spot(at, Vector2(tw, hud.tag_box.size.y), rpx, tl, br)
 	hud.show_tag(tag, col, at)
+
+## Where the bank tag goes: its spot, or the nearest one above, below or beside it that covers no ball (phone
+## 2026-12-19, F11: "No bank at this aim" sat on the yellow 1), always on the table.
+func _tag_spot(at: Vector2, size: Vector2, rpx: float, tl: Vector2, br: Vector2) -> Vector2:
+	var clamp_in := func(p: Vector2) -> Vector2:
+		return Vector2(clampf(p.x, tl.x + size.x / 2 + 4, br.x - size.x / 2 - 4), clampf(p.y, tl.y + 15 * CSS, br.y - 15 * CSS))
+	var balls: Array = [cue] + objects
+	var pts: Array = balls.filter(func(b): return b.get("active", true) != false).map(func(b): return cam.unproject_position(Vector3(b.x, Phys.R, b.y)))
+	var free := func(p: Vector2) -> bool:
+		var r := Rect2(p - size / 2, size).grow(rpx + 2)
+		return not pts.any(func(q): return r.has_point(q))
+	var step_y := size.y + 2 * rpx + 4
+	var step_x := size.x / 2 + 2 * rpx + 4
+	for k in [0, 1, 2, 3]:
+		for off in ([Vector2.ZERO] if k == 0 else [Vector2(0, -step_y * k), Vector2(0, step_y * k), Vector2(-step_x * k, 0), Vector2(step_x * k, 0)]):
+			var p: Vector2 = clamp_in.call(at + off)
+			if free.call(p):
+				return p
+	return clamp_in.call(at)
 
 ## app syncPotRacks: potted balls beside the table in practice — 9-ball always, 8-ball / Red & Yellow on the
 ## Medium table (the full one has no room), never snooker. Your group on the left, the rest on the right.

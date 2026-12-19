@@ -55,7 +55,8 @@ static func open(parent: Node, on_close: Callable, reopen: Callable, editing := 
 	cimg.custom_minimum_size = Vector2(76, 76)
 	cimg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	cimg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	var ctext := ("Character: %s (%s)" % [FO.META[App.character].name, FO.META[App.character].role]) if App.character != "" else "Character: not chosen yet"
+	# the name only: the picker's words for the look ("Mature Man") read as a label on someone (phone 2026-12-19, F19)
+	var ctext := ("Character: %s" % FO.META[App.character].name) if App.character != "" else "Character: not chosen yet"
 	var cbtn := UI.button("Change" if App.character != "" else "Choose", "dark", 24)
 	cbtn.pressed.connect(func():
 		preload("res://scenes/ui/character.gd").open(parent, func(c):

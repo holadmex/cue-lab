@@ -15,6 +15,7 @@ const FREE_PER_DAY := 3
 var G: Node                    # the game (scenes/game/game.gd)
 var on := false
 var busy := false
+var fine_state := ""   # the last plan's fine pass: "ready", "cut off" (fine_wait_over), or "" (no fine pass) (tests, log)
 var plan = null                # the plan shown (core/coach.gd result) or null while thinking
 var plan_for := ""             # table key the plan was made for
 var job := 0
@@ -24,13 +25,20 @@ const ESTIMATED := Color(1, 1, 1, .55)   # table numbers COACH has not simulated
 var _shown_route: Array = []   # route ([1, 2] ball ids) of the plan shown when the last shot was played
 var _shown_finish = null        # where that plan said the white would stop ({x, y}), or null
 var _shown_seq := -1            # G.shots of that shot: the "2" only counts for the very next shot (second review R2-11)
-const POLISH_WAIT := 3.0       # seconds the card thinks for the fine plan before showing the quick one
-const BREAK_WAIT := 1.0        # a second more where the fine plan searches for a breakout (a ball trapped for good, 3 or
-                               # fewer others left): owner 2026-12-18, so its extra 0.5-0.8 s does not cut the fine plan off
+## The card waits for the fine (careful) plan before it shows a shot (owner 2026-12-19, "careful check": on the phone the
+## old 3 s wait cut the fine plan off on every 8-ball plan, so the shot shown was the quick one). Two limits only, so the
+## card can never hang and the player always has time to play: FINE_CAP s in all, and the wait ends once the shot clock
+## is down to CLOCK_KEEP s (the shot clock itself is 45 s now, owner 2026-12-19). COACH asked late (an online reward
+## ad, COACH turned on mid-turn) still gets the old FINE_FLOOR s for its fine plan, unless the clock is at CLOCK_LAST
+## (second review: below 25 s it got none at all).
+const FINE_CAP := 20.0
+const CLOCK_KEEP := 25.0
+const FINE_FLOOR := 3.0
+const CLOCK_LAST := 10.0
 
-## How long the card waits for this fine plan: POLISH_WAIT, plus BREAK_WAIT once it is searching for a breakout.
-static func polish_wait(pe: Coach) -> float:
-	return POLISH_WAIT + (BREAK_WAIT if pe != null and pe.break_gate else 0.0)
+## Whether the card stops waiting for the fine plan: after `waited` s, with `clock` s on the shot clock (0: no clock).
+static func fine_wait_over(waited: float, clock: float) -> bool:
+	return waited >= FINE_CAP or (clock > 0.0 and clock <= CLOCK_KEEP and (waited >= FINE_FLOOR or clock <= CLOCK_LAST))
 var _cache := {"k": ""}
 var verify_sims := 0   # shots simulated by the live green check (tests count them)
 var _verify_ms := -100000
@@ -273,6 +281,8 @@ func _state() -> Dictionary:
 	var ls = G.lessons.coach_state() if G.lessons != null else null
 	if ls != null:
 		st.lesson = ls
+	if G.game == "snooker" and G.mode == "practice":
+		st.short_route = true   # snooker Practice numbers the 1 and the 2 only, not the whole clearance (owner 2026-12-19, F8)
 	return st
 
 func _match():
@@ -287,6 +297,7 @@ func request() -> void:
 	plan_for = key()
 	plan = null
 	busy = true
+	fine_state = ""
 	show()
 	var st := _state()
 	var m = _match()
@@ -301,9 +312,9 @@ func request() -> void:
 		return
 	_engine = null
 	# The fine pass usually changes the shot a little. Showing the quick plan and then swapping it moved the guide
-	# in front of the player (user 2026-12-15), so the card keeps thinking until the fine plan is in (up to
-	# POLISH_WAIT s, BREAK_WAIT more on a breakout table). After that the quick plan shows, and the shown advice stays for
-	# this position.
+	# in front of the player (user 2026-12-15), so the card keeps thinking until the fine plan is in (fine_wait_over:
+	# FINE_CAP s at most, or the shot clock down to CLOCK_KEEP s). Only then does the quick plan show, and the shown
+	# advice stays for this position.
 	if quick.get("kind") == "pot" and not G.lessons.active():
 		_polish = Coach.new()
 		_polish.slice_ms = 12
@@ -313,12 +324,13 @@ func request() -> void:
 		var run := func(): box.fine = await pe.plan(_state(), _match(), true)
 		run.call()
 		var t0 := Time.get_ticks_msec()
-		while box.fine == null and Time.get_ticks_msec() - t0 < int(polish_wait(pe) * 1000.0):
+		while box.fine == null and not fine_wait_over((Time.get_ticks_msec() - t0) / 1000.0, G.clock_left):
 			await G.get_tree().process_frame
 			if pe.stop or my != job or not on or key() != plan_for:
 				return
+		fine_state = "ready" if box.fine != null else "cut off"
 		if App.LOCAL_BUILD:
-			print("CUELAB_COACH fine %s after %d ms total%s" % ["ready" if box.fine != null else "cut off", Time.get_ticks_msec() - t_ask, " (breakout search)" if pe.break_gate else ""])
+			print("CUELAB_COACH fine %s after %d ms total (fine %d ms)%s" % [fine_state, Time.get_ticks_msec() - t_ask, Time.get_ticks_msec() - t0, " (breakout search)" if pe.break_gate else ""])
 		if box.fine == null:
 			pe.stop = true
 		_polish = null
@@ -408,12 +420,17 @@ func ticks() -> void:
 	if G.playing or not on or plan == null or not plan.has("aim"):
 		return
 	var s = status()
-	var needs_spin: bool = _needs_spin(plan) and (s == null or not s.spin)
+	var needs_spin: bool = spin_hint(plan, s)
 	if needs_spin != _spin_hint_on:
 		show()
 		return
 	G.hud.set_coach_targets(plan.power, s != null and s.power, [plan.top, plan.get("side", 0.0)])
 	G.hud.set_coach_ok(s != null and s.aim and s.spin and s.power)
+
+## The card's "Tap the blinking SPIN" line: whenever SPIN blinks (the player's spin is off COACH's, even a "middle"
+## plan with the player's white hit high: second review), or before the player's spin is known on a spin plan.
+static func spin_hint(p: Dictionary, s) -> bool:
+	return (s != null and not s.spin) or (s == null and _needs_spin(p))
 
 static func _needs_spin(p: Dictionary) -> bool:
 	return absf(float(p.get("top", 0.0))) > 0.15 or absf(float(p.get("side", 0.0))) > 0.15
@@ -516,6 +533,23 @@ static func _t(s: String, slots := {}) -> String:
 static var _ball_words := RegEx.create_from_string("^([a-z]+)( stripe)?(?: (\\d+))?$")
 
 ## Two sentences side by side: a space, except after a Chinese full stop (it carries its own space).
+## The first letter outside BBCode tags in capitals (Turkish i -> İ, as the lesson card's titles).
+static func cap_first(s: String) -> String:
+	var i := 0
+	while i < s.length():
+		if s[i] == "[":
+			var j := s.find("]", i)
+			if j < 0:
+				break
+			i = j + 1
+			continue
+		if s[i] == " ":
+			i += 1
+			continue
+		var up := "İ" if s[i] == "i" and App.I18n.active == "tr" else s[i].to_upper()
+		return s.substr(0, i) + up + s.substr(i + 1)
+	return s
+
 static func _join(a: String, b: String) -> String:
 	return a + b if a.ends_with("。") else a + " " + b
 
@@ -579,12 +613,17 @@ func show() -> void:
 			bb += _t("Hit the [b]{ball}[/b] so it knocks the [b]{other}[/b] in.", {"ball": ball.ball, "other": _ball(int(plan.pot))})
 		else:
 			bb += _t("Pot the [b]{ball}[/b].", ball)
+		# a language that starts the line with the ball's name starts it with a capital too (Turkish "[b]sarı 1[/b]
+		# topunu sok." began lower case: phone 2026-12-19)
+		var head := "[color=#ffd76a]✦[/color] "
+		bb = head + cap_first(bb.substr(head.length()))
 		if plan.has("changed_from"):
 			bb = _join(bb, _t("The {ball} is harder from where the white stopped." if plan.get("changed_white", false) else "The {ball} is harder than it looked from here.",
 				{"ball": _ball(int(plan.changed_from))}))
 		if G.game == "snooker" and not G.free_table and plan.kind == "pot":
 			var ph = G.match_state.get("phase")
-			bb = _join(bb, _t("You can pot any colour." if ph == "colour" else ("Pot a red first." if ph == "red" else "Pot the colours in order.")))
+			if ph != "red":   # on a red, "Pot the red." already says it ("Pot a red first." repeated it: phone 2026-12-19, F4)
+				bb = _join(bb, _t("You can pot any colour." if ph == "colour" else "Pot the colours in order."))
 		var route: Array = plan.get("route", [])
 		var next_ok: bool = plan.kind == "pot" and plan.get("mode") != "combo" and route.size() > 1 and plan.get("next_checked", false) \
 			and plan.get("next") != null and int(plan.next.id) == int(route[1])
@@ -619,11 +658,11 @@ func show() -> void:
 		if then != "":
 			bb += "\n[color=#b9c7bd]%s[/color]" % then
 		var s = status()
-		var needs_spin: bool = _needs_spin(plan) and (s == null or not s.spin)
+		var needs_spin: bool = spin_hint(plan, s)
 		_spin_hint_on = needs_spin
 		if needs_spin:
-			var how := _t(_hit_words(float(plan.get("top", 0.0)), float(plan.get("side", 0.0))))
-			bb += "\n[color=#ffd76a]▸ %s[/color]" % _t("Tap the blinking SPIN and set it: {hit}.", {"hit": how[0].to_lower() + how.substr(1)})
+			# the line above already says where to hit the white: the prompt no longer repeats it (owner 2026-12-19, F7)
+			bb += "\n[color=#ffd76a]▸ %s[/color]" % _t("Tap the blinking SPIN and set it.")
 		ok = s != null and s.aim and s.spin and s.power
 		G.hud.set_coach_targets(plan.power, s != null and s.power, [plan.top, plan.get("side", 0.0)])
 	var ball_ids: Array = []
@@ -891,7 +930,7 @@ func status():
 	var is_bank_or_combo: bool = str(p.get("mode", "direct")) in ["bank", "combo"]
 	var tol: float = (6.0 if is_bank_or_combo else 4.5) if p.kind == "pot" and p.get("pot") != null else maxf(p.get("tol", .2), .2)
 	var pots: bool = absf(_adiff(G.angle, p.aim)) <= tol and verified(p)
-	return {"pots": pots, "aim": pots, "spin": absf(G.top - p.top) <= .3 and absf(G.side - p.get("side", 0.0)) <= .3, "power": G.charging and absf(G.power - p.power) <= 3.0}
+	return {"pots": pots, "aim": pots, "spin": Coach.spin_axis_ok(G.top, float(p.top)) and Coach.spin_axis_ok(G.side, float(p.get("side", 0.0))), "power": G.charging and absf(G.power - p.power) <= 3.0}
 
 # ---------------------------------------------------------------- marks on the table
 ## Gold (or green when matched) marks: the ghost ball where the white must strike, the ball's path, and where the

@@ -852,7 +852,7 @@ func _cue_status(id: String) -> String:
 		if owned: return "In use"
 		if App.timed_cue(id): return "In use · %d h left" % ceili((int(App.progress.carbonUntil) - Time.get_unix_time_from_system()) / 3600.0)
 		return "In use · this session"
-	if owned: return "Owned" if k.price != "" else "Free"
+	if owned: return "Owned"   # Oak too: it said "Free" among the owned cues (phone 2026-12-19, F17)
 	if App.timed_cue(id): return "24-hour reward · %d h left" % ceili((int(App.progress.carbonUntil) - Time.get_unix_time_from_system()) / 3600.0)
 	if Shop.pass_available(id): return "One-session pass"
 	if Shop.iap_enabled and Shop.CUE_PRODUCT.has(id): return Shop.price_of(Shop.CUE_PRODUCT[id])
@@ -1529,9 +1529,11 @@ func _rules() -> void:
 		for k in dyn.get_children():
 			k.queue_free()
 		var rows := _fr_scroll(dyn)
+		# Arabic reads from the right: headings and text start at the right edge (phone 2026-12-19: they sat on the left)
+		var side := HORIZONTAL_ALIGNMENT_RIGHT if App.I18n.rtl() else HORIZONTAL_ALIGNMENT_LEFT
 		for item in RULES[i][1]:
-			var head := UI.label(item[0], 29, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT)
-			var body := UI.label(item[1], 26, UI.TEXT, false, HORIZONTAL_ALIGNMENT_LEFT)
+			var head := UI.label(item[0], 29, UI.GOLD, true, side)
+			var body := UI.label(item[1], 26, UI.TEXT, false, side)
 			body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			body.custom_minimum_size.x = 1300
 			rows.add_child(head)
@@ -1790,7 +1792,8 @@ func _store(note := "") -> void:
 		if owned:
 			btn = UI.label("Owned ✓", 26, UI.MINT)
 		else:
-			btn = UI.button(Shop.price_of(pid), "gold" if pill_txt != "" else "dark", 27)
+			# a price is a live button: green like the Bank guide's, never the grey that looks switched off (phone 2026-12-19, F18)
+			btn = UI.button(Shop.price_of(pid), "gold" if pill_txt != "" else "go", 27)
 			btn.custom_minimum_size = Vector2(0, 54)
 			btn.pressed.connect(buy.bind(pid))
 		v.add_child(btn)

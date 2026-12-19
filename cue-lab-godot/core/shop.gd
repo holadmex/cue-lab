@@ -57,6 +57,20 @@ var session_kind := ""           # CueSession: one rewarded ad = one match or pr
 var session_active := {}
 var native = null                # the CueLabStore Android plugin, when present
 var _ad_done := Callable()
+## The time our own ads are up: a match's shot clock gives it back (game.gd _process), so the reward ad for COACH no
+## longer eats the player's shot (phone 2026-12-19, F5: 30 s -> 19 s over the ad). An ad that never reports closing
+## stops holding the clock after AD_HOLD_MAX_MS.
+const AD_HOLD_MAX_MS := 120000
+var ad_open_at := 0              # ms when an ad of ours opened; 0 when none is up
+var ad_ms := 0                   # all the time our ads have been up so far (ms)
+
+func ad_up() -> bool:
+	return ad_open_at > 0 and Time.get_ticks_msec() - ad_open_at < AD_HOLD_MAX_MS
+
+func _ad_closed() -> void:
+	if ad_open_at > 0:
+		ad_ms += mini(Time.get_ticks_msec() - ad_open_at, AD_HOLD_MAX_MS)
+		ad_open_at = 0
 var _bought_now := {}            # id -> ms: kept 60 s even if an older restore answers late
 var _restore_id := ""
 ## iOS TestFlight disables store/ads; iOS Production (custom feature "ios_prod") enables AdMob (+ StoreKit 2 when not "ios_ads_only").
@@ -218,6 +232,7 @@ func _on_native(kind: String, json: String) -> void:
 				else:
 					restore_done.emit("error", "Couldn't reach %s. Try again." % STORE_NAME)
 		"ad_finished":
+			_ad_closed()
 			var f := _ad_done
 			_ad_done = Callable()
 			if f.is_valid():
@@ -303,8 +318,11 @@ func run_ad(kind: String, on_done: Callable) -> bool:
 		var shown := bool(native.showAd(kind))
 		if not shown:
 			_ad_done = Callable()
+		else:
+			ad_open_at = Time.get_ticks_msec()
 		return shown
 	if App.LOCAL_BUILD:
+		ad_open_at = Time.get_ticks_msec()
 		_test_ad(kind, on_done)
 		return true
 	return false
@@ -374,6 +392,7 @@ func _test_ad(kind: String, on_done: Callable) -> void:
 	t.start()
 	btn.pressed.connect(func():
 		layer.queue_free()
+		_ad_closed()
 		on_done.call(true))
 
 # ---------------------------------------------------------------- cue passes (CueSession)

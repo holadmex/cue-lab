@@ -99,7 +99,12 @@ func _lesson_card() -> void:
 	check(g.lessons._card.visible and not g.lessons._pill.visible, "the gold button brings the lesson card back")
 	# user 2026-12-17: aiming shrinks the card by itself (it sits over the middle of the table); a plain tap does not
 	var tr: Rect2 = g.hud.table_rect()
-	var at := tr.position + Vector2(tr.size.x * 0.06, tr.size.y * 0.1)   # a corner of the cloth, off the card
+	# a corner of the cloth off the card (round 39: the card opens beside the middle when the middle covers a ball)
+	var at := tr.position + Vector2(tr.size.x * 0.06, tr.size.y * 0.1)
+	for f in [Vector2(0.06, 0.1), Vector2(0.94, 0.1), Vector2(0.06, 0.9), Vector2(0.94, 0.9)]:
+		if not g.lessons._card.get_global_rect().has_point(tr.position + tr.size * f):
+			at = tr.position + tr.size * f
+			break
 	check(not g.lessons._card.get_global_rect().has_point(at), "the touch starts on the cloth, off the card (%s)" % at)
 	var press := InputEventMouseButton.new()
 	press.button_index = MOUSE_BUTTON_LEFT

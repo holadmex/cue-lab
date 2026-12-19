@@ -8,6 +8,15 @@ class_name Coach
 ## never wait for it. Call with await: var plan = await Coach.new().plan(state, match).
 ## state = {game, cue, objects, lesson?, ask?}; match may be null (free practice).
 
+## One spin axis of the player's against COACH's: close (0.3) and in the same word the card used ("low", "high" or
+## the middle, 0.15 either side). A target of -0.2 is "low", so a centred white no longer ticks as matching it
+## (phone 2026-12-19, F3: the card said "Hit the white low" while SPIN showed ✓ on centre).
+static func spin_axis_ok(have: float, want: float) -> bool:
+	return absf(have - want) <= 0.3 and _spin_band(have) == _spin_band(want)
+
+static func _spin_band(v: float) -> int:
+	return -1 if v < -0.15 else (1 if v > 0.15 else 0)
+
 const MAX_CUT := 60.0
 const RAD := PI / 180  # JS divides by (PI/180); multiplying by 180/PI differs in the last bit
 const VALUE := {16: 2, 17: 3, 18: 4, 19: 5, 20: 6, 21: 7}
@@ -477,7 +486,7 @@ var _full_cache := {}
 var warm_full := {}
 var prof := {}
 var break_log := []   # diagnostics: the breakout strokes developed in the last plan (tests/coach_breakout)
-var break_gate := false   # this plan searches for a breakout: the game gives it a little longer (coach_ai polish_wait)
+var break_gate := false   # this plan searches for a breakout (logged; the card waits for any fine plan, coach_ai fine_wait_over)
 var pick_log := []   # diagnostics: the pot plans compared at the final pick [id, pocket, rate, leave, quality]
 var use_cache := true   # tests: false to compare against uncached planning
 ## Follow-up checks are the costliest part of a plan (snooker: ~60 % of 1,000-1,800 simulations, 10-18 s on a
@@ -1656,6 +1665,7 @@ static var _sweep_cache := {}   # position -> sweep result: the polish pass swee
 func _sweep(mine: Array) -> Array:
 	var legal_ids: Array = mine.map(func(b): return int(b.id))
 	var free: bool = bool(S.get("free_table", false))
+	var nine: bool = S.get("game", "eight") == "nine"
 	var ck := "%s|%s|%.3f,%.3f|%s|" % [S.get("game", "eight"), free, float(S.cue.x), float(S.cue.y), legal_ids]
 	for b in S.objects:
 		if _on(b):
@@ -1698,7 +1708,9 @@ func _sweep(mine: Array) -> Array:
 					railed[int(e.ball)] = true
 				if e.type == "pot" and int(e.ball) != 0:
 					var pot := int(e.ball)
-					if not free and not (pot in legal_ids):
+					# 9-ball: any ball potted off a legal first hit counts, the 9 too (it wins the frame). Only the
+					# ball on used to count, so a 1-9 combination that wins was thrown away (phone 2026-12-19, F13)
+					if not free and not (pot in legal_ids) and not nine:
 						continue
 					var mode := "combo" if pot != hit else ("bank" if railed.has(pot) else "direct")
 					var k := "%s|%d|%d|%d|%s" % [pw, hit, pot, int(e.pocket), mode]
@@ -1871,7 +1883,7 @@ func _mk(best0: Dictionary, skipped) -> Dictionary:
 	route_strokes = []
 	route_clears = false
 	# every game and mode (user 2026-12-17: practice, 1-on-1, tournament, online and snooker); lessons keep their drill
-	if lesson == null and ask == null:
+	if lesson == null and ask == null and not S.get("short_route", false):
 		route = await _clear_order(best, route)
 	# the white's own path after it hits the first ball, in the shown stroke's own simulation (cached): a cushion or a
 	# second ball on the way makes its end point say nothing about what the spin did (handoff D, first review R37-1)
@@ -2113,7 +2125,7 @@ func check_route(state: Dictionary, match_in, p: Dictionary) -> Dictionary:
 	S = state
 	M = match_in
 	var game: String = state.get("game", match_in.game if match_in != null else "eight")
-	if game == "" or p.get("kind") != "pot" or not p.has("aim") or state.get("lesson") != null:
+	if game == "" or p.get("kind") != "pot" or not p.has("aim") or state.get("lesson") != null or state.get("short_route", false):
 		return {}
 	Phys.set_table_profile(game)
 	R = Phys.R

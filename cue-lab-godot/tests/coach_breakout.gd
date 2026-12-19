@@ -102,11 +102,8 @@ func _ready() -> void:
 	var plan: Dictionary = await coach.plan(state, m)
 	check(int(coach.prof.get("breakout", 0)) > 0, "the breakout search ran (%d simulations, budget %d)" % [int(coach.prof.get("breakout", 0)), Coach.BREAK_BUDGET])
 	check(int(coach.prof.get("breakout", 0)) <= Coach.BREAK_BUDGET, "and kept to its budget")
-	# the game's card waits a second longer for this fine plan (owner 2026-12-18: the search costs 0.5-0.8 s and the
-	# 3 s wait was cutting the fine plan off): only where the search runs
-	var AI := preload("res://scenes/game/coach_ai.gd")
-	check(coach.break_gate and is_equal_approx(AI.polish_wait(coach), AI.POLISH_WAIT + 1.0) and is_equal_approx(AI.polish_wait(Coach.new()), AI.POLISH_WAIT),
-		"the card waits %.1f s for a breakout plan, %.1f s for any other" % [AI.polish_wait(coach), AI.polish_wait(Coach.new())])
+	# the search is flagged (the game's card now waits for every fine plan, breakout or not: coach_ai fine_wait_over)
+	check(coach.break_gate, "the plan says it searched for a breakout")
 	check(int(coach.prof.get("breakout_plain_options", 0)) >= mini(3, int(coach.prof.get("breakout_polished", 0))),
 		"beside the breakout the final pick still compares the polished pots, up to three (%s of %s)" % [coach.prof.get("breakout_plain_options"), coach.prof.get("breakout_polished")])
 	check(plan.get("kind") == "pot" and plan.has("aim"), "COACH goes for a pot (kind=%s pot=%s@%s power=%s top=%s)" % [plan.get("kind"), plan.get("pot"), plan.get("pocket"), plan.get("power"), plan.get("top")])
@@ -202,9 +199,8 @@ func _ready() -> void:
 	var plain := coach   # the rack-9 Coach again: its breakout flag from that plan must not carry over
 	await plain.plan({"game": "eight", "cue": {"id": 0, "x": CUE2[0], "y": CUE2[1], "active": true}, "objects": _objs(T2, [13, 14]), "free_table": false}, _match())
 	check(int(plain.prof.get("breakout", 0)) == 0, "no stuck ball: no breakout search")
-	var AI2 := preload("res://scenes/game/coach_ai.gd")
-	check([four, open_c, plain].all(func(x): return not x.break_gate and is_equal_approx(AI2.polish_wait(x), AI2.POLISH_WAIT)),
-		"no search, no longer wait (four open %s, open table %s, nothing stuck %s)" % [four.break_gate, open_c.break_gate, plain.break_gate])
+	check([four, open_c, plain].all(func(x): return not x.break_gate),
+		"no search, no breakout flag (four open %s, open table %s, nothing stuck %s)" % [four.break_gate, open_c.break_gate, plain.break_gate])
 	# 7. Red & Yellow (the same rules in code): the search runs there too, and re-centring keeps the freeing on a table
 	# where the window's middle loses it (the guard in _recentre; the 8-ball tables never needed it)
 	Phys.set_table_profile("uk")

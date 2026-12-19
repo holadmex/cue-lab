@@ -491,6 +491,16 @@ func _bubble(text: String, mine: bool) -> HBoxContainer:
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.custom_minimum_size.x = 120
+	if mine:
+		# the player's bubble as wide as what they typed, up to the chat's width ("Backspin" had a bar across the
+		# whole chat: phone 2026-12-19, F20); the space on its left stays empty
+		var fs := l.get_theme_font_size("font_size")
+		var w := l.get_theme_font("font").get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var wide: float = _log.size.x if _log != null and _log.size.x > 0 else (_scroll.size.x - 24.0 if _scroll != null and _scroll.size.x > 0 else 580.0)
+		var room: float = wide - 76 - 36 - 8   # before the chat is laid out: its scroll box, else a narrow guess
+		l.custom_minimum_size.x = clampf(ceilf(w) + 4, 60.0, maxf(room, 120.0))
+		card.size_flags_horizontal = Control.SIZE_SHRINK_END
+		pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	col.add_child(l)
 	row.set_meta("text", l)
 	if mine:
