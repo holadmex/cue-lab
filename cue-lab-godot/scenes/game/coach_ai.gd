@@ -635,8 +635,11 @@ func show() -> void:
 		elif plan.get("mode") == "combo" and plan.has("pot"):
 			ball_ids.append(int(plan.pot))
 	G.hud.show_coach_card(bb, _dock_point(), ok, ball_ids, G.game)
+	G.hud.place_coach_card(_dock_point())   # again with the card's real size for this text (a new line can be wider)
 	if G.lessons.active():
 		G.lessons.replace()
+
+var _dock_last := -1   # the rail half the card sat on last
 
 ## The plan sits on the wooden rail (never on the cloth), in whichever of the four rail halves the cue stick doesn't cross.
 func _dock_point() -> Vector2:
@@ -656,7 +659,33 @@ func _dock_point() -> Vector2:
 	var card_size := Vector2(520.0, 76.0)
 	if G.hud != null and G.hud.get("coach_card") != null and G.hud.coach_card.size.x > 0:
 		card_size = G.hud.coach_card.size
-	var vp: Vector2 = G.get_viewport().get_visible_rect().size
+	# what the card must not hide (handoff D: captions clear of pockets and aim markers): the pocket the ball goes into,
+	# the ball, the white and the next ball. The card is wider than a rail half, so its real box is what counts.
+	var keep: Array[Vector2] = []
+	if plan != null:
+		if plan.get("pocket") != null and int(plan.pocket) >= 0:
+			var pk := Guide._pocket(int(plan.pocket))
+			keep.append(G.cam.unproject_position(Vector3(pk[0], 0, pk[1])))
+		var ids := [plan.get("id"), plan.get("pot")]   # the ball struck and the one that drops (a combo: two)
+		if plan.get("next") is Dictionary:
+			ids.append(plan.next.get("id"))
+		for b in G.objects:
+			if b.get("active", true) != false and ids.any(func(i): return i != null and int(i) == int(b.id)):
+				keep.append(G.cam.unproject_position(Vector3(b.x, 0, b.y)))
+	keep.append(G.cam.unproject_position(Vector3(cue.x, 0, cue.y)))
+	if plan != null and plan.get("kind") == "kick" and plan.get("path") is Array and plan.path.size() > 2:
+		keep.append(G.cam.unproject_position(Vector3(plan.path[1].x, 0, plan.path[1].y)))   # HIT CUSHION HERE
+	elif plan != null and plan.has("aim") and plan.get("id") != null:   # the AIM HERE ring, as draw() places it
+		for b in G.objects:
+			if int(b.id) == int(plan.id) and b.get("active", true) != false:
+				var R: float = Phys.R
+				var dv := Vector2.from_angle(deg_to_rad(float(plan.aim)))
+				var rel := Vector2(b.x - cue.x, b.y - cue.y)
+				var t := rel.dot(dv)
+				var dd := rel.length_squared() - t * t
+				if t > 0 and dd <= 4 * R * R:
+					var gh := Vector2(cue.x, cue.y) + dv * (t - sqrt(4 * R * R - dd))
+					keep.append(G.cam.unproject_position(Vector3(gh.x, 0, gh.y)))
 	for i in 4:
 		var x: float = segs[i][0]
 		var y: float = segs[i][1]
@@ -672,15 +701,18 @@ func _dock_point() -> Vector2:
 			var pk := Guide._pocket(int(plan.pocket))
 			if absf(pk[1] - y) < 1 and absf(pk[0] - x) <= W / 4 + 1:
 				d -= .4
-		if spin_open:
-			var sp_pt: Vector2 = G.cam.unproject_position(Vector3(x, 0, -8.0 if y == 0.0 else H + 8.0))
-			var at := Vector2(clampf(sp_pt.x - card_size.x / 2, 230, vp.x - 200 - card_size.x), clampf(sp_pt.y - card_size.y / 2, 90, vp.y - card_size.y - 4))
-			var card_box := Rect2(at, card_size)
-			if spin_rect.intersects(card_box):
-				d -= 12.0 + spin_rect.intersection(card_box).get_area() / 1000.0
+		var card_box: Rect2 = G.hud.card_box_at(G.cam.unproject_position(Vector3(x, 0, -8.0 if y == 0.0 else H + 8.0)), card_size)
+		if spin_open and spin_rect.intersects(card_box):
+			d -= 20.0 + spin_rect.intersection(card_box).get_area() / 1000.0   # worse than all six keep points under the card
+		for pt in keep:   # worse than the cue stick's butt under it (-2), less than the SPIN panel
+			if card_box.grow(14.0).has_point(pt):
+				d -= 3.0
+		if i == _dock_last:   # stays put when nothing much changes (a narrower card once spin is set)
+			d += 0.5
 		if d > bd:
 			bd = d
 			best = i
+	_dock_last = best
 	var rail_y: float = -8.0 if segs[best][1] == 0.0 else H + 8.0   # on the wood, clear of the pocket mouths
 	return G.cam.unproject_position(Vector3(segs[best][0], 0, rail_y))
 

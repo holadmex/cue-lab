@@ -99,6 +99,24 @@ func moment(label: String, launch: Dictionary, busy: Callable, waits: Array, int
 				seen[st] = true
 		await close(g)
 		ok(errors.size() == before, "%s, left after %.2f s: no error %s" % [label, w, errors.slice(before, before + 3)])
+	# a state the fixed times missed (a slow machine: CI 2026-12-19 never caught the fine pass): one more game, closed
+	# the moment that state is seen
+	for x in want:
+		if seen.has(x):
+			continue
+		var before := errors.size()
+		var g := open(launch, intro)
+		await get_tree().create_timer(0.7).timeout
+		if is_instance_valid(g):
+			await busy.call(g)
+		var t0 := Time.get_ticks_msec()
+		while is_instance_valid(g) and Time.get_ticks_msec() - t0 < 90000:
+			if x in state(g):
+				seen[x] = true
+				break
+			await get_tree().process_frame
+		await close(g)
+		ok(errors.size() == before, "%s, left the moment %s was seen: no error %s" % [label, x, errors.slice(before, before + 3)])
 	if not want.is_empty():
 		ok(want.all(func(x): return seen.has(x)), "%s: closed while %s was running (seen %s)" % [label, want, seen.keys()])
 
@@ -107,7 +125,7 @@ func moment(label: String, launch: Dictionary, busy: Callable, waits: Array, int
 func quiet(g: Node3D) -> void:
 	var t0 := Time.get_ticks_msec()
 	while is_instance_valid(g) and (g.playing or g.thinking or g.match_state.get("turn") != "human") \
-			and Time.get_ticks_msec() - t0 < 30000:
+			and Time.get_ticks_msec() - t0 < 120000:   # a slow machine's computer break (CI 2026-12-19: over 30 s)
 		await get_tree().process_frame
 
 ## The player's COACH started on a spread table once the opening shot is over.

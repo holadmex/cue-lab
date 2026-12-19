@@ -1338,7 +1338,16 @@ func show_coach_card(bb: String, at: Vector2, ok := false, ball_ids: Array = [],
 		coach_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		coach_text.custom_minimum_size.x = coach_text.size.x - (coach_card.size.x - lane)
 		coach_card.reset_size()
-	coach_card.position = Vector2(clampf(at.x - coach_card.size.x / 2, 230, vp.x - 200 - coach_card.size.x), clampf(at.y - coach_card.size.y / 2, 90, vp.y - coach_card.size.y - 4))
+	place_coach_card(at)
+
+## The card centred on a rail point (screen px), kept between the power bar and the buttons.
+func place_coach_card(at: Vector2) -> void:
+	coach_card.position = card_box_at(at, coach_card.size).position
+
+## Where the card of this size sits when centred on `at` (screen px): the same clamp place_coach_card uses.
+func card_box_at(at: Vector2, size: Vector2) -> Rect2:
+	var vp := get_viewport_rect().size
+	return Rect2(Vector2(clampf(at.x - size.x / 2, 230, vp.x - 200 - size.x), clampf(at.y - size.y / 2, 90, vp.y - size.y - 4)), size)
 
 func set_coach_ok(ok: bool) -> void:
 	if coach_card != null and coach_card.visible:
