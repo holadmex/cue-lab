@@ -992,5 +992,7 @@
  "{main} (target: {what})": "{main}（目標：{what}）",
  "{what}: {got} ({try})": "{what}：{got}（{try}）",
  "{side}: {turn}": "{side}：{turn}",
- "({clean}/{tries} clean)": "（{clean}/{tries} 次乾淨）"
+ "({clean}/{tries} clean)": "（{clean}/{tries} 次乾淨）",
+ "The {ball} is harder from where the white stopped.": "從母球停下的位置，{ball}更難打。",
+ "The {ball} is harder than it looked from here.": "從這裡看，{ball}比預想的難打。"
 }

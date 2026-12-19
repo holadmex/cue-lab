@@ -1000,5 +1000,7 @@
  "{main} (target: {what})": "{main} (الهدف: {what})",
  "{what}: {got} ({try})": "{what}: {got} ({try})",
  "{side}: {turn}": "{side}: {turn}",
- "({clean}/{tries} clean)": "({clean}/{tries} نظيفة)"
+ "({clean}/{tries} clean)": "({clean}/{tries} نظيفة)",
+ "The {ball} is harder from where the white stopped.": "الكرة {ball} أصعب من مكان توقف البيضاء.",
+ "The {ball} is harder than it looked from here.": "الكرة {ball} أصعب من هنا مما بدت."
 }

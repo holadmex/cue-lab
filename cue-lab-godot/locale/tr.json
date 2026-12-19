@@ -992,5 +992,7 @@
  "{main} (target: {what})": "{main} (hedef: {what})",
  "{what}: {got} ({try})": "{what}: {got} ({try})",
  "{side}: {turn}": "{side}: {turn}",
- "({clean}/{tries} clean)": "({clean}/{tries} temiz)"
+ "({clean}/{tries} clean)": "({clean}/{tries} temiz)",
+ "The {ball} is harder from where the white stopped.": "Beyazın durduğu yerden {ball} topu daha zor.",
+ "The {ball} is harder than it looked from here.": "{ball} topu buradan göründüğünden daha zor."
 }

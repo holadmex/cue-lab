@@ -637,9 +637,15 @@ func _process(dt: float) -> void:
 	ai.sync(now)
 	_place_cue_stick()
 
+func _enter_tree() -> void:
+	_leaving = false   # (never re-added today; a node put back in the tree draws again)
+
 func _exit_tree() -> void:
+	_leaving = true   # the camera and table are going: nothing redraws the guide from here (lesson tidy-up did)
 	if lessons != null:
 		lessons.stop()
+	if ai != null:
+		ai.leave()   # its plan, fine pass or route check still running would read the closed table
 	if not pull_job.is_empty():
 		WorkerThreadPool.wait_for_task_completion(pull_job.task)
 		pull_job = {}
@@ -1694,7 +1700,11 @@ func _shot_misses(id: int, r) -> Variant:
 func _hole_centre(i: int) -> Array:
 	return Guide._hole_centre_of(i)
 
+var _leaving := false   # the game is closing (_exit_tree)
+
 func _redraw_guide() -> void:
+	if _leaving:
+		return
 	finish_shown = false
 	if not playing:
 		_place_cue_stick()

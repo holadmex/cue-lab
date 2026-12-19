@@ -22,6 +22,7 @@ var _engine: Coach = null      # the plan being made (stopped when no longer wan
 var _polish: Coach = null
 const ESTIMATED := Color(1, 1, 1, .55)   # table numbers COACH has not simulated yet (an estimated order)
 var _shown_route: Array = []   # route ([1, 2] ball ids) of the plan shown when the last shot was played
+var _shown_finish = null        # where that plan said the white would stop ({x, y}), or null
 var _shown_seq := -1            # G.shots of that shot: the "2" only counts for the very next shot (second review R2-11)
 const POLISH_WAIT := 3.0       # seconds the card thinks for the fine plan before showing the quick one
 const BREAK_WAIT := 1.0        # a second more where the fine plan searches for a breakout (a ball trapped for good, 3 or
@@ -155,6 +156,8 @@ func press(v: bool) -> void:
 		G.hud.toast("Free COACH shot. %d free left today." % left_today())
 		return
 	Shop.rewarded_ad(func():
+		if not is_instance_valid(G) or G._leaving:
+			return   # the ad ended after the game was left
 		credits += 3
 		badge()
 		if G.match_state.get("winner") == null:
@@ -207,6 +210,15 @@ func set_on(v: bool) -> void:
 		return
 	request()
 
+## The game is closing (Leave, a new match): every search stops and nothing comes back. A fine pass still waiting
+## when the table was freed read the freed game ("match_state on a previously freed" error, 2026-12-18).
+func leave() -> void:
+	_stop()
+	job += 1
+	on = false
+	armed = false
+	busy = false
+
 func _stop() -> void:
 	if _engine != null:
 		_engine.stop = true
@@ -222,13 +234,27 @@ func _stop() -> void:
 ## visit when the turn passes (miss, foul) or the frame is over. Called every frame from game._process.
 func sync(now: float) -> void:
 	if not on:
-		# armed during the opponent's turn: starts by itself when the table is yours (app coachAutoStart)
-		if armed and allowed() and (unlimited() or credits > 0) and can_start() and G._human_to_play():
+		if armed and (G.match_state.get("winner") != null or not allowed()):
+			armed = false   # the frame is over, or COACH is no longer allowed (online, taken back): nothing to come back for
+		# armed during the opponent's turn: starts by itself when the table is yours (app coachAutoStart), once no
+		# pop-up is over the table (after-foul and push-out choices included; first review R35)
+		var m: Dictionary = G.match_state
+		if armed and not G.demo and allowed() and (unlimited() or credits > 0) and can_start() and G._human_to_play() and G.modal == null \
+				and not m.get("foulChoice", false) and not m.get("pushChoice", false):
 			armed = false
 			set_on(true)
+		elif G.hud.coach_button.button_pressed != armed:
+			# waiting for the player's turn shows as pressed, so one tap (press(false)) stops it coming back
+			G.hud.coach_button.set_pressed_no_signal(armed)
 		return
 	if not my_turn() or not allowed():
+		# the turn passed (a miss or a foul): no advice for the opponent's visit, and COACH plans again from the
+		# table as it is when the turn comes back, opponent's shots and ball in hand included (handoff C 2026-12-18:
+		# it stayed off until pressed again)
+		# (not during a walkthrough demo: its own table and turns, second review R35)
+		var back: bool = allowed() and G._duel() and not G.demo and G.match_state.get("winner") == null and (unlimited() or credits > 0)
 		set_on(false)
+		armed = back
 		return
 	if G.playing or G.thinking:
 		return
@@ -299,6 +325,18 @@ func request() -> void:
 		if box.fine != null and box.fine.get("kind") == "pot":
 			quick = _polished(quick, box.fine)
 	plan = quick
+	# the "2" shown last shot is not the ball now: the card says why (handoff C). Only for a "2" still legal (not a
+	# colour the player nominated away from), not played anyway (a combo off it), not one of many balls of one name
+	# (UK reds), and with a rack and referee (Clear Table's planner has no "2" to keep; first review R35)
+	if st.has("prefer") and m != null and plan.get("kind") == "pot" and not G.lessons.active():
+		var was := int(st.prefer)
+		var now := int(plan.get("pot", plan.get("id", -1)))
+		if now != was and int(plan.get("id", -1)) != was and ball_name(now) != ball_name(was) \
+				and was in Rules.legal_targets(m, G.objects, m.get("turn")):
+			plan.changed_from = was
+			# where the white stopped against the finish shown: off it, that is the reason; on it, COACH just sees
+			# the next ball better now
+			plan.changed_white = _shown_finish != null and Vector2(G.cue.x - _shown_finish.x, G.cue.y - _shown_finish.y).length() > Phys.R * 2.0
 	_cache = {"k": ""}
 	stale = false
 	if G.lessons.active():
@@ -343,6 +381,7 @@ func shot_taken() -> void:
 	if on and plan != null and plan.has("aim") and key() == plan_for and not G.lessons.active():
 		pending_review = {"sequence": G.shots, "plan": plan.duplicate(true), "angle": G.angle, "power": G.power, "top": G.top, "side": G.side}
 	_shown_route = plan.get("route", []).duplicate() if on and plan != null and plan.get("kind") == "pot" else []
+	_shown_finish = plan.get("finish") if on and plan != null and plan.get("kind") == "pot" and plan.get("finish") is Dictionary else null
 	_shown_seq = G.shots
 	G.hud.coach_marks([])
 	G.hud.set_coach_targets(-1, false, null)
@@ -497,6 +536,9 @@ func show() -> void:
 			bb += _t("Hit the [b]{ball}[/b] so it knocks the [b]{other}[/b] in.", {"ball": ball.ball, "other": _ball(int(plan.pot))})
 		else:
 			bb += _t("Pot the [b]{ball}[/b].", ball)
+		if plan.has("changed_from"):
+			bb = _join(bb, _t("The {ball} is harder from where the white stopped." if plan.get("changed_white", false) else "The {ball} is harder than it looked from here.",
+				{"ball": _ball(int(plan.changed_from))}))
 		if G.game == "snooker" and not G.free_table and plan.kind == "pot":
 			var ph = G.match_state.get("phase")
 			bb = _join(bb, _t("You can pot any colour." if ph == "colour" else ("Pot a red first." if ph == "red" else "Pot the colours in order.")))
@@ -765,6 +807,7 @@ func status():
 var _draw_why := ""   # test builds: last reason the guide was / was not drawn (logged once per change)
 var drawn := 0        # times the guide was drawn (tests)
 var last_ghost = null  # where the last AIM HERE ring was drawn (tests)
+var _no_line_logged := ""   # test builds: the table a missing gold line was last logged for
 func draw(g, guide_on: bool) -> bool:
 	var p = plan
 	if not on or p == null or not p.has("aim") or G.playing:
@@ -802,6 +845,12 @@ func draw(g, guide_on: bool) -> bool:
 			var k := t - sqrt(r2 - dd)
 			ghost = [cue.x + dx * k, cue.y + dy * k]
 	last_ghost = ghost
+	if App.LOCAL_BUILD and guide_on and ghost == null and target != null and p.kind == "pot" and _no_line_logged != plan_for:
+		# test builds: COACH's gold line could not be drawn for a pot (phone 2026-12-18, snooker: card and ring, no
+		# line). The whole table, to rebuild it: logcat tag godot
+		_no_line_logged = plan_for
+		print("CUELAB_COACH no gold line: game=%s aim=%.4f angle=%.4f id=%s pot=%s pocket=%s cue=%.3f,%.3f phase=%s balls=%s" % [G.game, float(p.aim), G.angle,
+			p.id, p.get("pot"), p.get("pocket"), float(cue.x), float(cue.y), G.match_state.get("phase"), ";".join(G._active().map(func(b): return "%d:%.3f,%.3f" % [int(b.id), float(b.x), float(b.y)]))])
 	var col := GREEN if s.aim else GOLD
 	var marks := []
 	var ring := func(c: Array, rad: float, ok: bool, label: String, away = null):

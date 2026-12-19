@@ -115,10 +115,18 @@ var R: float:
 var K: float:
 	get: return Phys.W / 224.0
 
+class _Never extends RefCounted:
+	signal never   # never emitted: a step that awaits it is let go, silently, with nothing after it run
+
+## Every lesson search waits here between shots. Once the game is closing (Leave, Home, a new match) a search
+## never comes back: the steps after it read the closed table ("objects" on a previously freed game in
+## _add_next, leave_anytime test 2026-12-18), and none of them matters any more.
 func _yield() -> void:
 	if Time.get_ticks_msec() - _slice >= 8:
 		await Engine.get_main_loop().process_frame
 		_slice = Time.get_ticks_msec()
+		if not is_instance_valid(G) or G._leaving:
+			await _Never.new().never
 
 func _run(o: Dictionary) -> Dictionary:
 	o.game = G.game
@@ -316,7 +324,7 @@ func start(key: String) -> void:
 		G.hud.toast("%s: %s through all %d steps" % [L.name, "unlocked" if free_all else "free first lesson", L.phases.size()])
 	else:
 		var is_replay := id in done_list()
-		Shop.rewarded_ad(func(): go.call(true), func(note: String): G.hud.toast(note if note != "" else ("Watch a short ad to replay this lesson" if is_replay else "Watch a short ad to start your next lesson")))
+		Shop.rewarded_ad(func(): if is_instance_valid(G) and not G._leaving: go.call(true), func(note: String): if is_instance_valid(G) and not G._leaving: G.hud.toast(note if note != "" else ("Watch a short ad to replay this lesson" if is_replay else "Watch a short ad to start your next lesson")))
 
 ## End the lesson (a new rack, Practice mode, leaving): COACH off, GUIDE back, panel gone.
 func stop(say := "") -> void:

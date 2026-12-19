@@ -992,5 +992,7 @@
  "{main} (target: {what})": "{main} (puntirya: {what})",
  "{what}: {got} ({try})": "{what}: {got} ({try})",
  "{side}: {turn}": "{side}: {turn}",
- "({clean}/{tries} clean)": "({clean}/{tries} malinis)"
+ "({clean}/{tries} clean)": "({clean}/{tries} malinis)",
+ "The {ball} is harder from where the white stopped.": "Mas mahirap ang {ball} mula sa hinintuan ng puti.",
+ "The {ball} is harder than it looked from here.": "Mas mahirap ang {ball} mula rito kaysa sa inakala."
 }

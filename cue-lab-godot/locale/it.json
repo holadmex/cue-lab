@@ -992,5 +992,7 @@
  "{main} (target: {what})": "{main} (obiettivo: {what})",
  "{what}: {got} ({try})": "{what}: {got} ({try})",
  "{side}: {turn}": "{side}: {turn}",
- "({clean}/{tries} clean)": "({clean}/{tries} puliti)"
+ "({clean}/{tries} clean)": "({clean}/{tries} puliti)",
+ "The {ball} is harder from where the white stopped.": "La palla {ball} è più difficile da dove si è fermata la bianca.",
+ "The {ball} is harder than it looked from here.": "Da qui la palla {ball} è più difficile di quanto sembrava."
 }
