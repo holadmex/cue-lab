@@ -1037,5 +1037,8 @@
  "Level: %s": "Nivel: %s",
  "Win the cup on Medium or Professional to unlock the Carbon cue for 24 hours.": "Gana la copa en Medio o Profesional para desbloquear el taco Carbon durante 24 horas.",
  "A short ad may appear before the final.": "Puede aparecer un anuncio corto antes de la final.",
- "You are out of the tournament": "Estás fuera del torneo"
+ "You are out of the tournament": "Estás fuera del torneo",
+ "Draw: {hit} {power} to bring it back for the {ball}.": "Retroceso: {hit} {power} para que vuelva y te deje la bola {ball}.",
+ "Follow: {hit} {power} to roll it on for the {ball}.": "Seguimiento: {hit} {power} para que siga y te deje la bola {ball}.",
+ "{hit} {power} so it stops for the {ball}.": "{hit} {power} para que se quede quieta y te deje la bola {ball}."
 }

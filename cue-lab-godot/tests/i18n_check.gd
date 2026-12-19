@@ -68,14 +68,17 @@ func _may_stay_english(k: String) -> bool:
 func _coach_plans(snooker: bool) -> Array:
 	var aim := {"aim": 0.0, "tol": .2, "top": -0.6, "side": 0.3, "power": 60.0}
 	return [
-		aim.merged({"kind": "pot", "id": 3, "pot": 3, "cut": 10.0, "route": [3, 5], "next_checked": true, "next": {"id": 5}, "nn_tip": "Good angle"}),
+		# its white comes back in COACH's simulation (finish behind the 3, which the check lays at 112,14 with the
+		# white at 112,40): the stroke line says the spin and what it is for (handoff D, round 37)
+		aim.merged({"kind": "pot", "id": 3, "pot": 3, "cut": 10.0, "route": [3, 15], "next_checked": true, "next": {"id": 15}, "white_clean": true, "nn_tip": "Good angle",
+			"aim": -90.0, "finish": {"x": 112.0, "y": 60.0}}, true),   # the 15: the longest ball name in the narrowest lane
 		aim.merged({"kind": "safety", "id": 11 if not snooker else 1, "opp": 0.1, "nn_tip": "Hides white", "top": 0.0, "side": 0.0, "power": 20.0}, true),
 		aim.merged({"kind": "kick", "id": 2, "rails": 2, "top": 0.0, "side": 0.0, "power": 40.0}, true),
 		aim.merged({"kind": "pot", "mode": "combo", "id": 1, "pot": 9 if not snooker else 2, "cut": 40.0, "power": 80.0}, true),
 		aim.merged({"kind": "pot", "mode": "bank", "id": 6, "pot": 6, "cut": 50.0, "top": 0.4, "side": -0.3, "power": 30.0}, true),
 	]
 const COACH_CARD_EN := [
-	"[color=#ffd76a]✦[/color] Pot the [b]red 3[/b].\n[color=#e8efe9]Hit the white low and right firmly, so it comes back.[/color]\n[color=#b9c7bd]Next you play the orange 5. The white stops with a good angle on the next ball.[/color]\n[color=#ffd76a]▸ Tap the blinking SPIN and set it: hit the white low and right.[/color]",
+	"[color=#ffd76a]✦[/color] Pot the [b]red 3[/b].\n[color=#e8efe9]Draw: hit the white low and right firmly to bring it back for the maroon stripe 15.[/color]\n[color=#b9c7bd]The white stops with a good angle on the next ball.[/color]\n[color=#ffd76a]▸ Tap the blinking SPIN and set it: hit the white low and right.[/color]",
 	"[color=#ffd76a]✦[/color] No easy pot. Play safe: just hit the [b]red stripe 11[/b] and hide the white behind a ball.\n[color=#e8efe9]Hit the white in the middle softly.[/color]",
 	"[color=#ffd76a]✦[/color] Bounce the white off 2 cushions to hit the [b]blue 2[/b].\n[color=#e8efe9]Hit the white in the middle with medium power.[/color]",
 	"[color=#ffd76a]✦[/color] Hit the [b]yellow 1[/b] so it knocks the [b]yellow stripe 9[/b] in.\n[color=#e8efe9]Hit the white low and right hard.[/color]\n[color=#ffd76a]▸ Tap the blinking SPIN and set it: hit the white low and right.[/color]",
@@ -164,6 +167,8 @@ func _ready() -> void:
 		card_keys[coach._plain_tip(code)] = true
 	for w in ["white", "yellow", "blue", "red", "purple", "orange", "green", "maroon", "black", "brown", "pink", "{colour} stripe", "."]:
 		card_keys[w] = true
+	for k in coach.PURPOSE.values():
+		card_keys[k] = true
 	card_keys.erase("")
 	var slot_re := RegEx.create_from_string("\\{[a-z]+\\}")
 	var slots_of := func(t: String) -> Array:
@@ -394,6 +399,13 @@ func _ready() -> void:
 		check(hud_over.is_empty(), "%s: game screen text fits its box %s" % [lang, hud_over.slice(0, 4)])
 		# the AI COACH card, sentence by sentence in the language (stage 2b), and word for word as before in English
 		var card_txt := []
+		var kept := [g8.objects.duplicate(true), g8.cue.duplicate()]   # put back after the card checks (first review R37-13)
+		for b in g8.objects:   # the first sample's 3 and white where its finish means "back" (see _coach_plans)
+			if int(b.id) == 3:
+				b.x = 112.0
+				b.y = 14.0
+				b.active = true
+		g8.cue = {"x": 112.0, "y": 40.0, "id": 0, "active": true}
 		for plan in _coach_plans(lang == "zh"):
 			g8.ai.on = true
 			g8.ai.busy = false
@@ -419,6 +431,8 @@ func _ready() -> void:
 			if cr.position.x < lane_w.x or cr.end.x > lane_w.y:
 				wide.append("%s %.0f-%.0f" % [plan.kind, cr.position.x, cr.end.x])
 		check(wide.is_empty(), "%s: the COACH card fits between the power bar and the buttons %s" % [lang, wide])
+		g8.objects = kept[0]
+		g8.cue = kept[1]
 		if lang in ["zh", "zh_Hant"]:
 			check(card_txt.all(func(t): return not plain.sub(t, "", true).contains(".") and not t.contains("。 ")),
 				"%s: the COACH card ends its sentences with the Chinese full stop, no space after it %s" % [lang, card_txt.slice(0, 1)])

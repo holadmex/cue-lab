@@ -1045,5 +1045,8 @@
  "Level: %s": "المستوى: %s",
  "Win the cup on Medium or Professional to unlock the Carbon cue for 24 hours.": "اربح الكأس في المستوى المتوسط أو المحترف لفتح عصا Carbon لمدة 24 ساعة.",
  "A short ad may appear before the final.": "قد يظهر إعلان قصير قبل النهائي.",
- "You are out of the tournament": "خرجت من البطولة"
+ "You are out of the tournament": "خرجت من البطولة",
+ "Draw: {hit} {power} to bring it back for the {ball}.": "السحب: {hit} {power} لتعود من أجل الكرة {ball}.",
+ "Follow: {hit} {power} to roll it on for the {ball}.": "المتابعة: {hit} {power} لتتقدم من أجل الكرة {ball}.",
+ "{hit} {power} so it stops for the {ball}.": "{hit} {power} لتتوقف من أجل الكرة {ball}."
 }

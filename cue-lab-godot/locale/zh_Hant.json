@@ -1037,5 +1037,8 @@
  "Level: %s": "難度：%s",
  "Win the cup on Medium or Professional to unlock the Carbon cue for 24 hours.": "在中等或專業難度贏得獎盃，即可解鎖 Carbon 球桿 24 小時。",
  "A short ad may appear before the final.": "決賽前可能會播放一段短廣告。",
- "You are out of the tournament": "你已被淘汰出錦標賽"
+ "You are out of the tournament": "你已被淘汰出錦標賽",
+ "Draw: {hit} {power} to bring it back for the {ball}.": "縮桿：{power}{hit}，讓它回來，走位打{ball}。",
+ "Follow: {hit} {power} to roll it on for the {ball}.": "跟桿：{power}{hit}，讓它繼續向前，走位打{ball}。",
+ "{hit} {power} so it stops for the {ball}.": "{power}{hit}，讓它停住，走位打{ball}。"
 }

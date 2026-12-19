@@ -633,7 +633,7 @@
  "everything": "lahat",
  "firmly": "nang malakas",
  "green": "berde",
- "hard": "mahirap",
+ "hard": "nang napakalakas",
  "hide the white behind a ball": "itago ang puti sa likod ng isang bola",
  "hits the cushion": "tumatama sa banda",
  "launch price, %d days left": "presyo sa paglulunsad, %d araw na lang",
@@ -1037,5 +1037,8 @@
  "Level: %s": "Antas: %s",
  "Win the cup on Medium or Professional to unlock the Carbon cue for 24 hours.": "Manalo ng tropeo sa Katamtaman o Propesyonal para ma-unlock ang Carbon cue nang 24 oras.",
  "A short ad may appear before the final.": "Maaaring may maikling ad bago ang final.",
- "You are out of the tournament": "Laglag ka na sa torneo"
+ "You are out of the tournament": "Laglag ka na sa torneo",
+ "Draw: {hit} {power} to bring it back for the {ball}.": "Draw: {hit} {power} para bumalik ito, handa sa {ball}.",
+ "Follow: {hit} {power} to roll it on for the {ball}.": "Follow: {hit} {power} para tumuloy ito, handa sa {ball}.",
+ "{hit} {power} so it stops for the {ball}.": "{hit} {power} para huminto ito, handa sa {ball}."
 }

@@ -30,6 +30,10 @@ func game(launch: Dictionary) -> Node3D:
 
 ## Only the listed balls on the table, the white at `cue`, the human to play an open table (no break).
 func lay_out(g: Node3D, balls: Dictionary, cue: Vector2) -> void:
+	# the computer fouled (on a slow machine its break can): "After foul" waits for the player and pauses the table, so
+	# a stroke played under it would never roll (round 35's CI run and a snooker hang). The player takes the shot.
+	if g.modal != null:
+		g._close_modal()
 	var m: Dictionary = g.match_state
 	m.turn = "human"
 	m.breaking = false

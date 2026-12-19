@@ -633,7 +633,7 @@
  "everything": "mọi thứ",
  "firmly": "mạnh",
  "green": "xanh lá",
- "hard": "mạnh",
+ "hard": "thật mạnh",
  "hide the white behind a ball": "giấu bi trắng sau một bóng",
  "hits the cushion": "chạm băng",
  "launch price, %d days left": "giá ra mắt, còn %d ngày",
@@ -1037,5 +1037,8 @@
  "Level: %s": "Cấp độ: %s",
  "Win the cup on Medium or Professional to unlock the Carbon cue for 24 hours.": "Giành cúp ở cấp Trung bình hoặc Chuyên nghiệp để mở khóa cơ Carbon trong 24 giờ.",
  "A short ad may appear before the final.": "Có thể có một quảng cáo ngắn trước trận chung kết.",
- "You are out of the tournament": "Bạn đã bị loại khỏi giải đấu"
+ "You are out of the tournament": "Bạn đã bị loại khỏi giải đấu",
+ "Draw: {hit} {power} to bring it back for the {ball}.": "Kéo lùi: {hit} {power} để nó lùi về, sẵn sàng cho bóng {ball}.",
+ "Follow: {hit} {power} to roll it on for the {ball}.": "Theo: {hit} {power} để nó lăn tiếp, sẵn sàng cho bóng {ball}.",
+ "{hit} {power} so it stops for the {ball}.": "{hit} {power} để nó dừng lại, sẵn sàng cho bóng {ball}."
 }

@@ -529,6 +529,22 @@ func _sim(c: Dictionary, until = null) -> Dictionary:
 func _full(c: Dictionary) -> Dictionary:
 	return await _sim(c)
 
+## The white touched no cushion at all and no second ball after its first contact (its end point then shows what the spin
+## and pace did along the line).
+static func _white_clean(events: Array) -> bool:
+	var hit := false
+	for e in events:
+		var t: String = str(e.get("type", ""))
+		if t == "contact" and 0 in [int(e.get("ball", -1)), int(e.get("ball2", -1))] + Array(e.get("balls", [])):
+			if hit:
+				return false
+			hit = true
+		elif t == "rail" and int(e.get("ball", -1)) == 0:   # before the contact too: a kick, not a straight line
+			return false
+		elif t == "scratch":
+			return false
+	return hit
+
 # Quick pot test for a candidate t = {hit (ball the white strikes), pot (ball that drops), pocket, mode}.
 # Stops when the potted ball drops, or when it hits a cushion away from the pockets (a bank may use one).
 func _quick(c: Dictionary, t: Dictionary) -> bool:
@@ -1857,6 +1873,12 @@ func _mk(best0: Dictionary, skipped) -> Dictionary:
 	# every game and mode (user 2026-12-17: practice, 1-on-1, tournament, online and snooker); lessons keep their drill
 	if lesson == null and ask == null:
 		route = await _clear_order(best, route)
+	# the white's own path after it hits the first ball, in the shown stroke's own simulation (cached): a cushion or a
+	# second ball on the way makes its end point say nothing about what the spin did (handoff D, first review R37-1)
+	var white_clean := false
+	if best.get("finish") is Dictionary:
+		var rw := await _full({"angle": best.aim, "power": best.power, "top": best.top, "side": best.get("side", 0.0)})
+		white_clean = _white_clean(rw.get("events", []))
 	# the cut the card describes (a sweep stroke has no geometry of its own: 0 there means unknown, not straight)
 	var cut: float = float(best.get("cut", 90.0))
 	if best.get("sweep", false):
@@ -1869,7 +1891,7 @@ func _mk(best0: Dictionary, skipped) -> Dictionary:
 	return {"frees": float(best.get("freed", 0.0)) > 0, "kind": "pot", "mode": best.mode, "pot": best.pot, "objPath": best.get("objPath"), "id": best.id, "pocket": best.pocket, "aim": best.aim,
 		"power": best.power, "top": best.top, "side": best.get("side", 0.0), "tol": clampf(best.get("width", 0.0) / 3.0, .12, .45), "finish": best.finish, "cut": cut,
 		"rate": best.rate, "next": best.get("next"), "next_checked": best.get("next_checked", false), "route_checked": route_checked if route_checked > 2 else (2 if best.get("next_checked", false) and route.size() > 1 and best.get("next") != null and int(route[1]) == int(best.next.id) else 1), "route_strokes": route_strokes if route_checked > 2 else [], "route_clears": route_clears, "next_stroke": best.get("next_stroke") if best.get("next_checked", false) else null, "route": route, "win": best.get("win", false), "ease": best.get("ease"), "zone": best.get("zone"),
-		"nn_leave": best.get("nn_leave", best.get("ease", 0.0)), "nn_tip": best.get("nn_tip", ""),
+		"nn_leave": best.get("nn_leave", best.get("ease", 0.0)), "nn_tip": best.get("nn_tip", ""), "white_clean": white_clean, "from": S.cue.duplicate(),
 		"spread": best.get("spread"), "skipped": skipped if skipped != null and skipped.rate < best.rate else null, "sims": sims}
 
 ## Practice (user 2026-12-15): the order COACH would clear the table in, after this pot and its planned next ball.

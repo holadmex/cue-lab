@@ -633,7 +633,7 @@
  "everything": "ครบทุกอย่าง",
  "firmly": "แรง ๆ",
  "green": "เขียว",
- "hard": "ยาก",
+ "hard": "แรงมาก",
  "hide the white behind a ball": "ซ่อนลูกขาวไว้หลังลูกอื่น",
  "hits the cushion": "ชนขอบ",
  "launch price, %d days left": "ราคาเปิดตัว เหลืออีก %d วัน",
@@ -1037,5 +1037,8 @@
  "Level: %s": "ระดับ: %s",
  "Win the cup on Medium or Professional to unlock the Carbon cue for 24 hours.": "คว้าถ้วยในระดับปานกลางหรือมืออาชีพ เพื่อปลดล็อกคิว Carbon 24 ชั่วโมง",
  "A short ad may appear before the final.": "อาจมีโฆษณาสั้นๆ ก่อนรอบชิงชนะเลิศ",
- "You are out of the tournament": "คุณตกรอบทัวร์นาเมนต์แล้ว"
+ "You are out of the tournament": "คุณตกรอบทัวร์นาเมนต์แล้ว",
+ "Draw: {hit} {power} to bring it back for the {ball}.": "ลูกดึง: {hit} {power} เพื่อให้ลูกขาวดึงกลับมาเล่นลูก{ball}",
+ "Follow: {hit} {power} to roll it on for the {ball}.": "ลูกตาม: {hit} {power} เพื่อให้ลูกขาวไหลตามไปเล่นลูก{ball}",
+ "{hit} {power} so it stops for the {ball}.": "{hit} {power} เพื่อให้ลูกขาวหยุดรอเล่นลูก{ball}"
 }

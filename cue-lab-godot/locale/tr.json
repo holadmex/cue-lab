@@ -1037,5 +1037,8 @@
  "Level: %s": "Seviye: %s",
  "Win the cup on Medium or Professional to unlock the Carbon cue for 24 hours.": "Carbon ıstakanın kilidini 24 saatliğine açmak için kupayı Orta ya da Profesyonel seviyede kazan.",
  "A short ad may appear before the final.": "Finalden önce kısa bir reklam çıkabilir.",
- "You are out of the tournament": "Turnuvadan elendin"
+ "You are out of the tournament": "Turnuvadan elendin",
+ "Draw: {hit} {power} to bring it back for the {ball}.": "Geri çekme: {power} {hit}, beyaz top {ball} topu için geri gelsin.",
+ "Follow: {hit} {power} to roll it on for the {ball}.": "Takip: {power} {hit}, beyaz top {ball} topu için ileri gitsin.",
+ "{hit} {power} so it stops for the {ball}.": "{power} {hit}, beyaz top {ball} topu için orada dursun."
 }

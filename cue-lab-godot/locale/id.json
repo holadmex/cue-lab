@@ -1037,5 +1037,8 @@
  "Level: %s": "Level: %s",
  "Win the cup on Medium or Professional to unlock the Carbon cue for 24 hours.": "Menangkan piala di level Sedang atau Profesional untuk membuka stik Carbon selama 24 jam.",
  "A short ad may appear before the final.": "Iklan singkat mungkin muncul sebelum final.",
- "You are out of the tournament": "Kamu tersingkir dari turnamen"
+ "You are out of the tournament": "Kamu tersingkir dari turnamen",
+ "Draw: {hit} {power} to bring it back for the {ball}.": "Tarik: {hit} {power} agar kembali ke posisi untuk bola {ball}.",
+ "Follow: {hit} {power} to roll it on for the {ball}.": "Dorong: {hit} {power} agar terus maju ke posisi untuk bola {ball}.",
+ "{hit} {power} so it stops for the {ball}.": "{hit} {power} agar berhenti di posisi untuk bola {ball}."
 }

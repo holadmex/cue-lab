@@ -1037,5 +1037,8 @@
  "Level: %s": "Livello: %s",
  "Win the cup on Medium or Professional to unlock the Carbon cue for 24 hours.": "Vinci la coppa a livello Medio o Professionista per sbloccare la stecca Carbon per 24 ore.",
  "A short ad may appear before the final.": "Prima della finale può comparire un breve annuncio.",
- "You are out of the tournament": "Sei fuori dal torneo"
+ "You are out of the tournament": "Sei fuori dal torneo",
+ "Draw: {hit} {power} to bring it back for the {ball}.": "Retro: {hit} {power} per farla tornare in posizione per la palla {ball}.",
+ "Follow: {hit} {power} to roll it on for the {ball}.": "Seguito: {hit} {power} per farla proseguire in posizione per la palla {ball}.",
+ "{hit} {power} so it stops for the {ball}.": "{hit} {power} così si ferma in posizione per la palla {ball}."
 }

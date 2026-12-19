@@ -431,7 +431,8 @@ static func _spin_words(top: float, side: float) -> String:
 	return " + ".join(parts) if parts.size() else "Centre"
 
 # ---------------------------------------------------------------- words
-## Where to hit the white, in everyday words (no "draw" / "follow" jargon).
+## Where to hit the white, in everyday words (the words "Draw" / "Follow" only ever start a line that also says
+## what that spin does to the white: PURPOSE).
 static func _hit_words(top: float, side: float) -> String:
 	var v := "low" if top < -0.15 else ("high" if top > 0.15 else "")
 	var h := "left" if side < -0.15 else ("right" if side > 0.15 else "")
@@ -440,6 +441,48 @@ static func _hit_words(top: float, side: float) -> String:
 	if v != "" and h != "":
 		return "Hit the white %s and %s" % [v, h]
 	return "Hit the white %s" % (v if v != "" else "on the " + h)
+
+## The spin, what it does to the white and the next ball it is for (handoff D): only said when COACH's simulation of
+## the stroke shows the white doing it (white_motion) and the next ball was checked from that finish.
+const PURPOSE := {"back": "Draw: {hit} {power} to bring it back for the {ball}.",
+	"on": "Follow: {hit} {power} to roll it on for the {ball}.",
+	"stop": "{hit} {power} so it stops for the {ball}."}
+
+## What the white does after hitting the plan's ball in COACH's own simulation of the stroke (its finish): "back"
+## (finishes well behind the contact), "on" (well past it, along the line), "stop" (stays by the contact), or ""
+## when the hit is not full enough for the line to mean anything (a cut sends the white off it), the white met a
+## cushion or another ball on the way (its end point then says nothing about the spin: first review R37-1), or not
+## known. Measured from the white the plan was made from (a white just moved by ball in hand is not it: R37-3).
+func white_motion(p: Dictionary) -> String:
+	if not (p.get("finish") is Dictionary) or not p.has("aim") or float(p.get("cut", 90.0)) > 30.0 or not p.get("white_clean", false):
+		return ""
+	var ob = null
+	for b in G.objects:
+		if int(b.id) == int(p.id) and b.get("active", true):
+			ob = b
+	if ob == null:
+		return ""
+	var R: float = Phys.R
+	var from: Dictionary = p.get("from", G.cue)
+	var c := Vector2(float(from.x), float(from.y))
+	var d := Vector2.from_angle(deg_to_rad(float(p.aim)))
+	var rel := Vector2(float(ob.x), float(ob.y)) - c
+	var along := rel.dot(d)
+	var perp := absf(rel.cross(d))
+	if along <= 0.0 or perp >= 2.0 * R:
+		return ""
+	var ghost := c + d * (along - sqrt(4.0 * R * R - perp * perp))
+	var f := Vector2(float(p.finish.x), float(p.finish.y))
+	var past := (f - ghost).dot(d)
+	var top := float(p.get("top", 0.0))
+	if top < -0.15 and past < -1.5 * R and -past > 1.5 * absf((f - ghost).cross(d)):
+		return "back"
+	# forward along the line, not just the drift a cut gives any white (first review R37-2)
+	if top > 0.15 and past > 2.0 * R and past > 1.5 * absf((f - ghost).cross(d)):
+		return "on"
+	if f.distance_to(ghost) < 2.0 * R:   # stopped by the contact, whatever the spin (a soft low hit does it)
+		return "stop"
+	return ""
 
 ## What that hit does to the white, finishing the sentence ("" for none).
 static func _hit_effect(top: float) -> String:
@@ -542,15 +585,32 @@ func show() -> void:
 		if G.game == "snooker" and not G.free_table and plan.kind == "pot":
 			var ph = G.match_state.get("phase")
 			bb = _join(bb, _t("You can pot any colour." if ph == "colour" else ("Pot a red first." if ph == "red" else "Pot the colours in order.")))
+		var route: Array = plan.get("route", [])
+		var next_ok: bool = plan.kind == "pot" and plan.get("mode") != "combo" and route.size() > 1 and plan.get("next_checked", false) \
+			and plan.get("next") != null and int(plan.next.id) == int(route[1])
+		var said_next := false
 		if plan.has("aim") and plan.kind != "break":
 			var tp := float(plan.get("top", 0.0))
-			# "so it comes back" only where it does: a fairly full pot (not safeties, kicks or thin cuts)
-			var says_effect: bool = plan.kind == "pot" and float(plan.get("cut", 90.0)) <= 30.0
-			bb += "\n[color=#e8efe9]%s[/color]" % _t("{hit} {power}{effect}.", {"hit": _t(_hit_words(tp, float(plan.get("side", 0.0)))),
-				"power": _t(_power_words(float(plan.get("power", 40.0)))), "effect": _t(_hit_effect(tp)) if says_effect and _hit_effect(tp) != "" else ""})
-		var route: Array = plan.get("route", [])
+			var hit := _t(_hit_words(tp, float(plan.get("side", 0.0))))
+			var power := _t(_power_words(float(plan.get("power", 40.0))))
+			# what the white really does in COACH's own simulation of this stroke (handoff D: the purpose only where
+			# the prediction shows it): back, on, stopped, or "" (a cut sends it off the line: no claim)
+			var motion := white_motion(plan) if plan.kind == "pot" else ""
+			if next_ok and motion != "":
+				# the spin, what it does to the white, and the ball it is for, in one short line ("Next you play" folded in)
+				# mid-sentence after "Draw:" / "Follow:": no capital (Turkish and Chinese put the power first)
+				var mid := motion != "stop"
+				bb += "\n[color=#e8efe9]%s[/color]" % _t(PURPOSE[motion], {"hit": hit[0].to_lower() + hit.substr(1) if mid else hit,
+					"power": power[0].to_lower() + power.substr(1) if mid else power, "ball": _ball(int(route[1]))})
+				if motion == "stop" and str(plan.get("nn_tip", "")) == "Good angle":
+					tip = ""   # "so it stops for the 5" already says it
+				said_next = true
+			else:
+				# "so it comes back / rolls on" only where the simulated white does
+				var eff := _hit_effect(tp) if motion in ["back", "on"] else ""
+				bb += "\n[color=#e8efe9]%s[/color]" % _t("{hit} {power}{effect}.", {"hit": hit, "power": power, "effect": _t(eff) if eff != "" else ""})
 		var then := ""
-		if plan.kind == "pot" and plan.get("mode") != "combo" and route.size() > 1 and plan.get("next_checked", false) and plan.get("next") != null and int(plan.next.id) == int(route[1]):
+		if next_ok and not said_next:
 			then = _t("Next you play the {ball}.", {"ball": _ball(int(route[1]))})
 		if plan.kind == "pot" and tip != "":
 			var said := _t(tip)
