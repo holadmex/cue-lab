@@ -1393,6 +1393,8 @@ func _tournament(pick_game := "", pick_level := "") -> void:
 ## The bracket drawn like the app's cup tree: quarter-finals at both edges, the cup in the middle.
 class Bracket extends Control:
 	var t: Dictionary
+	var shown: Array[String] = []   # the words drawn last time, in the player's language (tests/tour_rules_i18n);
+	# a new language rebuilds the whole menu (menu._on_setting), so the bracket is drawn again in it
 	var _cup: Texture2D = preload("res://core/faceoff.gd").trophy()   # kept here: a texture loaded inside _draw is freed before it is drawn
 	const POS := [[[7, [22, 44, 66, 88]], [93, [22, 44, 66, 88]]], [[22, [33, 77]], [78, [33, 77]]], [[36, [55]], [64, [55]]]]
 	func _winners(stage: int) -> Array:
@@ -1405,7 +1407,14 @@ class Bracket extends Control:
 			return AVS.texture(App.profile_avatar, 96)
 		var meta = Progress.opponent_meta(name)
 		return AVS.texture(meta.avatar if meta != null else "p2", 96)
+	## A word of the bracket drawn in the player's language (draw_string shows text as given: labels translate
+	## themselves, drawn text does not).
+	func _say(font: Font, at: Vector2, text: String, width: float, size: int, col: Color) -> void:
+		var shown_text := atr(text)   # as a Label translates (its auto-translate mode honoured)
+		shown.append(shown_text)
+		draw_string(font, at, shown_text, HORIZONTAL_ALIGNMENT_CENTER, width, size, col)
 	func _draw() -> void:
+		shown.clear()
 		var stages: Array = Progress.bracket_stages(t)
 		var font := UI.bold()
 		var gold := Color("#d9c498")
@@ -1417,7 +1426,7 @@ class Bracket extends Control:
 				var pos: Array = POS[stage][side]
 				var x: float = pos[0]
 				var ys: Array = pos[1]
-				draw_string(font, _pt(x, 4) + Vector2(-110, 10), Progress.ROUNDS[stage], HORIZONTAL_ALIGNMENT_CENTER, 220, 22, UI.MUTED)
+				_say(font, _pt(x, 4) + Vector2(-110, 10), Progress.ROUNDS[stage], 220, 22, UI.MUTED)
 				for i in ys.size():
 					var index: int = side * ys.size() + i
 					var name: String = str(stages[stage][index]) if stages[stage].size() > index else ""
@@ -1450,25 +1459,29 @@ class Bracket extends Control:
 			var h := 120.0
 			var w: float = h * tro.get_width() / tro.get_height()
 			draw_texture_rect(tro, Rect2(c + Vector2(-w / 2, -h - 30), Vector2(w, h)), false, Color.WHITE if champ != "" else Color(1, 1, 1, 0.55))
-		draw_string(font, c + Vector2(-150, -10), "CHAMPION" if champ != "" else "THE CUP", HORIZONTAL_ALIGNMENT_CENTER, 300, 26, gold)
+		_say(font, c + Vector2(-150, -10), "CHAMPION" if champ != "" else "THE CUP", 300, 26, gold)
 		if champ != "":
 			_node(champ, c + Vector2(0, 50), true, false, r, font)
 		else:
 			draw_circle(c + Vector2(0, 50), r, Color(0, 0, 0, 0.3))
 			draw_string(font, c + Vector2(-r, 60), "?", HORIZONTAL_ALIGNMENT_CENTER, r * 2, 30, UI.MUTED)
-			draw_string(font, c + Vector2(-150, 50 + r + 28), "Winner", HORIZONTAL_ALIGNMENT_CENTER, 300, 22, UI.MUTED)
+			_say(font, c + Vector2(-150, 50 + r + 28), "Winner", 300, 22, UI.MUTED)
 	func _node(name: String, p: Vector2, won: bool, lost: bool, r: float, font: Font) -> void:
 		var ring := Color("#d9c498") if won else (Color(1, 1, 1, 0.2) if lost else Color(1, 1, 1, 0.5))
 		draw_circle(p, r + 5, ring)
 		if name == "":
 			draw_circle(p, r, Color("#123528"))
 			draw_string(font, p + Vector2(-r, 10), "?", HORIZONTAL_ALIGNMENT_CENTER, r * 2, 28, UI.MUTED)
-			draw_string(font, p + Vector2(-110, r + 24), "TBD", HORIZONTAL_ALIGNMENT_CENTER, 220, 18, UI.MUTED)
+			_say(font, p + Vector2(-110, r + 24), "TBD", 220, 18, UI.MUTED)
 			return
 		var tex := _avatar(name)
 		draw_texture_rect(tex, Rect2(p - Vector2(r, r), Vector2(r, r) * 2), false, Color(1, 1, 1, 0.45) if lost else Color.WHITE)
 		var me := name == str(t.get("entrants", t.players)[0])
-		draw_string(font, p + Vector2(-110, r + 24), name, HORIZONTAL_ALIGNMENT_CENTER, 220, 19, Color("#d9c498") if me else (Color(1, 1, 1, 0.45) if lost else UI.TEXT))
+		# names stay as they are; only the stand-in "You" (no username yet) is a word in the player's language
+		var shown_name: String = atr(name) if me and name == "You" else name
+		if me and name == "You":
+			shown.append(shown_name)
+		draw_string(font, p + Vector2(-110, r + 24), shown_name, HORIZONTAL_ALIGNMENT_CENTER, 220, 19, Color("#d9c498") if me else (Color(1, 1, 1, 0.45) if lost else UI.TEXT))
 		if won:
 			draw_circle(p + Vector2(r * .75, -r * .75), 13, Color("#2e8b57"))
 			draw_string(font, p + Vector2(r * .75 - 13, -r * .75 + 8), "✓", HORIZONTAL_ALIGNMENT_CENTER, 26, 18, Color.WHITE)
