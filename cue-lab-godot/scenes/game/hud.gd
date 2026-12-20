@@ -468,29 +468,42 @@ func _draw_power() -> void:
 		var sw := f.get_string_size(pct_str, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
 		var txt_x := (r.position.x - 6.0 - sw) if App.power_side == "right" else (r.end.x + 6.0)
 		power_bar.draw_string(f, Vector2(txt_x, y + 7), pct_str, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 20, cc)
-	# Bright white/ivory cue stick clamped strictly inside the rounded slot (always clear against dark backing)
-	var shaft_col := Color("#f3f2ec")
-	var butt_col := Color("#d8c29d")
+	# Equipped 3D cue stick (Oak / Carbon / Diamond) with glossy 3D highlight & light rim so every skin pops clearly
+	var shaft_col := Color("#d4a56a")
+	var shaft_hi := Color("#f0d4a8")
+	var butt_col := Color("#5a361d")
+	var butt_hi := Color("#8a5c3b")
 	var ring_col := Color("#e6c27a")
-	var tip_col := Color("#52b8e8")
+	var tip_col := Color("#4f9cc4")
+	var rim_col := Color(1.0, 1.0, 1.0, 0.22)
 	match cue_skin:
 		"carbon":
-			shaft_col = Color("#f0f3f7"); butt_col = Color("#bfc8d2"); ring_col = Color("#e6c27a"); tip_col = Color("#58b6e5")
+			shaft_col = Color("#5e6773"); shaft_hi = Color("#9ea9b7")
+			butt_col = Color("#242b33"); butt_hi = Color("#576371")
+			ring_col = Color("#e64c4c"); tip_col = Color("#5aa6c8")
+			rim_col = Color(0.84, 0.90, 0.96, 0.34)
 		"diamond":
-			shaft_col = Color("#f7fbff"); butt_col = Color("#cfe2f2"); ring_col = Color("#ffd76a"); tip_col = Color("#6be5ff")
-	var w := 15.0
-	var length := inner.size.y * 0.62
+			shaft_col = Color("#f4fbff"); shaft_hi = Color("#ffffff")
+			butt_col = Color("#253c6b"); butt_hi = Color("#5c82c7")
+			ring_col = Color("#bfe8ff"); tip_col = Color("#8ad7ff")
+			rim_col = Color(0.85, 0.95, 1.0, 0.34)
+	var w := 14.0
+	var length := inner.size.y * 0.60
 	var max_y := inner.end.y
-	var draw_seg := func(y_start: float, seg_h: float, rect_w: float, col_s: Color) -> void:
+	var draw_seg := func(y_start: float, seg_h: float, rect_w: float, col_s: Color, hi_col: Color) -> void:
 		var y0 := maxf(inner.position.y, y_start)
 		var y1 := minf(max_y, y_start + seg_h)
 		if y1 > y0:
-			power_bar.draw_rect(Rect2(cx - rect_w * 0.5, y0, rect_w, y1 - y0), col_s)
-	draw_seg.call(top_y, 7.0, w, tip_col)
-	draw_seg.call(top_y + 7.0, 17.0, w, Color("#e8e6dc"))
-	draw_seg.call(top_y + 24.0, length, w, shaft_col)
-	draw_seg.call(top_y + 24.0 + length, 9.0, w + 2.0, ring_col)
-	draw_seg.call(top_y + 33.0 + length, inner.size.y * 0.45, w + 4.0, butt_col)
+			var h_seg := y1 - y0
+			power_bar.draw_rect(Rect2(cx - rect_w * 0.5 - 1.0, y0, rect_w + 2.0, h_seg), rim_col)
+			power_bar.draw_rect(Rect2(cx - rect_w * 0.5, y0, rect_w, h_seg), col_s)
+			# Glossy cylindrical sheen stripe down the left-center
+			power_bar.draw_rect(Rect2(cx - rect_w * 0.28, y0, maxf(2.5, rect_w * 0.24), h_seg), Color(hi_col.r, hi_col.g, hi_col.b, 0.58))
+	draw_seg.call(top_y, 7.0, w - 1.0, tip_col, tip_col.lightened(0.35))
+	draw_seg.call(top_y + 7.0, 16.0, w, Color("#efede5"), Color.WHITE)
+	draw_seg.call(top_y + 23.0, length, w + 1.0, shaft_col, shaft_hi)
+	draw_seg.call(top_y + 23.0 + length, 10.0, w + 3.0, ring_col, ring_col.lightened(0.35))
+	draw_seg.call(top_y + 33.0 + length, inner.size.y * 0.45, w + 4.0, butt_col, butt_hi)
 	if _flash_t > 0.0:
 		var fa := clampf(_flash_t / 0.14, 0.0, 1.0)
 		power_bar.draw_circle(Vector2(cx, inner.position.y + 8.0), 22.0 * (1.2 - fa * 0.3), Color(1.0, 0.94, 0.68, 0.62 * fa))
