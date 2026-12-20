@@ -8,7 +8,7 @@ const TILES := [
 	["quick", "Quick Play", "8-ball · 9-ball · Snooker", "eight", true],
 	["friends", "Friends Hangout", "See friends online", "nine_five", false],
 	["tournament", "Tournament", "Play for the cup", "trophy", false],
-	["practice", "Practice", "Racks · Clear table", "three", false],
+	["practice", "Practice", "Free play · Lessons", "three", false],
 	["store", "Store", "Pro · No ads", "bag", false],
 ]
 
@@ -72,6 +72,7 @@ func _ready() -> void:
 		add_child(prop)
 		_props.append(prop)
 		tile.prop = prop
+		tile.prop_base_y = prop.position.y
 		if t[0] in ["quick", "friends", "tournament", "store"]:
 			var frost := Panel.new()
 			var fsb := StyleBoxFlat.new()
@@ -368,9 +369,17 @@ func _set_props_active(active: bool) -> void:
 				if ch is SubViewport:
 					ch.render_target_update_mode = mode
 
-func _apply_online_state(_online: bool) -> void:
+func _apply_online_state(online: bool) -> void:
 	if _offline_pill != null and is_instance_valid(_offline_pill):
 		_offline_pill.visible = false
+	# Keep Practice Lessons live-synced when connectivity changes while the picker is open
+	if _practice_lessons_card != null and is_instance_valid(_practice_lessons_card):
+		var can_l: bool = online or Shop.has("coach") or Shop.has_all_pro()
+		_practice_lessons_card.modulate = Color.WHITE if can_l else Color(0.58, 0.60, 0.58, 0.52)
+		if _practice_lessons_btn != null and is_instance_valid(_practice_lessons_btn):
+			_practice_lessons_btn.disabled = not can_l
+		if _practice_lessons_sub != null and is_instance_valid(_practice_lessons_sub):
+			_practice_lessons_sub.text = "9 interactive drills · Bank shot, Draw, Follow, Side spin & Position" if can_l else "Offline COACH lessons require Cue Lab Pro / AI COACH · connect online for free drills"
 
 func _close() -> void:
 	_set_props_active(true)
@@ -494,6 +503,7 @@ func _guide() -> void:
 			_close()
 			if wid == "coach":
 				App.open_lessons = true
+				Shop.preload_rewarded()
 			App.start("snooker" if wid == "snooker" else "eight", "practice"))
 		walk.append(b)
 	var walk_head := UI.label("Walkthroughs", 27, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT)
@@ -660,32 +670,48 @@ const LIST_H := 330.0
 func _fr_row(lead: Control, title: String, sub: String, sub_col: Color, actions: Array) -> PanelContainer:
 	App.I18n.keep_name(title)   # a friend called "Home": "Challenge Home" keeps the name (second review)
 	var h := HBoxContainer.new()
+	h.mouse_filter = Control.MOUSE_FILTER_PASS
 	h.add_theme_constant_override("separation", 16)
 	if lead != null:
 		h.add_child(lead)
 	var v := VBoxContainer.new()
+	v.mouse_filter = Control.MOUSE_FILTER_PASS
 	v.add_theme_constant_override("separation", 0)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	v.add_child(UI.raw(UI.label(title, 28, UI.TEXT, true, HORIZONTAL_ALIGNMENT_LEFT)))   # a player's name
+	var nl := UI.raw(UI.label(title, 28, UI.TEXT, true, HORIZONTAL_ALIGNMENT_LEFT))
+	nl.mouse_filter = Control.MOUSE_FILTER_PASS
+	v.add_child(nl)   # a player's name
 	if sub != "":
-		v.add_child(UI.label(sub, 22, sub_col, false, HORIZONTAL_ALIGNMENT_LEFT))
+		var sl := UI.label(sub, 22, sub_col, false, HORIZONTAL_ALIGNMENT_LEFT)
+		sl.mouse_filter = Control.MOUSE_FILTER_PASS
+		v.add_child(sl)
 	h.add_child(v)
 	for a in actions:
 		a.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		a.mouse_filter = Control.MOUSE_FILTER_PASS
 		h.add_child(a)
-	return UI.shell(h, Color("#235a47"), 20, 20, 10)
+	var card := UI.shell(h, Color("#235a47"), 20, 20, 10)
+	card.mouse_filter = Control.MOUSE_FILTER_PASS
+	return card
+
+var _fr_last_filter := "on"
 
 func _fr_scroll(dyn: VBoxContainer) -> VBoxContainer:
 	var scroll := ScrollContainer.new()
+	scroll.name = "FriendsScroll"
 	scroll.custom_minimum_size = Vector2(0, LIST_H)
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL   # fill the card down to its bottom edge
-	UI.round_scroll(scroll)
+	scroll.scroll_deadzone = 10
+	scroll.follow_focus = false
+	UI.round_scroll(scroll, false)
 	var rows := VBoxContainer.new()
 	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rows.mouse_filter = Control.MOUSE_FILTER_PASS
 	rows.add_theme_constant_override("separation", 10)
 	var gap := MarginContainer.new()   # keep the row cards clear of the scroll bar
 	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gap.mouse_filter = Control.MOUSE_FILTER_PASS
 	gap.add_theme_constant_override("margin_right", 18)
 	gap.add_child(rows)
 	scroll.add_child(gap)
@@ -695,7 +721,13 @@ func _fr_scroll(dyn: VBoxContainer) -> VBoxContainer:
 func _render_friends(dyn: VBoxContainer) -> void:
 	if not is_instance_valid(dyn):
 		return
+	var prev_y := 0
+	var old_scroll: ScrollContainer = dyn.find_child("FriendsScroll", true, false)
+	if old_scroll != null and _fr_last_filter == _fr_filter:
+		prev_y = old_scroll.scroll_vertical
+	_fr_last_filter = _fr_filter
 	for c in dyn.get_children():
+		dyn.remove_child(c)
 		c.queue_free()
 	var me = Net.friends.me
 	if is_instance_valid(_fr_tag):
@@ -767,6 +799,10 @@ func _render_friends(dyn: VBoxContainer) -> void:
 					del.remove_meta("sure")
 					del.text = "×"))
 		rows.add_child(_fr_row(UI.dot(col), f.name, Net.ON_WORDS.get(f.on, "Offline"), col if f.on != null else UI.MUTED, [play, del]))
+	if prev_y > 0:
+		var new_scroll: ScrollContainer = dyn.find_child("FriendsScroll", true, false)
+		if new_scroll != null:
+			new_scroll.set_deferred("scroll_vertical", prev_y)
 
 ## Pick which game to play when challenging a friend (prevents accidental wrong-game invites).
 func _challenge_picker(f: Dictionary) -> void:
@@ -894,6 +930,7 @@ func _cue_try_ad(id: String) -> void:
 			_cue_shop(m))
 
 func _cue_shop(note := "") -> void:
+	Shop.preload_rewarded()
 	_set_props_active(false)   # redraws go through _close(), which turns the 3D props back on
 	if not App.CUES.has(_shop_preview) or (_shop_tab == "mine" and not _cue_usable(_shop_preview)):
 		_shop_preview = App.launch.get("cue", "oak")
@@ -1088,7 +1125,9 @@ func _cue_preview_panel(id: String, note: String) -> Control:
 		var how: String = {"Buy or watch an ad": "Buy to keep, or watch an ad for one match or practice session.", "Watch an ad for one session": "Watch an ad to use it for one match or practice session."}.get(_cue_get_words(), "")
 		if how != "":
 			info.add_child(UI.label(how, 20, UI.MINT, false, HORIZONTAL_ALIGNMENT_LEFT))
-	info.add_child(UI.label(note if note != "" else "Dashed line: where Diamond’s object-ball line reaches", 20, UI.GOLD if note != "" else UI.MUTED, false, HORIZONTAL_ALIGNMENT_LEFT))
+	var is_max_aim: bool = k.aim >= App.OBJECT_LINE_CM.size() - 1
+	var reach_note := "Maximum object-ball aim reach" if is_max_aim else "Dashed line: where Diamond’s object-ball line reaches"
+	info.add_child(UI.label(note if note != "" else reach_note, 20, UI.GOLD if note != "" else UI.MUTED, false, HORIZONTAL_ALIGNMENT_LEFT))
 	var acts := []
 	var in_use: bool = App.launch.get("cue", "oak") == id
 	if in_use:
@@ -1144,13 +1183,12 @@ func _draw_cue_preview(c: Control, k: Dictionary) -> void:
 	var on := (pocket - obj).normalized()
 	var pd := obj.distance_to(pocket)
 	var ghost := obj - on * 2.0 * 2.86
-	var dash := func(a: Vector2, b: Vector2):
-		c.draw_dashed_line(P.call(a), P.call(b), Color(1, 1, 1, 0.3), 2.5, 8.0)
+	var mine: float = App.OBJECT_LINE_CM[k.aim]
 	var top: float = App.OBJECT_LINE_CM[App.OBJECT_LINE_CM.size() - 1]
-	dash.call(obj, obj + on * minf(top, pd))
+	if top > mine:
+		c.draw_dashed_line(P.call(obj + on * minf(mine, pd)), P.call(obj + on * minf(top, pd)), Color(1, 1, 1, 0.55), 2.5, 8.0)
 	c.draw_line(P.call(cue_b), P.call(ghost), Color("#f2f8fb"), 3.0, true)
 	c.draw_circle(P.call(ghost), R, Color("#f2f8fb"), false, 1.5, true)
-	var mine: float = App.OBJECT_LINE_CM[k.aim]
 	c.draw_line(P.call(obj), P.call(obj + on * minf(mine, pd)), Color("#fff0cf"), 3.5, true)
 	for b in [[cue_b, Color("#f7f4ea")], [obj, Color("#c62f2f")]]:
 		c.draw_circle(P.call(b[0]) + Vector2(1.5, 2), R, Color(0, 0, 0, 0.35))
@@ -1192,6 +1230,7 @@ func _game_picker(title: String, vs_cpu: bool) -> void:
 	var gg := ButtonGroup.new()
 	var games := ["eight", "nine", "uk", "snooker"] if vs_cpu else ["eight", "nine", "uk", "snooker", "empty"]
 	if not vs_cpu:
+		Shop.preload_rewarded()
 		_popup.box.add_child(UI.label("Board Games · Free Practice", 26, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT))
 	var chips := []
 	for g in games:
@@ -1356,6 +1395,8 @@ func _tournament(pick_game := "", pick_level := "") -> void:
 	br.custom_minimum_size = Vector2(1500, 450)
 	_popup.box.add_child(br)
 	if not ended and int(t.round) == 2 and not Shop.wallet.get("adsRemoved", false) and Shop.enabled:
+		if Shop.wallet.matchesPlayed >= Shop.AD_POLICY.firstFreeMatches and Shop.native != null and Shop.native.has_method("preloadAd"):
+			Shop.native.preloadAd("interstitial")
 		_popup.box.add_child(UI.label("A short ad may appear before the final.", 22, UI.MUTED, false))
 	var row := []
 	if int(t.round) == 0 and t.status == "ready" and t.history.is_empty():
@@ -1383,7 +1424,7 @@ func _tournament(pick_game := "", pick_level := "") -> void:
 			if int(t.round) == 2:
 				t.finalAdHandled = true
 				App.save_progress()
-			if due and Shop.enabled and Shop._now() - int(Shop.wallet.lastAdAt) >= Shop.AD_POLICY.minGapMs and Shop.run_ad("interstitial", func(_r): App.start_round()):
+			if due and Shop.enabled and Shop.wallet.matchesPlayed >= Shop.AD_POLICY.firstFreeMatches and Shop._now() - int(Shop.wallet.lastAdAt) >= Shop.AD_POLICY.minGapMs and Shop.run_ad("interstitial", func(_r): App.start_round()):
 				Shop.ad_shown()
 				return
 			App.start_round())
@@ -1402,10 +1443,19 @@ class Bracket extends Control:
 	func _pt(x: float, y: float) -> Vector2:
 		return Vector2(x / 100.0 * size.x, y / 100.0 * size.y)
 	func _avatar(name: String) -> Texture2D:
+		var FO := preload("res://core/faceoff.gd")
 		var AVS := preload("res://core/avatars.gd")
 		if name == str(t.get("entrants", t.players)[0]):
+			if App.character != "":
+				var h: Texture2D = FO.head(App.character)
+				if h != null:
+					return h
 			return AVS.texture(App.profile_avatar, 96)
 		var meta = Progress.opponent_meta(name)
+		if meta != null and str(meta.get("character", "")) != "":
+			var h2: Texture2D = FO.head(str(meta.character))
+			if h2 != null:
+				return h2
 		return AVS.texture(meta.avatar if meta != null else "p2", 96)
 	## A word of the bracket drawn in the player's language (draw_string shows text as given: labels translate
 	## themselves, drawn text does not).
@@ -1896,13 +1946,15 @@ class Tile extends Control:
 	var sub := ""
 	var gold := false
 	var prop: Control
+	var prop_base_y := 0.0
 	var _down := false
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_STOP
-		var t := UI.label(title, 40, Color("#2a1c06") if gold else UI.TEXT)
+		var shown_title := tr(title)
+		var t := UI.label(shown_title, 40, Color("#2a1c06") if gold else UI.TEXT)
 		var fs := 40
-		while fs > 26 and UI.bold().get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > size.x - 44:
+		while fs > 26 and UI.bold().get_string_size(shown_title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > size.x - 44:
 			fs -= 2
 		t.add_theme_font_size_override("font_size", fs)
 		t.set_meta("title", true)
@@ -1965,10 +2017,12 @@ class Tile extends Control:
 				pressed.emit()
 			queue_redraw()
 			if prop != null:
-				prop.position.y = 78.0 + (5.0 if _down else 0.0)
+				prop.position.y = prop_base_y + (5.0 if _down else 0.0)
 		elif e is InputEventScreenDrag or (e is InputEventMouseMotion and _down and not Rect2(Vector2.ZERO, size).has_point(e.position)):
 			if _down and not Rect2(Vector2.ZERO, size).has_point(e.position):
 				_down = false
+				if prop != null:
+					prop.position.y = prop_base_y
 				queue_redraw()
 
 ## Soft additive light cones under the three lamps and the two wall sconces of menu.jpg.

@@ -49,8 +49,8 @@ func _build(info: Dictionary) -> void:
 		else:
 			_video.stream = ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE)
 		_video.expand = true
-		# cover the screen at 16:9, centred (the clips are 16:9; phones are wider)
-		var w := maxf(vp.x, vp.y * 16.0 / 9.0)
+		# slight overscan (1.09x) inside the clipped view crops the bottom-right corner watermark cleanly
+		var w := maxf(vp.x, vp.y * 16.0 / 9.0) * 1.09
 		var h := w * 9.0 / 16.0
 		_video.size = Vector2(w, h)
 		_video.position = (vp - _video.size) / 2

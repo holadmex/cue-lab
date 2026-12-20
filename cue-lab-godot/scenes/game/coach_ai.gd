@@ -59,6 +59,7 @@ func _count_verify() -> void:
 	verify_sims += 1
 	stale = false
 var _sync_at := 0.0
+var _fb_cache := {"k": "", "path": [], "ghost": null}
 var assistance: RefCounted
 var pending_review = null
 
@@ -678,14 +679,15 @@ func show() -> void:
 	if G.lessons.active():
 		G.lessons.replace()
 
-var _dock_last := -1   # the rail half the card sat on last
+var _dock_last := -1   # the rail slot the card sat on last
 
-## The plan sits on the wooden rail (never on the cloth), in whichever of the four rail halves the cue stick doesn't cross.
+## The plan sits along the top or bottom rail in the slot that avoids ALL 6 pockets, ALL active balls,
+## the cue stick butt, the AIM HERE ring, and the SPIN panel.
 func _dock_point() -> Vector2:
 	var W: float = Phys.W
 	var H: float = Phys.H
 	var cue: Dictionary = G.cue
-	var segs := [[W / 4, 0.0], [W * 3 / 4, 0.0], [W / 4, H], [W * 3 / 4, H]]
+	var segs := [[W * 0.25, 0.0], [W * 0.50, 0.0], [W * 0.75, 0.0], [W * 0.25, H], [W * 0.50, H], [W * 0.75, H]]
 	var best := 0
 	var bd := -1e9
 	var a = deg_to_rad(plan.aim) if plan != null and plan.has("aim") else null
@@ -693,28 +695,33 @@ func _dock_point() -> Vector2:
 	var spin_open: bool = G.hud != null and G.hud.spin_panel != null and G.hud.spin_panel.visible
 	if spin_open:
 		spin_rect = G.hud.spin_panel.get_global_rect().grow(16.0)
-	# the card as it really is (its last size: three lines and the ball dots run far wider than a guess), placed
-	# where hud.show_coach_card clamps it (walkthrough COACH demo, 2026-12-16: it sat on the SPIN panel's corner)
 	var card_size := Vector2(520.0, 76.0)
 	if G.hud != null and G.hud.get("coach_card") != null and G.hud.coach_card.size.x > 0:
 		card_size = G.hud.coach_card.size
-	# what the card must not hide (handoff D: captions clear of pockets and aim markers): the pocket the ball goes into,
-	# the ball, the white and the next ball. The card is wider than a rail half, so its real box is what counts.
-	var keep: Array[Vector2] = []
+	var pockets: Array[Vector2] = []
+	for pk_i in 6:
+		var pk_p := Guide._pocket(pk_i)
+		pockets.append(G.cam.unproject_position(Vector3(pk_p[0], 0, pk_p[1])))
+	var target_pk := int(plan.get("pocket", -1)) if plan != null and plan.get("pocket") != null else -1
+	var key_pts: Array[Vector2] = []
+	var other_pts: Array[Vector2] = []
+	var key_ids := []
 	if plan != null:
-		if plan.get("pocket") != null and int(plan.pocket) >= 0:
-			var pk := Guide._pocket(int(plan.pocket))
-			keep.append(G.cam.unproject_position(Vector3(pk[0], 0, pk[1])))
-		var ids := [plan.get("id"), plan.get("pot")]   # the ball struck and the one that drops (a combo: two)
+		key_ids = [plan.get("id"), plan.get("pot")]
 		if plan.get("next") is Dictionary:
-			ids.append(plan.next.get("id"))
-		for b in G.objects:
-			if b.get("active", true) != false and ids.any(func(i): return i != null and int(i) == int(b.id)):
-				keep.append(G.cam.unproject_position(Vector3(b.x, 0, b.y)))
-	keep.append(G.cam.unproject_position(Vector3(cue.x, 0, cue.y)))
+			key_ids.append(plan.next.get("id"))
+	for b in G.objects:
+		if b.get("active", true) == false:
+			continue
+		var bp: Vector2 = G.cam.unproject_position(Vector3(b.x, 0, b.y))
+		if key_ids.any(func(i): return i != null and int(i) == int(b.id)):
+			key_pts.append(bp)
+		else:
+			other_pts.append(bp)
+	key_pts.append(G.cam.unproject_position(Vector3(cue.x, 0, cue.y)))
 	if plan != null and plan.get("kind") == "kick" and plan.get("path") is Array and plan.path.size() > 2:
-		keep.append(G.cam.unproject_position(Vector3(plan.path[1].x, 0, plan.path[1].y)))   # HIT CUSHION HERE
-	elif plan != null and plan.has("aim") and plan.get("id") != null:   # the AIM HERE ring, as draw() places it
+		key_pts.append(G.cam.unproject_position(Vector3(plan.path[1].x, 0, plan.path[1].y)))
+	elif plan != null and plan.has("aim") and plan.get("id") != null:
 		for b in G.objects:
 			if int(b.id) == int(plan.id) and b.get("active", true) != false:
 				var R: float = Phys.R
@@ -723,9 +730,12 @@ func _dock_point() -> Vector2:
 				var t := rel.dot(dv)
 				var dd := rel.length_squared() - t * t
 				if t > 0 and dd <= 4 * R * R:
-					var gh := Vector2(cue.x, cue.y) + dv * (t - sqrt(4 * R * R - dd))
-					keep.append(G.cam.unproject_position(Vector3(gh.x, 0, gh.y)))
-	for i in 4:
+					var k := maxf(0.0, t - sqrt(maxf(0.0, 4 * R * R - dd)))
+					var gh := Vector2(cue.x, cue.y) + dv * k
+					key_pts.append(G.cam.unproject_position(Vector3(gh.x, 0, gh.y)))
+	if plan != null and plan.get("finish") is Dictionary:
+		other_pts.append(G.cam.unproject_position(Vector3(float(plan.finish.x), 0, float(plan.finish.y))))
+	for i in segs.size():
 		var x: float = segs[i][0]
 		var y: float = segs[i][1]
 		var d: float = sqrt(pow((cue.x - x) / W, 2) + pow((cue.y - y) / H, 2)) * .3
@@ -735,25 +745,29 @@ func _dock_point() -> Vector2:
 			if absf(by) > 1e-3:
 				var t: float = (y - cue.y) / by
 				if t > 0 and absf(cue.x + bx * t - x) < W / 4 + 8:
-					d -= 2
-		if plan != null and plan.get("pocket") != null:
-			var pk := Guide._pocket(int(plan.pocket))
-			if absf(pk[1] - y) < 1 and absf(pk[0] - x) <= W / 4 + 1:
-				d -= .4
-		var card_box: Rect2 = G.hud.card_box_at(G.cam.unproject_position(Vector3(x, 0, -8.0 if y == 0.0 else H + 8.0)), card_size)
+					d -= 2.0
+		var rail_y: float = -10.0 if y == 0.0 else H + 10.0
+		var card_box: Rect2 = G.hud.card_box_at(G.cam.unproject_position(Vector3(x, 0, rail_y)), card_size)
 		if spin_open and spin_rect.intersects(card_box):
-			d -= 20.0 + spin_rect.intersection(card_box).get_area() / 1000.0   # worse than all six keep points under the card
-		for pt in keep:   # worse than the cue stick's butt under it (-2), less than the SPIN panel
+			d -= 20.0 + spin_rect.intersection(card_box).get_area() / 1000.0
+		for pk_i in 6:
+			var pr := Rect2(pockets[pk_i] - Vector2(28, 28), Vector2(56, 56))
+			if card_box.intersects(pr):
+				d -= 12.0 if pk_i == target_pk else 3.5
+		for pt in key_pts:
 			if card_box.grow(14.0).has_point(pt):
-				d -= 3.0
-		if i == _dock_last:   # stays put when nothing much changes (a narrower card once spin is set)
-			d += 0.5
+				d -= 10.0
+		for pt in other_pts:
+			if card_box.grow(8.0).has_point(pt):
+				d -= 1.2
+		if i == _dock_last:
+			d += 0.4
 		if d > bd:
 			bd = d
 			best = i
 	_dock_last = best
-	var rail_y: float = -8.0 if segs[best][1] == 0.0 else H + 8.0   # on the wood, clear of the pocket mouths
-	return G.cam.unproject_position(Vector3(segs[best][0], 0, rail_y))
+	var best_y: float = -10.0 if segs[best][1] == 0.0 else H + 10.0
+	return G.cam.unproject_position(Vector3(segs[best][0], 0, best_y))
 
 # ---------------------------------------------------------------- live check of the player's own aim
 func _spot_tol(p: Dictionary) -> float:
@@ -811,7 +825,10 @@ func verified(p: Dictionary) -> bool:
 	# Green is about this exact shot: the answer is kept only for the same aim (to 0.0001 degree), pace and spin.
 	# (It was reused for 90 ms over 0.4 degrees while dragging, wider than a long cut's window: green beside the
 	# line, 2026-12-16.) Dragging or not, the same check, so letting go never changes the colour.
-	var k := "%s|%.4f|%.3f|%.3f|%.2f|%s|%s|%s" % [plan_for, G.angle, G.top, G.side, pw, p.pot, p.aim, p.get("finish")]
+	var spin_ok_v: bool = Coach.spin_axis_ok(G.top, float(p.top)) and Coach.spin_axis_ok(G.side, float(p.get("side", 0.0)))
+	var v_top: float = G.top if (G.charging or spin_ok_v) else float(p.top)
+	var v_side: float = G.side if (G.charging or spin_ok_v) else float(p.get("side", 0.0))
+	var k := "%s|%.4f|%.3f|%.3f|%.2f|%s|%s|%s" % [plan_for, G.angle, v_top, v_side, pw, p.pot, p.aim, p.get("finish")]
 	if _cache.k == k:
 		return _cache.ok
 	if _paced():
@@ -822,7 +839,7 @@ func verified(p: Dictionary) -> bool:
 	var track = null
 	var in_pocket := false
 	var w_end = null
-	var st := {"game": G.game, "cue": G.cue, "objects": G.objects, "angle": G.angle, "power": pw, "top": G.top, "side": G.side, "track": true, "record": false}
+	var st := {"game": G.game, "cue": G.cue, "objects": G.objects, "angle": G.angle, "power": pw, "top": v_top, "side": v_side, "track": true, "record": false}
 	var r: Dictionary = Phys.simulate(st)
 	var b = Coach._find(r.end, int(p.pot))
 	var fc = Coach._first_cue(r.events)
@@ -929,6 +946,13 @@ func status():
 		return null
 	var is_bank_or_combo: bool = str(p.get("mode", "direct")) in ["bank", "combo"]
 	var tol: float = (6.0 if is_bank_or_combo else 4.5) if p.kind == "pot" and p.get("pot") != null else maxf(p.get("tol", .2), .2)
+	if p.kind == "pot" and p.get("id") != null:
+		for tb in G.objects:
+			if int(tb.id) == int(p.id) and tb.get("active", true) != false:
+				var gap := maxf(0.0, Vector2(float(tb.x) - float(G.cue.x), float(tb.y) - float(G.cue.y)).length() - 2.0 * Phys.R)
+				if gap < 25.0:
+					tol = maxf(tol, clampf(2.0 * rad_to_deg(atan2(Phys.R, maxf(gap, 0.5))), 4.5, 22.0))
+				break
 	var pots: bool = absf(_adiff(G.angle, p.aim)) <= tol and verified(p)
 	return {"pots": pots, "aim": pots, "spin": Coach.spin_axis_ok(G.top, float(p.top)) and Coach.spin_axis_ok(G.side, float(p.get("side", 0.0))), "power": G.charging and absf(G.power - p.power) <= 3.0}
 
@@ -973,8 +997,39 @@ func draw(g, guide_on: bool) -> bool:
 		var dd := fx * fx + fy * fy - t * t
 		var r2 := 4 * R * R
 		if t > 0 and dd <= r2:
-			var k := t - sqrt(r2 - dd)
+			var k := maxf(0.0, t - sqrt(maxf(0.0, r2 - dd)))
 			ghost = [cue.x + dx * k, cue.y + dy * k]
+	var cue_path: Array = []
+	if ghost == null and p.kind == "pot" and p.has("aim") and guide_on:
+		var fb_aim := float(G.angle) if s.aim else float(p.aim)
+		var fb_key := "%s|%.4f|%.2f|%.2f" % [plan_for, fb_aim, float(p.get("top", 0.0)), float(p.get("side", 0.0))]
+		if _fb_cache.k != fb_key:
+			var fb_pts: Array = []
+			var fb_ghost = null
+			var r_fb := Phys.simulate({"game": G.game, "cue": cue, "objects": G.objects, "angle": fb_aim, "power": float(p.get("power", 40.0)), "top": float(p.get("top", 0.0)), "side": float(p.get("side", 0.0)), "track": true, "record": false})
+			var fc_fb = Coach._first_cue(r_fb.events)
+			if fc_fb != null and r_fb.get("tracks") is Array and r_fb.tracks.size() > 0:
+				var t_fb := float(fc_fb.get("t", 0.0))
+				var tr0: PackedFloat64Array = r_fb.tracks[0]
+				var j := 0
+				while j + 2 < tr0.size():
+					if tr0[j] > t_fb + 0.001:
+						break
+					var p0 := [tr0[j + 1], tr0[j + 2]]
+					if fb_pts.is_empty() or Vector2(p0[0] - fb_pts[-1][0], p0[1] - fb_pts[-1][1]).length() > 0.35:
+						fb_pts.append(p0)
+					j += 3
+				if fb_pts.size() > 1:
+					fb_ghost = fb_pts[-1]
+			elif target != null:
+				var rel_fb := Vector2(float(target.x) - float(cue.x), float(target.y) - float(cue.y))
+				var dir_fb := rel_fb.normalized()
+				if dir_fb.length() > 0.1:
+					var k_fb := maxf(0.0, rel_fb.length() - 2.0 * R)
+					fb_ghost = [float(cue.x) + dir_fb.x * k_fb, float(cue.y) + dir_fb.y * k_fb]
+			_fb_cache = {"k": fb_key, "path": fb_pts, "ghost": fb_ghost}
+		cue_path = _fb_cache.path
+		ghost = _fb_cache.ghost
 	last_ghost = ghost
 	if App.LOCAL_BUILD and guide_on and ghost == null and target != null and p.kind == "pot" and _no_line_logged != plan_for:
 		# test builds: COACH's gold line could not be drawn for a pot (phone 2026-12-18, snooker: card and ring, no
@@ -1019,7 +1074,9 @@ func draw(g, guide_on: bool) -> bool:
 		G.hud.coach_marks(marks)
 		return true
 	# Steady gold guide (never flashes jarring orange/red); smoothly turns green when aim matches.
-	if ghost != null and guide_on:
+	if cue_path.size() > 1 and guide_on:
+		g.line(cue_path, Color(col, .85), 2.2, true, 0.09)
+	elif ghost != null and guide_on:
 		g.line([[cue.x, cue.y], ghost], Color(col, .85), 2.2, true, 0.09)
 	if target != null:
 		if p.get("objPath") != null:

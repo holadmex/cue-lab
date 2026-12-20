@@ -4,7 +4,7 @@ extends Node
 ## so saved games and online messages stay compatible.
 
 const DIFFICULTY_NAMES := {"easy": "Easy", "medium": "Medium", "hard": "Professional", "pro": "Professional"}
-const GAME_NAMES := {"eight": "8-ball", "uk": "Red & Yellow", "nine": "9-ball", "snooker": "Snooker"}
+const GAME_NAMES := {"eight": "8-ball", "uk": "UK 8-ball", "nine": "9-ball", "snooker": "Snooker"}
 const COLOUR_NAMES := {16: "Yellow", 17: "Green", 18: "Brown", 19: "Blue", 20: "Pink", 21: "Black"}
 
 static func eight_like(g: String) -> bool:
@@ -380,7 +380,7 @@ func snookered(cue: Dictionary, objects: Array, ids: Array) -> bool:
 		var length := sqrt(d * d - 4 * R * R)
 		var both := true
 		for sgn in [-1, 1]:
-			if not _clear_segment(cue, {"x": cue.x + length * cos(a + sgn * offset), "y": cue.y + length * sin(a + sgn * offset)}, objects, ids):
+			if not _clear_segment(cue, {"x": cue.x + length * cos(a + sgn * offset), "y": cue.y + length * sin(a + sgn * offset)}, objects, [b.id]):
 				both = false
 				break
 		if both:

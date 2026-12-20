@@ -88,6 +88,16 @@ func build(g: String, cloth_name := "baize") -> void:
 	# Cloth bed: one sheet under everything, with the pocket holes cut out.
 	var bed := _rect(-cushion_w, -cushion_w, W + cushion_w, H + cushion_w)
 	var felt := _cloth_material(pal, false, W, H)
+	var all_holes := _holes()
+	var hpos := PackedVector2Array()
+	var hrad := PackedFloat32Array()
+	for h0 in all_holes:
+		hpos.append(h0.c)
+		hrad.append(h0.r)
+	felt.set_shader_parameter("hole_pos", hpos)
+	felt.set_shader_parameter("hole_r", hrad)
+	felt.set_shader_parameter("nholes", all_holes.size())
+	felt.set_shader_parameter("px_per_cm", 965.2 / W)
 	for p in _cut(bed, holes):
 		_prism(p, -0.6, 0.0, felt, W, H)
 
@@ -142,15 +152,20 @@ func build(g: String, cloth_name := "baize") -> void:
 	var cs := cushion_w * S
 	var k := F / (58.0 if snooker else 62.0)   # design px -> canvas px
 	var top_h := 1.75 * R
+	var trim_st := SurfaceTool.new()
+	trim_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var trim_has := false
 	var pockets_i := 0
-	for h in _holes():
+	for h in all_holes:
 		var pk: Vector2 = Phys.pockets[pockets_i]
 		pockets_i += 1
 		var middle: bool = absf(pk.x - W / 2) < 0.01
 		var flip := Vector2(-1.0 if pk.x > W / 2 + 0.01 else 1.0, -1.0 if pk.y > H / 2 else 1.0)
 		var to_world := func(v: Vector2) -> Vector2: return pk + v / S * flip
 		var keep_out := _rect(-1e4, -cs, 1e4, 1e4) if middle else _rect(-cs, -cs, 1e4, 1e4)
-		var hw: Dictionary = _hardware(middle, snooker, F, cs, k, corner_r * S, (h.c - pk) * flip * S, h.r * S)
+		var hole_px: Vector2 = (h.c - pk) * flip * S
+		var hr_px: float = h.r * S
+		var hw: Dictionary = _hardware(middle, snooker, F, cs, k, corner_r * S, hole_px, hr_px)
 		if not hw.is_empty():
 			var pm := ShaderMaterial.new()
 			pm.shader = preload("res://shaders/plate.gdshader")
@@ -159,6 +174,10 @@ func build(g: String, cloth_name := "baize") -> void:
 			pm.set_shader_parameter("origin", pk)
 			pm.set_shader_parameter("flip", flip)
 			pm.set_shader_parameter("S", S)
+			pm.set_shader_parameter("hole", hole_px)
+			pm.set_shader_parameter("hr", hr_px)
+			pm.set_shader_parameter("knurl_strength", 0.085)
+			pm.set_shader_parameter("sheen_strength", 0.16 if snooker else 0.22)
 			for piece in Geometry2D.clip_polygons(hw.shape, keep_out):
 				if Geometry2D.is_polygon_clockwise(piece) != Geometry2D.is_polygon_clockwise(hw.shape):
 					continue
@@ -169,16 +188,15 @@ func build(g: String, cloth_name := "baize") -> void:
 					for q2 in _cut(q, holes):
 						_prism(q2, top_h, top_h + 0.2, pm, W, H)
 			for ln in hw.lines:
-				var lm := StandardMaterial3D.new()
-				lm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-				lm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-				lm.albedo_color = ln.colour
-				lm.render_priority = 1
+				var col_ln: Color = ln.colour
 				var pts: PackedVector2Array = ln.points
 				for i in pts.size() - 1:
 					var a: Vector2 = pts[i]
 					var b: Vector2 = pts[i + 1]
-					var nrm: Vector2 = (b - a).normalized().orthogonal() * float(ln.width) * 0.5
+					var d_ab := b - a
+					if d_ab.length() < 1e-4:
+						continue
+					var nrm: Vector2 = d_ab.normalized().orthogonal() * float(ln.width) * 0.5
 					var quad := PackedVector2Array([a + nrm, b + nrm, b - nrm, a - nrm])
 					for piece in Geometry2D.clip_polygons(quad, keep_out):
 						var wq := PackedVector2Array()
@@ -186,24 +204,22 @@ func build(g: String, cloth_name := "baize") -> void:
 							wq.append(to_world.call(v))
 						for q in Geometry2D.intersect_polygons(wq, outer):
 							for q2 in _cut(q, holes):
-								_prism(q2, top_h + 0.21, top_h + 0.22, lm, W, H)
-		var base := {"origin": pk, "flip": flip, "S": S, "hole": (h.c - pk) * flip * S, "hr": h.r * S, "middle": middle, "k": k,
+								_append_prism(trim_st, q2, top_h + 0.21, top_h + 0.23, col_ln)
+								trim_has = true
+		var base := {"origin": pk, "flip": flip, "S": S, "hole": hole_px, "hr": hr_px, "middle": middle, "k": k,
 			"rub0": _rgb(frame.rubber[0]), "rub1": _rgb(frame.rubber[1]), "rub2": _rgb(frame.rubber[2])}
-		var well := MeshInstance3D.new()
-		var disc := PlaneMesh.new()
-		disc.size = Vector2(2 * h.r + 1, 2 * h.r + 1)
-		well.mesh = disc
-		well.material_override = _pocket_material(base, 0)
-		well.position = Vector3(h.c.x, -0.7, h.c.y)
-		add_child(well)
-		var guide := MeshInstance3D.new()
-		var gq := PlaneMesh.new()
-		var span: float = 2 * (h.r * 1.3 + 0.5)
-		gq.size = Vector2(span, span)
-		guide.mesh = gq
-		guide.material_override = _pocket_material(base, 1)
-		guide.position = Vector3(h.c.x, top_h + 0.3, h.c.y)
-		add_child(guide)
+		_build_pocket_bucket(h.c, h.r, _pocket_material(base, 0))
+		_build_pocket_hood(h.c, h.r, top_h, middle, flip, _pocket_material(base, 1))
+	if trim_has:
+		var trim_mat := StandardMaterial3D.new()
+		trim_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		trim_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		trim_mat.vertex_color_use_as_albedo = true
+		trim_mat.render_priority = 1
+		var trim_mi := MeshInstance3D.new()
+		trim_mi.mesh = trim_st.commit()
+		trim_mi.material_override = trim_mat
+		add_child(trim_mi)
 
 	_markings(theme, R, W, H)
 
@@ -358,11 +374,122 @@ func _prism(poly: PackedVector2Array, y0: float, y1: float, mat: Material, W: fl
 		var order := [0, 2, 1, 0, 3, 2] if ccw else [0, 1, 2, 0, 2, 3]
 		for k in order:
 			st.set_normal(nrm)
-			st.set_uv(Vector2((quad[k].x + quad[k].z) / W, quad[k].y / 10.0))
+			st.set_uv(Vector2(quad[k].x / W, quad[k].z / H))
 			st.add_vertex(quad[k])
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
 	mi.material_override = mat
+	add_child(mi)
+
+## Appends a vertex-coloured prism into a shared SurfaceTool (merges all pocket trim lines into 1 draw call).
+func _append_prism(st: SurfaceTool, poly: PackedVector2Array, y0: float, y1: float, col: Color) -> void:
+	var idx := Geometry2D.triangulate_polygon(poly)
+	if idx.is_empty():
+		return
+	var ccw := _area(poly) > 0
+	for i in range(0, idx.size(), 3):
+		var tri := [idx[i], idx[i + 1], idx[i + 2]]
+		if not ccw:
+			tri.reverse()
+		for k in tri:
+			var p: Vector2 = poly[k]
+			st.set_color(col)
+			st.set_normal(Vector3.UP)
+			st.add_vertex(Vector3(p.x, y1, p.y))
+
+## 3D tapered cylindrical pocket bucket with concave floor chute below each hole (matching UK pocket profile).
+func _build_pocket_bucket(c: Vector2, r: float, mat: Material) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	const SEGS := 32
+	var r_top := r + 0.08
+	var r_bot := r * 0.78
+	var y_top := 0.02
+	var y_bot := -6.2
+	for i in SEGS:
+		var a0 := TAU * i / SEGS
+		var a1 := TAU * (i + 1) / SEGS
+		var c0 := cos(a0); var s0 := sin(a0)
+		var c1 := cos(a1); var s1 := sin(a1)
+		var t0 := Vector3(c.x + c0 * r_top, y_top, c.y + s0 * r_top)
+		var t1 := Vector3(c.x + c1 * r_top, y_top, c.y + s1 * r_top)
+		var b0 := Vector3(c.x + c0 * r_bot, y_bot, c.y + s0 * r_bot)
+		var b1 := Vector3(c.x + c1 * r_bot, y_bot, c.y + s1 * r_bot)
+		var n0 := Vector3(-c0, 0.08, -s0).normalized()
+		var n1 := Vector3(-c1, 0.08, -s1).normalized()
+		st.set_normal(n0); st.add_vertex(t0)
+		st.set_normal(n1); st.add_vertex(t1)
+		st.set_normal(n1); st.add_vertex(b1)
+		st.set_normal(n0); st.add_vertex(t0)
+		st.set_normal(n1); st.add_vertex(b1)
+		st.set_normal(n0); st.add_vertex(b0)
+		# Concave bottom floor disc
+		var ctr := Vector3(c.x, y_bot - 0.18, c.y)
+		st.set_normal(Vector3.UP); st.add_vertex(ctr)
+		st.set_normal(Vector3.UP); st.add_vertex(b0)
+		st.set_normal(Vector3.UP); st.add_vertex(b1)
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+
+## 3D curved molded rubber pocket hood arching around the rail side of the hole with rounded end caps.
+func _build_pocket_hood(c: Vector2, r: float, top_h: float, middle: bool, flip: Vector2, mat: Material) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var a_from := (PI * 0.96) if middle else (PI * 0.65)
+	var a_to := (PI * 2.04) if middle else (PI * 1.85)
+	var gw := 0.25 * r
+	var r_mid := r + gw * 0.48
+	var tube_r := gw * 0.56
+	var h_scale := 0.72 / maxf(tube_r, 0.1)
+	var y_base := top_h - 0.08
+	const ARC_SEGS := 28
+	const PROF_SEGS := 10
+	var pt_at := func(ang_local: float, phi: float) -> Array:
+		var dir_l := Vector2(cos(ang_local), sin(ang_local))
+		var dir_w := Vector2(dir_l.x * flip.x, dir_l.y * flip.y)
+		var radial := r_mid + cos(phi) * tube_r
+		var py := y_base + sin(phi) * tube_r * h_scale
+		var pos := Vector3(c.x + dir_w.x * radial, py, c.y + dir_w.y * radial)
+		var nrm := Vector3(dir_w.x * cos(phi), sin(phi), dir_w.y * cos(phi)).normalized()
+		return [pos, nrm]
+	for i in ARC_SEGS:
+		var a0 := lerpf(a_from, a_to, float(i) / ARC_SEGS)
+		var a1 := lerpf(a_from, a_to, float(i + 1) / ARC_SEGS)
+		for j in PROF_SEGS:
+			var p0 := lerpf(0.0, PI, float(j) / PROF_SEGS)
+			var p1 := lerpf(0.0, PI, float(j + 1) / PROF_SEGS)
+			var v00: Array = pt_at.call(a0, p0)
+			var v10: Array = pt_at.call(a1, p0)
+			var v11: Array = pt_at.call(a1, p1)
+			var v01: Array = pt_at.call(a0, p1)
+			st.set_normal(v00[1]); st.add_vertex(v00[0])
+			st.set_normal(v10[1]); st.add_vertex(v10[0])
+			st.set_normal(v11[1]); st.add_vertex(v11[0])
+			st.set_normal(v00[1]); st.add_vertex(v00[0])
+			st.set_normal(v11[1]); st.add_vertex(v11[0])
+			st.set_normal(v01[1]); st.add_vertex(v01[0])
+	# Rounded end caps
+	for cap in [[a_from, -1.0], [a_to, 1.0]]:
+		var ac: float = cap[0]
+		var sgn: float = cap[1]
+		var dc := Vector2(cos(ac) * flip.x, sin(ac) * flip.y)
+		var ctr := Vector3(c.x + dc.x * r_mid, y_base, c.y + dc.y * r_mid)
+		var cap_n := Vector3(-sin(ac) * flip.x * sgn, 0.25, cos(ac) * flip.y * sgn).normalized()
+		for j in PROF_SEGS:
+			var p0 := lerpf(0.0, PI, float(j) / PROF_SEGS)
+			var p1 := lerpf(0.0, PI, float(j + 1) / PROF_SEGS)
+			var v0: Array = pt_at.call(ac, p0)
+			var v1: Array = pt_at.call(ac, p1)
+			st.set_normal(cap_n); st.add_vertex(ctr)
+			st.set_normal(cap_n); st.add_vertex(v0[0])
+			st.set_normal(cap_n); st.add_vertex(v1[0])
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 
 func _rect(x0: float, y0: float, x1: float, y1: float) -> PackedVector2Array:
@@ -387,7 +514,7 @@ func _circle(c: Vector2, r: float, n: int) -> PackedVector2Array:
 ## Cloth markings and rail sights, as in paintTable: head string / baulk line, spots, D, diamonds.
 func _markings(theme: Dictionary, R: float, W: float, H: float) -> void:
 	var ink := StandardMaterial3D.new()
-	ink.albedo_color = Color(0.86, 0.93, 0.89, 0.4)
+	ink.albedo_color = Color(0.18, 0.28, 0.36, 0.48) if cloth == "ivory" else Color(0.86, 0.93, 0.89, 0.4)
 	ink.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	ink.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	var lx := 73.7 if game == "snooker" else W / 4
@@ -458,16 +585,31 @@ static func _shade(hex: String, f: float) -> String:
 ## table; wood between -F and -cs). Returns {shape, params (plate.gdshader), lines [{points, width, colour}]}.
 func _hardware(middle: bool, snooker: bool, F: float, cs: float, k: float, outer_r: float, hole_px := Vector2.ZERO, hr_px := 0.0) -> Dictionary:
 	if not snooker:
+		# Brushed metallic satin casting plates for corner pockets and curved side-pocket saddles
+		var chrome := [Vector3(0.84, 0.86, 0.88), Vector3(0.62, 0.65, 0.68), Vector3(0.36, 0.39, 0.42)]
+		var dark := Color(0, 0, 0, 0.55)
 		if middle:
-			return {}
-		var acc: Array = (FRAMES[CLOTH_FRAME.get(cloth, "walnut")].accent as Array).map(func(c): return _rgb(c))
-		var span := 96.0 * k
-		var cut := 18.0 * k
+			var m_s := hr_px + 11.0 * k
+			var hx := hole_px.x
+			var hy := hole_px.y
+			var spts := PackedVector2Array()
+			for i in 17:
+				var ang_s := lerpf(PI, TAU, float(i) / 16.0)
+				spts.append(Vector2(hx, hy) + Vector2(cos(ang_s), sin(ang_s)) * m_s)
+			spts.append(Vector2(hx + m_s, 0.0))
+			spts.append(Vector2(hx - m_s, 0.0))
+			if Geometry2D.is_polygon_clockwise(spts):
+				spts.reverse()
+			var outline := spts.duplicate()
+			outline.append(spts[0])
+			return {"shape": spts, "params": {"g0": Vector2(hx - m_s, -F), "g1": Vector2(hx + m_s, hy + m_s), "stops": Vector4(0, 0.5, 1, 1), "c0": chrome[0], "c1": chrome[1], "c2": chrome[2], "c3": chrome[2], "n": 3},
+				"lines": [{"points": outline, "width": 1.6 * k, "colour": dark}]}
+		var span := 104.0 * k
+		var cut := 20.0 * k
 		var shape := PackedVector2Array([Vector2(-F, -F), Vector2(span, -F), Vector2(span - cut, -cs), Vector2(-cs, -cs), Vector2(-cs, span - cut), Vector2(-F, span)])
-		var dark := Color(0, 0, 0, 0.6)
-		return {"shape": shape, "params": {"g0": Vector2(-F, -F), "g1": Vector2(span * 0.5, span * 0.5), "stops": Vector4(0, 0.55, 1, 1), "c0": acc[0], "c1": acc[1], "c2": acc[2], "c3": acc[2], "n": 3},
-			"lines": [{"points": PackedVector2Array([Vector2(span, -F), Vector2(span - cut, -cs)]), "width": 2 * k, "colour": dark},
-				{"points": PackedVector2Array([Vector2(-F, span), Vector2(-cs, span - cut)]), "width": 2 * k, "colour": dark}]}
+		return {"shape": shape, "params": {"g0": Vector2(-F, -F), "g1": Vector2(span * 0.65, span * 0.65), "stops": Vector4(0, 0.48, 1, 1), "c0": chrome[0], "c1": chrome[1], "c2": chrome[2], "c3": chrome[2], "n": 3},
+			"lines": [{"points": PackedVector2Array([Vector2(span, -F), Vector2(span - cut, -cs)]), "width": 2.0 * k, "colour": dark},
+				{"points": PackedVector2Array([Vector2(-F, span), Vector2(-cs, span - cut)]), "width": 2.0 * k, "colour": dark}]}
 	return _brass_plate(middle, F, cs, hole_px, hr_px)
 
 ## The previous local app's snooker pocket castings (app.mjs paintTable, liner 'net'): a brass plate hugging
@@ -642,11 +784,13 @@ func _build_room(W: float, H: float, corner_r: float) -> void:
 	mi.mesh = plane
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.position = Vector3(W / 2, -4.0, H / 2)
+	mi.position = Vector3(W / 2, -11.0, H / 2)
 	add_child(mi)
 	room_mat = m
 
-## HUD panel edges in screen UV (left power column, top header), so the floor fades into them.
-func set_hud_edge(edge: Vector2) -> void:
+## HUD panel edges in screen UV (power column width, header height), opposite rail width, and power side.
+func set_hud_edge(edge: Vector2, right_side := false, other_edge := 0.0) -> void:
 	if room_mat != null:
 		room_mat.set_shader_parameter("hud_edge", edge)
+		room_mat.set_shader_parameter("hud_edge_other", other_edge)
+		room_mat.set_shader_parameter("hud_side", 1.0 if right_side else -1.0)

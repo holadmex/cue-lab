@@ -336,7 +336,9 @@ func _demo(kind: String) -> void:
 		G._schedule()
 		if coach_was:
 			G.ai.set_on(true)   # COACH back on the player's table (a demo shot used none of their COACH shots)
-	if is_instance_valid(G):
+		G.demo = false
+		G._sync_hud()
+	elif is_instance_valid(G):
 		G.demo = false
 	demoing = false
 	if id == tid and step == at:
@@ -506,7 +508,9 @@ func _hand_demo(tid: String, at: int) -> void:
 		G._schedule()
 		if coach_was:
 			G.ai.set_on(true)
-	if is_instance_valid(G):
+		G.demo = false
+		G._sync_hud()
+	elif is_instance_valid(G):
 		G.demo = false
 	demoing = false
 	if id == tid and step == at:
@@ -734,8 +738,9 @@ func _place_bubble() -> void:
 	var top_y := 110.0
 	var low_y := vp.y - sz.y - 40.0
 	var mid_x := (vp.x - sz.x) / 2.0
-	var left_x := 240.0
-	var right_x := vp.x - sz.x - 230.0
+	var right_p := App.power_side == "right"
+	var left_x := 210.0 if right_p else 240.0
+	var right_x := vp.x - sz.x - (240.0 if right_p else 230.0)
 	var spots := [Vector2(mid_x, low_y), Vector2(mid_x, top_y), Vector2(left_x, (vp.y - sz.y) / 2.0), Vector2(right_x, (vp.y - sz.y) / 2.0)]
 	for k in 13:   # then along the bottom and the top, left to right
 		var x := lerpf(left_x, maxf(left_x, right_x), k / 12.0)

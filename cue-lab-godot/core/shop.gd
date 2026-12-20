@@ -289,6 +289,24 @@ func interstitial_due(kind: String) -> bool:
 		return wallet.watchSinceAd >= AD_POLICY.watchEvery
 	return wallet.matchesPlayed >= AD_POLICY.firstFreeMatches and wallet.matchesSinceAd >= AD_POLICY.everyMatches
 
+## True when finishing the current match/watch could legitimately trigger an interstitial (ignores minGapMs so ads preload before a long match crosses the 3-min gap).
+func interstitial_eligible_next(kind := "match") -> bool:
+	if not enabled or wallet.adsRemoved:
+		return false
+	if kind == "watch":
+		return wallet.watchSinceAd + 1 >= AD_POLICY.watchEvery
+	return wallet.matchesPlayed + 1 >= AD_POLICY.firstFreeMatches and wallet.matchesSinceAd + 1 >= AD_POLICY.everyMatches
+
+## Just-in-time preload: only request an interstitial when this session can actually show one.
+func preload_interstitial_if_eligible(kind := "match") -> void:
+	if native != null and native.has_method("preloadAd") and interstitial_eligible_next(kind):
+		native.preloadAd("interstitial")
+
+## Just-in-time preload: request a rewarded ad only when entering a screen offering rewarded unlocks.
+func preload_rewarded() -> void:
+	if enabled and not has_all_pro() and native != null and native.has_method("preloadAd"):
+		native.preloadAd("rewarded")
+
 func ad_shown() -> void:
 	wallet.lastAdAt = _now()
 	wallet.matchesSinceAd = 0
@@ -340,6 +358,8 @@ func rewarded_ad(on_reward: Callable, on_note: Callable) -> void:
 		else:
 			on_note.call("Watch the ad to the end to get the reward."))
 	if not ok and enabled:
+		if native != null:
+			preload_rewarded()
 		on_note.call("No ad is ready yet. Try again in a moment." if native != null else "Ads with rewards are in the Cue Lab app on %s." % STORE_NAME)
 
 ## Between games: shows a due interstitial, then runs next (straight away when none is due).

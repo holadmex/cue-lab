@@ -218,10 +218,13 @@ static func mark_done(id: String) -> void:
 
 # ---------------------------------------------------------------- picker and start
 func open_picker() -> void:
+	Shop.preload_rewarded()
 	if G.modal != null:
 		G._close_modal()
 	var pop: Dictionary = UI.popup(G._modal_host(), "COACH lessons", 1240, G._close_modal)
 	G.modal = pop
+	var note_txt := "Every lesson is unlocked. Each step also checks where the white stops." if (App.OFFLINE or not Shop.enabled or Shop.has("coach") or Shop.has_all_pro()) else ("Your first lesson is free. Watch 1 ad to unlock each next lesson." if done_list().is_empty() else "Watch 1 ad to start each next lesson, or get AI COACH or Pro.")
+	var note := UI.label(note_txt, 24, UI.MUTED, false)
 	var games := HBoxContainer.new()
 	games.alignment = BoxContainer.ALIGNMENT_CENTER
 	games.add_theme_constant_override("separation", 16)
@@ -247,8 +250,7 @@ func open_picker() -> void:
 			var b := _tile(L.name, sub_txt, d)
 			var k: String = key
 			b.pressed.connect(func():
-				G._close_modal()
-				start(k))
+				start(k, note))
 			grid.add_child(b)
 	var grp := ButtonGroup.new()
 	for gk in ["eight", "snooker"]:
@@ -266,8 +268,6 @@ func open_picker() -> void:
 	var wrap := CenterContainer.new()
 	wrap.add_child(grid)
 	pop.box.add_child(wrap)
-	var note_txt := "Every lesson is unlocked. Each step also checks where the white stops." if (App.OFFLINE or not Shop.enabled or Shop.has("coach") or Shop.has_all_pro()) else ("Your first lesson is free. Watch 1 ad to unlock each next lesson." if done_list().is_empty() else "Watch 1 ad to start each next lesson, or get AI COACH or Pro.")
-	var note := UI.label(note_txt, 24, UI.MUTED, false)
 	pop.box.add_child(note)
 
 static func _tile(title: String, sub: String, done := false) -> Button:
@@ -293,11 +293,13 @@ static func _tile(title: String, sub: String, done := false) -> Button:
 	b.add_child(v)
 	return b
 
-func start(key: String) -> void:
+func start(key: String, note_lbl: Label = null) -> void:
 	var L: Dictionary = LESSONS[key]
 	var sn := pick_game == "snooker"
 	var id := pick_game + ":" + key
 	var go := func(paid: bool):
+		if G.modal != null:
+			G._close_modal()
 		starting = true
 		G.new_game("snooker" if sn else "eight", "practice")
 		starting = false
@@ -317,14 +319,28 @@ func start(key: String) -> void:
 			G.tour_view.start("coach")   # first COACH lesson, once the drill is laid out: the lesson walkthrough
 	var free_all: bool = App.OFFLINE or not Shop.enabled or Shop.has("coach") or Shop.has_all_pro()
 	if not Net.is_online() and not free_all:
-		G.hud.toast("Offline lessons need Pro or AI COACH. Connect to the internet to play.")
+		var off_msg := "Offline lessons need Pro or AI COACH. Connect to the internet to play."
+		if note_lbl != null and is_instance_valid(note_lbl):
+			note_lbl.text = off_msg
+			note_lbl.add_theme_color_override("font_color", UI.GOLD)
+		else:
+			G.hud.toast(off_msg)
 		return
 	if free_all or done_list().is_empty():
 		go.call(free_all)
 		G.hud.toast("%s: %s through all %d steps" % [L.name, "unlocked" if free_all else "free first lesson", L.phases.size()])
 	else:
 		var is_replay := id in done_list()
-		Shop.rewarded_ad(func(): if is_instance_valid(G) and not G._leaving: go.call(true), func(note: String): if is_instance_valid(G) and not G._leaving: G.hud.toast(note if note != "" else ("Watch a short ad to replay this lesson" if is_replay else "Watch a short ad to start your next lesson")))
+		Shop.rewarded_ad(
+			func(): if is_instance_valid(G) and not G._leaving: go.call(true),
+			func(note: String):
+				if is_instance_valid(G) and not G._leaving:
+					var msg := note if note != "" else ("Watch a short ad to replay this lesson" if is_replay else "Watch a short ad to start your next lesson")
+					if note_lbl != null and is_instance_valid(note_lbl):
+						note_lbl.text = msg
+						note_lbl.add_theme_color_override("font_color", UI.GOLD)
+					else:
+						G.hud.toast(msg))
 
 ## End the lesson (a new rack, Practice mode, leaving): COACH off, GUIDE back, panel gone.
 func stop(say := "") -> void:
@@ -432,8 +448,8 @@ func _lay(lay: Dictionary) -> void:
 func _intro() -> void:
 	var ln: Dictionary = now
 	var sc := ("[i]%s[/i] " % T(ln.lay.scene + ".")) if ln.lay != null and ln.lay.get("scene") else ""
-	_show("[b]%s · %s[/b] [color=%s](%d/%d)[/color]\n%s%s\n[font_size=24][color=%s]%s[/color][/font_size]" % [
-		T(ln.L.name), T(ln.P.name), MUTED, ln.phase + 1, ln.L.phases.size(), sc, T(ln.P.tip), MUTED,
+	_show("[b]%s[/b]\n%s%s\n[font_size=24][color=%s]%s[/color][/font_size]" % [
+		T(ln.P.name), sc, T(ln.P.tip), MUTED,
 		T("Match the gold marks, then shoot. I’ll tell you what happened.")], _acts_basic())
 
 func _acts_basic() -> Array:
@@ -1667,7 +1683,7 @@ var _minimized := false
 var _unread := false   # a note came in while the card was shrunk: the gold button shows a red dot until it opens
 var _pill_dot: Control
 var _result_up := false   # the card holds a shot's result (Next step / Finish live on it)
-const CARD_W := 940
+const CARD_W := 660
 
 func _ui() -> void:
 	if _layer != null and is_instance_valid(_layer):
@@ -1840,8 +1856,14 @@ func _show(bb: String, acts: Array) -> void:
 	for c in _acts.get_children():
 		_acts.remove_child(c)
 		c.queue_free()
+	var has_nextball := acts.any(func(a): return a[1] == "nextball")
 	for a in acts:
-		var b := UI.button("  " + T(a[0]) + "  ", "gold" if a[1] in ["nextball", "phase", "finish"] else "dark", 24)
+		var style := "dark"
+		if a[1] == "nextball":
+			style = "gold"
+		elif a[1] in ["phase", "finish"]:
+			style = "dark" if has_nextball else "gold"
+		var b := UI.button("  " + T(a[0]) + "  ", style, 24)
 		b.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 		b.custom_minimum_size = Vector2(150, 62)
 		var act: String = a[1]
@@ -1879,7 +1901,7 @@ func _place() -> void:
 	if _card == null or not is_instance_valid(_card) or not is_instance_valid(G) or G.get_viewport() == null:
 		return
 	var vp: Vector2 = G.get_viewport().get_visible_rect().size
-	var cap := vp.y * .68 - (_acts.size.y if _acts.visible else 0.0)
+	var cap := vp.y * .48 - (_acts.size.y if _acts.visible else 0.0)
 	_scroll.custom_minimum_size.y = minf(_text.get_content_height() + 8.0, maxf(160.0, cap))
 	_card.reset_size()
 	var sz := _card.size
@@ -1895,36 +1917,55 @@ func _place() -> void:
 		_pill.position = Vector2(cx - 39.0, py)
 
 func _card_spot(vp: Vector2, sz: Vector2) -> Vector2:
-	var ids: Array = [0]
-	if now != null and now.get("ids") is Dictionary:
-		for k in ["target", "second"]:
-			if now.ids.has(k):
-				ids.append(int(now.ids[k]))
 	var pts := []
 	if G.cam != null:
 		for b in [G.cue] + G.objects:
-			if int(b.get("id", -1)) in ids and b.get("active", true) != false:
+			if b.get("active", true) != false:
 				pts.append(G.cam.unproject_position(Vector3(b.x, Phys.R, b.y)))
+		if now != null and now.get("lay") is Dictionary and now.lay.get("pocket") != null:
+			var pk := Guide._pocket(int(now.lay.pocket))
+			pts.append(G.cam.unproject_position(Vector3(pk[0], Phys.R, pk[1])))
+		if G.ai != null and G.ai.last_ghost != null:
+			var gh: Array = G.ai.last_ghost
+			pts.append(G.cam.unproject_position(Vector3(float(gh[0]), Phys.R, float(gh[1]))))
+		if G.ai != null and G.ai.plan != null and G.ai.plan.get("finish") is Dictionary:
+			var fn: Dictionary = G.ai.plan.finish
+			pts.append(G.cam.unproject_position(Vector3(float(fn.x), Phys.R, float(fn.y))))
 	return card_spot_for(vp, sz, pts)
 
-## Centred on screen when it covers none of pts (easy to read and tap with big thumbs), else up, down, then beside the
-## middle (left of it, right of it, and their top and bottom corners): the first spot that covers none. Never over
-## the header (96) or off the bottom; the power bar column (230) and the tool rail (200) stay clear at the sides.
-## (Phone 2026-12-19: the white low and the target high covered all three middle spots, and it opened over both.)
+## Picks the edge/corner spot with zero overlap against pts, preferring top/bottom/side edges over dead-center.
+## When every spot overlaps at least one point, picks the one with the fewest overlaps (never dumping dead-center).
 static func card_spot_for(vp: Vector2, sz: Vector2, pts: Array) -> Vector2:
 	var cx := (vp.x - sz.x) * 0.5
-	var ys := [(vp.y - sz.y) * 0.5, 96.0, vp.y - sz.y - 12.0]
-	var xs := [cx, minf(cx, 230.0), maxf(cx, vp.x - sz.x - 200.0)]
+	var right_p := App.power_side == "right"
+	var left_m := 200.0 if right_p else 230.0
+	var right_m := 230.0 if right_p else 200.0
+	var ys := [96.0, vp.y - sz.y - 12.0, (vp.y - sz.y) * 0.5]
+	var xs := [minf(cx, left_m), maxf(cx, vp.x - sz.x - right_m), cx]
 	var spots := []
-	for x in xs:
-		for y in ys:
+	for y in ys:
+		for x in xs:
 			if y >= 96.0 and y + sz.y <= vp.y - 4.0 and not spots.has(Vector2(x, y)):
 				spots.append(Vector2(x, y))
-	for p in spots:
+	if spots.is_empty():
+		return Vector2(cx, 96.0)
+	var best_p: Vector2 = spots[0]
+	var best_hits := 1 << 20
+	var best_idx := 0
+	for i in spots.size():
+		var p: Vector2 = spots[i]
 		var r := Rect2(p, sz).grow(18.0)
-		if not pts.any(func(q): return r.has_point(q)):
+		var hits := 0
+		for q in pts:
+			if r.has_point(q):
+				hits += 1
+		if hits == 0:
 			return p
-	return spots[0] if not spots.is_empty() else Vector2(cx, ys[0])   # (a card taller than the screen: centred)
+		if hits < best_hits or (hits == best_hits and i < best_idx):
+			best_hits = hits
+			best_p = p
+			best_idx = i
+	return best_p
 
 func _hide_panel() -> void:
 	if is_instance_valid(G) and G.hud != null:

@@ -407,7 +407,7 @@ func choose_shot(state: Dictionary, m: Dictionary) -> Dictionary:
 			score = -100000.0
 		var my1: float = outcome.get("scores", {}).get(me, 0) if outcome.get("scores") is Dictionary else 0.0
 		if m.game == "snooker":
-			score += (my1 - my0) * (250 if aimed else 60)
+			score += (900.0 + (my1 - my0) * 180.0) if aimed else (150.0 + (my1 - my0) * 60.0)
 		else:
 			score += (1000 if aimed else (150 if potted.size() else 0)) - maxi(0, potted.size() - 1) * 120
 		# no intentional fouls (user 2026-12-11): a foul ranks below any legal shot in every game, not only snooker
@@ -600,17 +600,27 @@ func choose_shot(state: Dictionary, m: Dictionary) -> Dictionary:
 	var spare := maxi(0, budget - maxi(m.get("cpuMisses", 0), m.get("cpuLost", 0))) if budgeted else 0
 	var plain_pot: bool = chosen.get("pots", false) and chosen.get("pocket") != null and not chosen.has("contact") and not chosen.has("rail")
 	var used: int = m.get("cpuMisses", 0)
-	var give_chance: bool = budgeted and spare > 0 and plain_pot and not chosen.get("wins", false) and not chosen.get("secures", false) and rng.call() < minf(.25, float(spare) / maxf(8.0, pots_left(state, m)))
-	# the old deliberate in-off (2.5–5 % of pots below Professional) is gone: the computer never fouls on purpose (user 2026-12-11)
+	var my_sc := float(m.get("scores", {}).get(m.turn, 0)) if m.get("scores") is Dictionary else 0.0
+	var them_turn := "human" if m.turn == "cpu" else "cpu"
+	var them_sc := float(m.get("scores", {}).get(them_turn, 0)) if m.get("scores") is Dictionary else 0.0
+	var snk_lead := my_sc - them_sc
+	var snk_lead_ok: bool = m.game != "snooker" or (snk_lead > 0.0 and snk_lead >= maxf(15.0, maxf(my_sc, them_sc) * 0.25))
+	var give_chance: bool = budgeted and spare > 0 and plain_pot and snk_lead_ok and not chosen.get("wins", false) and not chosen.get("secures", false) and rng.call() < minf(.25, float(spare) / maxf(8.0, pots_left(state, m)))
 	var bank: bool = chosen.has("rail") and not chosen.has("contact")
 	var accuracy := (.5 if pro else (.35 if medium else .2)) if bank else (.85 if pro else (.65 if medium else .35))
 	var left := maxi(0, budget - used) if m.game == "snooker" else spare
 	var d: float = chosen.get("diff", 0.0)
-	var natural: bool = budgeted and not give_chance and plain_pot and not chosen.get("wins", false) and not chosen.get("secures", false) and left > 0 and rng.call() < .55 * pow(d, 1.6)
+	var natural: bool = budgeted and not give_chance and plain_pot and not chosen.get("wins", false) and not chosen.get("secures", false) and left > 0 and (m.game != "snooker" or d > 0.45) and rng.call() < .55 * pow(d, 1.6)
 	var clean: bool = decides != "" or (not (give_chance or natural) if budgeted else rng.call() < accuracy * (1 - (.55 if pro else (.6 if medium else .7)) * pow(d, 1.4)))
 	var shot: Dictionary = chosen.merged({"checked": checked}, true)
 	if clean or not chosen.get("pots", false):
 		return shot
+	# Occasional realistic AI scratch (~1 in 10 eligible matches when an in-off exists, capped at 1 per match).
+	var scratch_chance: float = 0.22 if pro else (0.28 if medium else 0.32)
+	if not m.get("watch", false) and not m.get("breaking", false) and not m.get("cpuScratched", false) and not chosen.get("wins", false) and not chosen.get("secures", false) and decides == "" and chosen.get("ball") != null and rng.call() < scratch_chance:
+		var inoff = await _find_natural_inoff(state, m, chosen)
+		if inoff != null:
+			return inoff.merged({"checked": checked, "cpuScratch": true}, true)
 	var dir := -1.0 if rng.call() < .5 else 1.0
 	if not budgeted:
 		for off in [.45, .7, 1, 1.4, 2, 2.8, 3.8, 5]:
@@ -620,7 +630,9 @@ func choose_shot(state: Dictionary, m: Dictionary) -> Dictionary:
 				var res := _simulate(state, try_shot)
 				var first = _first_contact(res)
 				if not res.events.any(func(e): return e.type == "pot") and not res.events.any(func(e): return e.type == "scratch") and first != null and Guide._has(first, int(chosen.ball)):
-					return try_shot.merged({"checked": checked}, true)
+					var verdict := Rules.resolve_shot(m, state.objects, res)
+					if not verdict.get("foul"):
+						return try_shot.merged({"checked": checked}, true)
 		# Never return an unchecked angle offset that could commit an illegal foul.
 		return shot
 	var jaws = _pk(int(chosen.pocket)) if chosen.get("pocket") != null and not bank else null
@@ -630,7 +642,11 @@ func choose_shot(state: Dictionary, m: Dictionary) -> Dictionary:
 		var res := _simulate(state, t)
 		var first = _first_contact(res)
 		var rattled: bool = jaws != null and res.events.any(func(e): return e.type == "rail" and int(e.ball) == int(chosen.ball) and sqrt((e.x - jaws.x) ** 2 + (e.y - jaws.y) ** 2) <= 3.5 * R)
-		return {"t": t, "rattled": rattled, "potted": res.events.any(func(e): return e.type == "pot"), "ok": not res.events.any(func(e): return e.type == "scratch") and first != null and Guide._has(first, int(chosen.ball))}
+		var legal_miss: bool = not res.events.any(func(e): return e.type == "scratch") and first != null and Guide._has(first, int(chosen.ball))
+		if legal_miss and not res.events.any(func(e): return e.type == "pot"):
+			var fv = Rules.resolve_shot(m, state.objects, res).get("foul")
+			legal_miss = fv == null or str(fv) == ""
+		return {"t": t, "rattled": rattled, "potted": res.events.any(func(e): return e.type == "pot"), "ok": legal_miss}
 	for sgn in [dir, -dir]:
 		var lo := 0.0
 		var hi = null
@@ -677,6 +693,30 @@ func choose_shot(state: Dictionary, m: Dictionary) -> Dictionary:
 		if near <= 3.2 * R:
 			return miss.merged({"nearPocket": near / R}, true)
 	return shot
+
+## Finds a realistic accidental in-off scratch off the legal object ball without illegally potting the 8-ball.
+func _find_natural_inoff(state: Dictionary, m: Dictionary, chosen: Dictionary):
+	var base_pw := float(chosen.get("power", 40.0))
+	var base_ang := float(chosen.get("angle", 0.0))
+	var target_id := int(chosen.get("ball", -1))
+	for da in [0.0, 0.7, -0.7, 1.5, -1.5, 2.5, -2.5, 3.5, -3.5]:
+		for pm in [1.0, 1.18, 0.85]:
+			for tp in [0.0, 0.8, -0.5]:
+				var t: Dictionary = chosen.merged({"angle": base_ang + da, "power": clampf(base_pw * pm, 16.0, 92.0), "top": tp, "side": 0.0}, true)
+				await _maybe_yield()
+				var res := _simulate(state, t)
+				var first = _first_contact(res)
+				if first == null or not Guide._has(first, target_id):
+					continue
+				if not res.events.any(func(e): return e.type == "scratch" or (e.type == "pot" and int(e.ball) == 0)):
+					continue
+				if m.game in ["eight", "uk"] and res.events.any(func(e): return e.type == "pot" and int(e.ball) == 8):
+					continue
+				var verdict := Rules.resolve_shot(m, state.objects, res)
+				if verdict.get("winner") != null:
+					continue
+				return t
+	return null
 
 ## What a stroke does to the frame, simulated again with the same physics and referee as the ranking: "wins" (the
 ## frame is won by a legal stroke), "secures" (snooker: a clean pot that leaves the opponent behind by more than is

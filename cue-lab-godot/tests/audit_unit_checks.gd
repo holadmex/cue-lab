@@ -430,5 +430,63 @@ func _ready() -> void:
 		})
 		check(float(safe_hook.get("safety", 0.0)) > float(safe_open.get("safety", 1.0)), "Neural evaluator ranks snooker hook above open opponent pot")
 
+	# 14. Regression checks: Snooker cluster snookered(), set_character(""), JIT interstitial eligibility, fallback _until_dict
+	Phys.set_table_profile("snooker")
+	var snk_cluster_objs := [
+		{"id": 1, "x": 150.0, "y": 89.0, "active": true},
+		{"id": 2, "x": 190.0, "y": 89.0, "active": true},
+		{"id": 19, "x": 100.0, "y": 89.0, "active": true}, # blue blocks front red 1
+	]
+	check(Rules.snookered({"x": 50.0, "y": 89.0}, snk_cluster_objs, [1, 2]), "snookered() detects snooker behind front red blocking back red")
+	Phys.set_table_profile("eight")
+	var prev_char := App.character
+	App.character = "alex"
+	App.set_character("")
+	check(App.character == "", "App.set_character(\"\") clears character on account deletion")
+	App.character = prev_char
+	App.save()
+	var pw_s: Dictionary = Shop.wallet.duplicate(true)
+	var en_s: bool = Shop.enabled
+	Shop.enabled = true
+	Shop.wallet = {"matchesPlayed": 0, "matchesSinceAd": 0, "watchSinceAd": 0, "lastAdAt": 0, "adsRemoved": false, "rentals": {}}
+	check(not Shop.interstitial_eligible_next("match"), "interstitial_eligible_next false on match 1 (firstFreeMatches=10)")
+	Shop.wallet.matchesPlayed = 9
+	Shop.wallet.matchesSinceAd = 9
+	check(Shop.interstitial_eligible_next("match"), "interstitial_eligible_next true before match 10 when minGapMs elapsed")
+	Shop.wallet.adsRemoved = true
+	check(not Shop.interstitial_eligible_next("match"), "interstitial_eligible_next false when adsRemoved")
+	Shop.wallet = pw_s
+	Shop.enabled = en_s
+	check(Phys._until_dict({"kind": "coachPot", "pot": 3}, [], [{"type": "pot", "ball": 3}]), "_until_dict coachPot stops on target pot")
+	check(Phys._until_dict({"kind": "firstHit"}, [], [{"type": "contact", "balls": [0, 3]}]), "_until_dict firstHit stops on cue contact")
+
+	# 15. Regression checks for QA v2 & user requests
+	Phys.set_table_profile("eight")
+	var kiss_obj := [{"id": 3, "x": 100.0 + Phys.R * 2.0, "y": 56.0, "active": true}]
+	var kh := Guide.aim_hit_at({"x": 100.0, "y": 56.0}, 0.0, kiss_obj)
+	check(kh.get("hit") != null and int(kh.hit.id) == 3, "Guide.aim_hit_at detects kissing object ball")
+	check(Guide.drag_aim([108.0, 56.0], [108.0, 62.0], [100.0, 56.0], 0.0) != 0.0, "Guide.drag_aim allows close-range aiming from 8cm")
+	var HUD_CLS := preload("res://scenes/game/hud.gd")
+	check(HUD_CLS.EMOTES.size() == 12 and HUD_CLS.EMOTES.has("🤣"), "REACT EMOTES is balanced 4x3 (12) and retains 🤣")
+	check(Rules.GAME_NAMES["uk"] == "UK 8-ball" and Net.GAME_NAMES["uk"] == "UK 8-ball", "UK 8-ball naming unified across Rules & Net")
+	var co_uk := Coach.new()
+	Phys.set_table_profile("eight")
+	co_uk.R = Phys.R; co_uk.W = Phys.W; co_uk.H = Phys.H
+	var side_close = co_uk._geom({"x": 50.0, "y": 50.0}, {"id": 12, "x": 104.0, "y": 6.0, "active": true}, 1, [{"id": 12, "x": 104.0, "y": 6.0, "active": true}])
+	check(side_close != null, "Coach._geom allows close side-pocket pot (ball 12 near middle pocket)")
+	Phys.set_table_profile("snooker")
+	var co_snk := Coach.new()
+	co_snk.snooker = true
+	co_snk.M = {"game": "snooker", "phase": "colour", "turn": "human", "scores": {"human": 10, "cpu": 10}, "freeBall": null}
+	check(co_snk._colour_value({"pot": 21, "cut": 10.0}) > co_snk._colour_value({"pot": 16, "cut": 10.0}) + 0.15, "Snooker COACH strongly prefers black over yellow on colour-on")
+	var c_spots: Vector2 = preload("res://scenes/game/lessons.gd").card_spot_for(Vector2(1920, 864), Vector2(660, 260), [Vector2(960, 432)])
+	check(absf(c_spots.y - (864.0 - 260.0) * 0.5) > 20.0, "Lessons.card_spot_for prefers edge clear of centre ball")
+	var AV_CLS := preload("res://core/avatars.gd")
+	var sam_av := ""
+	for opp in AV_CLS.OPPONENTS:
+		if opp.name == "Sam": sam_av = str(opp.avatar)
+	check(sam_av != "" and sam_av != "p0", "Sam avatar no longer collides with default p0")
+	Phys.set_table_profile("eight")
+
 	print("audit_unit_checks: %d PASS, %d FAIL" % [passes, fails])
 	get_tree().quit(1 if fails > 0 else 0)

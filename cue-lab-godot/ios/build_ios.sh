@@ -14,7 +14,8 @@ xcodebuild -version | tee "$OUT/xcode-version.txt"
 
 # 1. Native physics (CueSim) for iPhone, one xcframework per target.
 if [ ! -d "$ROOT/tools/godot-cpp" ]; then
-  git clone --depth 1 --branch godot-4.5-stable https://github.com/godotengine/godot-cpp "$ROOT/tools/godot-cpp"
+  git clone https://github.com/godotengine/godot-cpp "$ROOT/tools/godot-cpp"
+  git -C "$ROOT/tools/godot-cpp" checkout e83fd0904c13356ed1d4c3d09f8bb9132bdc6b77
 fi
 cd "$GAME/native"
 for T in template_debug template_release; do

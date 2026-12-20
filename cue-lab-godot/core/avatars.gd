@@ -12,7 +12,7 @@ const PEOPLE := [[0, 0, 0, 0, 0, 0], [2, 1, 1, 1, 0, 0], [3, 2, 3, 2, 0, 1], [1,
 const OPPONENTS := [
 	{"name": "Alex", "avatar": "p4"}, {"name": "Marcus", "avatar": "p6"}, {"name": "Victor", "avatar": "p9"},
 	{"name": "Arthur", "avatar": "p9"}, {"name": "David", "avatar": "p2"}, {"name": "Daniel", "avatar": "p2"},
-	{"name": "Sam", "avatar": "p0"}, {"name": "Amara", "avatar": "p8"}, {"name": "Sofia", "avatar": "p1"},
+	{"name": "Sam", "avatar": "p7"}, {"name": "Amara", "avatar": "p8"}, {"name": "Sofia", "avatar": "p1"},
 	{"name": "Claire", "avatar": "p3"}, {"name": "George", "avatar": "p2"}, {"name": "Chloe", "avatar": "p1"},
 	{"name": "Leo", "avatar": "p5"}]
 

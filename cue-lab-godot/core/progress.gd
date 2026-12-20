@@ -14,7 +14,7 @@ const OPPONENTS := [
 	{"name": "Alex", "character": "alex", "avatar": "p4"}, {"name": "Marcus", "character": "marcus", "avatar": "p6"},
 	{"name": "Victor", "character": "victor", "avatar": "p9"}, {"name": "Arthur", "character": "victor", "avatar": "p9"},
 	{"name": "David", "character": "david", "avatar": "p2"}, {"name": "Daniel", "character": "david", "avatar": "p2"},
-	{"name": "Sam", "character": "alex", "avatar": "p0"}, {"name": "Amara", "character": "amara", "avatar": "p8"},
+	{"name": "Sam", "character": "alex", "avatar": "p7"}, {"name": "Amara", "character": "amara", "avatar": "p8"},
 	{"name": "Sofia", "character": "sofia", "avatar": "p1"}, {"name": "Claire", "character": "sofia", "avatar": "p3"},
 	{"name": "George", "character": "victor", "avatar": "p2"}, {"name": "Chloe", "character": "amara", "avatar": "p1"},
 	{"name": "Leo", "character": "leo", "avatar": "p5"}]

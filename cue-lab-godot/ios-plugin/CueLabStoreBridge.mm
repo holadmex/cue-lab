@@ -17,6 +17,7 @@
 - (void)buy:(NSString *)productId;
 - (void)restore:(NSString *)requestId;
 - (BOOL)showAd:(NSString *)kind;
+- (void)preloadAd:(NSString *)kind;
 - (BOOL)privacyOptionsRequired;
 - (void)showPrivacyOptions;
 @end
@@ -43,6 +44,7 @@ protected:
         ClassDB::bind_method(D_METHOD("buy", "product_id"), &CueLabStorePlugin::buy);
         ClassDB::bind_method(D_METHOD("restore", "request_id"), &CueLabStorePlugin::restore);
         ClassDB::bind_method(D_METHOD("showAd", "kind"), &CueLabStorePlugin::show_ad);
+        ClassDB::bind_method(D_METHOD("preloadAd", "kind"), &CueLabStorePlugin::preload_ad);
         ClassDB::bind_method(D_METHOD("privacyOptionsRequired"), &CueLabStorePlugin::privacy_options_required);
         ClassDB::bind_method(D_METHOD("showPrivacyOptions"), &CueLabStorePlugin::show_privacy_options);
         ADD_SIGNAL(MethodInfo("store_event", PropertyInfo(Variant::STRING, "kind"), PropertyInfo(Variant::STRING, "payload")));
@@ -96,6 +98,12 @@ public:
     bool show_ad(const String &kind) {
         id<CueLabStoreIOSBridgeProtocol> store = get_store_ios();
         return store != nil ? (bool)[store showAd:[NSString stringWithUTF8String:kind.utf8().get_data()]] : false;
+    }
+
+    void preload_ad(const String &kind) {
+        id<CueLabStoreIOSBridgeProtocol> store = get_store_ios();
+        if (store == nil) return;
+        [store preloadAd:[NSString stringWithUTF8String:kind.utf8().get_data()]];
     }
 
     bool privacy_options_required() {

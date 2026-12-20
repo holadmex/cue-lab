@@ -286,7 +286,7 @@ static func _spin_quat(q: PackedFloat64Array, wx: float, wy: float, wz: float, d
 	q[2] = nc / nn
 	q[3] = nd / nn
 
-## Ball-ball friction (Alciatore's fit) produces cut- and spin-induced throw.
+## Ball-ball friction produces cut- and spin-induced throw.
 static func _ball_friction(v: float) -> float:
 	return 0.35 * (0.00995 + 0.108 * exp(-1.088 * v / 100.0))
 
@@ -680,6 +680,23 @@ func simulate(opts: Dictionary) -> Dictionary:
 
 static func _until_dict(u: Dictionary, balls: Array, events: Array) -> bool:
 	var kind: String = str(u.get("kind", ""))
+	if kind == "coachPot":
+		var tid := int(u.get("pot", -1))
+		for e in events:
+			var t: String = str(e.get("type", ""))
+			if t == "scratch" or (t == "pot" and int(e.get("ball", -1)) == 0):
+				return true
+			if t == "pot" and int(e.get("ball", -1)) == tid:
+				return true
+		return false
+	if kind == "firstHit":
+		for e in events:
+			var t: String = str(e.get("type", ""))
+			if t == "contact" and e.get("balls", []).has(0):
+				return true
+			if t == "scratch" or (t == "pot" and int(e.get("ball", -1)) == 0):
+				return true
+		return false
 	if kind == "aimRef":
 		for e in events:
 			var t: String = str(e.get("type", ""))

@@ -72,11 +72,16 @@ func setup(start_game: String, compact := false) -> void:
 	_scroll.follow_focus = false
 	_scroll.scroll_deadzone = 8
 	body.add_child(_scroll)
+	var log_gap := MarginContainer.new()
+	log_gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	log_gap.mouse_filter = Control.MOUSE_FILTER_PASS
+	log_gap.add_theme_constant_override("margin_right", 18)
+	_scroll.add_child(log_gap)
 	_log = VBoxContainer.new()
 	_log.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_log.mouse_filter = Control.MOUSE_FILTER_PASS
 	_log.add_theme_constant_override("separation", 12)
-	_scroll.add_child(_log)
+	log_gap.add_child(_log)
 	_welcome()
 	if compact:
 		# in a match: one scrollable row of suggestion pills right above the composer
@@ -119,7 +124,7 @@ func _sidebar() -> PanelContainer:
 	col.mouse_filter = Control.MOUSE_FILTER_PASS
 	col.add_theme_constant_override("separation", 8)
 	scroll.add_child(col)
-	var nw := _side_button("＋  New chat", true)
+	var nw := _side_button("+  New chat", true)
 	nw.name = "NewChat"
 	nw.pressed.connect(_reset_chat)
 	col.add_child(nw)
@@ -355,7 +360,7 @@ func _game_tabs() -> HBoxContainer:
 	row.add_theme_constant_override("separation", 8)
 	var group := ButtonGroup.new()
 	for id in GAMES:
-		var c := UI.chip(Rules.GAME_NAMES[id], group, 24)
+		var c := UI.chip(App.GAME_NAMES[id], group, 24)
 		c.name = "Game_" + id
 		c.button_pressed = id == game
 		c.pressed.connect(func():
@@ -496,7 +501,7 @@ func _bubble(text: String, mine: bool) -> HBoxContainer:
 		# whole chat: phone 2026-12-19, F20); the space on its left stays empty
 		var fs := l.get_theme_font_size("font_size")
 		var w := l.get_theme_font("font").get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		var wide: float = _log.size.x if _log != null and _log.size.x > 0 else (_scroll.size.x - 24.0 if _scroll != null and _scroll.size.x > 0 else 580.0)
+		var wide: float = _log.size.x if _log != null and _log.size.x > 0 else (_scroll.size.x - 42.0 if _scroll != null and _scroll.size.x > 0 else 560.0)
 		var room: float = wide - 76 - 36 - 8   # before the chat is laid out: its scroll box, else a narrow guess
 		l.custom_minimum_size.x = clampf(ceilf(w) + 4, 60.0, maxf(room, 120.0))
 		card.size_flags_horizontal = Control.SIZE_SHRINK_END

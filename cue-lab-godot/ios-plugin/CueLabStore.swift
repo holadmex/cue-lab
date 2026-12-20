@@ -22,19 +22,29 @@ public final class CueLabStoreIOS: NSObject {
     ]
     private static let testInterstitialUnitID = "ca-app-pub-3940256099942544/4411468910"
     private static let testRewardedUnitID = "ca-app-pub-3940256099942544/1712485313"
+    private static let adMaxAgeSec: CFTimeInterval = 50.0 * 60.0
 
     private var products: [String: Product] = [:]
     private var updatesTask: Task<Void, Never>?
     private var emitEvent: ((String, String) -> Void)?
     private var interstitialUnitID = ""
     private var rewardedUnitID = ""
+    private let adLock = NSLock()
     private var adsStarted = false
+    private var adsReady = false
+    private var pendingInterstitialPreload = false
+    private var pendingRewardedPreload = false
+    private var adShowing = false
     private var pendingAdKind = ""
     private var rewardEarned = false
 
     #if canImport(GoogleMobileAds)
     private var interstitialAd: InterstitialAd?
     private var rewardedAd: RewardedAd?
+    private var interstitialAt: CFTimeInterval = 0
+    private var rewardedAt: CFTimeInterval = 0
+    private var interstitialRetry = 0
+    private var rewardedRetry = 0
     private var loadingInterstitial = false
     private var loadingRewarded = false
     #endif
@@ -132,43 +142,104 @@ public final class CueLabStoreIOS: NSObject {
         }
     }
 
-    @objc public func showAd(_ kind: String) -> Bool {
+    @objc public func preloadAd(_ kind: String) {
         #if canImport(GoogleMobileAds)
-        var presented = false
-        let showBlock = { [weak self] in
-            guard let self, let vc = self.topViewController() else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.adLock.lock()
+            let started = self.adsReady
+            if !started {
+                if kind == "interstitial" { self.pendingInterstitialPreload = true }
+                else if kind == "rewarded" { self.pendingRewardedPreload = true }
+                self.adLock.unlock()
+                return
+            }
             if kind == "interstitial" {
-                if let ad = self.interstitialAd {
-                    self.interstitialAd = nil
-                    self.pendingAdKind = "interstitial"
-                    self.rewardEarned = false
-                    ad.fullScreenContentDelegate = self
-                    ad.present(from: vc)
-                    presented = true
-                } else {
-                    self.loadInterstitial()
-                }
+                if self.isStale(self.interstitialAt) { self.interstitialAd = nil }
+                let need = (self.interstitialAd == nil)
+                self.adLock.unlock()
+                if need { self.loadInterstitial() }
             } else if kind == "rewarded" {
-                if let ad = self.rewardedAd {
-                    self.rewardedAd = nil
-                    self.pendingAdKind = "rewarded"
-                    self.rewardEarned = false
-                    ad.fullScreenContentDelegate = self
-                    ad.present(from: vc) { [weak self] in
-                        self?.rewardEarned = true
-                    }
-                    presented = true
-                } else {
-                    self.loadRewarded()
-                }
+                if self.isStale(self.rewardedAt) { self.rewardedAd = nil }
+                let need = (self.rewardedAd == nil)
+                self.adLock.unlock()
+                if need { self.loadRewarded() }
+            } else {
+                self.adLock.unlock()
             }
         }
-        if Thread.isMainThread {
-            showBlock()
-        } else {
-            DispatchQueue.main.sync(execute: showBlock)
+        #endif
+    }
+
+    private func isStale(_ loadedAt: CFTimeInterval) -> Bool {
+        return loadedAt <= 0 || (CACurrentMediaTime() - loadedAt) >= Self.adMaxAgeSec
+    }
+
+    @objc public func showAd(_ kind: String) -> Bool {
+        #if canImport(GoogleMobileAds)
+        adLock.lock()
+        guard !adShowing else {
+            adLock.unlock()
+            return false
         }
-        return presented
+        if kind == "interstitial" {
+            guard let ad = interstitialAd, !isStale(interstitialAt) else {
+                interstitialAd = nil
+                adLock.unlock()
+                DispatchQueue.main.async { [weak self] in self?.loadInterstitial() }
+                return false
+            }
+            adShowing = true
+            interstitialAd = nil
+            pendingAdKind = "interstitial"
+            rewardEarned = false
+            adLock.unlock()
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let vc = self.topViewController() else {
+                    self?.adLock.lock()
+                    self?.adShowing = false
+                    self?.pendingAdKind = ""
+                    self?.adLock.unlock()
+                    self?.send("ad_finished", "false")
+                    return
+                }
+                ad.fullScreenContentDelegate = self
+                ad.present(from: vc)
+            }
+            return true
+        } else if kind == "rewarded" {
+            guard let ad = rewardedAd, !isStale(rewardedAt) else {
+                rewardedAd = nil
+                adLock.unlock()
+                DispatchQueue.main.async { [weak self] in self?.loadRewarded() }
+                return false
+            }
+            adShowing = true
+            rewardedAd = nil
+            pendingAdKind = "rewarded"
+            rewardEarned = false
+            adLock.unlock()
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let vc = self.topViewController() else {
+                    self?.adLock.lock()
+                    self?.adShowing = false
+                    self?.pendingAdKind = ""
+                    self?.adLock.unlock()
+                    self?.send("ad_finished", "false")
+                    return
+                }
+                ad.fullScreenContentDelegate = self
+                ad.present(from: vc) { [weak self] in
+                    guard let self else { return }
+                    self.adLock.lock()
+                    self.rewardEarned = true
+                    self.adLock.unlock()
+                }
+            }
+            return true
+        }
+        adLock.unlock()
+        return false
         #else
         return false
         #endif
@@ -222,38 +293,91 @@ public final class CueLabStoreIOS: NSObject {
 
     private func startMobileAdsIfNeeded() {
         #if canImport(GoogleMobileAds)
-        guard !adsStarted else { return }
+        adLock.lock()
+        guard !adsStarted else {
+            adLock.unlock()
+            return
+        }
         adsStarted = true
+        adLock.unlock()
         if let testIDs = Bundle.main.object(forInfoDictionaryKey: "CueLabTestDeviceIDs") as? [String], !testIDs.isEmpty {
             MobileAds.shared.requestConfiguration.testDeviceIdentifiers = testIDs
         }
         MobileAds.shared.start { [weak self] _ in
-            self?.loadInterstitial()
-            self?.loadRewarded()
+            guard let self else { return }
+            self.adLock.lock()
+            self.adsReady = true
+            let needI = self.pendingInterstitialPreload
+            let needR = self.pendingRewardedPreload
+            self.pendingInterstitialPreload = false
+            self.pendingRewardedPreload = false
+            self.adLock.unlock()
+            if needI { self.loadInterstitial() }
+            if needR { self.loadRewarded() }
         }
         #endif
     }
 
     #if canImport(GoogleMobileAds)
     private func loadInterstitial() {
-        guard !interstitialUnitID.isEmpty, !loadingInterstitial, interstitialAd == nil else { return }
+        adLock.lock()
+        guard !interstitialUnitID.isEmpty, !loadingInterstitial, interstitialAd == nil else {
+            adLock.unlock()
+            return
+        }
         loadingInterstitial = true
-        InterstitialAd.load(with: interstitialUnitID, request: Request()) { [weak self] ad, _ in
+        let unit = interstitialUnitID
+        adLock.unlock()
+        InterstitialAd.load(with: unit, request: Request()) { [weak self] ad, error in
             guard let self else { return }
+            self.adLock.lock()
             self.loadingInterstitial = false
-            self.interstitialAd = ad
-            self.interstitialAd?.fullScreenContentDelegate = self
+            if let ad, error == nil {
+                self.interstitialAd = ad
+                self.interstitialAt = CACurrentMediaTime()
+                self.interstitialRetry = 0
+                ad.fullScreenContentDelegate = self
+                self.adLock.unlock()
+            } else {
+                self.interstitialAd = nil
+                let delay = min(300.0, 15.0 * pow(2.0, Double(min(5, self.interstitialRetry))))
+                self.interstitialRetry += 1
+                self.adLock.unlock()
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                    self?.loadInterstitial()
+                }
+            }
         }
     }
 
     private func loadRewarded() {
-        guard !rewardedUnitID.isEmpty, !loadingRewarded, rewardedAd == nil else { return }
+        adLock.lock()
+        guard !rewardedUnitID.isEmpty, !loadingRewarded, rewardedAd == nil else {
+            adLock.unlock()
+            return
+        }
         loadingRewarded = true
-        RewardedAd.load(with: rewardedUnitID, request: Request()) { [weak self] ad, _ in
+        let unit = rewardedUnitID
+        adLock.unlock()
+        RewardedAd.load(with: unit, request: Request()) { [weak self] ad, error in
             guard let self else { return }
+            self.adLock.lock()
             self.loadingRewarded = false
-            self.rewardedAd = ad
-            self.rewardedAd?.fullScreenContentDelegate = self
+            if let ad, error == nil {
+                self.rewardedAd = ad
+                self.rewardedAt = CACurrentMediaTime()
+                self.rewardedRetry = 0
+                ad.fullScreenContentDelegate = self
+                self.adLock.unlock()
+            } else {
+                self.rewardedAd = nil
+                let delay = min(300.0, 15.0 * pow(2.0, Double(min(5, self.rewardedRetry))))
+                self.rewardedRetry += 1
+                self.adLock.unlock()
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                    self?.loadRewarded()
+                }
+            }
         }
     }
     #endif
@@ -319,22 +443,26 @@ public final class CueLabStoreIOS: NSObject {
 #if canImport(GoogleMobileAds)
 extension CueLabStoreIOS: FullScreenContentDelegate {
     public func ad(_ ad: FullScreenPresentingAd, didFailToPresentFullScreenContentWithError error: Error) {
+        adLock.lock()
         let kind = pendingAdKind
+        adShowing = false
         pendingAdKind = ""
         rewardEarned = false
+        adLock.unlock()
         send("ad_finished", "false")
-        if kind == "interstitial" { loadInterstitial() }
-        else if kind == "rewarded" { loadRewarded() }
+        if kind == "rewarded" { loadRewarded() }
     }
 
     public func adDidDismissFullScreenContent(_ ad: FullScreenPresentingAd) {
+        adLock.lock()
         let kind = pendingAdKind
         let earned = (kind == "rewarded") ? rewardEarned : true
+        adShowing = false
         pendingAdKind = ""
         rewardEarned = false
+        adLock.unlock()
         send("ad_finished", earned ? "true" : "false")
-        if kind == "interstitial" { loadInterstitial() }
-        else if kind == "rewarded" { loadRewarded() }
+        if kind == "rewarded" { loadRewarded() }
     }
 }
 #endif

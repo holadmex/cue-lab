@@ -72,10 +72,14 @@ public class CueLabStore extends GodotPlugin implements PurchasesUpdatedListener
     private String interstitialId = "", rewardedId = "";
     private ConsentInformation consent;
     private final AtomicBoolean adsStarted = new AtomicBoolean(false);
+    private final AtomicBoolean adsReady = new AtomicBoolean(false);
     private volatile InterstitialAd interstitial;
     private volatile RewardedAd rewarded;
     private final AtomicBoolean adShowing = new AtomicBoolean(false);
     private final Set<String> acknowledging = Collections.synchronizedSet(new HashSet<>());
+    private final List<String[]> pendingEvents = Collections.synchronizedList(new ArrayList<>());
+    private static final int MAX_PENDING_EVENTS = 16;
+    private volatile boolean pendingInterstitialPreload, pendingRewardedPreload;
     private int interstitialRetry, rewardedRetry;
     /** A preloaded ad is replaced once AdAge calls it stale (AdMob may not count an ad shown after about an hour):
      *  checked every STALE_CHECK_MS while the app is in front, on resume, and before it is shown. */
@@ -292,11 +296,38 @@ public class CueLabStore extends GodotPlugin implements PurchasesUpdatedListener
     private void startAds() {
         Activity activity = getActivity();
         if (destroyed || activity == null || !adsStarted.compareAndSet(false, true)) return;
+        // Just-in-time preloading: do NOT eagerly request both Interstitial and Rewarded on cold launch
+        // (avoids wasting matched requests on players in their first 10 free matches or quick exits).
         new Thread(() -> MobileAds.initialize(activity, status -> main.post(() -> {
-            loadInterstitial(); loadRewarded();
+            adsReady.set(true);
             main.removeCallbacks(staleCheck);
             main.postDelayed(staleCheck, STALE_CHECK_MS);
+            if (pendingInterstitialPreload) { pendingInterstitialPreload = false; loadInterstitial(); }
+            if (pendingRewardedPreload) { pendingRewardedPreload = false; loadRewarded(); }
         }))).start();
+    }
+
+    /** Contextually preload an ad only when the player is on a screen/match that can actually use it. */
+    @UsedByGodot
+    public void preloadAd(String kind) {
+        if (destroyed) return;
+        final boolean isRewarded = "rewarded".equals(kind);
+        if (!isRewarded && !"interstitial".equals(kind)) return;
+        if (!adsReady.get()) {
+            if (isRewarded) pendingRewardedPreload = true;
+            else pendingInterstitialPreload = true;
+            return;
+        }
+        main.post(() -> {
+            if (destroyed || !adsReady.get()) return;
+            if (isRewarded) {
+                if (rewarded != null && stale(true)) { rewarded = null; }
+                if (rewarded == null) loadRewarded();
+            } else {
+                if (interstitial != null && stale(false)) { interstitial = null; }
+                if (interstitial == null) loadInterstitial();
+            }
+        });
     }
 
     @UsedByGodot
@@ -370,11 +401,11 @@ public class CueLabStore extends GodotPlugin implements PurchasesUpdatedListener
         return AdAge.stale(isRewarded ? rewarded != null : interstitial != null, isRewarded ? rewardedAt : interstitialAt, SystemClock.elapsedRealtime());
     }
 
-    /** Main thread: drops stale ads (never one on screen) and loads fresh ones. */
+    /** Main thread: silently drops expired unused ads without re-requesting in the background. */
     private void refreshStale() {
         if (destroyed || !adsStarted.get() || adShowing.get()) return;
-        if (stale(false)) { Log.i(TAG, "Interstitial stale, reloading"); interstitial = null; loadInterstitial(); }
-        if (stale(true)) { Log.i(TAG, "Rewarded stale, reloading"); rewarded = null; loadRewarded(); }
+        if (stale(false)) { Log.i(TAG, "Interstitial stale, cleared until next eligible match"); interstitial = null; }
+        if (stale(true)) { Log.i(TAG, "Rewarded stale, cleared until next rewarded screen"); rewarded = null; }
     }
 
     /** Shows a loaded ad. False straight away when none is ready; otherwise the game hears back through ad_finished. */
@@ -382,7 +413,10 @@ public class CueLabStore extends GodotPlugin implements PurchasesUpdatedListener
     public boolean showAd(String kind) {
         final boolean isRewarded = "rewarded".equals(kind);
         if (!isRewarded && !"interstitial".equals(kind)) return false;
-        if (isRewarded ? rewarded == null : interstitial == null) return false;
+        if (isRewarded ? rewarded == null : interstitial == null) {
+            main.post(isRewarded ? this::loadRewarded : this::loadInterstitial);
+            return false;
+        }
         if (stale(isRewarded)) { main.post(this::refreshStale); return false; }   // would not count: replaced instead
         if (!adShowing.compareAndSet(false, true)) return false;
         main.post(() -> {
@@ -417,15 +451,57 @@ public class CueLabStore extends GodotPlugin implements PurchasesUpdatedListener
         adShowing.set(false);
         Log.i(TAG, (wasRewarded ? "Rewarded" : "Interstitial") + " ad finished, reward earned: " + earned);
         send("ad_finished", earned ? "true" : "false");
-        if (wasRewarded) loadRewarded(); else loadInterstitial();
+        // Rewarded ads may be tapped again soon; interstitials wait 10 games / 3 min and preload contextually.
+        if (wasRewarded) loadRewarded();
     }
 
     // ---------------- Shared ----------------
 
-    /** To GDScript on Godot's own thread, with JSON built here (never from game text). */
+    /** To GDScript on Godot's own thread, guarded against paused/finishing GLThread (fixes Android 16 SIGSEGV). */
+    private void enqueueEvent(String kind, String json) {
+        synchronized (pendingEvents) {
+            if (pendingEvents.size() >= MAX_PENDING_EVENTS) pendingEvents.remove(0);
+            pendingEvents.add(new String[]{kind, json});
+        }
+    }
+
     private void send(String kind, String json) {
         if (destroyed) return;
-        runOnRenderThread(() -> { if (!destroyed) emitSignal(EVENT.getName(), kind, json); });
+        Activity activity = getActivity();
+        if (paused || activity == null || activity.isFinishing() || activity.isDestroyed()) {
+            enqueueEvent(kind, json);
+            return;
+        }
+        try {
+            runOnRenderThread(() -> {
+                if (destroyed) return;
+                Activity act = getActivity();
+                if (paused || act == null || act.isFinishing() || act.isDestroyed()) {
+                    enqueueEvent(kind, json);
+                    return;
+                }
+                try {
+                    emitSignal(EVENT.getName(), kind, json);
+                } catch (Throwable error) {
+                    Log.w(TAG, "emitSignal failed safely", error);
+                }
+            });
+        } catch (Throwable error) {
+            Log.w(TAG, "runOnRenderThread deferred", error);
+            if (!destroyed) enqueueEvent(kind, json);
+        }
+    }
+
+    private void flushPendingEvents() {
+        List<String[]> copy;
+        synchronized (pendingEvents) {
+            if (pendingEvents.isEmpty()) return;
+            copy = new ArrayList<>(pendingEvents);
+            pendingEvents.clear();
+        }
+        for (String[] ev : copy) {
+            send(ev[0], ev[1]);
+        }
     }
 
     @Override public void onMainPause() {
@@ -437,9 +513,10 @@ public class CueLabStore extends GodotPlugin implements PurchasesUpdatedListener
     @Override public void onMainResume() {
         super.onMainResume();
         paused = false;
+        flushPendingEvents();
         if (adsStarted.get()) {
             main.removeCallbacks(staleCheck);
-            main.post(staleCheck);   // back after a while: stale ads are replaced straight away
+            main.post(staleCheck);
         }
     }
 

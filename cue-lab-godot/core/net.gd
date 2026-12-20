@@ -17,7 +17,7 @@ const ONLINE_FILE := "user://online.cfg"
 const RECORD_FILE := "user://friend_records.cfg"
 const SUFFIX := "abcdefghjkmnpqrstuvwxyz23456789"
 const PW := "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789!@#%^*-_=+"
-const GAME_NAMES := {"eight": "8-ball", "uk": "Red & Yellow", "nine": "9-ball", "snooker": "Snooker"}
+const GAME_NAMES := {"eight": "8-ball", "uk": "UK 8-ball", "nine": "9-ball", "snooker": "Snooker"}
 const ON_WORDS := {"menu": "Online", "game": "In a game"}
 const ERRORS := {"no_player": "No player with that tag. Check it with your friend.", "self": "That’s your own tag.",
 	"already": "You’re already friends.", "full": "Your friends list is full (100).", "not_friend": "You can only challenge friends.",
@@ -387,7 +387,7 @@ func send(obj: Dictionary) -> void:
 		ws.poll()
 
 func _log(t: String) -> void:
-	print("CUELAB_NET %.1f %s" % [_now(), t])
+	App.log_line("CUELAB_NET %.1f %s" % [_now(), t])
 
 ## Opens the link (10 s). True when open.
 func open_link(token: String, wait := 10.0) -> bool:
@@ -461,7 +461,7 @@ func _process(dt: float) -> void:
 				else:
 					_on_message(m)
 			_ping_t += dt
-			if _ping_t >= 240.0:   # keep alive inside API Gateway's idle limit
+			if _ping_t >= 35.0:   # keep presence alive inside the server's 45 s activePlayers window
 				_ping_t = 0.0
 				send({"a": "ping"})
 		elif _ws_open and st == WebSocketPeer.STATE_CLOSED:
@@ -479,9 +479,9 @@ func _process(dt: float) -> void:
 			end_online()
 			set_note(who + " didn’t answer.")
 			toast(who + " didn’t answer.")
-	# live connectivity poll: detects Wi-Fi / data toggled OFF or ON without restarting the app
+	# live connectivity poll: quick retry while offline (4 s), relaxed check while online (15 s)
 	_probe_poll_t += dt
-	if _probe_poll_t >= (3.5 if not duel_live or not net_online else 12.0):
+	if _probe_poll_t >= (4.0 if not net_online else 15.0):
 		_probe_poll_t = 0.0
 		probe_online(true)
 	# presence: keep the link up while the app is open and an account exists; tell friends menu / in a game
@@ -836,6 +836,7 @@ func _start_game(g: String, role: String, them: String, fr: int, resumed: bool) 
 func send_move(d: Dictionary) -> void:
 	seq += 1
 	d.n = seq
+	_log("move out n=%d %s %s" % [seq, d.get("kind", ""), d.get("call", "")])
 	send({"a": "move", "d": d})
 	_save()
 
