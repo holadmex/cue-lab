@@ -243,11 +243,123 @@ func _ready() -> void:
 		var code: String = str(NetCheck.encode_foul(f_label))
 		check(wire_re.search(code) != null, "Foul wire code server-safe: " + code)
 	check(NetCheck.encode_foul("Scratch") == "cue_ball_foul" and NetCheck.encode_foul("Cue ball foul") == "cue_ball_foul", "encode_foul handles both Scratch and legacy Cue ball foul")
+	var scr_words := []
+	for gm in ["eight", "nine", "snooker"]:
+		var sm: Dictionary = Rules.create_match("medium", gm, "human")
+		sm.breaking = false
+		var rk: Dictionary = Rules.make_rack(gm)
+		var tid: int = int(Rules.legal_targets(sm, rk.objects)[0]) if gm != "snooker" else 1
+		var cue_end: Dictionary = rk.cue.duplicate()
+		cue_end.active = false
+		var res := {"events": [{"type": "cue", "ball": 0, "t": 0.0}, {"type": "contact", "balls": [0, tid], "t": 0.2}, {"type": "rail", "ball": tid, "t": 0.4},
+			{"type": "scratch", "ball": 0, "pocket": 0, "t": 0.8}], "end": [cue_end] + rk.objects, "startCue": rk.cue}
+		scr_words.append(str(Rules.resolve_shot(sm, rk.objects, res).get("foul")))
+	check(scr_words == ["Scratch", "Scratch", "Scratch"], "potting the white is called Scratch in 8-ball, 9-ball and snooker %s" % [scr_words])
 	check(NetCheck.decode_foul("cue_ball_foul") == "Scratch", "decode_foul restores readable Scratch text")
 	# Face-off actor matching: mismatched actor pairs fall back to exact character portraits (never wrong actor video)
 	var FO := preload("res://core/faceoff.gd")
-	check(FO.clip("alex", "victor", "pool").src.ends_with("fo-male-mature-pool.ogv"), "FO.clip returns handshake video when both actors match (alex vs victor)")
+	check(FO.clip("alex", "victor", "snooker").src.ends_with("fo-male-mature-snooker.ogv"), "FO.clip returns handshake video when both actors match (alex vs victor)")
 	check(FO.clip("david", "victor", "pool").src == "", "FO.clip returns empty src for unrecorded pair (david vs victor) so portraits match badges")
+	# handoff F: a pair recorded the other way round is never mirrored; the badges follow the actors instead
+	var mirrored := []
+	for o in ["pool", "snooker"]:
+		for a in FO.CHARS:
+			for b in FO.CHARS:
+				if FO.clip(a, b, o).flip:
+					mirrored.append("%s:%s %s" % [a, b, o])
+	check(mirrored.is_empty(), "no face-off video is mirrored (right hands stay right hands) %s" % [mirrored])
+	var vi: Dictionary = FO.view_info("Dmex", "alex", "Marcus", "marcus", "snooker", "Snooker · 1 on 1", true)
+	check(vi.src.ends_with("fo-marcus-male-snooker.ogv") and vi.left_name == "Marcus" and vi.left_char == "marcus" and vi.right_name == "Dmex" and vi.right_char == "alex" and not vi.flip,
+		"Alex (player) vs Marcus in snooker: Marcus's recording as made, Marcus's badge under Marcus on the left")
+	var vi0: Dictionary = FO.view_info("Dmex", "alex", "Marcus", "marcus", "snooker", "Snooker · 1 on 1", false)
+	check(vi0.left_name == "Dmex" and vi0.left_char == "alex" and vi0.right_name == "Marcus", "video not downloaded yet: no badge swap, the player stays on the left with the portraits")
+	var vi2: Dictionary = FO.view_info("Dmex", "marcus", "Alex", "alex", "snooker", "Snooker · 1 on 1")
+	check(vi2.left_name == "Dmex" and vi2.right_name == "Alex" and vi2.src.ends_with("fo-marcus-male-snooker.ogv"), "Marcus (player) vs Alex: recorded order, badges as they are")
+	# fo2 clips (2026-12-17): pool and snooker are separate recordings, each with its own order and coverage
+	var am_pool: Dictionary = FO.clip("alex", "marcus", "pool")
+	var am_snk: Dictionary = FO.clip("alex", "marcus", "snooker")
+	check(am_pool.src.ends_with("/fo2-alex-marcus-pool.ogv") and not am_pool.swap and am_snk.src.ends_with("/fo-marcus-male-snooker.ogv") and am_snk.swap,
+		"Alex vs Marcus: the new pool clip (Alex left) and the older snooker clip (Marcus left) each keep their own side %s %s" % [am_pool, am_snk])
+	var lv_pool: Dictionary = FO.view_info("Dmex", "leo", "Alex", "alex", "pool", "", true)
+	var lv_snk: Dictionary = FO.view_info("Dmex", "leo", "Alex", "alex", "snooker", "", true)
+	check(lv_pool.src.ends_with("/fo2-alex-leo-pool.ogv") and lv_pool.left_char == "alex" and lv_pool.right_name == "Dmex"
+		and lv_snk.src.ends_with("/fo2-leo-alex-snooker.ogv") and lv_snk.left_char == "leo" and lv_snk.left_name == "Dmex",
+		"Leo (player) vs Alex: Leo stands right in the pool clip and left in the snooker clip, his badge under him in both")
+	check(FO.clip("marcus", "david", "pool").src.ends_with("/fo2-marcus-david-pool.ogv") and FO.clip("marcus", "david", "snooker").src == "",
+		"a pair with only a pool clip shows portraits in snooker, never the pool clip")
+	check(FO.clip("alex", "alex", "pool").src == "" and FO.clip("alex", "marcus", "uk").src == "", "same character, or an outfit with no recordings: portraits")
+	var bad_names := []
+	for o in FO.RECORDED:
+		for k in FO.RECORDED[o]:
+			var lr: PackedStringArray = k.split(":")
+			var stem: String = FO.RECORDED[o][k]
+			if lr.size() != 2 or not (lr[0] in FO.CHARS) or not (lr[1] in FO.CHARS) or lr[0] == lr[1] or FO.RECORDED[o].has(lr[1] + ":" + lr[0]):
+				bad_names.append("%s %s" % [o, k])
+			if stem.begins_with("fo2-") and stem != "fo2-%s-%s" % [lr[0], lr[1]]:
+				bad_names.append("%s %s -> %s" % [o, k, stem])
+	check(bad_names.is_empty(), "each recording is listed once, for two different characters, and every fo2 file is named after its actors in recorded order %s" % [bad_names])
+	if ResourceLoader.exists(FO.ceremony_clip("alex", "pool")):
+		var absent := []
+		for o in FO.RECORDED:
+			for k in FO.RECORDED[o]:
+				var src: String = FO.clip(k.split(":")[0], k.split(":")[1], o).src
+				if not ResourceLoader.exists(src):
+					absent.append(src.get_file())
+		check(absent.is_empty(), "every face-off clip the game names is in assets/faceoff/videos %s" % [absent])
+	else:
+		print("  (face-off videos not in this checkout: file presence not checked)")
+	# the coverage manifest is in step with the mapping (every ordered pairing, both outfits)
+	var doc := FileAccess.get_file_as_string("res://docs/faceoff-coverage.md")
+	var rows := 0
+	for a in FO.CHARS:
+		for b in FO.CHARS:
+			if a == b:
+				continue
+			var wants := []
+			for o in ["pool", "snooker"]:
+				var c: Dictionary = FO.clip(a, b, o)
+				var stem: String = c.src.get_file().trim_suffix("-%s.ogv" % o)
+				wants.append(("video `%s`%s" % [stem, ", badges swapped" if c.swap else ""]) if c.src != "" else "portraits")
+			if ("| %s | %s | %s | %s |" % [FO.META[a].name, FO.META[b].name, wants[0], wants[1]]) in doc:
+				rows += 1
+	var want_rows: int = FO.CHARS.size() * (FO.CHARS.size() - 1)
+	var names := FO.CHARS.map(func(c): return FO.META[c].name)
+	var doc_rows := 0
+	for line in doc.split("\n"):
+		var cells: PackedStringArray = line.split(" | ")
+		if line.begins_with("| ") and cells.size() == 4 and cells[0].trim_prefix("| ") in names and cells[1] in names:
+			doc_rows += 1
+	check(rows == want_rows and doc_rows == want_rows, "docs/faceoff-coverage.md lists all %d pairings in both outfits as the code plays them, and no others (%d matching, %d rows)" % [want_rows, rows, doc_rows])
+	# Victor-Amara was re-cut on 2026-12-17 (no backpack, ends on the handshake): a new file name, so an iPhone that
+	# downloaded the old cut under the old name fetches the new one instead of playing its cached copy
+	check(FO.clip("victor", "amara", "pool").src.ends_with("/fo2-victor-amara-pool.ogv") and FO.clip("amara", "victor", "snooker").src.ends_with("/fo2-victor-amara-snooker.ogv"),
+		"the re-cut Victor-Amara clips have new names in both outfits")
+	# Leo (added 2026-12-16): a pickable character with his own pictures, a named opponent, no videos yet
+	check("leo" in FO.CHARS and FO.META.leo.name == "Leo" and FO.head("leo") != null and FO.preview("leo") != null, "Leo is a character with his badge and full-length picture")
+	check(FO.opponent_char("Leo") == "leo" and Progress.opponent_meta("Leo") != null, "the computer player Leo plays as Leo")
+	var old_six := ["alex", "marcus", "david", "victor", "amara", "sofia"]
+	var moved := []
+	for nm in ["Rafael", "Kim", "Ola", "Priya", "Tom", "Zed", "Noor", "Ivan"]:
+		var h := 0
+		for ch in nm:
+			h = (h * 31 + ch.unicode_at(0)) & 0xffffffff
+		if FO.opponent_char(nm) != old_six[h % 6]:
+			moved.append(nm)
+	check(moved.is_empty(), "adding Leo changes no other opponent's character %s" % [moved])
+	var moved5 := []
+	for nm in ["Rafael", "Kim", "Ola", "Priya", "Tom", "Zed", "Noor", "Ivan"]:
+		var h := 0
+		for ch in nm:
+			h = (h * 31 + ch.unicode_at(0)) & 0xffffffff
+		var five := old_six.filter(func(c): return c != "alex")
+		if FO.opponent_char(nm, "alex") != five[h % 5] or FO.opponent_char(nm, "leo") != old_six[h % 6]:
+			moved5.append(nm)
+	check(moved5.is_empty(), "with the player's own character left out (as in a match), opponents look as before %s" % [moved5])
+	check(FO.char_messages("leo") == ["char:alex", "char:leo"] and FO.char_messages("marcus") == ["char:marcus"] and FO.char_messages("") == ["char:alex"], "online: Leo is preceded by Alex for an older friend's phone; the first six send only themselves")
+	var av_leo: Array = preload("res://core/avatars.gd").OPPONENTS.filter(func(o): return o.name == "Leo")
+	check(Progress.opponent_meta("Leo").avatar == "p5" and av_leo.size() == 1 and av_leo[0].avatar == "p5", "Leo has his own round portrait (p5, not Alex's), the same in both opponent lists")
+	check(FO.ceremony_clip("leo", "pool") == "" and FO.ceremony_clip("alex", "pool") != "", "no ceremony video for Leo yet (trophy still, nothing downloaded)")
+	check(FO.view_info("Dmex", "leo", "Marcus", "marcus", "snooker", "", true).src == "", "a Leo pairing not recorded yet (Marcus, snooker) uses the two portraits")
 
 	# 13. Pro Neural Coach evaluator, offline policy & TCP removal
 	check(not ("tcp" in Shop.PRO_GRANTS), "TCP removed from Shop.PRO_GRANTS")
@@ -317,6 +429,64 @@ func _ready() -> void:
 			"legal": [1], "opp": [9], "money": 8
 		})
 		check(float(safe_hook.get("safety", 0.0)) > float(safe_open.get("safety", 1.0)), "Neural evaluator ranks snooker hook above open opponent pot")
+
+	# 14. Regression checks: Snooker cluster snookered(), set_character(""), JIT interstitial eligibility, fallback _until_dict
+	Phys.set_table_profile("snooker")
+	var snk_cluster_objs := [
+		{"id": 1, "x": 150.0, "y": 89.0, "active": true},
+		{"id": 2, "x": 190.0, "y": 89.0, "active": true},
+		{"id": 19, "x": 100.0, "y": 89.0, "active": true}, # blue blocks front red 1
+	]
+	check(Rules.snookered({"x": 50.0, "y": 89.0}, snk_cluster_objs, [1, 2]), "snookered() detects snooker behind front red blocking back red")
+	Phys.set_table_profile("eight")
+	var prev_char := App.character
+	App.character = "alex"
+	App.set_character("")
+	check(App.character == "", "App.set_character(\"\") clears character on account deletion")
+	App.character = prev_char
+	App.save()
+	var pw_s: Dictionary = Shop.wallet.duplicate(true)
+	var en_s: bool = Shop.enabled
+	Shop.enabled = true
+	Shop.wallet = {"matchesPlayed": 0, "matchesSinceAd": 0, "watchSinceAd": 0, "lastAdAt": 0, "adsRemoved": false, "rentals": {}}
+	check(not Shop.interstitial_eligible_next("match"), "interstitial_eligible_next false on match 1 (firstFreeMatches=10)")
+	Shop.wallet.matchesPlayed = 9
+	Shop.wallet.matchesSinceAd = 9
+	check(Shop.interstitial_eligible_next("match"), "interstitial_eligible_next true before match 10 when minGapMs elapsed")
+	Shop.wallet.adsRemoved = true
+	check(not Shop.interstitial_eligible_next("match"), "interstitial_eligible_next false when adsRemoved")
+	Shop.wallet = pw_s
+	Shop.enabled = en_s
+	check(Phys._until_dict({"kind": "coachPot", "pot": 3}, [], [{"type": "pot", "ball": 3}]), "_until_dict coachPot stops on target pot")
+	check(Phys._until_dict({"kind": "firstHit"}, [], [{"type": "contact", "balls": [0, 3]}]), "_until_dict firstHit stops on cue contact")
+
+	# 15. Regression checks for QA v2 & user requests
+	Phys.set_table_profile("eight")
+	var kiss_obj := [{"id": 3, "x": 100.0 + Phys.R * 2.0, "y": 56.0, "active": true}]
+	var kh := Guide.aim_hit_at({"x": 100.0, "y": 56.0}, 0.0, kiss_obj)
+	check(kh.get("hit") != null and int(kh.hit.id) == 3, "Guide.aim_hit_at detects kissing object ball")
+	check(Guide.drag_aim([108.0, 56.0], [108.0, 62.0], [100.0, 56.0], 0.0) != 0.0, "Guide.drag_aim allows close-range aiming from 8cm")
+	var HUD_CLS := preload("res://scenes/game/hud.gd")
+	check(HUD_CLS.EMOTES.size() == 12 and HUD_CLS.EMOTES.has("🤣"), "REACT EMOTES is balanced 4x3 (12) and retains 🤣")
+	check(Rules.GAME_NAMES["uk"] == "UK 8-ball" and Net.GAME_NAMES["uk"] == "UK 8-ball", "UK 8-ball naming unified across Rules & Net")
+	var co_uk := Coach.new()
+	Phys.set_table_profile("eight")
+	co_uk.R = Phys.R; co_uk.W = Phys.W; co_uk.H = Phys.H
+	var side_close = co_uk._geom({"x": 50.0, "y": 50.0}, {"id": 12, "x": 104.0, "y": 6.0, "active": true}, 1, [{"id": 12, "x": 104.0, "y": 6.0, "active": true}])
+	check(side_close != null, "Coach._geom allows close side-pocket pot (ball 12 near middle pocket)")
+	Phys.set_table_profile("snooker")
+	var co_snk := Coach.new()
+	co_snk.snooker = true
+	co_snk.M = {"game": "snooker", "phase": "colour", "turn": "human", "scores": {"human": 10, "cpu": 10}, "freeBall": null}
+	check(co_snk._colour_value({"pot": 21, "cut": 10.0}) > co_snk._colour_value({"pot": 16, "cut": 10.0}) + 0.15, "Snooker COACH strongly prefers black over yellow on colour-on")
+	var c_spots: Vector2 = preload("res://scenes/game/lessons.gd").card_spot_for(Vector2(1920, 864), Vector2(660, 260), [Vector2(960, 432)])
+	check(absf(c_spots.y - (864.0 - 260.0) * 0.5) > 20.0, "Lessons.card_spot_for prefers edge clear of centre ball")
+	var AV_CLS := preload("res://core/avatars.gd")
+	var sam_av := ""
+	for opp in AV_CLS.OPPONENTS:
+		if opp.name == "Sam": sam_av = str(opp.avatar)
+	check(sam_av != "" and sam_av != "p0", "Sam avatar no longer collides with default p0")
+	Phys.set_table_profile("eight")
 
 	print("audit_unit_checks: %d PASS, %d FAIL" % [passes, fails])
 	get_tree().quit(1 if fails > 0 else 0)

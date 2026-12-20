@@ -4,6 +4,10 @@ extends Node3D
 ## Practice and Quick Play (against the computer planner).
 
 const POT_ANIM := 0.6
+## Shot playback follows the clock: a slow frame moves the balls on by the time it took (not 1/30 s at most,
+## which played snooker in slow motion while the computer planned, 2026-12-16). Up to 0.1 s per frame, so a stall
+## never jumps far; a return from the background is not a slow frame (the first frame back counts 1/60 s).
+const PLAY_STEP_MAX := 0.1
 const STRIKE := 0.12   # app.mjs strikeUntil: the cue goes through the ball for 120 ms before the balls move
 const OBJECT_LINE := [14.0, 32.5, 65.0]
 const DEFLECT_LINE := [6.0, 11.0, 18.0]
@@ -94,6 +98,7 @@ var difficulty := "medium"
 var watching := false
 var player_a := {}
 var thinking := false
+var demo := false   # the walkthrough is playing a demo shot: no input, the table is put back afterwards
 var cpu_job := 0
 var cpu_anim = null       # running stick animation (look-around or stroke)
 var before_objects: Array = []
@@ -102,15 +107,27 @@ var start_cue := {}
 var before_angle := 0.0
 var opponent := {"name": "Alex", "avatar": "p4"}   # Quick Play opponent (app pickCpuOpponent)
 const RESULT := preload("res://scenes/game/result_card.gd")
+const RATE := preload("res://core/rating.gd")
 const AV := preload("res://core/avatars.gd")
 const FO := preload("res://core/faceoff.gd")
 var faceoff_view = null        # the face-off / ceremony overlay while it plays (scenes/game/faceoff_view.gd)
 var peer_char := ""            # online: the friend's face-off character (their "char:" choice)
+const Tour := preload("res://scenes/game/tour.gd")
+var tour_view = null           # first-play walkthrough overlay (scenes/game/tour.gd)
+var _tour_offer := ""          # Quick Play: mention this game's walkthrough once the face-off is over
 var tour = null                # this match is a tournament round: {id, round, opponent} (App.launch.tournament)
 static var no_intro := false   # tests: start matches without the face-off video
 
+# Quick Play AI reactions (1-3 organic non-predictable reactions per match).
+var _cpu_react_budget := 2
+var _cpu_react_used := 0
+var _cpu_react_shots_since := 0
+var _cpu_react_next_at := 0.0
+var _cpu_react_pending := false
+var _cpu_black_reacted := false
+
 # shot clock (app SHOT_TIME / startClock / applyTimeout) — Quick Play only
-const SHOT_TIME := 40.0
+const SHOT_TIME := 45.0   # 40 s until COACH waited for its careful plan (owner 2026-12-19: 45 s for every game)
 const SNOOKER_SHOT_TIME := 45.0   # snooker plans take longer (phone 16 Dec 2026: COACH 6.3 s): 5 s more (user 2026-12-16)
 func shot_time() -> float:
 	return SNOOKER_SHOT_TIME if game == "snooker" else SHOT_TIME
@@ -180,6 +197,11 @@ func _ready() -> void:
 	hud.emote_pressed.connect(_send_emote)
 	ai = preload("res://scenes/game/coach_ai.gd").new(self)
 	lessons = preload("res://scenes/game/lessons.gd").new(self)
+	var tour_layer := CanvasLayer.new()
+	tour_layer.layer = 5
+	add_child(tour_layer)
+	tour_view = Tour.new(self)
+	tour_layer.add_child(tour_view)
 	hud.coach_toggled.connect(func(on): ai.press(on))
 	table = Node3D.new()
 	table.set_script(load("res://scenes/table/table3d.gd"))
@@ -215,8 +237,21 @@ func new_game(g: String, play_mode := "", level := "", breaker := "") -> void:
 		breaker = ("cpu" if match_state.get("breaker", "cpu") == "human" else "human") if not match_state.is_empty() else ("human" if randf() < .5 else "cpu")
 	var clear_table := g == "empty"
 	pre_plan = null
+	_result_left = true   # a new frame never gets the last frame's rating card
+	_clear_bank()
+	_cpu_react_budget = randi_range(1, 3)
+	_cpu_react_used = 0
+	_cpu_react_shots_since = 0
+	_cpu_react_next_at = 0.0
+	_cpu_react_pending = false
+	_cpu_black_reacted = false
+	_close_rating()
 	away_for = 0.0   # an old outage never makes a new frame's win claim acceptable
 	activity_id = "%d-%d" % [Time.get_unix_time_from_system() * 1000, randi()]
+	_ad_ms_seen = Shop.ad_ms   # ads before this frame (the menu's) are no credit for its clock (first review)
+	_ad_credit = 0.0
+	if hud != null:
+		hud.toast("")   # the last table's note ("Setup restored…") is not about the new rack (phone 2026-12-19, F12)
 	recorded_ad = false
 	match_pass = {}
 	Shop.begin_session("practice" if (play_mode if play_mode != "" else mode) == "practice" else ("watch" if watching else "match"))
@@ -239,6 +274,7 @@ func new_game(g: String, play_mode := "", level := "", breaker := "") -> void:
 	if level != "":
 		difficulty = level
 	cpu_job += 1
+	cpu_shot = null
 	thinking = false
 	cpu_anim = null
 	for c in get_children():
@@ -263,6 +299,10 @@ func new_game(g: String, play_mode := "", level := "", breaker := "") -> void:
 	objects = rack.objects
 	match_state = Rules.create_match(_rules_level(), g, breaker if _duel() else "human")
 	match_state.solo = mode == "practice"
+	if mode == "online" and not Net.push_rule:
+		match_state.noPush = true   # no push-stroke foul until both phones say they call it ("rules:push", _on_net)
+		if resumed:
+			Net.send_move({"kind": "choice", "call": "rules:push"})   # back after a drop, not agreed yet: ask again
 	tour = App.launch.get("tournament") if mode == "cpu" and not watching else null
 	if tour != null:
 		# tournament round: the bracket's opponent with its portrait (app continueTournament start)
@@ -271,11 +311,12 @@ func new_game(g: String, play_mode := "", level := "", breaker := "") -> void:
 		match_state.opponentName = opponent.name
 		App.I18n.keep_name(str(opponent.name))
 	elif mode == "cpu":
-		opponent = AV.pick_opponent(App.profile_name, App.character)
+		# Watch: the player's own character is not in the match (review R25-F4)
+		opponent = AV.pick_opponent(App.profile_name, "" if watching else App.character, "" if watching else FO.outfit_of(game))
 		match_state.opponentName = opponent.name
 		App.I18n.keep_name(str(opponent.name))
 		if watching:
-			player_a = AV.pick_opponent(str(opponent.name))
+			player_a = AV.pick_opponent(str(opponent.name), FO.opponent_char(str(opponent.name), null), FO.outfit_of(game))
 			match_state.watch = true
 			match_state.playerAName = player_a.name
 	elif mode == "online":
@@ -292,6 +333,7 @@ func new_game(g: String, play_mode := "", level := "", breaker := "") -> void:
 	hud.set_match_mode(_duel())
 	hud.clock.get_parent().visible = not watching   # app: no shot clock in Watch
 	hud.react_button.visible = _duel() and not watching
+	hud.set_watch(watching)
 	hud.hide_foul()
 	_foul_key = ""
 	clock_left = 0.0
@@ -334,10 +376,44 @@ func new_game(g: String, play_mode := "", level := "", breaker := "") -> void:
 	_place_balls()
 	_sync_hud()
 	_schedule()
+	# Just-in-time AdMob preloading: only request ads when this match/mode can actually show them.
+	if _duel() and not watching:
+		Shop.preload_interstitial_if_eligible("match")
+		Shop.preload_rewarded()
+	elif watching:
+		Shop.preload_interstitial_if_eligible("watch")
+	elif mode == "practice":
+		Shop.preload_rewarded()
+	_maybe_tour()   # before the face-off: a resumed match calls _play_on straight away
 	_face_off(resumed)
+
+## First play of 8-ball or snooker (handoff G): the walkthrough in Practice; in Quick Play only a mention, once,
+## after the face-off (a match is never interrupted); never online, in Watch or in a lesson (it has its own).
+func _maybe_tour() -> void:
+	if tour_view == null or watching or App.open_lessons or (lessons != null and lessons.starting):
+		return
+	if tour_view.active():
+		if free_table and tour_view.id != "coach":
+			tour_view.stop()   # Clear table: the ball tray is no place for the aim/shoot steps; the step stays saved
+			return
+		if tour_view.id == "coach" or tour_view.id == game:
+			return
+		tour_view.stop()   # Practice switched game: this game's own walkthrough (or none) takes over
+	if mode == "practice" and game in ["eight", "snooker"] and not free_table and Tour.pending(game):
+		tour_view.start(game)
+	elif mode == "cpu" and tour == null and game in ["eight", "snooker"] and Tour.state(game) == null:
+		Tour.set_state(game, "offered")
+		_tour_offer = game
 
 ## The computer's first shot waits for the face-off (app faceOff(queueComputer)).
 func _play_on() -> void:
+	if _tour_offer != "":
+		var note: String = tr("New to %s? Practice has a short walkthrough · replay it from Guide") % tr(App.GAME_NAMES.get(_tour_offer, _tour_offer))
+		_tour_offer = ""
+		hud.toast(note)
+		get_tree().create_timer(6.0).timeout.connect(func():   # a few seconds, then the turn message is back
+			if is_instance_valid(hud) and hud.toast_text == note:
+				hud.toast(""))
 	if _cpu_due(match_state):
 		_cpu_turn.call_deferred()
 
@@ -351,12 +427,12 @@ func _face_off(resumed := false) -> void:
 		_play_on()
 		return
 	if mode == "online":
-		# tell the friend's phone who I am, then wait a moment for theirs (app: 650 ms)
-		Net.send_move({"kind": "choice", "call": "char:" + (App.character if App.character != "" else "alex")})
-		faceoff_view = RefCounted.new()   # holds the table still while we wait (not a node: a bare Control here leaked one node per game)
-		get_tree().create_timer(0.65).timeout.connect(func():
-			faceoff_view = null
-			_run_face_off())
+		# tell the friend's phone who I am (an older app shows its face-off with it) and that this phone calls push strokes
+		for cm in FO.char_messages(App.character):
+			Net.send_move({"kind": "choice", "call": cm})
+		Net.send_move({"kind": "choice", "call": "rules:push"})   # this phone calls push strokes (see _on_net)
+		# Friends Hangout: no face-off for now (user 2026-12-17: until the rest are recorded); the match starts
+		_play_on()
 		return
 	if not watching and App.character == "":
 		# first match: the player picks their own character once (editable under Profile)
@@ -366,14 +442,31 @@ func _face_off(resumed := false) -> void:
 			if c == "":
 				_play_on()
 				return
-			if tour == null and FO.opponent_char(str(opponent.name), null) == c:
-				opponent = AV.pick_opponent(App.profile_name, c)
-				match_state.opponentName = opponent.name
-				App.I18n.keep_name(str(opponent.name))
-				_sync_hud()
+			_character_picked(c)
 			_run_face_off())
 		return
 	_run_face_off()
+
+## The first match's character pick: a Quick Play opponent without a recorded face-off with it is replaced; a
+## tournament started before the pick keeps the character, so its coin rounds steer by it (review R25-F2).
+func _character_picked(c: String) -> void:
+	var oc: String = FO.opponent_char(str(opponent.name), null)
+	if tour == null and (oc == c or not FO.has_clip(c, oc, FO.outfit_of(game))):
+		opponent = AV.pick_opponent(App.profile_name, c, FO.outfit_of(game))
+		match_state.opponentName = opponent.name
+		App.I18n.keep_name(str(opponent.name))
+		_sync_hud()
+	var pt = App.progress.get("tournament") if App.progress is Dictionary else null
+	if tour != null and pt is Dictionary and pt.get("id") == tour.get("id"):
+		if Progress.seat_recorded(pt, c):
+			# this round's opponent had no recorded face-off with the character just picked (review R25-S1)
+			tour.opponent = pt.players[1]
+			var meta = Progress.opponent_meta(str(tour.opponent))
+			opponent = {"name": str(tour.opponent), "avatar": meta.avatar if meta != null else "p2"}
+			match_state.opponentName = opponent.name
+			App.I18n.keep_name(str(opponent.name))
+			_sync_hud()
+		App.save_progress()
 
 func _run_face_off() -> void:
 	var outfit := "snooker" if game == "snooker" else "pool"
@@ -383,12 +476,11 @@ func _run_face_off() -> void:
 	var right_name: String = str(opponent.get("name", "Opponent"))
 	var left_c: String = FO.opponent_char(left_name, null) if watching else (App.character if App.character != "" else "alex")
 	var right_c: String = peer_char if mode == "online" and peer_char in FO.CHARS else FO.opponent_char(right_name, left_c)
-	var clip: Dictionary = FO.clip(left_c, right_c, outfit)
+	var info: Dictionary = FO.view_info(left_name, left_c, right_name, right_c, outfit, mode_text)
 	var layer := CanvasLayer.new()
 	layer.layer = 20
 	add_child(layer)
-	faceoff_view = preload("res://scenes/game/faceoff_view.gd").play(layer, {"src": clip.src, "flip": clip.flip, "mode": mode_text,
-		"left_name": left_name, "left_char": left_c, "right_name": right_name, "right_char": right_c, "max_ms": 5600}, func():
+	faceoff_view = preload("res://scenes/game/faceoff_view.gd").play(layer, info, func():
 			faceoff_view = null
 			layer.queue_free()
 			_play_on())
@@ -438,7 +530,7 @@ func _frame() -> void:
 		r = Rect2(r.get_center() - r.size * 0.44, r.size * 0.88)
 	Stage.frame_camera(cam, get_viewport().get_visible_rect().size, r, Phys.W, Phys.H, table.frame_w)
 	var vs := get_viewport().get_visible_rect().size
-	table.set_hud_edge(Vector2(224.0 / vs.x, 86.0 / vs.y))
+	table.set_hud_edge(Vector2(224.0 / vs.x, 86.0 / vs.y), App.power_side == "right", 204.0 / vs.x)
 
 ## app mediumBoard(): Medium table size applies to the pool games only.
 func _medium() -> bool:
@@ -454,8 +546,20 @@ func _aim_level() -> int:
 func _guide_scale() -> float:
 	return Phys.W / SNOOKER_LENGTH * (0.65 if _medium() else 1.0)
 
+## The power and spin the guide works the shot out with: the computer's planned stroke while it plays it (the power
+## bar filling and the spin dot gliding are only its animation: user 2026-12-18 saw "Too soft to reach" early in
+## every computer pull), else the player's controls.
+var cpu_shot = null   # the computer's plan from the moment it is ready until the shot is over
+func _cpu_inputs() -> bool:
+	return cpu_shot != null and _cpu_has_table()
+
 func _guide_power() -> float:
+	if _cpu_inputs():
+		return float(cpu_shot.power)
 	return 100.0 if not charging and power < 2 else power
+
+func _guide_spin() -> Vector2:
+	return Vector2(float(cpu_shot.get("top", 0.0)), float(cpu_shot.get("side", 0.0))) if _cpu_inputs() else Vector2(top, side)
 
 static func pull_power(f: float) -> float:
 	var v: float = Phys.power_to_speed(100) * pow(f, 1.35)
@@ -465,7 +569,8 @@ static func pull_share(p: float) -> float:
 	return pow(Phys.power_to_speed(maxf(0, p)) / Phys.power_to_speed(100), 1 / 1.35)
 
 func _current(pw: float, until = null, track := true) -> Dictionary:
-	var o := {"game": game, "cue": cue, "objects": objects, "angle": angle, "power": pw, "top": top, "side": side, "track": track, "record": false, "packed": true}
+	var sp := _guide_spin()
+	var o := {"game": game, "cue": cue, "objects": objects, "angle": angle, "power": pw, "top": sp.x, "side": sp.y, "track": track, "record": false, "packed": true}
 	if until != null:
 		o.until = until
 	return o
@@ -493,7 +598,7 @@ func _preview(live: bool) -> void:
 	if not prediction.partial:
 		prediction.finish_key = _full_key()
 		last_full = prediction
-	if top != 0.0 or side != 0.0:
+	if _guide_spin() != Vector2.ZERO:
 		aim_ref = Phys.simulate(_current(60.0, {"kind": "aimRef"}, false).merged({"top": 0.0, "side": 0.0}, true))
 		aim_ref.aim = angle
 		aim_ref.cueX = cue.x
@@ -510,17 +615,45 @@ func _paused() -> bool:
 	return bg_paused or modal != null or faceoff_view != null
 
 var _last_live_preview_ms := 0
+## Shot timing for the phone log (CUELAB_SHOT): working out the shot, then each frame of playback (seconds).
+var _shot_log := {}
+var pre_planner: Planner = null   # the planner thinking about the computer's next shot while this one plays
+var _back_from_bg := false   # the next frame follows a pause in the background, not a slow frame
+var _ad_ms_seen := 0         # Shop.ad_ms at the last frame
+var _ad_credit := 0.0        # seconds an ad of ours was up, not yet taken off the shot clock's next step
 
 func _process(dt: float) -> void:
-	var elapsed := dt
+	var elapsed := dt   # the shot clock still counts all of it (time away included), except our own ads (below)
+	var play_dt := dt   # the shot's playback: the time away is not shown as a jump
+	# Away on our own ad (COACH's reward ad, F5): no clock while it is up, and the resume frame's long step loses the
+	# ad's time, whichever comes first, the close report or that frame. Online the other phone waits on this clock,
+	# so there it keeps counting.
+	var ad_gap := float(Shop.ad_ms - _ad_ms_seen) / 1000.0
+	_ad_ms_seen = Shop.ad_ms
+	if mode != "online":
+		_ad_credit += ad_gap
+		if Shop.ad_up():
+			elapsed = 0.0
+	if _back_from_bg:
+		_back_from_bg = false
+		play_dt = minf(play_dt, 1.0 / 60.0)
+	if App.LOCAL_BUILD and play_dt > 0.05:   # a slow frame in the phone log (test builds), with what was going on
+		print("CUELAB_FRAME %d ms game=%s playing=%s drag=%s pull=%.2f full_job=%s pre_plan=%s coach=%s" % [int(play_dt * 1000), game, playing, drag,
+			power, not full_job.is_empty(), pre_plan != null and not pre_plan.get("done", true), ai.plan != null])
 	dt = minf(dt, 1.0 / 30.0)
 	if mode == "online":
 		_online_tick(dt)
 	if _paused():
 		return
 	if playing:
-		_animate(dt)
+		if not _shot_log.is_empty():
+			_shot_log.frames.append(play_dt)
+		_animate(minf(play_dt, PLAY_STEP_MAX))
 		return
+	_check_balls_shown()
+	if _ad_credit > 0.0:
+		elapsed = maxf(0.0, elapsed - _ad_credit)
+		_ad_credit = 0.0
 	_run_clock(elapsed)
 	if mode == "online" and match_state.get("turn") == "cpu":
 		_step_remote_aim(dt)
@@ -531,7 +664,7 @@ func _process(dt: float) -> void:
 	if dirty:
 		var now_ms := Time.get_ticks_msec()
 		# Snooker has 22 balls: pace live aim previews to ~35 Hz during continuous drag so cue motion stays buttery 60 fps.
-		if game == "snooker" and drag == "aim" and now_ms - _last_live_preview_ms < 28:
+		if game == "snooker" and drag is String and drag == "aim" and now_ms - _last_live_preview_ms < 28:
 			_redraw_guide()
 		else:
 			dirty = false
@@ -542,12 +675,20 @@ func _process(dt: float) -> void:
 		full_due = 0
 		_start_full_preview()
 	_full_preview_tick()
+	if ai.pace_over() and not playing:   # the paced green check: the colour for the aim held, a frame or two after the finger stops
+		_redraw_guide()
 	ai.sync(now)
 	_place_cue_stick()
 
+func _enter_tree() -> void:
+	_leaving = false   # (never re-added today; a node put back in the tree draws again)
+
 func _exit_tree() -> void:
+	_leaving = true   # the camera and table are going: nothing redraws the guide from here (lesson tidy-up did)
 	if lessons != null:
 		lessons.stop()
+	if ai != null:
+		ai.leave()   # its plan, fine pass or route check still running would read the closed table
 	if not pull_job.is_empty():
 		WorkerThreadPool.wait_for_task_completion(pull_job.task)
 		pull_job = {}
@@ -560,7 +701,8 @@ func _full_key() -> String:
 	var h := 0.0
 	for b in objects:
 		h += float(b.x) * 1.37 + float(b.y) * 7.13 + (0.0 if b.get("active", true) != false else 1000.0 + int(b.id))
-	return "%.5f,%.4f,%.4f,%.3f,%.4f,%.4f,%d,%.4f" % [angle, cue.x, cue.y, _guide_power(), top, side, objects.size(), h]
+	var sp := _guide_spin()
+	return "%.5f,%.4f,%.4f,%.3f,%.4f,%.4f,%d,%.4f" % [angle, cue.x, cue.y, _guide_power(), sp.x, sp.y, objects.size(), h]
 
 func _start_full_preview() -> void:
 	if playing:
@@ -601,6 +743,8 @@ func _pull_key() -> String:
 	return "%.5f,%.4f,%.4f,%.3f,%.4f,%.4f" % [angle, cue.x, cue.y, power, top, side]
 
 func _pull_finish_tick() -> void:
+	if _cpu_inputs():
+		return   # the computer's pull: its finish is the plan's own full guide (_cpu_stroke), not the animated bar
 	if not pull_job.is_empty():
 		if not WorkerThreadPool.is_task_completed(pull_job.task):
 			return
@@ -609,7 +753,7 @@ func _pull_finish_tick() -> void:
 		var key: String = pull_job.key
 		pull_job = {}
 		if charging and key == _pull_key() and r.has("end"):
-			pull_finish = {"key": key, "white": r.end[0]}
+			pull_finish = {"key": key, "white": r.end[0], "events": r.get("events", [])}
 			_redraw_guide()
 	if not charging or cue.is_empty() or power < 2:
 		return
@@ -620,7 +764,8 @@ func _pull_finish_tick() -> void:
 		"top": top, "side": side, "record": false, "packed": true}
 	var job := {"key": key, "out": {}}
 	if pull_sim == null:   # no native simulator: same physics on this thread
-		pull_finish = {"key": key, "white": Phys.simulate(opts).end[0]}
+		var r_pf := Phys.simulate(opts)
+		pull_finish = {"key": key, "white": r_pf.end[0], "events": r_pf.get("events", [])}
 		_redraw_guide()
 		return
 	var sim := pull_sim
@@ -629,7 +774,7 @@ func _pull_finish_tick() -> void:
 
 # ---------------------------------------------------------------- input (table)
 func _unhandled_input(e: InputEvent) -> void:
-	if playing or charging or _cpu_has_table() or modal != null:
+	if playing or charging or demo or _cpu_has_table() or modal != null:
 		return
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		if e.pressed:
@@ -675,6 +820,8 @@ func _unhandled_input(e: InputEvent) -> void:
 			# Android (Godot's gesture handler) sends no move events until the finger passes the touch slop
 			# (~27 px), so a small fine-aim nudge arrives only as the lift position: turn the stick by it now.
 			if drag is String and drag == "aim" and not aim_got_motion and aim_px != null:
+				if lessons != null and lessons.active() and e.position.distance_to(aim_px) > 2.0:
+					lessons.shrink_for_aim()
 				_aim_move(e.position)
 			drag = null
 			aim_px = null
@@ -683,6 +830,8 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e is InputEventMouseMotion and drag != null:
 		var p := _table_point(e.position)
 		if (drag is String and drag == "aim"):
+			if not aim_got_motion and lessons != null and lessons.active():
+				lessons.shrink_for_aim()   # aiming: the lesson card makes way (user 2026-12-17)
 			aim_got_motion = true
 			_aim_move(e.position)
 		elif drag is Dictionary:
@@ -743,7 +892,8 @@ func _aim_move(pos: Vector2) -> void:
 	# Gentle micro-slowdown when passing right across COACH's suggested aim on a fine drag (100% manual aim, no auto-snap).
 	if moved < 5.0 and ai != null and ai.on and ai.plan != null and ai.plan.has("aim"):
 		var diff_c := absf(Guide.wrap_angle(angle - float(ai.plan.aim)))
-		if diff_c < 0.45:
+		var slow_band := 0.9 if (hit_now.get("hit") != null and Vector2(float(hit_now.hit.x) - float(cue.x), float(hit_now.hit.y) - float(cue.y)).length() < 30.0) else 0.45
+		if diff_c < slow_band:
 			rate *= 0.45
 	var next := Guide.drag_aim(aim_start, p, [cue.x, cue.y], aim_initial, rate)
 	var max_step := 4.5 if is_ios else 10.0
@@ -765,7 +915,8 @@ func _aim_move(pos: Vector2) -> void:
 
 # ---------------------------------------------------------------- power
 func _on_pull_started() -> void:
-	if playing or _cpu_has_table() or modal != null or match_state.get("winner") != null:
+	# (demo: a walkthrough demo plays its own shots; a pull then would shoot on the demo layout)
+	if playing or demo or _cpu_has_table() or modal != null or match_state.get("winner") != null:
 		return
 	charging = true
 	charge_old = power
@@ -810,6 +961,19 @@ func _on_pull_released() -> void:
 	hud.set_power_text(0)
 
 # ---------------------------------------------------------------- shot
+func _clear_bank() -> void:
+	if not bank_on and bank_res == null and bank_busy == "":
+		return
+	bank_on = false
+	bank_key = ""
+	bank_busy = ""
+	bank_res = null
+	bank_job += 1
+	if hud != null:
+		hud.bank_button.set_pressed_no_signal(false)
+		hud.set_power_window(null)
+		hud.hide_tag()
+
 func _execute_shot() -> void:
 	if playing or match_state.get("winner") != null:
 		return
@@ -829,6 +993,8 @@ func _execute_shot() -> void:
 	if not remote_shot and not _cpu_has_table():
 		lessons.shot_start()   # before COACH's marks go: the lesson grades this shot against the plan
 		ai.shot_taken()
+		if not demo:
+			_clear_bank()
 	_tcp_shot_start(_cpu_has_table())
 	var call := ""
 	if game == "snooker":
@@ -836,9 +1002,12 @@ func _execute_shot() -> void:
 			call = "free:%d" % int(match_state.freeBall)
 		elif match_state.get("nomination") != null:
 			call = "nom:%d" % int(match_state.nomination)
-		if game == "nine" and match_state.get("pushOut", false):
-			call = "push"
-	shot = Phys.simulate(_current(power, null, false).merged({"record": true}, true))
+	elif game == "nine" and match_state.get("pushOut", false):
+		call = "push"
+	var sim_from := Time.get_ticks_usec()
+	# the stroke as the controls hold it (top/side): the guide's inputs are only what it is drawn from (second review)
+	shot = Phys.simulate(_current(power, null, false).merged({"record": true, "top": top, "side": side}, true))
+	_shot_log = {"sim_ms": (Time.get_ticks_usec() - sim_from) / 1000.0, "from": Time.get_ticks_usec(), "frames": []}
 	shot.aim = angle
 	if mode == "online" and not remote_shot:
 		# sent at the strike, so the other phone plays it live
@@ -858,9 +1027,13 @@ func _execute_shot() -> void:
 		var share := pull_share(power)
 		strike_from = Phys.R + 0.8 + share * Phys.W * 0.25   # where _place_cue_stick drew it at release
 		strike_dur = lerpf(0.17, 0.085, share)
+		if hud != null:
+			hud.trigger_strike(strike_dur, share)
 	else:
 		strike_from = -1.0
 		strike_dur = STRIKE
+	if hud != null:
+		hud.set_power_enabled(false)
 	shot_t = -strike_dur
 	drag = null
 	hud.toast("")
@@ -869,7 +1042,7 @@ func _execute_shot() -> void:
 	_strike_cue_stick()
 
 func _animate(dt: float) -> void:
-	shot_t += minf(dt, 1.0 / 30.0)
+	shot_t += dt   # the caller caps it (PLAY_STEP_MAX)
 	_strike_cue_stick()
 	var t := maxf(0.0, shot_t)
 	var events: Array = shot.events
@@ -879,6 +1052,13 @@ func _animate(dt: float) -> void:
 		if ev.get("type") == "pot" and not watching:
 			App.buzz(15)
 		sound_index += 1
+	_draw_shot(t)
+	if t >= shot.duration + POT_ANIM + .05:
+		_finish_shot()
+
+## The balls as the shot shows them at time t (also after the table is rebuilt mid-shot: a new cloth
+## while the balls roll, offline the game pauses behind Settings, round 27).
+func _draw_shot(t: float) -> void:
 	var times: PackedFloat64Array = shot.frameTimes
 	var ids: PackedInt32Array = shot.frameIds
 	var data: PackedFloat64Array = shot.frameData
@@ -898,8 +1078,24 @@ func _animate(dt: float) -> void:
 		if not st.active and pot_t >= 0:
 			st.pot = _pot_drop(st, t - pot_t)
 		table.set_ball(st)
-	if t >= shot.duration + POT_ANIM + .05:
-		_finish_shot()
+
+## One line per shot in the log: how long the shot took to work out, playback on the clock against the
+## simulated time it shows, the slowest frames, and the time frames over 1/30 s did not move the balls.
+func _log_shot() -> void:
+	if _shot_log.is_empty():
+		return
+	var f: Array = _shot_log.frames
+	var sorted := f.duplicate()
+	sorted.sort()
+	var lost := 0.0
+	var slow := 0
+	for x in f:
+		lost += maxf(0.0, x - 1.0 / 30.0)
+		if x > 1.0 / 30.0: slow += 1
+	print("CUELAB_SHOT game=%s balls=%d sim_ms=%.1f wall_ms=%d shown_ms=%d frames=%d max_ms=%.1f p95_ms=%.1f slow=%d lost_ms=%d" % [game,
+		objects.size() + 1, _shot_log.sim_ms, (Time.get_ticks_usec() - int(_shot_log.from)) / 1000, int((shot.duration + POT_ANIM + .05 + strike_dur) * 1000),
+		f.size(), (sorted[-1] if f.size() else 0.0) * 1000, (sorted[int(f.size() * .95)] if f.size() else 0.0) * 1000, slow, int(lost * 1000)])
+	_shot_log = {}
 
 ## app.mjs ballDraw: the ball runs into the cup, knocks against the far leather and rattles to a stop,
 ## then drops out of sight (shrinks to 70 %, fades and darkens). null once the 0.6 s are over.
@@ -975,6 +1171,9 @@ func _respot_into(m: Dictionary) -> void:
 
 func _finish_shot() -> void:
 	playing = false
+	var _cpu_did_scratch := bool(cpu_shot != null and cpu_shot.get("cpuScratch", false))
+	cpu_shot = null
+	_log_shot()
 	var end: Array = shot.end
 	_settle_into(end)
 	power = 0
@@ -993,7 +1192,7 @@ func _finish_shot() -> void:
 		m.winner = null
 		var potted: Array = shot.events.filter(func(e): return e.type == "pot" and e.get("ball") != null and int(e.ball) > 0).map(func(e): return int(e.ball))
 		var left := objects.filter(func(b): return b.get("active", true) != false).size()
-		if left == 0 and not objects.is_empty():
+		if left == 0 and not objects.is_empty() and not demo:   # a walkthrough demo clearing its balls wins nothing
 			m.winner = "human"
 			m.message = "Table cleared"
 		elif not potted.is_empty():
@@ -1009,6 +1208,30 @@ func _finish_shot() -> void:
 		m.turn = "human"
 	elif before_match.get("turn") == "cpu" and m.get("turn") == "human" and m.get("winner") == null:
 		m.cpuLost = int(m.get("cpuLost", 0)) + 1
+	if _cpu_did_scratch:
+		m.cpuScratched = true
+	if mode == "cpu" and not watching and not demo and m.get("winner") == null:
+		_cpu_react_shots_since += 1
+		if before_match.get("turn") == "human":
+			if m.get("foul"):
+				_maybe_cpu_react([1, 4, 6], 0.22)
+			elif shot.events.any(func(e): return e.type == "pot" and int(e.get("ball", 0)) > 0):
+				var potted_ids := {}
+				for ev in shot.events:
+					if ev.type == "pot" and int(ev.get("ball", 0)) > 0:
+						potted_ids[int(ev.ball)] = true
+				var human_pots: int = potted_ids.size()
+				var potted_bank: bool = shot.events.any(func(e): return e.type == "rail" and potted_ids.has(int(e.get("ball", -1))))
+				if _cpu_react_shots_since >= 2 and (human_pots >= 2 or potted_bank or (game == "snooker" and int(m.get("scores", {}).get("human", 0)) - int(before_match.get("scores", {}).get("human", 0)) >= 5)):
+					_maybe_cpu_react([0, 6, 7], 0.38)
+		elif before_match.get("turn") == "cpu" and not m.get("turn") == "cpu":
+			_maybe_cpu_react([2, 6], 0.22)
+		if not _cpu_black_reacted and m.get("turn") == "human":
+			var lt: Array = Rules.legal_targets(m, objects)
+			var on_decider: bool = (game in ["eight", "uk"] and lt == [8]) or (game == "nine" and lt == [9]) or (game == "snooker" and lt == [21])
+			if on_decider:
+				_cpu_black_reacted = true
+				_maybe_cpu_react([2, 6, 8, 11], 0.60, Vector2(1.0, 2.5))
 	_respot_into(m)
 	if mode == "online":
 		if remote_shot:
@@ -1094,10 +1317,43 @@ func _after_rules() -> void:
 		_cpu_turn()
 
 var _result_popup = null
+var _rating_layer = null
+
+## "Rate Cue Lab" over the result card of a won match, while the win is fresh (user 2026-12-17: not later on the menu).
+## Quick Play and online frames (record_result counted the match just before); practice, Watch and tournament rounds
+## never ask. Rules in core/rating.gd; closing it leaves the result card as it was.
+## Play again / Home set _result_left at the tap: the result card can stay up behind a between-games ad or an
+## online "Waiting for X…", and the card must not open there. Timer signals, not await: a scene freed in the
+## wait drops the connection instead of resuming on a freed instance.
+const RATING_DELAY := 1.6   # the fanfare and confetti first
+var _result_left := true
+func _rating_after_win() -> void:
+	_result_left = false
+	if watching or tour != null or not (mode in ["cpu", "online"]) or not RATE.decide(RATE.load_state(), true, App.games, preload("res://core/updates.gd").platform(), int(Time.get_unix_time_from_system()), RATE.shown_this_launch):
+		return
+	get_tree().create_timer(RATING_DELAY).timeout.connect(_rating_try)
+
+func _rating_try() -> void:
+	if _result_left or _result_popup == null or not is_instance_valid(_result_popup) or _rating_layer != null:
+		return   # the result card was already left (Play again, Home)
+	if is_instance_valid(Net._challenge):   # never over a friend's challenge card
+		get_tree().create_timer(0.5).timeout.connect(_rating_try)
+		return
+	_rating_layer = CanvasLayer.new()
+	_rating_layer.layer = 12   # above the result card (10)
+	add_child(_rating_layer)
+	RATE.show(_rating_layer, preload("res://core/updates.gd").platform(), _close_rating)
+
+func _close_rating() -> void:
+	if _rating_layer != null and is_instance_valid(_rating_layer):
+		_rating_layer.queue_free()
+	_rating_layer = null
 
 ## Phone Back in a game: back to the home menu.
 func back() -> void:
-	if faceoff_view != null and faceoff_view.has_method("finish"):
+	if _rating_layer != null:
+		_close_rating()   # saved as a Not now when it showed (core/rating.gd)
+	elif faceoff_view != null and faceoff_view.has_method("finish"):
 		faceoff_view.finish()
 	elif modal != null:
 		_close_modal()
@@ -1114,15 +1370,16 @@ func back() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		bg_paused = true
+		drag = null
+		aim_px = null
 		if charging:
 			charging = false
 			power = charge_old
-			hud.charging = false
-			hud.pull = 0
-			hud.power_bar.queue_redraw()
+		hud.cancel_pull()
 	elif what == NOTIFICATION_APPLICATION_RESUMED or what == NOTIFICATION_APPLICATION_FOCUS_IN:
 		var was_bg := bg_paused
 		bg_paused = false
+		_back_from_bg = _back_from_bg or was_bg   # resumed and focus-in both arrive on Android: keep it for the next frame
 		if was_bg and mode == "online" and match_state.get("winner") == null and not Net.room.is_empty():
 			# Returning from a full-screen rewarded ad or app switch: ask the peer for authoritative state
 			# so a win decided while we were away ends the match immediately instead of leaving the clock running.
@@ -1156,6 +1413,7 @@ func _show_result() -> void:
 	layer.layer = 10
 	add_child(layer)
 	var avatar: String = App.profile_avatar if (won or solo) else str(opponent.get("avatar", "p0"))
+	var char_id: String = App.character if (won or solo) else str(opponent.get("character", ""))
 	var reward_txt := ""
 	if not solo:
 		var streak_days := Progress.current_daily(App.progress)
@@ -1170,16 +1428,27 @@ func _show_result() -> void:
 				if ws > 0:
 					parts.append("%d/5 wins toward Carbon cue" % ws)
 		reward_txt = " · ".join(parts)
-	_result_popup = RESULT.open(layer, {won = won, title = title, detail = detail, avatar = avatar, reward = reward_txt})
+	_result_popup = RESULT.open(layer, {won = won, title = title, detail = detail, avatar = avatar, char_id = char_id, reward = reward_txt})
 	if not solo:
 		Shop.finish_match()   # app eco.finishMatch: counts towards ad pacing (no ad until 3 games, then 1 per 2)
 		Shop.end_session()    # a one-session cue pass ends with the match
 	# a due between-games ad shows only when the player leaves the result card, never over a game (app pendingAd)
 	var kind := "" if solo else "match"
-	_result_popup.home.connect(func(): Shop.between_games(kind, App.to_menu) if kind != "" else App.to_menu())
+	var acted := [false]
+	_result_popup.home.connect(func():
+		if acted[0]:
+			return
+		acted[0] = true
+		_result_left = true
+		Shop.between_games(kind, App.to_menu) if kind != "" else App.to_menu())
 	_result_popup.again.connect(func():
+		if acted[0]:
+			return
+		acted[0] = true
+		_result_left = true
 		var go := func():
-			layer.queue_free()
+			if is_instance_valid(layer):
+				layer.queue_free()
 			_result_popup = null
 			new_game(game, mode, difficulty)
 		if kind != "":
@@ -1189,6 +1458,7 @@ func _show_result() -> void:
 	if won:
 		Sfx.win_fanfare()
 		App.buzz(35)
+		_rating_after_win()
 
 ## A tournament round finished (app finishMatch with a tournament): the bracket moves on; the champion
 ## sees the trophy ceremony first. Next round goes back to the bracket on Home; out/champion: View tournament.
@@ -1201,6 +1471,7 @@ func _show_tournament_result(won: bool) -> void:
 	var champion := status == "won"
 	var lvl: String = str(Rules.DIFFICULTY_NAMES.get(_rules_level(), difficulty))
 	var info := {won = won, avatar = App.profile_avatar if won else str(opponent.get("avatar", "p0")),
+		char_id = App.character if won else str(opponent.get("character", "")),
 		detail = "Tournament level: " + lvl,
 		ribbon = "TOURNAMENT CHAMPION" if champion else "ROUND WON", loss_ribbon = "ELIMINATED",
 		title = "You won the tournament!" if champion else ("You advance to the " + Progress.ROUNDS[int(t.round)] if won and t is Dictionary else "Sorry, you are out of the tournament"),
@@ -1213,11 +1484,19 @@ func _show_tournament_result(won: bool) -> void:
 		_result_popup = RESULT.open(layer, info)
 		Shop.finish_match()
 		Shop.end_session()
+		var t_acted := [false]
 		var to_bracket := func():
+			if t_acted[0]:
+				return
+			t_acted[0] = true
 			App.open_on_menu = "tournament"
 			Shop.between_games("match", App.to_menu)
 		_result_popup.again.connect(to_bracket)
-		_result_popup.home.connect(func(): Shop.between_games("match", App.to_menu))
+		_result_popup.home.connect(func():
+			if t_acted[0]:
+				return
+			t_acted[0] = true
+			Shop.between_games("match", App.to_menu))
 		if won:
 			Sfx.turn_cue()
 	if champion:
@@ -1235,13 +1514,24 @@ func _show_watch_result() -> void:
 	var layer := CanvasLayer.new()
 	layer.layer = 10
 	add_child(layer)
-	_result_popup = RESULT.open(layer, {won = false, title = str(w.get("name", "Computer")) + " wins the frame", detail = detail, avatar = str(w.get("avatar", "p0"))})
+	_result_popup = RESULT.open(layer, {won = false, title = str(w.get("name", "Computer")) + " wins the frame", detail = detail, avatar = str(w.get("avatar", "p0")),
+		char_id = str(w.get("character", "")),
+		again_text = "Watch again"})   # the viewer did not play (phone 2026-12-19, F10)
 	Shop.finish_watch()
 	Shop.end_session()
-	_result_popup.home.connect(func(): Shop.between_games("watch", App.to_menu))
+	var w_acted := [false]
+	_result_popup.home.connect(func():
+		if w_acted[0]:
+			return
+		w_acted[0] = true
+		Shop.between_games("watch", App.to_menu))
 	_result_popup.again.connect(func():
+		if w_acted[0]:
+			return
+		w_acted[0] = true
 		Shop.between_games("watch", func():
-			layer.queue_free()
+			if is_instance_valid(layer):
+				layer.queue_free()
 			_result_popup = null
 			new_game(game, mode, difficulty)))
 
@@ -1290,7 +1580,7 @@ func _safe_spot(x: float, y: float) -> Dictionary:
 	return {"x": 55.0, "y": Phys.H / 2}
 
 func _undo() -> void:
-	if undo_state == null or playing:
+	if undo_state == null or playing or demo:   # (a walkthrough demo puts the table back itself)
 		return
 	cue = undo_state.cue
 	objects = undo_state.objects
@@ -1303,15 +1593,92 @@ func _undo() -> void:
 	hud.toast("Setup restored. Adjust your shot and try again.")
 	_schedule()
 
+## Round 41 (owner 2026-12-19, Friends Hangout 8-ball: no balls on either phone from the start of the first frame
+## until the friend's break, nothing touched; cause not found, the phone's log had rolled over). Twice a second with
+## the balls still, every ball on the table must have a mesh showing: if not, it is written to the log with the
+## game's state and the balls are put back. Not while a shot plays (_animate draws them) or the table is paused.
+## A mesh counts as shown only when it is in the table, visible with its parents, where the ball's record says
+## (dragging, the computer's glide and the friend's aim move both together) and drawn at a sane size (first review
+## R41: a visible but misplaced or squashed ball would otherwise pass). Online, the first check of a game also writes
+## an "ok" line, so a log can tell a fault in the game's state from one in the drawing.
+var balls_restored := 0
+var _ball_check_at := 0.0
+var _balls_last_bad := ""
+var _balls_logged_at := -100.0
+var _balls_first_ok := false
+
+func _ball_fault(b: Dictionary) -> String:
+	var mi = table.balls.get(int(b.id))
+	if mi == null or not is_instance_valid(mi) or mi.is_queued_for_deletion():
+		return "gone"
+	if mi.get_parent() != table:
+		return "off table"
+	if not mi.is_visible_in_tree():
+		return "hidden"
+	var p: Vector3 = mi.position
+	if not p.is_finite() or Vector2(p.x - float(b.x), p.z - float(b.y)).length() > 0.5:
+		return "at %s" % str(p)
+	var det: float = mi.basis.determinant()
+	if not is_finite(det) or absf(det) < 0.01:
+		return "size %.3f" % det
+	return ""
+
+func _check_balls_shown() -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	if now < _ball_check_at or table == null or match_state.get("winner") != null:
+		return   # a frame won mid-shot (a friend left) stops with the balls mid-roll behind the result: left as it is (second review R41)
+	_ball_check_at = now + 0.5
+	var bad := []
+	var n := 0
+	for b in [cue] + objects:
+		if not (b is Dictionary) or b.is_empty() or b.get("active", true) == false or b.get("id") == null:
+			continue
+		n += 1
+		var f := _ball_fault(b)
+		if f != "":
+			bad.append("%d %s" % [int(b.id), f])
+	if bad.is_empty():
+		_balls_last_bad = ""
+		if mode == "online" and not _balls_first_ok:
+			_balls_first_ok = true
+			App.log_line("CUELAB_BALLS ok %d of %d shown: game=%s frame=%d turn=%s breaking=%s camera=%s" % [n, 1 + objects.size(), game,
+				int(online.get("frame", 0)), match_state.get("turn"), match_state.get("breaking"), str(cam.global_position) if cam != null else "-"])
+		return
+	balls_restored += 1
+	var key := str(bad)
+	if key != _balls_last_bad or now - _balls_logged_at > 10.0:   # the same fault again: once every 10 s, not twice a second
+		_balls_last_bad = key
+		_balls_logged_at = now
+		App.log_line("CUELAB_BALLS not shown %s (%d on the table): mode=%s game=%s turn=%s breaking=%s shots=%d remote_shot=%s queue=%d modal=%s tour=%s" % [
+			key, n, mode, game, match_state.get("turn"), match_state.get("breaking"), shots, remote_shot,
+			on_queue.size(), modal != null, tour_view != null and tour_view.active()])
+	# a freed mesh still listed stops set_ball (a typed read of a freed instance aborts): take it out so a new one is made
+	for id in table.balls.keys():
+		var sh = table.shadows.get(id)
+		var sh_bad: bool = sh == null or not is_instance_valid(sh) or sh.is_queued_for_deletion()
+		if sh_bad or not is_instance_valid(table.balls[id]) or table.balls[id].is_queued_for_deletion():
+			if is_instance_valid(table.balls[id]):
+				table.balls[id].queue_free()
+			if not sh_bad:
+				sh.queue_free()
+			table.balls.erase(id)
+			table.shadows.erase(id)
+	_place_balls()
+
 func _place_balls() -> void:
 	for id in table.balls.keys():
 		table.balls[id].visible = false
 		table.shadows[id].visible = false
+	if playing and shot != null:
+		_draw_shot(maxf(0.0, shot_t))   # mid-shot: where the balls are now, not where they started
+		return
 	table.set_ball(cue)
 	for b in objects:
 		table.set_ball(b)
 
 func _tray_add(id: int) -> void:
+	if playing:   # the shot's end state would drop it (and it would not show while the balls roll)
+		return
 	for b in _active():
 		if int(b.id) == id:
 			hud.toast("That ball is already on the table.")
@@ -1351,7 +1718,7 @@ func _tray_add(id: int) -> void:
 	_schedule()
 
 func _tray_remove() -> void:
-	if selected_ball < 0:
+	if selected_ball < 0 or playing:
 		return
 	objects = objects.filter(func(b): return int(b.id) != selected_ball)
 	selected_ball = -1
@@ -1396,12 +1763,18 @@ func _sync_hud() -> void:
 		hud.nominate_button.text = ("Nominated: " + Rules.COLOUR_NAMES.get(int(nom), "Red ball")) if nom != null else "Nominate ball"
 	hud.push_button.visible = _duel() and game == "nine" and me and match_state.get("pushOutAvailable", false)
 	hud.push_button.set_pressed_no_signal(match_state.get("pushOut", false))
+	var can_pull: bool = not playing and not demo and not _cpu_has_table() and modal == null and match_state.get("winner") == null
+	hud.set_power_enabled(can_pull)
 	if vs_cpu:
 		for who in ["human", "cpu"]:
 			var chip = hud.human_chip if who == "human" else hud.cpu_chip
-			var side: Dictionary = (player_a if watching else {"name": App.profile_name, "avatar": App.profile_avatar}) if who == "human" else opponent
+			var side: Dictionary = (player_a if watching else {"name": App.profile_name, "avatar": App.profile_avatar, "character": App.character}) if who == "human" else opponent
 			chip.who = str(side.name)
 			chip.avatar = str(side.avatar)
+			var cid := str(side.get("character", ""))
+			if cid == "" and who == "cpu":
+				cid = peer_char if (mode == "online" and peer_char in FO.CHARS) else FO.opponent_char(str(side.get("name", "")), App.character)
+			chip.char_id = cid
 			chip.game = game
 			chip.active = match_state.get("turn") == who and match_state.get("winner") == null
 			chip.first_on = false
@@ -1429,6 +1802,8 @@ func _build_cue_stick() -> void:
 	for c in cue_stick.get_children():
 		c.queue_free()
 	var skin: Dictionary = CUE_SKINS.get(cue_skin, CUE_SKINS.oak)
+	if hud != null:
+		hud.set_cue_skin(cue_skin)
 	# Segments from the tip backwards: tip, ferrule, shaft, joint ring, butt (cm, radius at the tip end -> back end).
 	var parts := [[0.5, .58, .58, skin.tip], [2.2, .6, .62, "#e4e2d8"], [86.0, .62, 1.05, skin.shaft], [1.2, 1.07, 1.1, skin.ring], [55.0, 1.1, 1.5, skin.butt]]
 	var x := 0.0
@@ -1479,15 +1854,16 @@ func _strike_cue_stick() -> void:
 
 func _set_cue_stick(back: float) -> void:
 	var a := deg_to_rad(angle)
-	cue_stick.rotation = Vector3(0, -a, 0)
-	# Keep cue stick level (0° tilt) just above rail height so it clears the wooden rail and stays collinear with the aim line.
-	cue_stick.position = Vector3(cue.x - cos(a) * back, Phys.R + 1.1, cue.y - sin(a) * back)
+	# Natural ~2.2 deg rear-upward bridge pitch so the tip stays near ball contact height while the shaft clears
+	# the wooden rail top (1.75*R) and 3D sculpted rubber pocket hoods cleanly with zero clipping.
+	cue_stick.rotation = Vector3(0, -a, -deg_to_rad(2.2))
+	cue_stick.position = Vector3(cue.x - cos(a) * back, Phys.R + 0.35 + (back - Phys.R) * 0.0384, cue.y - sin(a) * back)
 
 # ---------------------------------------------------------------- guide drawing (app.mjs draw())
 func _aim_hit() -> Dictionary:
 	# Zero-dangle aiming: with no spin the contact is pure geometry (straight line from the cue ball), so the
 	# guide never flips between a live estimate and the simulated path while the finger moves.
-	if top == 0 and side == 0:
+	if _guide_spin() == Vector2.ZERO:
 		return Guide.aim_hit_at(cue, angle, _active(), null)
 	if aim_ref == null or aim_ref.aim != angle or aim_ref.cueX != cue.x or aim_ref.cueY != cue.y:
 		return Guide.aim_hit_at(cue, angle, _active(), prediction)
@@ -1517,13 +1893,18 @@ func _shot_misses(id: int, r) -> Variant:
 	if ev.any(func(e): return e.type == "rail" and int(e.ball) == 0 and e.jaw):
 		return "Hits the jaw first"
 	if ev.any(func(e): return e.type == "rail" and int(e.ball) == 0):
-		return "Too soft · hits the cushion" if _guide_power() < 25 else ("Spin takes it off line" if top != 0 or side != 0 else "Hits the cushion first")
+		return "Too soft · hits the cushion" if _guide_power() < 25 else ("Spin takes it off line" if _guide_spin() != Vector2.ZERO else "Hits the cushion first")
 	return "Too soft to reach"
 
 func _hole_centre(i: int) -> Array:
 	return Guide._hole_centre_of(i)
 
+var _leaving := false   # the game is closing (_exit_tree)
+
 func _redraw_guide() -> void:
+	if _leaving:
+		return
+	finish_shown = false
 	if not playing:
 		_place_cue_stick()
 	var g := guide_mesh
@@ -1553,7 +1934,7 @@ func _redraw_guide() -> void:
 		return
 	# while pulling: the current shot's lines once it reaches the ball, else the guide from before the pull
 	var gp = prediction
-	if charging and pull_base != null and end.hit != null and not (prediction != null and not prediction.partial and _reaches(prediction, int(end.hit.id))):
+	if charging and pull_base != null and not _cpu_inputs() and end.hit != null and not (prediction != null and not prediction.partial and _reaches(prediction, int(end.hit.id))):
 		gp = pull_base
 	var illegal: bool = end.hit != null and not free_table and not match_state.get("pushOut", false) and not (int(end.hit.id) in Rules.legal_targets(match_state, objects))
 	var lvl := _aim_level()
@@ -1580,7 +1961,9 @@ func _redraw_guide() -> void:
 		var bcol := red if illegal else (Color("#ff9b8a") if real_miss != null else Color("#e7c77d"))
 		g.line([bridge.from, bridge.to], bcol, 2.8, real_miss != null, Guide_draw_y(1), real_miss == null)
 		g.disc(bridge.to, 2.6 * g.px, bcol, 16, Guide_draw_y(1))
-	if real_miss != null:
+	# the warning words coach the player's own shot: none while the computer (or, online, the friend) has the table;
+	# the lines still show that shot as it will really go (a roll-up that stops short keeps its dashed contact)
+	if real_miss != null and not _cpu_has_table():
 		_show_miss_tag(str(real_miss), end)
 	else:
 		hud.hide_miss()
@@ -1631,8 +2014,13 @@ func _redraw_guide() -> void:
 	_draw_ball_in_hand(g)
 	g.finish()
 
+var finish_shown := false   # the last guide drew the white's finish (tests: none before the computer has a plan)
 func _draw_live_finish(g, end: Dictionary, real_miss) -> void:
-	if charging:
+	if mode == "cpu" and _cpu_has_table() and not _cpu_inputs():
+		# the computer looking round before it has a plan: no finish from inputs it will not play (online the
+		# friend's streamed inputs are their real shot, so their finish may show)
+		return
+	if charging and not _cpu_inputs():
 		# one steady look (no fading between results, so it never blinks); each result is the exact shot at
 		# that power, and the next one (~20 ms) replaces it, so it lands exactly where the release sends the white
 		if pull_finish != null and pull_finish.key == _pull_key():
@@ -1642,10 +2030,24 @@ func _draw_live_finish(g, end: Dictionary, real_miss) -> void:
 
 ## The white's finish, or a cue-ball foul warning when it is predicted to be potted.
 func _finish_mark(g, white: Dictionary, fade: float, end: Dictionary, real_miss) -> void:
+	finish_shown = true
 	if white.get("active", true) != false:
 		g.ring([white.x, white.y], Phys.R, 1.2 * g.px * 2, Color(1, 1, 1, .45 * fade))
-	elif fade >= 1.0 and (real_miss == null or not "scratch" in str(real_miss)):
-		_show_miss_tag("Cue ball foul", end)
+	elif fade >= 1.0 and (real_miss == null or not "scratch" in str(real_miss)) and not _cpu_has_table():
+		# Show "Scratch" only when actively pulling power (not idle 100%-power preview), and never duplicate BANK's tag_box.
+		if not charging:
+			return
+		if hud != null and hud.tag_box.visible and hud.tag_label.text == "Scratch":
+			return
+		var anchor := end
+		var src_events = pull_finish.get("events", []) if (pull_finish != null and pull_finish.key == _pull_key()) else (last_full.get("events", []) if last_full != null else [])
+		if src_events is Array:
+			for ev in src_events:
+				if (ev.type == "scratch" or (ev.type == "pot" and int(ev.get("ball", -1)) == 0)) and ev.get("pocket") != null:
+					var pk_pt := Guide._pocket(int(ev.pocket))
+					anchor = {"x": pk_pt[0], "y": pk_pt[1]}
+					break
+		_show_miss_tag("Scratch", anchor)
 
 ## Clips the object-ball aim ray smoothly at the pocket mouth or first blocking ball (no pocket-jaw flicker or dangling).
 func _clip_obj_ray(a: Array, b: Array, hit_id: int) -> Array:
@@ -1744,6 +2146,12 @@ static func _ease(t: float) -> float:
 func _cpu_turn() -> void:
 	thinking = true
 	cpu_job += 1
+	cpu_shot = null
+	pull_base = null   # nor are the player's held-pull guide and finish (a pull cut off by the clock or the background)
+	pull_finish = null
+	hud.hide_miss()   # a warning from the player's last aim is not about the computer's shot
+	if not playing:
+		_redraw_guide()   # ...nor the player's finish ring, which stayed through the computer's first beat
 	var job := cpu_job
 	hud.set_message(_thinking_text())
 	# app queueComputer: a short beat (350 ms) before the computer steps up, so it never looks robotic
@@ -1765,6 +2173,8 @@ func _cpu_turn() -> void:
 		_cpu_look(job)
 	var shot_plan = null
 	if pp != null:
+		if pre_planner != null:
+			pre_planner.slice_ms = 8   # playback is over: think at the same pace as a fresh plan
 		while not pp.done:
 			await get_tree().process_frame
 		shot_plan = pp.result
@@ -1813,6 +2223,7 @@ func _pre_plan_after_strike() -> void:
 	var pp := {"key": key, "done": false, "result": null}
 	pre_plan = pp
 	var p := Planner.new()
+	pre_planner = p   # tests read how it shares frames
 	p.slice_ms = 4
 	var res = await p.computer_shot(st, NC.swap_sides(next) if next.get("turn") == "human" else next)
 	pp.done = true
@@ -1853,12 +2264,75 @@ func _cpu_ready(job: int, plan: Dictionary) -> void:
 	if job != cpu_job:
 		return
 	thinking = false
+	cpu_shot = plan
 	if plan.get("planMiss", false):
 		match_state.cpuMisses = int(match_state.get("cpuMisses", 0)) + 1
+	if plan.get("cpuScratch", false):
+		match_state.cpuScratched = true
 	if plan.get("cue") != null:
-		cue = {"x": plan.cue.x, "y": plan.cue.y, "id": 0, "active": true}
-		table.set_ball(cue)
+		_cpu_place(job, plan)
+		return
 	_cpu_stroke(job, plan)
+
+## Ball in hand for the computer: the cue ball glides from where it lies to the computer's spot, in view, with the
+## stick following it, before the stroke (user 2026-12-17: "move the cue ball in real time for all to see").
+func _cpu_place(job: int, plan: Dictionary) -> void:
+	var to := Vector2(float(plan.cue.x), float(plan.cue.y))
+	var from := Vector2(float(cue.x), float(cue.y)) if cue.get("active", true) != false else to
+	var dist := from.distance_to(to)
+	cue = {"x": from.x, "y": from.y, "id": 0, "active": true}
+	var dur := CPU_PACE * (.45 + .55 * minf(1.0, dist / (Phys.W * .5)))
+	var bend := _place_bend(from, to)
+	var st := {"el": 0.0, "pv": 0.0}
+	hud.set_message(_thinking_text().replace(" is thinking…", "'s shot") if watching else "Opponent's shot")
+	cpu_anim = func(dt: float):
+		if job != cpu_job:
+			return
+		st.el += dt
+		var p := from.bezier_interpolate(bend[0], bend[1], to, _ease(st.el / dur)) if st.el < dur else to
+		cue.x = p.x
+		cue.y = p.y
+		table.set_ball(cue)
+		_place_cue_stick()
+		if st.el >= dur:
+			cpu_anim = null
+			_cpu_stroke(job, plan)
+			return
+		_cpu_aim_frame(st, dt)
+	if dist < .05:
+		st.el = dur
+		cpu_anim.call(0.0)
+
+## The two control points of the glide: the straight line when it is clear, else the smallest sideways bow that
+## keeps the cue ball off every ball on the table (and on the cloth); if none is fully clear, the one with most room.
+func _place_bend(from: Vector2, to: Vector2) -> Array:
+	var mid := (from + to) / 2
+	var n := (to - from).orthogonal().normalized()
+	var balls := _active()
+	# samples no more than half a ball radius apart along the longest path tried, so no ball slips between two
+	var steps := maxi(16, ceili((from.distance_to(to) + 4 * 70.0) / (.5 * Phys.R)))
+	# the least room the path leaves to any ball (negative: it overlaps one); off the cloth counts as no room at all
+	var room := func(c1: Vector2, c2: Vector2) -> float:
+		var least := INF
+		for i in range(1, steps):
+			var p := from.bezier_interpolate(c1, c2, to, float(i) / steps)
+			if p.x < Phys.R or p.y < Phys.R or p.x > Phys.W - Phys.R or p.y > Phys.H - Phys.R:
+				return -INF
+			for b in balls:
+				least = minf(least, p.distance_to(Vector2(b.x, b.y)) - 2 * Phys.R)
+		return least
+	var best := [mid, mid]
+	var best_room := -INF
+	for k in [0.0, 8.0, -8.0, 16.0, -16.0, 26.0, -26.0, 38.0, -38.0, 52.0, -52.0, 70.0, -70.0]:
+		# a bow through the middle, then one that leaves and arrives sideways (a ball beside either end: review R18-F1)
+		for c in [[mid + n * k, mid + n * k], [from + n * k, to + n * k]]:
+			var r: float = room.call(c[0], c[1])
+			if r >= .3:
+				return c
+			if r > best_room:
+				best_room = r
+				best = c
+	return best
 
 func _cpu_stroke(job: int, plan: Dictionary) -> void:
 	var spin_from := Vector2(top, side)
@@ -1890,6 +2364,9 @@ func _cpu_stroke(job: int, plan: Dictionary) -> void:
 		elif t - turn_s < settle_s:
 			angle = Guide.wrap_angle(target + over * (1 - _ease((t - turn_s) / settle_s)))
 		elif t - turn_s - settle_s < wait_s:
+			if not st.has("full"):   # aim settled on the plan: its full guide (finish ring), kept through the pull
+				st.full = true
+				full_due = Time.get_ticks_msec() / 1000.0
 			angle = target
 		elif t - turn_s - settle_s - wait_s < pull_s:
 			angle = target
@@ -1908,7 +2385,7 @@ func _cpu_stroke(job: int, plan: Dictionary) -> void:
 
 # ---------------------------------------------------------------- match helpers (app.mjs inputBlocked / personToPlay)
 func _input_blocked() -> bool:
-	return playing or thinking or match_state.get("winner") != null or _cpu_has_table() or modal != null
+	return playing or thinking or demo or match_state.get("winner") != null or _cpu_has_table() or modal != null
 
 func _human_to_play() -> bool:
 	return match_state.get("turn") == "human" and not watching
@@ -1968,12 +2445,11 @@ func _apply_timeout(remote := false, claim := false) -> void:
 	if mode == "online" and not remote and not claim:
 		Net.send_move({"kind": "choice", "call": "timeout"})
 	cpu_job += 1
+	cpu_shot = null
 	if charging:
 		charging = false
 		power = charge_old
-		hud.charging = false
-		hud.pull = 0
-		hud.power_bar.queue_redraw()
+	hud.cancel_pull()
 	before_match = match_state.duplicate(true)
 	before_objects = objects.duplicate(true)
 	var mm := match_state.duplicate(true)
@@ -2016,6 +2492,7 @@ func _close_modal() -> void:
 	if m.has("on_close"):
 		m.on_close.call()
 	m.root.get_parent().get_parent().queue_free()
+	_sync_hud()
 
 func _open_settings() -> void:
 	if modal != null:
@@ -2041,7 +2518,11 @@ func _apply_setting(key: String) -> void:
 		_open_settings.call_deferred()
 		return
 	if key == "cloth":
+		# build() makes new ball meshes: put the balls back on the new cloth now, not at the next shot (user 2026-12-17)
 		table.build(game, App.cloth)
+		_frame()   # the new floor material fades into the side panels again (hud_edge)
+		_place_balls()
+		_schedule()
 	elif key == "power_side":
 		hud.apply_handedness()
 		if lessons != null:
@@ -2436,10 +2917,14 @@ func _tcp_shot_done(events: Array) -> void:
 	var v := _tcp_verdict(p.state, b, p.userAngle, p.pocket)
 	if mode == "practice":
 		tcp_review = v.merged({"id": p.id, "user": p.userAngle, "pocket": p.pocket, "useGreen": v.correct != null}, true)
-		get_tree().create_timer(1.4).timeout.connect(func(): hud.toast("Missed · Tap ↶ to review the suggested contact."))
+		get_tree().create_timer(1.4).timeout.connect(func():
+			if is_instance_valid(self) and not _leaving and is_instance_valid(hud):
+				hud.toast("Missed · Tap ↶ to review the suggested contact."))
 	else:
 		var t: String = v.text if v.correct == null else v.text.split(" · ")[0]
-		get_tree().create_timer(1.4).timeout.connect(func(): hud.toast("TCP: " + t))
+		get_tree().create_timer(1.4).timeout.connect(func():
+			if is_instance_valid(self) and not _leaving and is_instance_valid(hud):
+				hud.toast("TCP: " + t))
 
 func _refresh_coach() -> void:
 	var b = _coach_ball()
@@ -2507,8 +2992,8 @@ func _draw_coach_markers(g) -> void:
 
 ## Ball in hand in a match (app draw: head zone / snooker D, and drawHandBadge round the white).
 func _draw_ball_in_hand(g) -> void:
-	if not _duel() or not match_state.get("ballInHand", false) or not _human_to_play() or playing:
-		return
+	if not (_duel() or demo) or not match_state.get("ballInHand", false) or not _human_to_play() or playing:
+		return   # (a walkthrough demo shows the zone in Practice too)
 	var R: float = Phys.R
 	if match_state.get("placement") == "head":
 		var x := Phys.W / 4
@@ -2532,6 +3017,9 @@ func _draw_ball_in_hand(g) -> void:
 
 ## The miss reason beside the end of the aim line, on the open side towards the table's middle (app draw()).
 func _show_miss_tag(text: String, end: Dictionary) -> void:
+	if demo:   # a walkthrough demo plays shots known to work: a warning there is about an aim nobody chose
+		hud.hide_miss()
+		return
 	var e := cam.unproject_position(Vector3(end.x, Phys.R, end.y))
 	var c := cam.unproject_position(Vector3(cue.x, Phys.R, cue.y))
 	var m := cam.unproject_position(Vector3(Phys.W / 2, Phys.R, Phys.H / 2))
@@ -2639,6 +3127,7 @@ const SETUPS := [["eight", "8-ball", "Full rack · 15 balls"], ["uk", "Red & Yel
 func _open_practice() -> void:
 	if modal != null or playing:
 		return
+	Shop.preload_rewarded()
 	var pop := UI.popup(_modal_host(), "Practice mode", 1240, _close_modal)
 	modal = pop
 	var intro := UI.label("Pick a rack to play from the break, Clear table to place any balls you like, or COACH lessons to learn one skill at a time. You can drag any ball to set up a shot, and ↶ restores your previous shot setup.", 24, UI.MUTED, false)
@@ -2727,13 +3216,14 @@ static func cue_scratched(r: Dictionary) -> bool:
 
 # ---------------------------------------------------------------- bank guide (app drawBankPaths + bank power window)
 func _bank_key(id: int) -> String:
-	var parts := [game, id, angle, cue.x, cue.y, top, side]
+	var sp := _guide_spin()
+	var parts := [game, id, angle, cue.x, cue.y, sp.x, sp.y]
 	for b in _active():
 		parts.append("%d:%s,%s" % [int(b.id), b.x, b.y])
 	return "|".join(parts.map(func(v): return str(v)))
 
 func _request_bank_window() -> void:
-	if not bank_on or playing or not guide_on:
+	if not bank_on or playing or not guide_on or _cpu_has_table():
 		return
 	var end := _aim_hit()
 	if end.get("hit") == null:
@@ -2747,7 +3237,8 @@ func _request_bank_window() -> void:
 	bank_busy = key
 	var bw := preload("res://core/bank_window.gd").new()
 	var state := {"game": game, "cue": cue.duplicate(), "objects": _active().map(func(b): return b.duplicate())}
-	var res = await bw.compute(state, {"angle": angle, "top": top, "side": side}, id)
+	var sp := _guide_spin()
+	var res = await bw.compute(state, {"angle": angle, "top": sp.x, "side": sp.y}, id)
 	if job != bank_job:
 		return
 	bank_busy = ""
@@ -2763,7 +3254,8 @@ func _draw_bank(g, end: Dictionary, gp) -> void:
 	var live: Dictionary = BW.bank_guide(gp, id)
 	var banked: bool = live.pocket >= 0
 	var foul: bool = live.foul
-	var checked = bank_res if bank_key == _bank_key(id) else null
+	# the computer's shot shows only its own bank line and pocket: the power window and "pull to" route are the player's
+	var checked = bank_res if bank_key == _bank_key(id) and not _cpu_has_table() else null
 	var found = checked if checked != null and checked.pocket != null else null
 	var win = found if found != null and not found.blocked else null
 	hud.set_power_window([win.min, win.max] if win != null else null)
@@ -2794,7 +3286,7 @@ func _draw_bank(g, end: Dictionary, gp) -> void:
 		tag = "Ball in the way"
 	elif none:
 		tag = "No bank at this aim"
-	if tag == "":
+	if tag == "" or _cpu_has_table():   # the bank window's advice and warnings are the player's too (first review)
 		return
 	var col := Color("#ff746d") if foul else (Color("#7af1ad") if banked and not tight else (Color("#f2c46b") if win != null or tight else Color("#ff9b8a")))
 	var k = live.pocket if banked else (int(win.pocket) if win != null else null)
@@ -2818,9 +3310,27 @@ func _draw_bank(g, end: Dictionary, gp) -> void:
 		at = ep + (ctr - ep) / d * Vector2(minf(d, tw / 2 + 20 * CSS), minf(d, 30 * CSS))
 	var tl := cam.unproject_position(Vector3(0, Phys.R, 0))
 	var br := cam.unproject_position(Vector3(Phys.W, Phys.R, Phys.H))
-	at.x = clampf(at.x, tl.x + tw / 2 + 4, br.x - tw / 2 - 4)
-	at.y = clampf(at.y, tl.y + 15 * CSS, br.y - 15 * CSS)
+	at = _tag_spot(at, Vector2(tw, hud.tag_box.size.y), rpx, tl, br)
 	hud.show_tag(tag, col, at)
+
+## Where the bank tag goes: its spot, or the nearest one above, below or beside it that covers no ball (phone
+## 2026-12-19, F11: "No bank at this aim" sat on the yellow 1), always on the table.
+func _tag_spot(at: Vector2, size: Vector2, rpx: float, tl: Vector2, br: Vector2) -> Vector2:
+	var clamp_in := func(p: Vector2) -> Vector2:
+		return Vector2(clampf(p.x, tl.x + size.x / 2 + 4, br.x - size.x / 2 - 4), clampf(p.y, tl.y + 15 * CSS, br.y - 15 * CSS))
+	var balls: Array = [cue] + objects
+	var pts: Array = balls.filter(func(b): return b.get("active", true) != false).map(func(b): return cam.unproject_position(Vector3(b.x, Phys.R, b.y)))
+	var free := func(p: Vector2) -> bool:
+		var r := Rect2(p - size / 2, size).grow(rpx + 2)
+		return not pts.any(func(q): return r.has_point(q))
+	var step_y := size.y + 2 * rpx + 4
+	var step_x := size.x / 2 + 2 * rpx + 4
+	for k in [0, 1, 2, 3]:
+		for off in ([Vector2.ZERO] if k == 0 else [Vector2(0, -step_y * k), Vector2(0, step_y * k), Vector2(-step_x * k, 0), Vector2(step_x * k, 0)]):
+			var p: Vector2 = clamp_in.call(at + off)
+			if free.call(p):
+				return p
+	return clamp_in.call(at)
 
 ## app syncPotRacks: potted balls beside the table in practice — 9-ball always, 8-ball / Red & Yellow on the
 ## Medium table (the full one has no room), never snooker. Your group on the left, the rest on the right.
@@ -2858,7 +3368,7 @@ func _sync_pot_racks() -> void:
 const NC := preload("res://core/net_check.gd")
 const TURN_AWAY := 30.0
 const GAME_AWAY := 90.0
-const EMOTE_WIRE := [0, 1, 2, 3, 4, 8, 5, 6, 7, 9, 10]   # hud EMOTES index -> the app's emo:N (new ones 8+: 🤣 🙌 🏃; 11 was 🧎 and 12 was 🙋, both retired, so never reuse them; the WebView app ignores 8+)
+const EMOTE_WIRE := [0, 1, 2, 3, 4, 8, 5, 6, 7, 9, 10, 13]   # hud EMOTES index -> emo:N (11/12 retired, never reuse; 13 = 😎)
 const NET_TEXT := {"weak": "slow", "bad": "poor", "off": "lost"}
 var online := {}
 var on_queue: Array = []
@@ -2963,6 +3473,29 @@ func _send_emote(i: int) -> void:
 	hud.float_emote(i, false)
 	if mode == "online" and not Net.room.is_empty():
 		Net.send_move({"kind": "choice", "call": "emo:%d" % EMOTE_WIRE[i]})
+	elif mode == "cpu" and not watching:
+		_maybe_cpu_react([0, 1, 4, 6, 7, 11], 0.25, Vector2(1.1, 2.4))
+
+func _maybe_cpu_react(pool: Array, chance: float, delay_range := Vector2(0.7, 1.8)) -> void:
+	if mode != "cpu" or watching or demo or match_state.get("winner") != null:
+		return
+	if _cpu_react_used >= _cpu_react_budget or _cpu_react_pending or _now() < _cpu_react_next_at or pool.is_empty():
+		return
+	if randf() >= chance:
+		return
+	_cpu_react_pending = true
+	var pick_i: int = int(pool[randi() % pool.size()])
+	var delay_s := randf_range(delay_range.x, delay_range.y)
+	var act := activity_id
+	get_tree().create_timer(delay_s).timeout.connect(func():
+		if not is_instance_valid(self) or _leaving or activity_id != act or mode != "cpu" or watching or demo or match_state.get("winner") != null:
+			_cpu_react_pending = false
+			return
+		_cpu_react_pending = false
+		_cpu_react_used += 1
+		_cpu_react_shots_since = 0
+		_cpu_react_next_at = _now() + randf_range(22.0, 42.0)
+		hud.float_emote(pick_i, true))
 
 func _set_net(who: String, level: String) -> void:
 	if net_level[who] == level:
@@ -3007,10 +3540,12 @@ func _mark_resync() -> void:
 ## The other phone came back: anything sent into its dead connection may be lost, so send the table and rules again
 ## once our own shot has settled.
 func _resync_peer(tries := 0) -> void:
-	if match_state.get("winner") != null:
+	if not is_instance_valid(self) or _leaving or match_state.get("winner") != null:
 		return
 	if (playing or awaiting_state > 0) and tries < 40:
-		get_tree().create_timer(0.25).timeout.connect(func(): _resync_peer(tries + 1))
+		get_tree().create_timer(0.25).timeout.connect(func():
+			if is_instance_valid(self) and not _leaving:
+				_resync_peer(tries + 1))
 		return
 	_send_state(false)
 
@@ -3370,7 +3905,9 @@ func _on_net(m: Dictionary) -> void:
 	if mode != "online":
 		return
 	if str(m.get("t")) != "move" or str(m.get("d", {}).get("kind", "")) not in ["aim", "net"]:
-		Net._log("game msg %s %s" % [m.get("t"), str(m.get("d", {}).get("kind", "")) if typeof(m.get("d")) == TYPE_DICTIONARY else ""])
+		var md = m.get("d")
+		Net._log("game msg %s %s %s n=%s" % [m.get("t"), str(md.get("kind", "")) if md is Dictionary else "", str(md.get("call", "")) if md is Dictionary else "",
+			str(md.get("n", "")) if md is Dictionary else ""])
 	var them: String = opponent.name
 	match m.t:
 		"move":
@@ -3378,8 +3915,19 @@ func _on_net(m: Dictionary) -> void:
 			var call := str(d.get("call", ""))
 			if d.kind == "choice" and call.begins_with("char:"):
 				var c := call.substr(5)
-				if c in FO.CHARS:
-					peer_char = c   # the friend's own face-off character (app onlinePeerChar)
+				peer_char = FO.peer_char_after(peer_char, c)   # the friend's own face-off character (app onlinePeerChar)
+				return
+			if d.kind == "choice" and call in ["rules:push", "rules:push-ok"]:
+				# Snooker push stroke (a foul since v1.1): an online match calls it only once both phones have said
+				# they do, so an older phone (which ignores these) and this one never judge a shot differently.
+				match_state.erase("noPush")
+				if before_match is Dictionary:
+					before_match.erase("noPush")   # a shot in play ends from this copy (it would bring the flag back)
+				if not Net.push_rule:
+					Net.push_rule = true
+					Net.save_progress()
+				if call == "rules:push":
+					Net.send_move({"kind": "choice", "call": "rules:push-ok"})
 				return
 			if d.kind == "choice" and call.begins_with("coach:"):
 				_coach_answer_in(call.substr(6))
@@ -3440,7 +3988,7 @@ func _on_net(m: Dictionary) -> void:
 			_peer_back()
 			their_rtt_at = _now()
 			if match_state.get("winner") == null:
-				_mark_resync()
+				# Do NOT grant win_resync when the opponent reconnects (prevents 1s reconnect forged-win exploit).
 				hud.toast(them + " is back.")
 				_resync_peer()
 			else:
@@ -3601,10 +4149,12 @@ func _show_online_result() -> void:
 		Shop.end_session()
 	# leaving to the menu may show a due between-games ad; Play again never waits on one (the friend is waiting)
 	_result_popup.home.connect(func():
+		_result_left = true
 		rematch = null
 		Net.end_online()
 		Shop.between_games("match", App.to_menu))
 	_result_popup.again.connect(func():
+		_result_left = true
 		if rematch != null and not Net.room.is_empty():
 			rematch.mine = true
 			Net.send_move({"kind": "choice", "call": "rematch"})
@@ -3618,6 +4168,7 @@ func _show_online_result() -> void:
 	if won:
 		Sfx.win_fanfare()
 		App.buzz(35)
+		_rating_after_win()
 
 func _start_rematch() -> void:
 	rematch = null

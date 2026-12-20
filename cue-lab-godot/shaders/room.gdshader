@@ -10,9 +10,19 @@ uniform float corner_r = 6.0;
 uniform vec3 floor_lit = vec3(0.205, 0.285, 0.235);   // under the lamp
 uniform vec3 floor_dark = vec3(0.051, 0.098, 0.086);   // corners of the room = the HUD page colour, so they blend
 uniform vec2 hud_edge = vec2(0.0, 0.0);   // power column width / header height as screen-UV, faded into
+uniform float hud_edge_other = 0.0;       // opposite tool-rail column width as screen-UV
+uniform float hud_side = -1.0;            // -1.0 = left power column, +1.0 = right power column
 uniform vec3 lamp_tint = vec3(0.235, 0.205, 0.140);   // warm lamp light
 
 varying vec3 wpos;
+
+vec3 to_linear(vec3 c) {
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	return c;
+#else
+	return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
+#endif
+}
 
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -44,8 +54,10 @@ void fragment() {
 	float sd = rbox(p - c - vec2(0.0, 1.2), half_size, corner_r);
 	float shade = 1.0 - smoothstep(-1.0, 12.0, sd);
 	col *= 1.0 - 0.85 * shade * shade;
-	// blend into the solid HUD panels (power column on the left, header on top) with no seam
-	float k = smoothstep(hud_edge.x, hud_edge.x + 0.05, SCREEN_UV.x) * smoothstep(hud_edge.y, hud_edge.y + 0.06, SCREEN_UV.y);
+	// blend into the solid HUD panels (both left/right columns and header on top) with no seam
+	float left_e = hud_side < 0.0 ? hud_edge.x : hud_edge_other;
+	float right_e = hud_side < 0.0 ? hud_edge_other : hud_edge.x;
+	float k = smoothstep(left_e, left_e + 0.05, SCREEN_UV.x) * smoothstep(right_e, right_e + 0.05, 1.0 - SCREEN_UV.x) * smoothstep(hud_edge.y, hud_edge.y + 0.06, SCREEN_UV.y);
 	col = mix(floor_dark * (1.0 - 0.85 * shade * shade), col, k);
-	ALBEDO = col;
+	ALBEDO = to_linear(col);
 }

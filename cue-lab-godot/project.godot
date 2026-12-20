@@ -42,3 +42,7 @@ pointing/android/disable_scroll_deadzone=true
 [editor_plugins]
 
 enabled=PackedStringArray("res://addons/cuelab_store/plugin.cfg")
+
+[internationalization]
+
+locale/include_text_server_data=true

@@ -33,30 +33,30 @@ const LESSONS := {
 		{"name": "The 90° rule", "cut": [22, 35], "d1": [18, 34], "shapes": [[44, -.45]], "rule90": true, "tip": "On a cut, a sliding hit sends the white off at a right angle to the ball's path."},
 		{"name": "In a game", "game": true, "two": true, "shapes": [[40, -.4, 0], [46, -.3, -.5], [46, -.3, .5], [34, -.5, 0], [40, -.15, 0]], "tip": "A real table. COACH picks the hit that leaves the next ball easiest, and shows why."}]},
 	"follow": {"name": "Follow", "tip": "Hit the white high and it rolls on after the ball. The higher you hit, the further it goes.", "phases": [
-		{"name": "Small follow", "cut": [3, 9], "d1": [20, 30], "d2": [45, 70], "shapes": [[30, .4]], "sn": [[34, .4]], "tip": "Hit just above the middle: the white rolls on a little."},
-		{"keep": true, "name": "Medium follow", "cut": [3, 9], "d1": [20, 30], "d2": [45, 70], "shapes": [[30, .9]], "sn": [[34, .9]], "tip": "Same power, hit higher: the white rolls further."},
-		{"keep": true, "name": "Long follow", "cut": [3, 9], "d1": [20, 30], "d2": [45, 70], "shapes": [[30, 1.5]], "sn": [[34, 1.5]], "tip": "Same power, hit the top of the white: it rolls a long way."},
+		{"name": "Small follow", "cut": [3, 9], "d1": [20, 30], "d2": [45, 70], "shapes": [[30, .5]], "sn": [[34, .4]], "tip": "Hit just above the middle: the white rolls on a little."},
+		{"keep": true, "name": "Medium follow", "cut": [3, 9], "d1": [20, 30], "d2": [45, 70], "shapes": [[30, 1.0]], "sn": [[34, .9]], "tip": "Same power, hit higher: the white rolls further."},
+		{"keep": true, "name": "Long follow", "cut": [3, 9], "d1": [20, 30], "d2": [45, 70], "shapes": [[30, 2.0]], "sn": [[34, 1.5]], "tip": "Same power, hit the top of the white: it rolls a long way."},
 		{"name": "Follow on a cut", "cut": [18, 30], "shapes": [[40, .8]], "tip": "On a cut, hitting high makes the white roll further forward."},
-		{"name": "In a game", "game": true, "two": true, "shapes": [[32, .8, 0], [32, .8, -.6], [32, .8, .6], [40, 1.2, 0], [26, .4, 0], [40, .8, -.6], [40, .8, .6]], "tip": "A real table. COACH picks high, high-left or high-right to bring the white to the next ball."}]},
+		{"name": "In a game", "game": true, "two": true, "shapes": [[32, 1.0, 0], [32, 1.0, -.8], [32, 1.0, .8], [40, 1.5, 0], [36, 2.0, 0], [26, .5, 0], [40, 1.0, -.8], [40, 1.0, .8]], "tip": "A real table. COACH picks high, high-left or high-right to bring the white to the next ball."}]},
 	"draw": {"name": "Draw", "tip": "Hit the white low and it comes back after the hit. The lower you hit, the more it comes back.", "phases": [
-		{"name": "Small draw", "cut": [0, 4], "d1": [18, 30], "shapes": [[45, -.6]], "sn": [[52, -.6]], "tip": "Hit a little low: the white comes back a little."},
+		{"name": "Small draw", "cut": [0, 4], "d1": [18, 30], "shapes": [[45, -.5]], "sn": [[52, -.6]], "tip": "Hit a little low: the white comes back a little."},
 		{"keep": true, "name": "Medium draw", "cut": [0, 4], "d1": [18, 30], "shapes": [[45, -1]], "sn": [[52, -1]], "tip": "Same power, hit lower: the white comes back further."},
-		{"keep": true, "name": "Long draw", "cut": [0, 4], "d1": [18, 30], "shapes": [[45, -1.6]], "sn": [[52, -1.6]], "tip": "Same power, hit the bottom of the white: it comes back a long way."},
-		{"name": "Distance kills draw", "cut": [0, 4], "d1": [75, 95], "d2": [22, 40], "shapes": [[45, -1.6]], "sn": [[52, -1.6]], "tip": "Same low hit, but the white is far away. The spin wears off on the way, so it comes back less. Hit harder when the white is far."},
-		{"name": "In a game", "game": true, "two": true, "shapes": [[45, -1, 0], [45, -1, -.6], [45, -1, .6], [38, -.6, 0], [38, -.6, -.6], [38, -.6, .6], [52, -1.4, 0]], "tip": "A real table. COACH picks low, low-left or low-right to bring the white to the next ball, and shows the others."}]},
-	"side": {"name": "Side spin", "tip": "Hitting the white left or right changes where it goes off a cushion. A little is enough.", "phases": [
-		{"name": "Left side", "cut": [20, 34], "shapes": [[40, 0, -.8]], "tip": "Hit the white on the left: it bounces off the cushion more to the left."},
-		{"name": "Right side", "cut": [20, 34], "shapes": [[40, 0, .8]], "tip": "Hit the white on the right: it bounces off the cushion more to the right."},
-		{"name": "Side with draw", "cut": [20, 34], "shapes": [[52, -.5, .8], [52, -.5, -.8]], "tip": "Hit low and to the side: the white comes back, then swings off the cushion."},
-		{"name": "In a game", "game": true, "two": true, "shapes": [[40, 0, -.7], [40, 0, .7], [40, 0, 0], [48, .4, -.7], [48, .4, .7], [48, -.4, -.7], [48, -.4, .7]], "tip": "A real table. Which side sends the white off the cushion to the next ball?"}]},
+		{"keep": true, "name": "Long draw", "cut": [0, 4], "d1": [18, 30], "shapes": [[45, -2.0]], "sn": [[52, -1.6]], "tip": "Same power, hit the bottom of the white: it comes back a long way."},
+		{"name": "Distance kills draw", "cut": [0, 4], "d1": [75, 95], "d2": [22, 40], "shapes": [[45, -2.0]], "sn": [[52, -1.6]], "tip": "Same low hit, but the white is far away. The spin wears off on the way, so it comes back less. Hit harder when the white is far."},
+		{"name": "In a game", "game": true, "two": true, "shapes": [[45, -1, 0], [45, -1, -.6], [45, -1, .6], [38, -.5, 0], [38, -2, 0], [45, -1.9, -.6], [45, -1.9, .6], [52, -1.5, 0]], "tip": "A real table. COACH picks low, low-left or low-right to bring the white to the next ball, and shows the others."}]},
+	"side": {"name": "Side spin", "tip": "Hitting the white left or right changes where it goes off a cushion. Half the ruler is plenty.", "phases": [
+		{"name": "Left side", "cut": [20, 34], "shapes": [[40, 0, -1.0]], "tip": "Hit the white on the left: it bounces off the cushion more to the left."},
+		{"name": "Right side", "cut": [20, 34], "shapes": [[40, 0, 1.0]], "tip": "Hit the white on the right: it bounces off the cushion more to the right."},
+		{"name": "Side with draw", "cut": [20, 34], "shapes": [[52, -1.0, 1.0], [52, -1.0, -1.0]], "tip": "Hit low and to the side: the white comes back, then swings off the cushion."},
+		{"name": "In a game", "game": true, "two": true, "shapes": [[40, 0, -1.0], [40, 0, 1.0], [40, 0, 0], [48, 1.0, -1.0], [48, 1.0, 1.0], [48, -1.0, -1.0], [48, -1.0, 1.0]], "tip": "A real table. Which side sends the white off the cushion to the next ball?"}]},
 	"english": {"name": "Combo spin & aim", "tip": "Spin also moves the ball you hit a little off its line. Follow the gold marks: they show the corrected aim.", "phases": [
-		{"name": "Top left", "series": "throw", "cut": [15, 30], "d1": [22, 40], "d2": [85, 125], "shapes": [[36, .8, -.8]], "comp": 0, "tip": "Hit high and left: the white rolls on and swings left off the cushion."},
-		{"name": "Top right", "series": "throw", "cut": [15, 30], "d1": [22, 40], "d2": [85, 125], "shapes": [[36, .8, .8]], "comp": 0, "tip": "Hit high and right: the white rolls on and swings right off the cushion."},
-		{"name": "Low left", "series": "throw", "cut": [15, 30], "d1": [22, 40], "d2": [85, 125], "shapes": [[46, -.8, -.8]], "comp": 0, "tip": "Hit low and left: the white comes back, then swings left off the cushion."},
-		{"name": "Low right", "series": "throw", "cut": [15, 30], "d1": [22, 40], "d2": [85, 125], "shapes": [[46, -.8, .8]], "comp": 0, "tip": "Hit low and right: the white comes back, then swings right off the cushion."},
+		{"name": "Top left", "series": "throw", "cut": [15, 30], "d1": [22, 40], "d2": [85, 125], "shapes": [[36, 1.0, -1.0]], "comp": 0, "tip": "Hit high and left: the white rolls on and swings left off the cushion."},
+		{"name": "Top right", "series": "throw", "cut": [15, 30], "d1": [22, 40], "d2": [85, 125], "shapes": [[36, 1.0, 1.0]], "comp": 0, "tip": "Hit high and right: the white rolls on and swings right off the cushion."},
+		{"name": "Low left", "series": "throw", "cut": [15, 30], "d1": [22, 40], "d2": [85, 125], "shapes": [[46, -1.0, -1.0]], "comp": 0, "tip": "Hit low and left: the white comes back, then swings left off the cushion."},
+		{"name": "Low right", "series": "throw", "cut": [15, 30], "d1": [22, 40], "d2": [85, 125], "shapes": [[46, -1.0, 1.0]], "comp": 0, "tip": "Hit low and right: the white comes back, then swings right off the cushion."},
 		{"name": "Pocket’s left side", "cut": [15, 30], "d1": [22, 40], "d2": [85, 125], "shapes": [[36, .4, 0]], "comp": -1, "tip": "Aim the ball at the LEFT side of the pocket. The white then goes somewhere different."},
 		{"name": "Pocket’s right side", "cut": [15, 30], "d1": [22, 40], "d2": [85, 125], "shapes": [[36, .4, 0]], "comp": 1, "tip": "Same shot, aim at the RIGHT side of the pocket. A small aim change moves the white a lot."},
-		{"name": "In a game", "game": true, "two": true, "shapes": [[36, .8, -.7], [36, .8, .7], [46, -.8, -.7], [46, -.8, .7], [40, 0, 0], [40, .8, 0], [46, -.8, 0]], "tip": "A real table. COACH picks the best spin for the next ball and shows the others."}]},
+		{"name": "In a game", "game": true, "two": true, "shapes": [[36, 1.0, -1.0], [36, 1.0, 1.0], [46, -1.0, -1.0], [46, -1.0, 1.0], [40, 0, 0], [40, 1.0, 0], [46, -1.0, 0], [40, 2.0, 0], [46, -2.0, 0]], "tip": "A real table. COACH picks the best spin for the next ball and shows the others."}]},
 	"pace": {"name": "Pace control", "tip": "Hit the white in the middle. Power alone decides how far it goes.", "phases": [
 		{"name": "Soft", "cut": [15, 25], "d1": [20, 30], "d2": [40, 60], "shapes": [[22, 0]], "tip": "Soft: the white goes a short way."},
 		{"keep": true, "name": "Medium", "cut": [15, 25], "d1": [20, 30], "d2": [40, 60], "shapes": [[32, 0]], "tip": "Medium: the white goes further."},
@@ -115,10 +115,18 @@ var R: float:
 var K: float:
 	get: return Phys.W / 224.0
 
+class _Never extends RefCounted:
+	signal never   # never emitted: a step that awaits it is let go, silently, with nothing after it run
+
+## Every lesson search waits here between shots. Once the game is closing (Leave, Home, a new match) a search
+## never comes back: the steps after it read the closed table ("objects" on a previously freed game in
+## _add_next, leave_anytime test 2026-12-18), and none of them matters any more.
 func _yield() -> void:
 	if Time.get_ticks_msec() - _slice >= 8:
 		await Engine.get_main_loop().process_frame
 		_slice = Time.get_ticks_msec()
+		if not is_instance_valid(G) or G._leaving:
+			await _Never.new().never
 
 func _run(o: Dictionary) -> Dictionary:
 	o.game = G.game
@@ -158,6 +166,14 @@ static func _rnd_u(a: float, b: float) -> float:
 
 func _rnd(r: Array) -> float:
 	return (float(r[0]) + randf() * (float(r[1]) - float(r[0]))) * K
+
+## The lesson card's text is BBCode built from sentences and values, which the label's own translation cannot
+## match, so each sentence is translated where the card is put together (user 2026-12-18: lessons in every language).
+## The card's labels and buttons then show the text as given. English: the text itself. Values go in named slots
+## ({cm}), as on the COACH card, so a language can put them where its grammar wants them.
+static func T(s: String, slots := {}) -> String:
+	var out := str(TranslationServer.translate(s))
+	return out.format(slots) if not slots.is_empty() else out
 
 static func spin_words(t: float, s: float) -> String:
 	var v := "high" if t > .9 else ("a little high" if t > .3 else ("low" if t < -.9 else ("a little low" if t < -.3 else "middle")))
@@ -202,10 +218,13 @@ static func mark_done(id: String) -> void:
 
 # ---------------------------------------------------------------- picker and start
 func open_picker() -> void:
+	Shop.preload_rewarded()
 	if G.modal != null:
 		G._close_modal()
 	var pop: Dictionary = UI.popup(G._modal_host(), "COACH lessons", 1240, G._close_modal)
 	G.modal = pop
+	var note_txt := "Every lesson is unlocked. Each step also checks where the white stops." if (App.OFFLINE or not Shop.enabled or Shop.has("coach") or Shop.has_all_pro()) else ("Your first lesson is free. Watch 1 ad to unlock each next lesson." if done_list().is_empty() else "Watch 1 ad to start each next lesson, or get AI COACH or Pro.")
+	var note := UI.label(note_txt, 24, UI.MUTED, false)
 	var games := HBoxContainer.new()
 	games.alignment = BoxContainer.ALIGNMENT_CENTER
 	games.add_theme_constant_override("separation", 16)
@@ -231,8 +250,7 @@ func open_picker() -> void:
 			var b := _tile(L.name, sub_txt, d)
 			var k: String = key
 			b.pressed.connect(func():
-				G._close_modal()
-				start(k))
+				start(k, note))
 			grid.add_child(b)
 	var grp := ButtonGroup.new()
 	for gk in ["eight", "snooker"]:
@@ -250,8 +268,6 @@ func open_picker() -> void:
 	var wrap := CenterContainer.new()
 	wrap.add_child(grid)
 	pop.box.add_child(wrap)
-	var note_txt := "Every lesson is unlocked. Each step also checks where the white stops." if (App.OFFLINE or not Shop.enabled or Shop.has("coach") or Shop.has_all_pro()) else ("Your first lesson is free. Watch 1 ad to unlock each next lesson." if done_list().is_empty() else "Watch 1 ad to start each next lesson, or get AI COACH or Pro.")
-	var note := UI.label(note_txt, 24, UI.MUTED, false)
 	pop.box.add_child(note)
 
 static func _tile(title: String, sub: String, done := false) -> Button:
@@ -277,11 +293,13 @@ static func _tile(title: String, sub: String, done := false) -> Button:
 	b.add_child(v)
 	return b
 
-func start(key: String) -> void:
+func start(key: String, note_lbl: Label = null) -> void:
 	var L: Dictionary = LESSONS[key]
 	var sn := pick_game == "snooker"
 	var id := pick_game + ":" + key
 	var go := func(paid: bool):
+		if G.modal != null:
+			G._close_modal()
 		starting = true
 		G.new_game("snooker" if sn else "eight", "practice")
 		starting = false
@@ -293,22 +311,43 @@ func start(key: String) -> void:
 			guide_was_off = true
 		else:
 			_guide_back()
-		_drill(false, true)
+		if G.tour_view != null and G.tour_view.active() and G.tour_view.id != "coach":
+			G.tour_view.stop()   # a lesson is not the 8-ball / snooker walkthrough's place; its step stays saved
+		var ln = now
+		await _drill(false, true)
+		if now != null and now == ln and G.tour_view != null and not G.tour_view.active() and G.Tour.pending("coach"):
+			G.tour_view.start("coach")   # first COACH lesson, once the drill is laid out: the lesson walkthrough
 	var free_all: bool = App.OFFLINE or not Shop.enabled or Shop.has("coach") or Shop.has_all_pro()
 	if not Net.is_online() and not free_all:
-		G.hud.toast("Offline lessons need Pro or AI COACH. Connect to the internet to play.")
+		var off_msg := "Offline lessons need Pro or AI COACH. Connect to the internet to play."
+		if note_lbl != null and is_instance_valid(note_lbl):
+			note_lbl.text = off_msg
+			note_lbl.add_theme_color_override("font_color", UI.GOLD)
+		else:
+			G.hud.toast(off_msg)
 		return
 	if free_all or done_list().is_empty():
 		go.call(free_all)
 		G.hud.toast("%s: %s through all %d steps" % [L.name, "unlocked" if free_all else "free first lesson", L.phases.size()])
 	else:
 		var is_replay := id in done_list()
-		Shop.rewarded_ad(func(): go.call(true), func(note: String): G.hud.toast(note if note != "" else ("Watch a short ad to replay this lesson" if is_replay else "Watch a short ad to start your next lesson")))
+		Shop.rewarded_ad(
+			func(): if is_instance_valid(G) and not G._leaving: go.call(true),
+			func(note: String):
+				if is_instance_valid(G) and not G._leaving:
+					var msg := note if note != "" else ("Watch a short ad to replay this lesson" if is_replay else "Watch a short ad to start your next lesson")
+					if note_lbl != null and is_instance_valid(note_lbl):
+						note_lbl.text = msg
+						note_lbl.add_theme_color_override("font_color", UI.GOLD)
+					else:
+						G.hud.toast(msg))
 
 ## End the lesson (a new rack, Practice mode, leaving): COACH off, GUIDE back, panel gone.
 func stop(say := "") -> void:
 	if now == null:
 		return
+	if G.tour_view != null and G.tour_view.active() and G.tour_view.id == "coach":
+		G.tour_view.stop()   # the lesson walkthrough ends with the lesson (its step stays saved)
 	job += 1
 	busy = false
 	now = null
@@ -349,7 +388,7 @@ func _drill(same: bool, intro := false) -> void:
 	busy = true
 	if G.ai.on:
 		G.ai.set_on(false)
-	_show("[color=%s]Setting up the drill…[/color]" % MUTED, [])
+	_show("[color=%s]%s[/color]" % [MUTED, T("Setting up the drill…")], [])
 	_slice = Time.get_ticks_msec()
 	var deals := 0
 	while true:
@@ -408,9 +447,10 @@ func _lay(lay: Dictionary) -> void:
 
 func _intro() -> void:
 	var ln: Dictionary = now
-	var sc := ("[i]%s.[/i] " % ln.lay.scene) if ln.lay != null and ln.lay.get("scene") else ""
-	_show("[b]%s · %s[/b] [color=%s](%d/%d)[/color]\n%s%s\n[font_size=24][color=%s]Match the gold marks, then shoot. I’ll tell you what happened.[/color][/font_size]" % [
-		ln.L.name, ln.P.name, MUTED, ln.phase + 1, ln.L.phases.size(), sc, ln.P.tip, MUTED], _acts_basic())
+	var sc := ("[i]%s[/i] " % T(ln.lay.scene + ".")) if ln.lay != null and ln.lay.get("scene") else ""
+	_show("[b]%s[/b]\n%s%s\n[font_size=24][color=%s]%s[/color][/font_size]" % [
+		T(ln.P.name), sc, T(ln.P.tip), MUTED,
+		T("Match the gold marks, then shoot. I’ll tell you what happened.")], _acts_basic())
 
 func _acts_basic() -> Array:
 	return [["New angle", "next"], ["All lessons", "pick"]]
@@ -931,6 +971,23 @@ func _white_after(res: Dictionary, ang: float):
 	var v: float = 0.0 if cm < 4 else (cm if across else (-cm if d < 0 else cm))
 	return {"inn": false, "v": v, "across": across}
 
+## Where the white went, in the app's language ("White came back 12 cm"); lead "White " starts the sentence with it.
+static func _travel(w, lead := "") -> String:
+	if w == null:
+		return ""
+	if w.inn:
+		return T(lead + "went in the pocket")
+	var cm := {"cm": roundi(absf(w.v))}
+	if w.get("across", false):
+		return T(lead + "travelled {cm} cm", cm)
+	if w.v < 0:
+		return T(lead + "came back {cm} cm", cm)
+	if w.v > 0:
+		return T(lead + "ran on {cm} cm", cm)
+	return T(lead + "stopped dead")
+
+const OFF_CUSHION := {"top": "Off the top cushion", "bottom": "Off the bottom cushion", "left": "Off the left cushion", "right": "Off the right cushion"}
+
 static func travel_words(w) -> String:
 	if w == null:
 		return ""
@@ -1084,22 +1141,23 @@ func _why() -> void:
 		var txt := ""
 		var cut := 999.0
 		if tb == null or not _off(tb):
-			txt = "misses the pot"
+			txt = T("misses the pot")
 		elif _off(w):
-			txt = "white goes in"
+			txt = T("white goes in")
 		else:
 			var nbb = _find(r.end, int(ln.ids.second))
 			var c = _next_cut(w, nbb, [1 if nbb.y < H / 2 else 4] if ln.P.get("pair", false) else null, r.end) if nbb != null else null
 			if c != null:
 				cut = c.c
-				txt = "next ball: %d° cut, %d cm away" % [roundi(c.c), roundi(_hyp(w.x - nbb.x, w.y - nbb.y) / K)]
+				txt = T("next ball: {cut}° cut, {cm} cm away", {"cut": roundi(c.c), "cm": roundi(_hyp(w.x - nbb.x, w.y - nbb.y) / K)})
 			else:
-				txt = "no pot on the next ball"
+				txt = T("no pot on the next ball")
 		var mine: bool = absf(pw - p.power) < .5 and absf(t - p.top) < .05 and absf(sd - p.get("side", 0.0)) < .05
-		var h := "%s · %d%% → %s" % [spin_words(t, sd), roundi(pw), txt]
+		# Arabic reads right to left: the arrow points on to the result (second review R32B-1)
+		var h := "%s · %s %s %s" % [T(spin_words(t, sd)), T("{pct}%", {"pct": roundi(pw)}), "←" if App.I18n.rtl() else "→", txt]
 		rows.append({"mine": mine, "cut": cut, "h": ("[b][color=%s]✓ %s[/color][/b]" % [OKC, h]) if mine else h})
 	rows.sort_custom(func(a, b): return a.mine and not b.mine if a.mine != b.mine else a.cut < b.cut)
-	_note("[b]Why %s?[/b] Each choice, aimed so it pots:\n%s" % [spin_words(p.top, p.get("side", 0.0)), "\n".join(rows.slice(0, 5).map(func(x): return "[font_size=21]" + x.h + "[/font_size]"))])
+	_note("[b]%s[/b] %s\n%s" % [T("Why {spin}?", {"spin": T(spin_words(p.top, p.get("side", 0.0)))}), T("Each choice, aimed so it pots:"), "\n".join(rows.slice(0, 5).map(func(x): return "[font_size=21]" + x.h + "[/font_size]"))])
 
 func _obj_dir(st: Dictionary, id: int, o: Dictionary):
 	var res := await _run({"cue": st.cue, "objects": st.objects, "angle": o.angle, "power": o.power, "top": o.top, "side": o.side, "record": true})
@@ -1223,9 +1281,11 @@ func _compensate() -> bool:
 	if aim_s == null or aim0 == null:
 		_set_plan(p.merged({"compDone": true}, true))
 		if comp != 0:
-			_note("From here the %s side of the pocket is too tight. Follow the gold marks (middle of the pocket), or tap New drill." % ("left" if comp < 0 else "right"))
+			# the button is "New angle" (it said "New drill", a button that does not exist)
+			_note(T("From here the left side of the pocket is too tight. Follow the gold marks (middle of the pocket), or tap New angle.") if comp < 0
+				else T("From here the right side of the pocket is too tight. Follow the gold marks (middle of the pocket), or tap New angle."))
 		else:
-			_note("Hitting the white %s, keep to the gold marks. COACH checked it still goes in." % spin_words(p.top, p.get("side", 0.0)))
+			_note(T("Hitting the white {spin}, keep to the gold marks. COACH checked it still goes in.", {"spin": T(spin_words(p.top, p.get("side", 0.0)))}))
 		return false
 	var fin = p.get("finish")
 	var e: Dictionary = (await _run({"cue": st.cue, "objects": st.objects, "angle": aim_s, "power": o.power, "top": o.top, "side": o.side})).end[0]
@@ -1234,11 +1294,13 @@ func _compensate() -> bool:
 	var diff := absf(_adiff(aim_s, aim0))
 	var thin := absf(_adiff(aim_s, centre)) > absf(_adiff(aim0, centre))
 	_set_plan(p.merged({"aim": aim_s, "finish": fin, "compDone": true, "comp": {"diff": diff, "thin": thin}}, true))
-	var what := ("To use the pocket’s %s side" % ("left" if comp < 0 else "right")) if comp != 0 else "Hitting the white " + spin_words(p.top, p.get("side", 0.0))
-	if throw and not await pots.call(aim0):
+	var what := (T("To use the pocket’s left side") if comp < 0 else T("To use the pocket’s right side")) if comp != 0 else T("Hitting the white {spin}", {"spin": T(spin_words(p.top, p.get("side", 0.0)))})
+	if throw and not await pots.call(aim0):   # (English only: THROW_DEMO is off, so this note is never shown)
 		_note("With no spin this goes in. [b]1.[/b] Set SPIN to %s: the spin pushes the ball off its line, so [color=%s][b]it misses[/b][/color]. [b]2.[/b] Turn the cue [b]%.1f°[/b] to hit [b]%s of the ball[/b] until the marks turn [color=%s][b]green[/b][/color], then shoot." % [spin_words(p.top, p.get("side", 0.0)), BADC, diff, "less" if thin else "more", OKC])
 		return false
-	_note(("%s: the contact point hardly moves here (%.1f°)." % [what, diff]) if diff < .1 else ("%s: aim [b]%.1f° %s[/b] than the plain contact point — the gold marks already show it." % [what, diff, "thinner" if thin else "thicker"]))
+	var said := {"what": what, "deg": "%.1f" % diff}
+	_note(T("{what}: the contact point hardly moves here ({deg}°).", said) if diff < .1 else (T("{what}: aim [b]{deg}° thinner[/b] than the plain contact point — the gold marks already show it.", said) if thin
+		else T("{what}: aim [b]{deg}° thicker[/b] than the plain contact point — the gold marks already show it.", said)))
 	return false
 
 ## A lesson pot must still drop with a normal finger's slip (±0.1° aim, ±2 % pace), the same test as the green marks.
@@ -1351,7 +1413,7 @@ func _feedback(end: Array) -> void:
 	ln.shot = null
 	var p: Dictionary = sh.plan
 	busy = true
-	_show("[color=%s]COACH is checking your shot…[/color]" % MUTED, [])
+	_show("[color=%s]%s[/color]" % [MUTED, T("COACH is checking your shot…")], [])
 	_slice = Time.get_ticks_msec()
 	var potted := _off(_find(end, int(p.pot))) if p.get("pot") != null else false
 	var white: Dictionary = end[0]
@@ -1364,7 +1426,7 @@ func _feedback(end: Array) -> void:
 	var wrong_first: bool = contact == null or not (int(p.id) in contact.balls.map(func(v): return int(v)))
 	var foul: bool = (not not verdict.get("foul")) or white_in or wrong_first
 	if foul:
-		parts.append("✗ " + ("Hit the lesson ball first" if wrong_first else str(verdict.get("message", "Scratch"))))
+		parts.append("✗ " + (T("Hit the lesson ball first") if wrong_first else T(str(verdict.get("message", "Scratch")))))
 	var d := _adiff(sh.angle, p.aim)
 	var tol := maxf(p.get("tol", .2), .2)
 	var aim_tol := tol if (ln.P.get("comp") != null and float(ln.P.comp) != 0.0) else maxf(tol, 2.5)
@@ -1374,11 +1436,11 @@ func _feedback(end: Array) -> void:
 	elif potted and absf(d) <= aim_tol:
 		aim_ok = true
 	elif absf(d) < .05:
-		parts.append("✗ Missed on COACH’s aim: match both spin and pace")
+		parts.append("✗ " + T("Missed on COACH’s aim: match both spin and pace"))
 	elif sh.tgt0 != null:
 		var centre := rad_to_deg(atan2(sh.tgt0.y - sh.cue0.y, sh.tgt0.x - sh.cue0.x))
 		var thick := absf(_adiff(sh.angle, centre)) < absf(_adiff(p.aim, centre))
-		parts.append("✗ %s · %.1f°" % ["Too thick" if thick else "Too thin", absf(d)])
+		parts.append("✗ %s · %.1f°" % [T("Too thick" if thick else "Too thin"), absf(d)])
 	var pside: float = p.get("side", 0.0)
 	var spin_ok := absf(sh.top - p.top) <= .32 and absf(sh.side - pside) <= .32
 	if absf(p.top) >= .25 and (signf(sh.top) != signf(p.top) or absf(sh.top) < .15):
@@ -1388,16 +1450,16 @@ func _feedback(end: Array) -> void:
 	var pace_tol := 8.0 if ln.key == "pace" else 10.0
 	var pace_ok := absf(sh.power - p.power) <= pace_tol
 	if aim_ok and spin_ok and pace_ok:
-		parts.append("✓ Aim, spin & pace spot on")
+		parts.append("✓ " + T("Aim, spin & pace spot on"))
 	else:
 		if aim_ok:
-			parts.append("✓ Contact spot on")
+			parts.append("✓ " + T("Contact spot on"))
 		if not spin_ok:
-			parts.append("✗ Spin: hit the white %s (you hit it %s)" % [spin_words(p.top, pside), spin_words(sh.top, sh.side)])
+			parts.append("✗ " + T("Spin: hit the white {want} (you hit it {got})", {"want": T(spin_words(p.top, pside)), "got": T(spin_words(sh.top, sh.side))}))
 		if not pace_ok:
-			parts.append("✗ %s: %d%% (try %d%%)" % ["Too soft" if sh.power < p.power else "Too hard", roundi(sh.power), roundi(p.power)])
+			parts.append("✗ " + T("{what}: {got} ({try})", {"what": T("Too soft" if sh.power < p.power else "Too hard"), "got": T("{pct}%", {"pct": roundi(sh.power)}), "try": T("try {pct}%", {"pct": roundi(p.power)})}))
 		if spin_ok and pace_ok and not aim_ok:
-			parts.append("✓ Spin & pace right")
+			parts.append("✓ " + T("Spin & pace right"))
 	var fam = ln.key if not ln.followUp and ln.key in ["draw", "follow", "stun", "pace"] else null
 	var st: Dictionary = sh.start
 	var shot_o := {"angle": sh.angle, "power": sh.power, "top": sh.top, "side": sh.side}
@@ -1409,25 +1471,27 @@ func _feedback(end: Array) -> void:
 		var want = await _angle(st, plan_o)
 		if got != null and want != null:
 			var ok_a: bool = absf(got - want) <= 8
-			parts.append("%s The white left at %d° to the object ball · target %d°" % ["✓" if ok_a else "✗", roundi(got), roundi(want)])
+			parts.append(("✓ " if ok_a else "✗ ") + T("The white left at {got}° to the object ball · target {want}°", {"got": roundi(got), "want": roundi(want)}))
 			if not ok_a:
-				parts.append(_small("The white rolled forward too much. Hit a little lower." if got < want else "The white came back too much. Hit a little higher."))
+				parts.append(_small(T("The white rolled forward too much. Hit a little lower." if got < want else "The white came back too much. Hit a little higher.")))
 	elif not ln.followUp and ln.P.get("rail", false) and not ln.P.get("pair", false):
 		var plain = await _rail(st, shot_o.merged({"side": 0.0}, true))
 		var got = await _rail(st, shot_o)
 		var want = await _rail(st, plan_o)
 		var want_plain = await _rail(st, plan_o.merged({"side": 0.0}, true))
 		var lr := func(t: float) -> String:
-			return "straight off (no swing)" if absf(t) < 3 else "%d° to the %s" % [roundi(absf(t)), "left" if t > 0 else "right"]
+			return T("straight off (no swing)") if absf(t) < 3 else T("{deg}° to the left" if t > 0 else "{deg}° to the right", {"deg": roundi(absf(t))})
 		if got == null:
-			parts.append("✗ The white did not reach a cushion: a little more pace")
+			parts.append("✗ " + T("The white did not reach a cushion: a little more pace"))
 		else:
 			var gt := _turn(plain, got, sh.angle) if plain != null and absf(sh.side) > 1e-6 else 0.0
 			var wt := _turn(want_plain, want, p.aim) if want != null and want_plain != null and absf(pside) > 1e-6 else 0.0
 			var ok_s: bool = signf(roundf(gt / 3)) == signf(roundf(wt / 3)) and absf(gt - wt) <= 12
-			parts.append("%s Off %s cushion: %s%s" % ["✓" if ok_s else "✗", got.side, lr.call(gt), (" (target: " + lr.call(wt) + ")") if absf(pside) > 1e-6 and not ok_s else ""])
+			# the joins are in the language too (second review R32B-4: Chinese "：" and "（目标…）" without a space)
+			var turn: String = T("{main} (target: {what})", {"main": lr.call(gt), "what": lr.call(wt)}) if absf(pside) > 1e-6 and not ok_s else lr.call(gt)
+			parts.append(("✓ " if ok_s else "✗ ") + T("{side}: {turn}", {"side": T(OFF_CUSHION.get(got.side, "Off the cushion")), "turn": turn}))
 			if not ok_s:
-				parts.append(_small("To swing more left, hit further LEFT." if wt > 0 else ("To swing more right, hit further RIGHT." if wt < 0 else "Hit the middle (no left or right).")))
+				parts.append(_small(T("To swing more left, hit further LEFT." if wt > 0 else ("To swing more right, hit further RIGHT." if wt < 0 else "Hit the middle (no left or right)."))))
 	elif fam != null and sh.tgt0 != null:
 		var got = await _white(st, shot_o)
 		var want = await _white(st, plan_o)
@@ -1437,27 +1501,28 @@ func _feedback(end: Array) -> void:
 				ok_d = false
 			if ln.key == "draw" and want.v <= -4.0 and got.v > -2.0:
 				ok_d = false
-			parts.append("%s White %s%s" % ["✓" if ok_d else "✗", travel_words(got), (" (target: " + travel_words(want) + ")") if not ok_d else ""])
+			var went := _travel(got, "White ")
+			parts.append(("✓ " if ok_d else "✗ ") + (T("{main} (target: {what})", {"main": went, "what": _travel(want)}) if not ok_d else went))
 			if not ok_d:
 				var tip := ""
 				if ln.key == "draw":
-					tip = "To bring it back more, hit lower or harder." if got.v > want.v else "To bring it back less, hit higher or softer."
+					tip = T("To bring it back more, hit lower or harder." if got.v > want.v else "To bring it back less, hit higher or softer.")
 				elif ln.key == "stun":
-					tip = "It rolled too far. Hit a little lower." if got.v > want.v else "It came back. Hit closer to the middle."
+					tip = T("It rolled too far. Hit a little lower." if got.v > want.v else "It came back. Hit closer to the middle.")
 				elif got.v < want.v:
-					tip = "Not far enough. " + ("Hit higher or harder." if ln.key == "follow" else "Hit a bit harder.")
+					tip = T("Not far enough. Hit higher or harder." if ln.key == "follow" else "Not far enough. Hit a bit harder.")
 				else:
-					tip = "Too far: " + ("less high or softer." if ln.key == "follow" else "softer.")
+					tip = T("Too far: less high or softer." if ln.key == "follow" else "Too far: softer.")
 				parts.append(_small(tip))
 	elif p.get("finish") != null:
 		var off := _hyp(white.x - p.finish.x, white.y - p.finish.y)
 		if off <= finish_tolerance(p, K):
-			parts.append("✓ White finished in the target zone")
+			parts.append("✓ " + T("White finished in the target zone"))
 		else:
-			parts.append("The white stopped %d cm from the ring" % roundi(off / K))
+			parts.append(T("The white stopped {cm} cm from the ring", {"cm": roundi(off / K)}))
 	if not ln.followUp and ln.P.get("pair", false):
 		var rails := cue_rail_count(G.shot)
-		parts.append("✓ Two-cushion route" if rails == 2 else "✗ Use 2 cushions (used %d)" % rails)
+		parts.append(("✓ " + T("Two-cushion route")) if rails == 2 else "✗ " + T("Use 2 cushions (used {n})", {"n": rails}))
 	var nb = _find(end, int(ln.ids.second))
 	if nb != null and not _off(nb) and not white_in and not ln.followUp:
 		var pair: bool = ln.P.get("pair", false)
@@ -1469,9 +1534,10 @@ func _feedback(end: Array) -> void:
 		var expected = _next_cut(recommended.end[0], expected_ball, [1 if expected_ball.y < H / 2 else 4] if pair and expected_ball != null else null, recommended.end) if expected_ball != null and not _off(expected_ball) else null
 		var acceptable := c != null and position_matches(c, expected, 30.0 if pair else 25.0)
 		if c != null:
-			parts.append("%s Position: %d° cut on the next ball%s, %d cm away%s" % ["✓" if acceptable else "✗", roundi(c.c), " into the middle pocket" if pair else "", dcm, " — straight in" if c.c <= 10 else ""])
+			parts.append(("✓ " if acceptable else "✗ ") + T("Position: {cut}° cut on the next ball into the middle pocket, {cm} cm away" if pair else "Position: {cut}° cut on the next ball, {cm} cm away", {"cut": roundi(c.c), "cm": dcm})
+				+ ((" — " + T("straight in")) if c.c <= 10 else ""))
 		else:
-			parts.append("✗ Position: no pot on the next ball%s from there" % (" into the middle pocket" if pair else ""))
+			parts.append("✗ " + T("Position: no pot on the next ball into the middle pocket from there" if pair else "Position: no pot on the next ball from there"))
 		# Pro Neural Coach augmentation for Practice Lessons: evaluate resting multi-shot leave quality
 		var nn_sim = ClassDB.instantiate("CueSim") if ClassDB.class_exists("CueSim") else null
 		if nn_sim != null and nn_sim.has_method("eval_position"):
@@ -1480,7 +1546,9 @@ func _feedback(end: Array) -> void:
 			var pct := roundi(clampf(float(nn_res.get("leave", 0.0)) * 100.0, 0.0, 100.0))
 			var ntip := Coach._nn_tip_for(nn_res, false, 0.0)
 			if pct > 0:
-				parts.append(_small("✦ Coach leave rating: %d%%%s" % [pct, (" · " + ntip) if ntip != "" else ""]))
+				# the tip in the COACH card's own plain words, already in every language ("Good angle" is a code)
+				var plain: String = G.ai._plain_tip(ntip)
+				parts.append(_small("✦ " + T("Coach leave rating: {pct}%", {"pct": pct}) + ((" · " + T(plain)) if plain != "" else "")))
 	if now != ln:
 		return
 	busy = false
@@ -1499,7 +1567,8 @@ func _feedback(end: Array) -> void:
 	acts.append(["Lessons", "pick"])
 	var lines := parts.map(func(t): return _colour_line(str(t)))
 	var head := "Foul" if foul else ("✓ Great shot!" if clean else ("Potted. Nearly there!" if potted else "Missed"))
-	_show("[b]%s[/b]  [color=%s](%d/%d clean)[/color]\n%s%s" % [head, MUTED, ln.clean, ln.tries, "\n".join(lines), "" if more else "\n[font_size=19][color=%s]Free tries for this step used[/color][/font_size]" % MUTED], acts)
+	_show("[b]%s[/b]  [color=%s]%s[/color]\n%s%s" % [T(head), MUTED, T("({clean}/{tries} clean)", {"clean": ln.clean, "tries": ln.tries}), "\n".join(lines), "" if more else "\n[font_size=19][color=%s]%s[/color][/font_size]" % [MUTED, T("Free tries for this step used")]], acts)
+	_result_up = true
 	G.match_state.message = "%s · %s · %s" % [ln.L.name, ln.P.name, head.trim_suffix(".").trim_suffix("!")]
 	G._sync_hud()
 
@@ -1573,7 +1642,7 @@ func _act(act: String) -> void:
 		ln.ids = ln.ids.merged({"target": ln.ids.second}, true)
 		G.match_state.message = "%s · %s · now the next ball" % [ln.L.name, ln.P.name]
 		G._sync_hud()
-		_show("[b]Now the next ball[/b]\nCOACH plans it from where your white stopped.", _acts_basic())
+		_show("[b]%s[/b]\n%s" % [T("Now the next ball"), T("COACH plans it from where your white stopped.")], _acts_basic())
 		G.ai.set_on(true)
 		return
 	if ln.followUp:
@@ -1611,7 +1680,10 @@ var _body: VBoxContainer
 var _notes := []
 var _base := ""
 var _minimized := false
-const CARD_W := 940
+var _unread := false   # a note came in while the card was shrunk: the gold button shows a red dot until it opens
+var _pill_dot: Control
+var _result_up := false   # the card holds a shot's result (Next step / Finish live on it)
+const CARD_W := 660
 
 func _ui() -> void:
 	if _layer != null and is_instance_valid(_layer):
@@ -1638,7 +1710,8 @@ func _ui() -> void:
 	_card.add_child(v)
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 10)
-	_title_lbl = UI.label("✦ COACH LESSON", 28, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT)
+	_title_lbl = UI.label("✦ " + T("COACH LESSON"), 28, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT)
+	_title_lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED   # built from translated pieces (T)
 	_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(_title_lbl)
 	_ball_strip = HBoxContainer.new()
@@ -1659,6 +1732,7 @@ func _ui() -> void:
 	_body.add_child(_scroll)
 	_text = RichTextLabel.new()
 	_text.bbcode_enabled = true
+	_text.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED   # built from translated pieces (T)
 	_text.fit_content = true
 	_text.scroll_active = false
 	_text.custom_minimum_size = Vector2(CARD_W - 72, 0)
@@ -1707,6 +1781,17 @@ func _ui() -> void:
 		for x in [0.37, 0.50, 0.63]:
 			msg_ic.draw_circle(Vector2(x * s, 0.45 * s), 3.4, ink))
 	_pill.add_child(msg_ic)
+	var dot := Control.new()
+	dot.name = "NewNote"
+	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dot.position = Vector2(54, 2)
+	dot.size = Vector2(22, 22)
+	dot.draw.connect(func():
+		dot.draw_circle(Vector2(11, 11), 11.0, Color("#0b2219"))
+		dot.draw_circle(Vector2(11, 11), 8.5, Color("#e5484d")))
+	dot.visible = false
+	_pill.add_child(dot)
+	_pill_dot = dot
 	_pill.visible = false
 	_pill.pressed.connect(func(): _set_minimized(false))
 	_layer.add_child(_pill)
@@ -1714,22 +1799,36 @@ func _ui() -> void:
 func _pill_text() -> String:
 	return ""
 
+## The player has started aiming: the card (over the middle of the table) shrinks to the gold button, so the
+## table and the aim line are clear (user 2026-12-17). It opens again with the result of the shot.
+func shrink_for_aim() -> void:
+	if _card != null and is_instance_valid(_card) and _card.visible:
+		if _result_up:
+			_unread = true   # a shot's result and its Next step / Finish wait behind the gold button: say so
+		_set_minimized(true)
+
 func _set_minimized(m: bool) -> void:
 	_minimized = m
+	if not m:
+		_unread = false
 	if _card != null and is_instance_valid(_card):
 		_card.visible = not m
+	if is_instance_valid(G) and G.hud != null:
+		G.hud.hold_coach_card(not m and _card != null and is_instance_valid(_card))   # one card at a time (F16)
 	if _pill != null and is_instance_valid(_pill):
 		_pill.text = _pill_text()
 		_pill.visible = m
+	_show_dot()
 	_place.call_deferred()
 
 func _show(bb: String, acts: Array) -> void:
 	_ui()
+	_result_up = false
 	_base = bb
 	_notes = []
 	_text.text = bb
 	if _title_lbl != null and now != null:
-		_title_lbl.text = "✦ %s · %d/%d" % [now.L.name.to_upper(), int(now.phase) + 1, now.L.phases.size()]
+		_title_lbl.text = "✦ %s · %d/%d" % [_upper(T(now.L.name)), int(now.phase) + 1, now.L.phases.size()]
 	if _ball_strip != null and is_instance_valid(_ball_strip):
 		for c in _ball_strip.get_children():
 			_ball_strip.remove_child(c)
@@ -1757,8 +1856,15 @@ func _show(bb: String, acts: Array) -> void:
 	for c in _acts.get_children():
 		_acts.remove_child(c)
 		c.queue_free()
+	var has_nextball := acts.any(func(a): return a[1] == "nextball")
 	for a in acts:
-		var b := UI.button("  " + a[0] + "  ", "gold" if a[1] in ["nextball", "phase", "finish"] else "dark", 24)
+		var style := "dark"
+		if a[1] == "nextball":
+			style = "gold"
+		elif a[1] in ["phase", "finish"]:
+			style = "dark" if has_nextball else "gold"
+		var b := UI.button("  " + T(a[0]) + "  ", style, 24)
+		b.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 		b.custom_minimum_size = Vector2(150, 62)
 		var act: String = a[1]
 		b.pressed.connect(func(): _act(act))
@@ -1766,11 +1872,25 @@ func _show(bb: String, acts: Array) -> void:
 	_acts.visible = not acts.is_empty()
 	_set_minimized(false)
 
+## The card's title in capitals; Turkish keeps the dot on its capital İ ("i".to_upper() gives a dotless I).
+static func _upper(t: String) -> String:
+	return (t.replace("i", "İ") if App.I18n.active == "tr" else t).to_upper()
+
 func _note(bb: String) -> void:
 	_ui()
 	_notes.append(bb)
 	_text.text = _base + "\n\n" + "\n\n".join(_notes)
+	# COACH's notes (why this spin, how much to turn for throw) come after its plan, often once the player has
+	# started aiming and the card has shrunk: the gold button then says there is something new to read
+	if _minimized and _pill != null and is_instance_valid(_pill) and _pill.visible:
+		_unread = true
+		_show_dot()
 	_place.call_deferred()
+
+func _show_dot() -> void:
+	if _pill_dot != null and is_instance_valid(_pill_dot):
+		_pill_dot.visible = _unread
+		_pill_dot.queue_redraw()
 
 ## COACH's card was redrawn (a new plan): keep bottom-left dock positioned cleanly.
 func replace() -> void:
@@ -1781,12 +1901,13 @@ func _place() -> void:
 	if _card == null or not is_instance_valid(_card) or not is_instance_valid(G) or G.get_viewport() == null:
 		return
 	var vp: Vector2 = G.get_viewport().get_visible_rect().size
-	var cap := vp.y * .68 - (_acts.size.y if _acts.visible else 0.0)
+	var cap := vp.y * .48 - (_acts.size.y if _acts.visible else 0.0)
 	_scroll.custom_minimum_size.y = minf(_text.get_content_height() + 8.0, maxf(160.0, cap))
 	_card.reset_size()
 	var sz := _card.size
-	# Centered prominently on screen when expanded (easy to read & tap with big thumbs)
-	_card.position = Vector2((vp.x - sz.x) * 0.5, (vp.y - sz.y) * 0.5)
+	# Centred on screen when expanded (easy to read & tap with big thumbs), moved up or down when the middle would
+	# cover the white or the lesson's balls (phone 2026-12-19, F16: it opened over the white and the target ball)
+	_card.position = _card_spot(vp, sz)
 	if _pill != null and is_instance_valid(_pill):
 		_pill.size = Vector2(78, 78)
 		var rail = G.hud.rail_panel
@@ -1795,9 +1916,65 @@ func _place() -> void:
 		py = maxf(py, vp.y - 96.0)
 		_pill.position = Vector2(cx - 39.0, py)
 
+func _card_spot(vp: Vector2, sz: Vector2) -> Vector2:
+	var pts := []
+	if G.cam != null:
+		for b in [G.cue] + G.objects:
+			if b.get("active", true) != false:
+				pts.append(G.cam.unproject_position(Vector3(b.x, Phys.R, b.y)))
+		if now != null and now.get("lay") is Dictionary and now.lay.get("pocket") != null:
+			var pk := Guide._pocket(int(now.lay.pocket))
+			pts.append(G.cam.unproject_position(Vector3(pk[0], Phys.R, pk[1])))
+		if G.ai != null and G.ai.last_ghost != null:
+			var gh: Array = G.ai.last_ghost
+			pts.append(G.cam.unproject_position(Vector3(float(gh[0]), Phys.R, float(gh[1]))))
+		if G.ai != null and G.ai.plan != null and G.ai.plan.get("finish") is Dictionary:
+			var fn: Dictionary = G.ai.plan.finish
+			pts.append(G.cam.unproject_position(Vector3(float(fn.x), Phys.R, float(fn.y))))
+	return card_spot_for(vp, sz, pts)
+
+## Picks the edge/corner spot with zero overlap against pts, preferring top/bottom/side edges over dead-center.
+## When every spot overlaps at least one point, picks the one with the fewest overlaps (never dumping dead-center).
+static func card_spot_for(vp: Vector2, sz: Vector2, pts: Array) -> Vector2:
+	var cx := (vp.x - sz.x) * 0.5
+	var right_p := App.power_side == "right"
+	var left_m := 200.0 if right_p else 230.0
+	var right_m := 230.0 if right_p else 200.0
+	var ys := [96.0, vp.y - sz.y - 12.0, (vp.y - sz.y) * 0.5]
+	var xs := [minf(cx, left_m), maxf(cx, vp.x - sz.x - right_m), cx]
+	var spots := []
+	for y in ys:
+		for x in xs:
+			if y >= 96.0 and y + sz.y <= vp.y - 4.0 and not spots.has(Vector2(x, y)):
+				spots.append(Vector2(x, y))
+	if spots.is_empty():
+		return Vector2(cx, 96.0)
+	var best_p: Vector2 = spots[0]
+	var best_hits := 1 << 20
+	var best_idx := 0
+	for i in spots.size():
+		var p: Vector2 = spots[i]
+		var r := Rect2(p, sz).grow(18.0)
+		var hits := 0
+		for q in pts:
+			if r.has_point(q):
+				hits += 1
+		if hits == 0:
+			return p
+		if hits < best_hits or (hits == best_hits and i < best_idx):
+			best_hits = hits
+			best_p = p
+			best_idx = i
+	return best_p
+
 func _hide_panel() -> void:
+	if is_instance_valid(G) and G.hud != null:
+		G.hud.hold_coach_card(false)
 	if _layer != null and is_instance_valid(_layer):
 		_layer.queue_free()
 	_layer = null
 	_card = null
 	_pill = null
+	_pill_dot = null
+	_unread = false
+	_result_up = false

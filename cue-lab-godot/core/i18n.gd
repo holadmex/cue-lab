@@ -5,7 +5,8 @@ extends RefCounted
 ## with values uses tr("template with %s") % values at the place it is made.
 ## Settings can pin a language ("auto" = the phone's).
 const LANGS := {"en": "English", "pt": "Português", "es": "Español", "ar": "العربية", "tr": "Türkçe",
-	"id": "Bahasa Indonesia", "it": "Italiano", "zh": "简体中文", "zh_Hant": "繁體中文"}
+	"id": "Bahasa Indonesia", "it": "Italiano", "zh": "简体中文", "zh_Hant": "繁體中文", "vi": "Tiếng Việt", "th": "ไทย",
+	"fil": "Filipino"}
 ## The tag the text engine and Android's font list use for each Chinese (the others go by their code).
 const SCRIPT_TAG := {"zh": "zh-Hans", "zh_Hant": "zh-Hant"}
 ## The language a control showing a language's own name is marked with, so the phone draws it in the right font.
@@ -21,6 +22,8 @@ static func pick(setting: String, os_locale: String) -> String:
 	var l := parts[0]
 	if l == "in":
 		l = "id"   # Android / Java still report Indonesian with the old code "in"
+	if l == "tl":
+		l = "fil"   # Filipino: older Android and Java report it as Tagalog, "tl"
 	if l == "zh" and ("hant" in parts or "tw" in parts or "hk" in parts or "mo" in parts):
 		return "zh_Hant"   # Taiwan, Hong Kong, Macau read Traditional characters
 	return l if LANGS.has(l) else "en"
@@ -45,6 +48,7 @@ class Patterned extends Translation:
 	var stop := "."
 	var _parts_rx := RegEx.create_from_string(" · |\\. ")
 	var misses = null   # a Dictionary while tests/i18n_harvest collects the shown text that has no translation
+	var many := {}   # "%d days" -> the wording for 11 to 99 of them (Arabic: "%d يوماً"), from a "%d days#11+" key
 	var _spec := RegEx.create_from_string("%(?:\\.\\d+)?[sdf]")   # %s / %d / %.1f in a template, made once
 
 	func setup(d: Dictionary) -> void:
@@ -53,6 +57,9 @@ class Patterned extends Translation:
 			var src := str(k)
 			var dst := str(d[k])
 			if src.begins_with("_") or dst == "":
+				continue
+			if src.ends_with("#11+"):
+				many[src.trim_suffix("#11+")] = dst
 				continue
 			exact[src] = dst
 			var found := spec.search_all(src)
@@ -76,7 +83,7 @@ class Patterned extends Translation:
 				var literal: int = src.length() - found.reduce(func(n, f): return n + f.get_string().length(), 0)
 				if src == "%s · %s" or src == "%s. %s":
 					continue   # parts are joined by _parts(), which can try every split
-				templates.append([re, dst, found.size(), literal, slots])
+				templates.append([re, dst, found.size(), literal, slots, src])
 		# the most specific first: "%s · table as it lies." before "%s · %s"
 		templates.sort_custom(func(a, b): return a[3] > b[3])
 		stop_join = str(d.get("%s. %s", "%s. %s")).replace("%s", "")
@@ -119,6 +126,13 @@ class Patterned extends Translation:
 				continue
 			# put the shown values back in order: %s / %d / %.1f in the translation take them one by one
 			var res: String = t[1]
+			if many.has(t[5]):   # a count of 11 to 99 (also 111, 211…) takes the language's other plural
+				for k in range(t[2]):
+					if not t[4][k]:
+						var n := int(m.get_string(k + 1)) % 100
+						if n >= 11:
+							res = many[t[5]]
+						break
 			var spec := _spec
 			var i := 1
 			var built := ""
@@ -194,6 +208,7 @@ static func release() -> void:
 static func apply(lang: String) -> void:
 	release()
 	active = lang if LANGS.has(lang) else "en"
+	ensure_thai()
 	ensure_fonts()   # Chinese only
 	var d := strings(active)
 	if not d.is_empty():
@@ -262,6 +277,33 @@ static func ensure_fonts(os_name := OS.get_name()) -> void:
 		return
 	push_warning("Chinese: no system Chinese font found, using the app's own")
 	_use_bundled(tag)
+
+## Thai: the app font has no Thai letters, so Noto Sans Thai (75 KB, in every build) sits behind the app font while
+## the app is in Thai, bold text with the real bold face. Only then: kept behind it in every language, its taller
+## line height made every label taller and the shop page no longer fit a phone screen (round 33 full suite).
+## The language list's own "ไทย" is drawn with thai_font() (settings.gd). Thai lines break between words with the
+## text engine's dictionary (project setting include_text_server_data).
+const THAI_FONTS := ["res://assets/thai/NotoSansThai-Regular.ttf", "res://assets/thai/NotoSansThai-Bold.ttf"]
+static var _thai: Font = null
+static func ensure_thai() -> void:
+	if active != "th":
+		if _thai != null:
+			UI.remove_script_font(_thai)
+			_thai = null
+		return
+	if _thai != null:
+		return
+	var f := thai_font(false)
+	if f == null:
+		push_warning("Thai: the app's Thai font is missing")
+		return
+	_thai = f
+	UI.add_script_font(f, thai_font(true))
+
+## The app's Thai font face, or null when it is missing.
+static func thai_font(is_bold := false) -> Font:
+	var path: String = THAI_FONTS[1 if is_bold else 0]
+	return load(path) if ResourceLoader.exists(path) else null
 
 ## The Chinese fonts shipped with the app: Noto Sans CJK SC / TC cut down to the characters of the translations
 ## (assets/fonts/make_cjk_subset.py). Small, so a phone's own full font is still preferred where it can be read.

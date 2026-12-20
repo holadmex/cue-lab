@@ -26,9 +26,10 @@ signal panel_opened(panel: Control)
 signal practice_open
 signal coach_toggled(on: bool)
 
-const EMOTES := ["👍", "😀", "😢", "❤️", "😂", "🤣", "😮", "👏", "😡", "🙌", "🏃"]   # 🙌 🏃 added 2026-12-11; 🧎 and 🙋 taken out (user 2026-12-11)
+const EMOTES := ["👍", "😀", "😢", "❤️", "😂", "🤣", "😮", "👏", "😡", "🙌", "🏃", "😎"]   # 12 balanced emojis (4×3)
 const BallIcon := preload("res://scenes/game/ball_icon.gd")
 const AV := preload("res://core/avatars.gd")
+const FO := preload("res://core/faceoff.gd")
 const MENU := preload("res://scenes/menu/menu.gd")
 
 const GOLD := Color("#e7c77d")
@@ -77,6 +78,7 @@ var push_button: Button
 var settings_button: Button
 var tcp_button: Button
 var rail_panel: PanelContainer
+var _rail_back: ColorRect
 var react_button: Button
 var tcp_panel: PanelContainer
 var tcp_pad: Control
@@ -112,7 +114,21 @@ var pot_right: PotRack           # [min, max] bank power window shown on the pow
 
 var pull := 0.0
 var _bar_pull := 0.0   # what the bar draws: the pull, then easing back to 0 after a release
+var _cancel_snap := false
+var _cancel_t := 0.0
+var _cancel_from := 0.0
+var _striking := false
 var charging := false
+var power_enabled := true
+var cue_skin := "oak"
+var _cancel_preview := false
+var _strike_dur := 0.12
+var _strike_t := 0.0
+var _strike_from_pull := 0.0
+var _flash_t := 0.0
+var _pull_hist: Array = []   # [[ticks_ms, pull], ...] for 45 ms lift-off stabilizer
+var _last_buzz_band := -1
+var _was_coach_ok := false
 var _charge_start := 0.0
 var top := 0.0
 var side := 0.0
@@ -160,7 +176,10 @@ func _ready() -> void:
 ## Area of the screen left for the table (between the bars), in viewport pixels.
 func table_rect() -> Rect2:
 	var vp := get_viewport_rect().size
-	return Rect2(Vector2(230, 96), Vector2(vp.x - 230 - 210, vp.y - 96 - 8 - tray_room))
+	var right_p := App.power_side == "right"
+	var left_m := 210.0 if right_p else 230.0
+	var right_m := 230.0 if right_p else 210.0
+	return Rect2(Vector2(left_m, 96), Vector2(vp.x - left_m - right_m, vp.y - 96 - 8 - tray_room))
 
 func _style(bg: Color, radius := 18, border := EDGE) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
@@ -354,77 +373,223 @@ func _build_power_bar() -> void:
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(hint)
 
+func set_cue_skin(skin: String) -> void:
+	cue_skin = skin
+	if power_bar != null:
+		power_bar.queue_redraw()
+
+func cancel_pull() -> void:
+	var prev_pull := pull if charging else _bar_pull
+	charging = false
+	_cancel_preview = false
+	pull = 0.0
+	if prev_pull > 0.02:
+		_cancel_snap = true
+		_cancel_t = 0.0
+		_cancel_from = prev_pull
+		_bar_pull = prev_pull
+	else:
+		_cancel_snap = false
+		_bar_pull = 0.0
+	_pull_hist.clear()
+	_last_buzz_band = -1
+	_was_coach_ok = false
+	set_power_text(0)
+	if power_bar != null:
+		power_bar.queue_redraw()
+
+func set_power_enabled(en: bool) -> void:
+	power_enabled = en
+	if _power_col != null:
+		_power_col.modulate.a = 1.0
+	if not en and charging:
+		cancel_pull()
+		pull_cancelled.emit()
+
+func trigger_strike(dur: float, from_pull: float) -> void:
+	_cancel_snap = false
+	_striking = true
+	_strike_dur = maxf(0.06, dur)
+	_strike_t = 0.0
+	_strike_from_pull = clampf(from_pull, 0.0, 1.0)
+	_bar_pull = _strike_from_pull
+	_flash_t = 0.14
+	if power_bar != null:
+		power_bar.queue_redraw()
+
 func _draw_power() -> void:
 	var r := Rect2(Vector2(36, 4), Vector2(78, power_bar.size.y - 8))
 	var slot := StyleBoxFlat.new()
-	slot.bg_color = Color("#0a1611")
-	slot.border_color = Color("#4b6a5b")
+	slot.bg_color = Color("#091410")
+	slot.border_color = Color("#ff5a52") if _cancel_preview else Color("#5a7768")
 	slot.set_border_width_all(5)
-	slot.set_corner_radius_all(30)
+	slot.set_corner_radius_all(28)
 	power_bar.draw_style_box(slot, r)
-	# The cue slides down as it is pulled (the tip shows how far).
-	var inner := r.grow(-14)
-	var drop := (pull if charging else _bar_pull) * inner.size.y * 0.8
-	var top_y := inner.position.y + drop
-	var cx := inner.get_center().x
-	var w := 14.0
-	# ticks behind the cue
-	for i in 24:
-		var y := inner.position.y + inner.size.y * (0.5 + 0.5 * i / 24.0)
-		power_bar.draw_line(Vector2(cx - 13, y), Vector2(cx + 13, y), Color(1, 1, 1, 0.12), 3)
+	var inner := r.grow(-12)
+	var cur_pull := pull if charging else _bar_pull
+	var travel := inner.size.y * 0.78
+	var vib := (sin(Time.get_ticks_msec() * 0.045) * 1.4 * clampf((cur_pull - 0.78) / 0.22, 0.0, 1.0)) if (charging and not _cancel_preview and cur_pull > 0.78) else 0.0
+	var drop := cur_pull * travel
+	var top_y := clampf(inner.position.y + drop, inner.position.y - 6.0, inner.end.y - 8.0)
+	var cx := inner.get_center().x + vib
+	# Subtle emerald-champagne tension backing (no fire orange/red, no drawn cords — elastic feel is in recoil).
+	if _cancel_preview and cur_pull > 0.008:
+		var fill_c := clampf(drop, 0.0, inner.size.y)
+		power_bar.draw_rect(Rect2(inner.position.x + 2, inner.position.y, inner.size.x - 4, fill_c), Color(0.85, 0.24, 0.24, 0.34))
+	elif cur_pull > 0.008:
+		var fill_h := clampf(drop, 0.0, inner.size.y)
+		var tension_col := Color(0.17, 0.48, 0.36, 0.16).lerp(Color(0.90, 0.78, 0.49, 0.28), clampf(cur_pull, 0.0, 1.0))
+		power_bar.draw_rect(Rect2(inner.position.x + 2, inner.position.y, inner.size.x - 4, fill_h), tension_col)
+		power_bar.draw_line(Vector2(inner.position.x + 3, top_y), Vector2(inner.end.x - 3, top_y), Color(0.95, 0.92, 0.78, 0.45), 2.0)
+	# Full-height horizontal fine scale ticks (bolder at 25 / 50 / 75 %)
+	for i in 20:
+		var f := float(i + 1) / 20.0
+		var y := inner.position.y + travel * f
+		var major := (i + 1) % 5 == 0
+		var half_w := 20.0 if major else 11.0
+		power_bar.draw_line(Vector2(cx - half_w, y), Vector2(cx + half_w, y), Color(1, 1, 1, 0.24 if major else 0.11), 2.5 if major else 1.5)
 	if power_win != null:
 		# same travel as the cue: share of the pull length (the app's pullShare)
 		var lo: float = pow(Phys.power_to_speed(maxf(0, power_win[0])) / Phys.power_to_speed(100), 1 / 1.35)
 		var hi: float = pow(Phys.power_to_speed(maxf(0, power_win[1])) / Phys.power_to_speed(100), 1 / 1.35)
-		var y0 := inner.position.y + lo * inner.size.y * 0.8
-		var y1 := inner.position.y + hi * inner.size.y * 0.8
+		var y0 := inner.position.y + lo * travel
+		var y1 := inner.position.y + hi * travel
 		power_bar.draw_rect(Rect2(inner.position.x + 2, y0, inner.size.x - 4, maxf(9.0, y1 - y0)), Color(122 / 255.0, 241 / 255.0, 173 / 255.0, 0.3))
 		power_bar.draw_line(Vector2(inner.position.x + 2, y0), Vector2(inner.end.x - 2, y0), Color("#7af1ad"), 2)
 		power_bar.draw_line(Vector2(inner.position.x + 2, maxf(y1, y0 + 9)), Vector2(inner.end.x - 2, maxf(y1, y0 + 9)), Color("#7af1ad"), 2)
 	if coach_power >= 0:
 		# COACH's pace: a notch across the slot at that pull, gold until the pull matches, then green
 		var share: float = pow(Phys.power_to_speed(maxf(0, coach_power)) / Phys.power_to_speed(100), 1 / 1.35)
-		var y := inner.position.y + share * inner.size.y * 0.8
+		var y := inner.position.y + share * travel
 		var cc := Color("#7be08f") if coach_power_ok else Color("#ffd76a")
 		power_bar.draw_line(Vector2(r.position.x + 4, y), Vector2(r.end.x - 4, y), cc, 4)
 		var f := ThemeDB.fallback_font
-		power_bar.draw_string(f, Vector2(r.end.x + 2, y + 7), "%d%%" % roundi(coach_power), HORIZONTAL_ALIGNMENT_LEFT, -1, 20, cc)
-	var length := inner.size.y * 0.62
-	power_bar.draw_rect(Rect2(cx - w / 2, top_y, w, 6), Color("#4f9cc4"))
-	power_bar.draw_rect(Rect2(cx - w / 2, top_y + 6, w, 18), Color("#e4e2d8"))
-	power_bar.draw_rect(Rect2(cx - w / 2, top_y + 24, w, length), Color("#c99a62"))
-	power_bar.draw_rect(Rect2(cx - w / 2 - 1, top_y + 24 + length, w + 2, 8), Color("#e6c27a"))
-	power_bar.draw_rect(Rect2(cx - w / 2 - 2, top_y + 32 + length, w + 4, inner.size.y * 0.3), Color("#3b2414"))
+		var pct_str := "%d%%" % roundi(coach_power)
+		var sw := f.get_string_size(pct_str, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
+		var txt_x := (r.position.x - 6.0 - sw) if App.power_side == "right" else (r.end.x + 6.0)
+		power_bar.draw_string(f, Vector2(txt_x, y + 7), pct_str, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 20, cc)
+	# Equipped 3D cue stick (Oak / Carbon / Diamond) with glossy 3D highlight & light rim so every skin pops clearly
+	var shaft_col := Color("#d4a56a")
+	var shaft_hi := Color("#f0d4a8")
+	var butt_col := Color("#5a361d")
+	var butt_hi := Color("#8a5c3b")
+	var ring_col := Color("#e6c27a")
+	var tip_col := Color("#4f9cc4")
+	var rim_col := Color(1.0, 1.0, 1.0, 0.22)
+	match cue_skin:
+		"carbon":
+			shaft_col = Color("#5e6773"); shaft_hi = Color("#9ea9b7")
+			butt_col = Color("#242b33"); butt_hi = Color("#576371")
+			ring_col = Color("#e64c4c"); tip_col = Color("#5aa6c8")
+			rim_col = Color(0.84, 0.90, 0.96, 0.34)
+		"diamond":
+			shaft_col = Color("#f4fbff"); shaft_hi = Color("#ffffff")
+			butt_col = Color("#253c6b"); butt_hi = Color("#5c82c7")
+			ring_col = Color("#bfe8ff"); tip_col = Color("#8ad7ff")
+			rim_col = Color(0.85, 0.95, 1.0, 0.34)
+	var w := 14.0
+	var length := inner.size.y * 0.60
+	var max_y := inner.end.y
+	var draw_seg := func(y_start: float, seg_h: float, rect_w: float, col_s: Color, hi_col: Color) -> void:
+		var y0 := maxf(inner.position.y, y_start)
+		var y1 := minf(max_y, y_start + seg_h)
+		if y1 > y0:
+			var h_seg := y1 - y0
+			power_bar.draw_rect(Rect2(cx - rect_w * 0.5 - 1.0, y0, rect_w + 2.0, h_seg), rim_col)
+			power_bar.draw_rect(Rect2(cx - rect_w * 0.5, y0, rect_w, h_seg), col_s)
+			# Glossy cylindrical sheen stripe down the left-center
+			power_bar.draw_rect(Rect2(cx - rect_w * 0.28, y0, maxf(2.5, rect_w * 0.24), h_seg), Color(hi_col.r, hi_col.g, hi_col.b, 0.58))
+	draw_seg.call(top_y, 7.0, w - 1.0, tip_col, tip_col.lightened(0.35))
+	draw_seg.call(top_y + 7.0, 16.0, w, Color("#efede5"), Color.WHITE)
+	draw_seg.call(top_y + 23.0, length, w + 1.0, shaft_col, shaft_hi)
+	draw_seg.call(top_y + 23.0 + length, 10.0, w + 3.0, ring_col, ring_col.lightened(0.35))
+	draw_seg.call(top_y + 33.0 + length, inner.size.y * 0.45, w + 4.0, butt_col, butt_hi)
+	if _flash_t > 0.0:
+		var fa := clampf(_flash_t / 0.14, 0.0, 1.0)
+		power_bar.draw_circle(Vector2(cx, inner.position.y + 8.0), 22.0 * (1.2 - fa * 0.3), Color(1.0, 0.94, 0.68, 0.62 * fa))
 
 func _power_input(e: InputEvent) -> void:
+	if not power_enabled:
+		return
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		if e.pressed:
 			charging = true
+			_cancel_preview = false
 			_charge_start = e.position.y
-			pull = 0
+			pull = 0.0
+			_pull_hist.clear()
+			_last_buzz_band = 0
+			_was_coach_ok = false
 			pull_started.emit()
 		elif charging:
 			charging = false
-			var off_bar: bool = e.position.x < -70.0 or e.position.x > power_bar.size.x + 90.0
-			if off_bar:
+			var off_bar: bool = (e.position.x < -56.0) if App.power_side == "right" else (e.position.x > power_bar.size.x + 56.0)
+			if off_bar or pull < 0.0394:
+				cancel_pull()
+				App.buzz(10)
 				pull_cancelled.emit()
 			else:
+				# 45 ms lift-off stabilizer: keep peak pull just before thumb lift so power doesn't dip 3-5 %
+				var now_ms := Time.get_ticks_msec()
+				var stab := pull
+				if pull >= 0.06:
+					for s in _pull_hist:
+						if now_ms - int(s[0]) <= 45 and float(s[1]) > stab and float(s[1]) - pull < 0.08:
+							stab = float(s[1])
+				if not is_equal_approx(stab, pull):
+					pull = stab
+					pull_changed.emit(pull)
+				_cancel_preview = false
 				_bar_pull = pull
+				App.buzz(int(lerpf(12.0, 32.0, pull)))
 				pull_released.emit()
-			pull = 0
+			pull = 0.0
+			_pull_hist.clear()
 		power_bar.queue_redraw()
 		accept_event()
 	elif e is InputEventMouseMotion and charging:
-		var length := power_bar.size.y - 36
-		pull = clampf((e.position.y - _charge_start) / (length * 0.8), 0.0, 1.0)
+		var inner_end := power_bar.size.y - 24.0
+		var usable := maxf((power_bar.size.y - 40.0) * 0.48, (inner_end - 16.0) - _charge_start)
+		pull = clampf((e.position.y - _charge_start) / maxf(usable, 80.0), 0.0, 1.0)
+		var off_bar: bool = (e.position.x < -56.0) if App.power_side == "right" else (e.position.x > power_bar.size.x + 56.0)
+		_cancel_preview = off_bar
+		var now_ms := Time.get_ticks_msec()
+		_pull_hist.append([now_ms, pull])
+		if _pull_hist.size() > 8:
+			_pull_hist.pop_front()
+		var band := int(floor(pull / 0.25))
+		if band != _last_buzz_band and not off_bar:
+			_last_buzz_band = band
+			if band > 0:
+				App.buzz(9)
+		if coach_power_ok and not _was_coach_ok and not off_bar:
+			App.buzz(14)
+		_was_coach_ok = coach_power_ok
+		if off_bar:
+			power_pct.text = "Cancel"
+			power_pct.add_theme_color_override("font_color", Color("#ff746d"))
+		else:
+			power_pct.add_theme_color_override("font_color", GOLD)
 		pull_changed.emit(pull)
 		power_bar.queue_redraw()
 		accept_event()
 
 func set_power_text(p: float) -> void:
+	if _cancel_preview and charging:
+		power_pct.text = "Cancel"
+		power_pct.add_theme_color_override("font_color", Color("#ff746d"))
+		return
+	power_pct.add_theme_color_override("font_color", GOLD)
 	power_pct.text = "%d%%" % roundi(p)
 
 func _build_right_column() -> void:
+	# Opaque page-colour backing behind the tool-rail column so the 3D cue stick slides cleanly underneath.
+	_rail_back = ColorRect.new()
+	_rail_back.color = Color8(13, 25, 22)
+	_rail_back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_rail_back.position = Vector2(get_viewport_rect().size.x - 204.0, 86.0)
+	_rail_back.size = Vector2(204.0, get_viewport_rect().size.y)
+	add_child(_rail_back)
 	# One glass column with a raised cell per tool, like the home menu's right column.
 	rail_panel = PanelContainer.new()
 	var sb := UI.slab(Color("#16372bdd"), 46, 5, Color("#0b2219"))
@@ -463,8 +628,16 @@ func _build_right_column() -> void:
 	react_button.pressed.connect(func():
 		emote_panel.visible = not emote_panel.visible
 		if emote_panel.visible:
+			spin_panel.visible = false
+			if tcp_panel.visible:
+				tcp_panel.visible = false
 			emote_panel.reset_size()
-			emote_panel.position = react_button.global_position + Vector2(-emote_panel.size.x - 24, (react_button.size.y - emote_panel.size.y) / 2))
+			var vp_e := get_viewport_rect().size
+			var tr_e := table_rect()
+			var ex := maxf(rail_panel.position.x + rail_panel.size.x + 20.0, tr_e.position.x + 8.0) if App.power_side == "right" else minf(rail_panel.position.x - emote_panel.size.x - 20.0, tr_e.end.x - emote_panel.size.x - 8.0)
+			ex = clampf(ex, tr_e.position.x + 8.0, maxf(tr_e.position.x + 8.0, tr_e.end.x - emote_panel.size.x - 8.0))
+			var ey := clampf(react_button.global_position.y + (react_button.size.y - emote_panel.size.y) * 0.5, 96.0, maxf(96.0, vp_e.y - emote_panel.size.y - 12.0))
+			emote_panel.position = Vector2(ex, ey))
 	react_button.visible = false
 	coach_button = _rail_button("COACH", "coach")
 	coach_button.toggle_mode = true
@@ -485,6 +658,8 @@ func _build_right_column() -> void:
 		if spin_panel.visible:
 			if tcp_panel.visible:
 				tcp_panel.visible = false
+			if emote_panel != null and emote_panel.visible:
+				emote_panel.visible = false
 			panel_opened.emit(spin_panel))
 	guide_button.toggled.connect(func(on): guide_toggled.emit(on))
 	bank_button.toggled.connect(func(on): bank_toggled.emit(on))
@@ -692,10 +867,20 @@ func _draw_spin_ruler(c: Control, axis: int) -> void:
 		return
 	var target: float = clampf(float(coach_spin[axis]), -2.0, 2.0)
 	var cur: float = top if axis == 0 else side
-	var ok: bool = absf(cur - target) <= 0.3
+	var ok: bool = Coach.spin_axis_ok(cur, target)   # the card's word too (F3, second review)
 	var col := Color("#7be08f") if ok else Color("#ffd76a")
-	var x0 := pad + ((clampf(target - 0.3, -2.0, 2.0) + 2.0) / 4.0) * w
-	var x1 := pad + ((clampf(target + 0.3, -2.0, 2.0) + 2.0) / 4.0) * w
+	# the band: 0.3 either side, cut to the card's word (low below -0.15, middle within it, high above 0.15)
+	var lo := target - 0.3
+	var hi := target + 0.3
+	if target < -0.15:
+		hi = minf(hi, -0.1501)
+	elif target > 0.15:
+		lo = maxf(lo, 0.1501)
+	else:
+		lo = maxf(lo, -0.15)
+		hi = minf(hi, 0.15)
+	var x0 := pad + ((clampf(lo, -2.0, 2.0) + 2.0) / 4.0) * w
+	var x1 := pad + ((clampf(hi, -2.0, 2.0) + 2.0) / 4.0) * w
 	var xt := pad + ((target + 2.0) / 4.0) * w
 	# Green/gold target zone band + vertical marker pin on the ruler
 	c.draw_rect(Rect2(Vector2(x0, cy - 11.0), Vector2(maxf(8.0, x1 - x0), 22.0)), Color(col, 0.35), true)
@@ -703,10 +888,16 @@ func _draw_spin_ruler(c: Control, axis: int) -> void:
 	c.draw_line(Vector2(xt, cy - 16.0), Vector2(xt, cy + 16.0), col, 3.5)
 	c.draw_circle(Vector2(xt, cy - 16.0), 4.5, col)
 
+## The SPIN button blinks while COACH has a plan and the player's spin is off it (the walkthroughs say so).
+func spin_blinks() -> bool:
+	return coach_spin != null and not (Coach.spin_axis_ok(top, float(coach_spin[0])) and Coach.spin_axis_ok(side, float(coach_spin[1])))
+
 func _draw_spin_frame_ring() -> void:
 	if coach_spin == null or spin_ring == null:
 		return
-	var ok: bool = absf(top - float(coach_spin[0])) <= 0.3 and absf(side - float(coach_spin[1])) <= 0.3
+	var ok: bool = not spin_blinks()
+	if ok and absf(float(coach_spin[0])) <= 0.15 and absf(float(coach_spin[1])) <= 0.15:
+		return   # don't glow green when COACH wants centre ball and player is already at centre
 	var a := 1.0 if ok else 0.30 + 0.70 * absf(sin(Time.get_ticks_msec() / 1000.0 * PI * 1.6))
 	var col := Color("#7be08f") if ok else Color("#ffd76a")
 	var sb := StyleBoxFlat.new()
@@ -754,7 +945,7 @@ func _draw_ball_face(c: Control, big: bool) -> void:
 	var R: float = Phys.R
 	if coach_spin != null and big:
 		# COACH's spin: a ring where the tip should strike, red until the dot sits in it, then green
-		var ok: bool = absf(top - coach_spin[0]) <= .3 and absf(side - coach_spin[1]) <= .3
+		var ok: bool = Coach.spin_axis_ok(top, float(coach_spin[0])) and Coach.spin_axis_ok(side, float(coach_spin[1]))   # the card's words (F3)
 		var cp := m + Vector2(coach_spin[1] / R * r, -coach_spin[0] / R * r)
 		var cr := sz * 0.085
 		c.draw_arc(cp, cr, 0, TAU, 32, Color(1, 1, 1, 0.8), sz * 0.05, true)
@@ -798,8 +989,8 @@ func _sync_spin_ui() -> void:
 	top_slider.value = top
 	side_slider.value = side
 	_syncing = false
-	var top_ok: bool = coach_spin != null and absf(top - float(coach_spin[0])) <= 0.3
-	var side_ok: bool = coach_spin != null and absf(side - float(coach_spin[1])) <= 0.3
+	var top_ok: bool = coach_spin != null and Coach.spin_axis_ok(top, float(coach_spin[0]))
+	var side_ok: bool = coach_spin != null and Coach.spin_axis_ok(side, float(coach_spin[1]))
 	top_out.text = ("%.2f cm ✓" if top_ok else "%.2f cm") % top
 	side_out.text = ("%.2f cm ✓" if side_ok else "%.2f cm") % side
 	top_out.add_theme_color_override("font_color", Color("#7be08f") if top_ok else GOLD)
@@ -883,7 +1074,8 @@ func show_tray(on_table: Array) -> void:
 	tray_room = 100.0
 	tray.reset_size()
 	var vr := get_viewport_rect().size
-	tray.position = Vector2(230 + (vr.x - 440 - tray.size.x) / 2, vr.y - 4 - tray_room + (tray_room - tray.size.y) / 2)
+	var left_t := 210.0 if App.power_side == "right" else 230.0
+	tray.position = Vector2(left_t + (vr.x - 440.0 - tray.size.x) / 2.0, vr.y - 4 - tray_room + (tray_room - tray.size.y) / 2)
 
 func hide_tray() -> void:
 	if tray != null:
@@ -911,6 +1103,8 @@ class TrayBall extends Control:
 			draw_arc(c, r, 0, TAU, 32, Color(0.96, 0.95, 0.9, a), 2.0, true)
 		else:
 			draw_circle(c, r, Color(col, a))
+			if id == 8:
+				draw_arc(c, r, 0, TAU, 32, Color(1, 1, 1, 0.35 * a), 1.8, true)
 		draw_circle(c, r * 0.45, Color(1, 1, 1, a))
 		var f := ThemeDB.fallback_font
 		var t := str(id)
@@ -930,6 +1124,7 @@ func _build_tcp_panel() -> void:
 	st.content_margin_bottom = 18
 	tcp_panel.add_theme_stylebox_override("panel", st)
 	tcp_panel.visible = false
+	tcp_panel.z_index = 30
 	add_child(tcp_panel)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
@@ -1028,22 +1223,23 @@ func _build_emote_panel() -> void:
 	emote_panel = PanelContainer.new()
 	# see-through like the spin panel so the table stays visible behind it
 	emote_panel.add_theme_stylebox_override("panel", _style(Color(0.05, 0.1, 0.15, 0.45), 30, Color("#bfe1d56b")))
-	var row := GridContainer.new()   # two rows of six, not one long strip
-	row.columns = 6
-	row.add_theme_constant_override("h_separation", 10)
-	row.add_theme_constant_override("v_separation", 10)
+	var row := GridContainer.new()   # compact balanced 4×3 grid
+	row.columns = 4
+	row.add_theme_constant_override("h_separation", 8)
+	row.add_theme_constant_override("v_separation", 8)
 	emote_panel.add_child(row)
 	for i in EMOTES.size():
-		var b := _button(EMOTES[i], 64)
-		b.custom_minimum_size = Vector2(118, 118)
-		b.add_theme_stylebox_override("normal", _style(Color(1, 1, 1, 0.08), 59))
-		b.add_theme_stylebox_override("hover", _style(Color(1, 1, 1, 0.16), 59))
-		b.add_theme_stylebox_override("pressed", _style(Color(1, 1, 1, 0.24), 59, GOLD))
+		var b := _button(EMOTES[i], 48)
+		b.custom_minimum_size = Vector2(88, 88)
+		b.add_theme_stylebox_override("normal", _style(Color(1, 1, 1, 0.08), 44))
+		b.add_theme_stylebox_override("hover", _style(Color(1, 1, 1, 0.16), 44))
+		b.add_theme_stylebox_override("pressed", _style(Color(1, 1, 1, 0.24), 44, GOLD))
 		b.pressed.connect(func():
 			emote_panel.visible = false
 			emote_pressed.emit(i))
 		row.add_child(b)
 	emote_panel.visible = false
+	emote_panel.z_index = 30
 	add_child(emote_panel)
 
 ## Floating emoji rising over the table from the sender's side (app showEmote: 4 copies, staggered).
@@ -1079,6 +1275,15 @@ func set_match_mode(on: bool) -> void:
 	_place_rail()
 	_layout_match()
 
+## Watch: the viewer never shoots, so no SPIN / GUIDE / BANK column and no power bar (phone 2026-12-19, F9).
+func set_watch(on: bool) -> void:
+	rail_panel.visible = not on
+	if _rail_back != null:
+		_rail_back.visible = not on
+	if _power_back != null:
+		_power_back.visible = not on
+	_power_col.visible = not on
+
 func set_coach_badge(t: String) -> void:
 	coach_badge.text = t
 	coach_badge.visible = t != ""
@@ -1107,6 +1312,9 @@ func _place_rail() -> void:
 	if _power_back != null:
 		_power_back.position = Vector2(vp.x - 224.0 if right_power else 0.0, 86.0)
 		_power_back.size.y = vp.y
+	if _rail_back != null:
+		_rail_back.position = Vector2(0.0 if right_power else vp.x - 204.0, 86.0)
+		_rail_back.size.y = vp.y
 	if _power_col != null:
 		_power_col.position = Vector2(vp.x - 190.0 if right_power else 40.0, 104.0)
 		_power_col.size.y = vp.y - 120.0
@@ -1133,9 +1341,32 @@ func hide_foul() -> void:
 	pill_ring.visible = false
 
 func _process(_dt: float) -> void:
-	if not charging and _bar_pull > 0.0:
-		# the bar's cue springs back up after the release instead of vanishing
-		_bar_pull = maxf(0.0, _bar_pull - _dt * 9.0)
+	if charging and not _cancel_preview and pull > 0.78 and power_bar != null:
+		power_bar.queue_redraw()
+	if _flash_t > 0.0:
+		_flash_t = maxf(0.0, _flash_t - _dt)
+		if power_bar != null:
+			power_bar.queue_redraw()
+	if not charging and _cancel_snap:
+		_cancel_t += _dt
+		var pc := clampf(_cancel_t / 0.22, 0.0, 1.0)
+		_bar_pull = _cancel_from * exp(-6.5 * pc) * cos(11.0 * pc)
+		if pc >= 1.0:
+			_cancel_snap = false
+			_bar_pull = 0.0
+		power_bar.queue_redraw()
+	elif not charging and _striking:
+		# Crisp damped elastic string snap-back on release (tiny overshoot then settle).
+		_strike_t += _dt
+		var p := clampf(_strike_t / maxf(_strike_dur, 0.06), 0.0, 1.0)
+		if p < 1.0:
+			_bar_pull = lerpf(_strike_from_pull, 0.0, pow(p, 2.4))
+		else:
+			var over := clampf((_strike_t - _strike_dur) / 0.12, 0.0, 1.0)
+			_bar_pull = -0.022 * _strike_from_pull * sin(over * PI) * (1.0 - over)
+			if over >= 1.0:
+				_striking = false
+				_bar_pull = 0.0
 		power_bar.queue_redraw()
 	if coach_spin != null and spin_ring != null:
 		spin_ring.queue_redraw()   # blinking frame around the whole SPIN button
@@ -1152,6 +1383,9 @@ func _process(_dt: float) -> void:
 class PlayerChip extends Control:
 	var who := "You"
 	var avatar := "p0"
+	var char_id := ""
+	var _head_char := ""
+	var _head_tex: Texture2D = null
 	var balls: Array = []     # ball ids to show, or empty with text
 	var text := ""
 	var game := "eight"
@@ -1180,7 +1414,13 @@ class PlayerChip extends Control:
 		var ax := size.x - 38.0 if right else 38.0
 		var ac := Vector2(ax, size.y / 2)
 		draw_circle(ac, 25, Color("#d9c291") if active else Color("#3c6254"))
-		draw_texture_rect(AV.texture(avatar, 96), Rect2(ac - Vector2(22, 22), Vector2(44, 44)), false)
+		if _head_char != char_id:
+			_head_char = char_id
+			_head_tex = FO.head(char_id) if char_id != "" else null
+		if _head_tex != null:
+			draw_texture_rect(_head_tex, Rect2(ac - Vector2(22, 22), Vector2(44, 44)), false)
+		else:
+			draw_texture_rect(AV.texture(avatar, 96), Rect2(ac - Vector2(22, 22), Vector2(44, 44)), false)
 		var x0 := 74.0
 		var x1 := size.x - 74.0
 		var name_col := Color("#e1cfa8") if active else Color("#ebf6f2")
@@ -1287,6 +1527,7 @@ func _build_coach_card() -> void:
 	coach_card.add_child(h)
 	coach_text = RichTextLabel.new()
 	coach_text.bbcode_enabled = true
+	coach_text.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED   # COACH translates its own sentences
 	coach_text.fit_content = true
 	coach_text.autowrap_mode = TextServer.AUTOWRAP_OFF
 	coach_text.scroll_active = false
@@ -1321,10 +1562,33 @@ func show_coach_card(bb: String, at: Vector2, ok := false, ball_ids: Array = [],
 		coach_balls_box.add_child(CoachBallDot.new(int(ball_ids[i]), game_id, 30.0))
 	var sb: StyleBoxFlat = coach_card.get_theme_stylebox("panel")
 	sb.border_color = Color("#7be08f") if ok else Color("#e7c77d")
-	coach_card.visible = true
-	coach_card.reset_size()
+	coach_card_on = true
+	coach_card.visible = not coach_card_held
+	# one line per sentence; a sentence longer than the lane between the power bar and the buttons wraps
+	# (Indonesian safety advice ran under the power bar)
 	var vp := get_viewport_rect().size
-	coach_card.position = Vector2(clampf(at.x - coach_card.size.x / 2, 230, vp.x - 200 - coach_card.size.x), clampf(at.y - coach_card.size.y / 2, 90, vp.y - coach_card.size.y - 4))
+	coach_text.autowrap_mode = TextServer.AUTOWRAP_OFF
+	coach_text.custom_minimum_size.x = 0
+	coach_card.reset_size()
+	var lane := minf(560.0, vp.x - 200 - 230)
+	if coach_card.size.x > lane:
+		coach_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		coach_text.custom_minimum_size.x = maxf(240.0, lane - 90.0)
+		coach_card.reset_size()
+	place_coach_card(at)
+	place_coach_card.call_deferred(at)
+
+## The card centred on a rail point (screen px), kept between the power bar and the buttons.
+func place_coach_card(at: Vector2) -> void:
+	coach_card.position = card_box_at(at, coach_card.size).position
+
+## Where the card of this size sits when centred on `at` (screen px): the same clamp place_coach_card uses.
+func card_box_at(at: Vector2, size: Vector2) -> Rect2:
+	var vp := get_viewport_rect().size
+	var right_p := App.power_side == "right"
+	var left_m := 200.0 if right_p else 230.0
+	var right_m := 230.0 if right_p else 200.0
+	return Rect2(Vector2(clampf(at.x - size.x / 2, left_m, vp.x - right_m - size.x), clampf(at.y - size.y / 2, 90, vp.y - size.y - 12)), size)
 
 func set_coach_ok(ok: bool) -> void:
 	if coach_card != null and coach_card.visible:
@@ -1332,8 +1596,18 @@ func set_coach_ok(ok: bool) -> void:
 		sb.border_color = Color("#7be08f") if ok else Color("#e7c77d")
 
 func hide_coach_card() -> void:
+	coach_card_on = false
 	if coach_card != null:
 		coach_card.visible = false
+
+## A lesson's own card is open in the middle of the screen: COACH's card waits behind it, so only one card shows at a
+## time (phone 2026-12-19, F16). It comes back with the plan it holds once the lesson card shrinks.
+var coach_card_on := false     # COACH has a card to show
+var coach_card_held := false   # ... and a lesson card is open over the table
+func hold_coach_card(held: bool) -> void:
+	coach_card_held = held
+	if coach_card != null:
+		coach_card.visible = coach_card_on and not held
 
 ## Words on the table: [[text, screen position, colour], ...]; the rest of the pool hides.
 func coach_marks(list: Array) -> void:

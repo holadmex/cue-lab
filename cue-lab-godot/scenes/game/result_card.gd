@@ -103,8 +103,13 @@ func _build(info: Dictionary) -> void:
 		rs.shadow_size = 12
 		rib.add_theme_stylebox_override("panel", rs)
 		rib.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		var rt := str(info.get("ribbon", "CONGRATULATIONS")) if won else str(info.loss_ribbon)
-		var rl := UI.label(" ".join(rt.split("")), int(12 * S), Color("#1e1404") if won else CREAM)
+		var rt := tr(str(info.get("ribbon", "CONGRATULATIONS")) if won else str(info.loss_ribbon))
+		var ascii_only := true
+		for ch_i in rt.length():
+			if rt.unicode_at(ch_i) > 127:
+				ascii_only = false
+				break
+		var rl := UI.label(" ".join(rt.split("")) if ascii_only else rt, int(12 * S), Color("#1e1404") if won else CREAM)
 		rib.add_child(rl)
 		box.add_child(rib)
 
@@ -125,8 +130,10 @@ func _build(info: Dictionary) -> void:
 		var tw := trophy.create_tween().set_loops()
 		tw.tween_property(trophy, "scale", Vector2(1.06, 1.06), 0.8).set_trans(Tween.TRANS_SINE)
 		tw.tween_property(trophy, "scale", Vector2.ONE, 0.8).set_trans(Tween.TRANS_SINE)
+	var FO := preload("res://core/faceoff.gd")
 	var av := _Avatar.new()
-	av.tex = AV.texture(str(info.get("avatar", "p0")), int(58 * S))
+	var head_t: Texture2D = FO.head(str(info.get("char_id", ""))) if str(info.get("char_id", "")) != "" else null
+	av.tex = head_t if head_t != null else AV.texture(str(info.get("avatar", "p0")), int(58 * S))
 	av.ring = BRASS if won else Color(1, 1, 1, 0.27)
 	av.custom_minimum_size = Vector2(58, 58) * S
 	av.size_flags_vertical = Control.SIZE_SHRINK_CENTER

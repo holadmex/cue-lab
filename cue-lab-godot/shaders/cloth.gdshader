@@ -22,6 +22,9 @@ uniform vec3 top_nose = vec3(0.255, 0.624, 0.298);   // #419f4c, sRGB
 uniform vec3 top_seam = vec3(0.192, 0.518, 0.231);   // #31843b
 uniform vec3 face_top = vec3(0.106, 0.329, 0.133);   // #1b5422
 uniform vec3 face_cloth = vec3(0.071, 0.243, 0.094); // #123e18
+uniform vec2 hole_pos[6];
+uniform float hole_r[6];
+uniform int nholes = 0;
 
 vec3 to_linear(vec3 c) {
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
@@ -84,6 +87,18 @@ void fragment() {
 				float sa = d < 4.0 ? mix(0.32, 0.11, d / 4.0) : mix(0.11, 0.0, (d - 4.0) / 4.0);
 				col *= 1.0 - sa;
 			}
+		}
+		// Grounded ambient occlusion darkening inside the curved pocket throats
+		if (nholes > 0) {
+			vec2 q = p / px_per_cm;
+			float ao = 0.0;
+			for (int i = 0; i < nholes; i++) {
+				float dh = length(q - hole_pos[i]) - hole_r[i];
+				if (dh < 4.2) {
+					ao = max(ao, 1.0 - smoothstep(-0.3, 4.2, dh));
+				}
+			}
+			col *= 1.0 - 0.42 * ao * ao;
 		}
 	}
 	// Cloth noise: per pixel black or white at alpha 0..13/255.

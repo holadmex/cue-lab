@@ -32,7 +32,8 @@ static func open(parent: Node, on_close: Callable, reopen: Callable) -> Dictiona
 	var pending := Progress.carbon_pending(p)
 	var status := ""
 	if Progress.carbon_active(p):
-		status = "Carbon cue ready · %d hours remaining" % ceili((int(p.carbonUntil) - Time.get_unix_time_from_system()) / 3600.0)
+		var hours := ceili((int(p.carbonUntil) - Time.get_unix_time_from_system()) / 3600.0)
+		status = "Carbon cue ready · 1 hour remaining" if hours == 1 else "Carbon cue ready · %d hours remaining" % hours
 	elif pending > 0:
 		status = "You won Carbon for %d h · claim it below" % (24 * pending)
 	else:
@@ -62,7 +63,7 @@ static func open(parent: Node, on_close: Callable, reopen: Callable) -> Dictiona
 	box.add_child(UI.row([ring, UI.shell(right, Color("#173f31"), 20, 18, 12)], 18))
 	# streak stats
 	var stats := []
-	for line in [["Winning streak", p.winStreak], ["Best win streak", p.bestWins], ["Best daily streak", "%d days" % int(p.bestDaily)], ["Tournament titles", Progress.titles_total(p)]]:
+	for line in [["Winning streak", p.winStreak], ["Best win streak", p.bestWins], ["Best daily streak", ("1 day" if int(p.bestDaily) == 1 else "%d days" % int(p.bestDaily))], ["Tournament titles", Progress.titles_total(p)]]:
 		var v := VBoxContainer.new()
 		v.add_child(UI.label(str(line[1]), 26, UI.GOLD))
 		v.add_child(UI.label(str(line[0]), 20, UI.MUTED, false))

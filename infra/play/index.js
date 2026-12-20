@@ -473,7 +473,7 @@ exports.handler = async (event) => {
           room = (await db.send(new UpdateCommand({
             TableName: TABLE, Key: { pk: 'r#' + code },
             UpdateExpression: 'SET guest = :g, guestSub = :s, guestName = :n',
-            ConditionExpression: 'attribute_exists(pk) AND attribute_not_exists(guestSub) AND hostSub <> :s AND joinBy > :now AND #t > :now',
+            ConditionExpression: 'attribute_exists(pk) AND attribute_not_exists(guestSub) AND hostSub <> :s AND joinBy > :now AND #t > :now AND (attribute_not_exists(invited) OR invited = :s)',
             ExpressionAttributeNames: { '#t': 'ttl' }, ExpressionAttributeValues: { ':g': me, ':s': sub, ':n': name, ':now': now() },
             ReturnValues: 'ALL_NEW',
           }))).Attributes;
@@ -498,12 +498,19 @@ exports.handler = async (event) => {
         if (!role) { await reply({ t: 'error', e: 'gone' }); break; }
         const peerRole = role === 'host' ? 'guest' : 'host';
         // Atomically claim the seat and pop held moves so none arriving concurrently are lost.
-        const oldRoom = (await db.send(new UpdateCommand({
-          TableName: TABLE, Key: { pk: 'r#' + code },
-          UpdateExpression: `SET ${role} = :me REMOVE held_${role}`,
-          ExpressionAttributeValues: { ':me': me },
-          ReturnValues: 'ALL_OLD',
-        }))).Attributes || room;
+        let oldRoom;
+        try {
+          oldRoom = (await db.send(new UpdateCommand({
+            TableName: TABLE, Key: { pk: 'r#' + code },
+            UpdateExpression: `SET ${role} = :me REMOVE held_${role}`,
+            ConditionExpression: 'attribute_exists(pk)',
+            ExpressionAttributeValues: { ':me': me },
+            ReturnValues: 'ALL_OLD',
+          }))).Attributes || room;
+        } catch (e) {
+          if (e.name === 'ConditionalCheckFailedException') { await reply({ t: 'error', e: 'gone' }); break; }
+          throw e;
+        }
         const held = oldRoom['held_' + role] || [];
         if (oldRoom[role] && oldRoom[role] !== me) {
           await del('c#' + oldRoom[role]).catch(() => {});

@@ -3,7 +3,11 @@ extends RefCounted
 ## The player picks their own character (never guessed from the name); the computer's comes from its name.
 ## Videos: assets/faceoff/videos/*.ogv (Theora, converted from the app's MP4s; kept out of git like the app's videos).
 
-const CHARS := ["alex", "marcus", "david", "victor", "amara", "sofia"]
+const CHARS := ["alex", "marcus", "david", "victor", "amara", "sofia", "leo"]
+## The first six: an unnamed computer opponent's character is hashed over these, so adding Leo changed no one's look.
+const HASH_CHARS := ["alex", "marcus", "david", "victor", "amara", "sofia"]
+## Characters with a trophy ceremony video (Leo has none yet: the trophy still is shown).
+const CEREMONY_CHARS := ["alex", "marcus", "david", "victor", "amara", "sofia"]
 const META := {
 	"alex": {"name": "Alex", "role": "Young Man", "gender": "m"},
 	"marcus": {"name": "Marcus", "role": "Young Man", "gender": "m"},
@@ -11,6 +15,7 @@ const META := {
 	"victor": {"name": "Victor", "role": "Veteran Pro", "gender": "m"},
 	"amara": {"name": "Amara", "role": "Young Woman", "gender": "f"},
 	"sofia": {"name": "Sofia", "role": "Young Woman", "gender": "f"},
+	"leo": {"name": "Leo", "role": "Young Man", "gender": "m"},
 }
 const DIR := "res://assets/faceoff/"
 
@@ -34,50 +39,108 @@ static func opponent_char(name: String, not_c = null) -> String:
 	var own := name.strip_edges().to_lower()
 	if own in CHARS and own != not_c:
 		return own
-	var others := CHARS.filter(func(c): return c != not_c)
+	var others := HASH_CHARS.filter(func(c): return c != not_c)
 	var h := 0
 	for ch in name:
 		h = (h * 31 + ch.unicode_at(0)) & 0xffffffff
 	return others[h % others.size()]
 
-## Exact actor pairs recorded in each handshake video (left actor, right actor -> stem).
-## Prevents showing the wrong actor (e.g. Alex in video while the badge says Victor).
-const VIDEO_PAIRS := {
-	"alex:victor": ["fo-male-mature", false],
-	"victor:alex": ["fo-male-mature", true],
-	"alex:amara": ["fo-mixed", false],
-	"amara:alex": ["fo-mixed", true],
-	"sofia:amara": ["fo-sofia-female", false],
-	"amara:sofia": ["fo-sofia-female", true],
-	"david:alex": ["fo-david-male", false],
-	"alex:david": ["fo-david-male", true],
-	"david:amara": ["fo-david-mixed", false],
-	"amara:david": ["fo-david-mixed", true],
-	"marcus:alex": ["fo-marcus-male", false],
-	"alex:marcus": ["fo-marcus-male", true],
-	"marcus:amara": ["fo-marcus-mixed", false],
-	"amara:marcus": ["fo-marcus-mixed", true],
-	"sofia:alex": ["fo-sofia-male", false],
-	"alex:sofia": ["fo-sofia-male", true],
-	"victor:amara": ["fo-victor-mixed", false],
-	"amara:victor": ["fo-victor-mixed", true],
+## The online "char:" messages for my character. An older app knows only the first six and ignores a name it
+## doesn't know, so a newer character is preceded by Alex: the older phone shows Alex, a new one keeps the last.
+static func char_messages(c: String) -> Array:
+	var me: String = c if c in CHARS else "alex"
+	return (["char:alex"] if not (me in HASH_CHARS) else []) + ["char:" + me]
+
+## The friend's character after one of their "char:" messages. Messages can arrive out of order (each goes through
+## the relay on its own), so Alex sent ahead of a newer character never replaces that newer character.
+static func peer_char_after(current: String, c: String) -> String:
+	if not (c in CHARS):
+		return current
+	if c in HASH_CHARS and current in CHARS and not (current in HASH_CHARS):
+		return current
+	return c
+
+## The handshake videos recorded for each outfit: "left actor:right actor" -> stem; the file is <stem>-<outfit>.ogv.
+## Each pair is listed once, in the order it was recorded. Pool and snooker are separate recordings, so a pair can
+## stand the other way round in snooker, or have a clip in one outfit only.
+## fo2- clips (December 2026) are made one pair per outfit and named after their actors in order (fo2-<left>-<right>);
+## a new file name also keeps an iPhone from playing an older download of the same pair. The fo- clips are the
+## first recordings, still used where no fo2 clip has been made yet.
+const RECORDED := {
+	"pool": {
+		"alex:marcus": "fo2-alex-marcus",
+		"alex:david": "fo2-alex-david",
+		"alex:victor": "fo2-alex-victor",
+		"alex:amara": "fo-mixed",
+		"alex:sofia": "fo2-alex-sofia",
+		"alex:leo": "fo2-alex-leo",
+		"marcus:david": "fo2-marcus-david",
+		"marcus:amara": "fo-marcus-mixed",
+		"marcus:leo": "fo2-marcus-leo",
+		"david:amara": "fo-david-mixed",
+		"david:leo": "fo2-david-leo",
+		"victor:amara": "fo2-victor-amara",
+		"victor:leo": "fo2-victor-leo",
+		"amara:leo": "fo2-amara-leo",
+		"sofia:amara": "fo-sofia-female",
+		"sofia:leo": "fo2-sofia-leo",
+	},
+	"snooker": {
+		"marcus:alex": "fo-marcus-male",
+		"david:alex": "fo-david-male",
+		"alex:victor": "fo-male-mature",
+		"alex:amara": "fo-mixed",
+		"sofia:alex": "fo-sofia-male",
+		"leo:alex": "fo2-leo-alex",
+		"marcus:amara": "fo-marcus-mixed",
+		"david:amara": "fo-david-mixed",
+		"victor:amara": "fo2-victor-amara",
+		"leo:victor": "fo2-leo-victor",
+		"sofia:amara": "fo-sofia-female",
+		"sofia:leo": "fo2-sofia-leo",
+	},
 }
 
 ## app faceOffClip: only return a recorded handshake when BOTH actors match the video;
 ## otherwise return empty src so faceoff_view shows the exact matching character portraits.
+## A pair recorded the other way round is never mirrored (that turned the right-hand handshake and the cue grip
+## into left-handed ones, handoff F): the video plays as recorded and "swap" puts each name badge on the side its
+## actor stands. Coverage of every pairing: docs/faceoff-coverage.md (tests/audit_unit_checks.gd keeps it in step).
+## A recorded face-off for these two in this outfit, either order (user 2026-12-17: until the rest are recorded
+## in January, the computer is picked only from opponents with one, so a face-off never falls back to two portraits).
+static func has_clip(a: String, b: String, outfit: String) -> bool:
+	return a != "" and b != "" and str(clip(a, b, outfit).src) != ""
+
+static func outfit_of(game: String) -> String:
+	return "snooker" if game == "snooker" else "pool"
+
 static func clip(left: String, right: String, outfit: String) -> Dictionary:
-	var key := "%s:%s" % [left, right]
-	if VIDEO_PAIRS.has(key):
-		var entry: Array = VIDEO_PAIRS[key]
-		return {"src": "%svideos/%s-%s.ogv" % [DIR, entry[0], outfit], "flip": entry[1]}
-	return {"src": "", "flip": false}
+	var rec: Dictionary = RECORDED.get(outfit, {})
+	for order in [[left, right, false], [right, left, true]]:
+		var key: String = "%s:%s" % [order[0], order[1]]
+		if left != right and rec.has(key):
+			return {"src": "%svideos/%s-%s.ogv" % [DIR, rec[key], outfit], "flip": false, "swap": order[2]}
+	return {"src": "", "flip": false, "swap": false}
+
+## What the face-off shows for this pairing: the clip, and the names / characters under the left and right actor.
+## Badges are swapped only when the video will really play: without it the portraits show the player on the left.
+static func view_info(left_name: String, left_c: String, right_name: String, right_c: String, outfit: String, mode_text: String, present = null) -> Dictionary:
+	var c := clip(left_c, right_c, outfit)
+	var here: bool = (resolve(c.src) != "") if present == null else bool(present)
+	var info := {"src": c.src, "flip": false, "mode": mode_text, "left_name": left_name, "left_char": left_c, "right_name": right_name, "right_char": right_c, "max_ms": 5600}
+	if c.swap and here:
+		# recorded the other way round: each badge goes under its own actor (never a mirrored video)
+		info.merge({"left_name": right_name, "left_char": right_c, "right_name": left_name, "right_char": left_c}, true)
+	return info
 
 static func ceremony_clip(winner: String, outfit: String) -> String:
+	if winner in CHARS and not (winner in CEREMONY_CHARS):
+		return ""   # not recorded yet: the trophy still, and nothing to download
 	return DIR + "videos/cer-%s-%s.ogv" % [winner if winner in CHARS else "alex", outfit]
 
-# ---------------------------------------------------------------- iPhone: videos downloaded, not bundled
-## The videos are kept out of git, so the iPhone build (made on GitHub) has none. It downloads each clip once
-## from the Cue Lab site and keeps it in user://faceoff/. Android builds bundle them and never download.
+# ---------------------------------------------------------------- store builds: videos downloaded, not bundled
+## The videos are kept out of git and out of the store builds (Play and iPhone export presets): those download each
+## clip once from the Cue Lab site and keep it in user://faceoff/. Local and test Android builds bundle them.
 const MEDIA := "https://cuelab.holadmex.online/media/faceoff-v1/"
 const CACHE := "user://faceoff/"
 static var _queue: Array = []
@@ -96,14 +159,20 @@ static func resolve(src: String) -> String:
 static func prefetch_for(c: String) -> void:
 	if c == "" or App.OFFLINE or ResourceLoader.exists(ceremony_clip("alex", "pool")):
 		return   # no character yet, offline build, or videos are bundled
+	fetch(prefetch_list(c))
+
+## Every recorded face-off of this character, both outfits, and its ceremonies: the computer is now always one of
+## these opponents (user 2026-12-17), so the first meeting with any of them plays the video (review R25-F3).
+static func prefetch_list(c: String) -> Array:
 	var list := []
 	for outfit in ["pool", "snooker"]:
-		for opp in ["alex", "amara", "victor"]:
+		for opp in CHARS:
 			var csrc: String = clip(c, opp, outfit).src
 			if csrc != "":
 				list.append(csrc)
-		list.append(ceremony_clip(c, outfit))
-	fetch(list)
+		if ceremony_clip(c, outfit) != "":
+			list.append(ceremony_clip(c, outfit))
+	return list
 
 static func fetch(srcs: Array) -> void:
 	for s in srcs:

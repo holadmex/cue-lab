@@ -8,7 +8,7 @@ const TILES := [
 	["quick", "Quick Play", "8-ball · 9-ball · Snooker", "eight", true],
 	["friends", "Friends Hangout", "See friends online", "nine_five", false],
 	["tournament", "Tournament", "Play for the cup", "trophy", false],
-	["practice", "Practice", "Racks · Clear table", "three", false],
+	["practice", "Practice", "Free play · Lessons", "three", false],
 	["store", "Store", "Pro · No ads", "bag", false],
 ]
 
@@ -72,6 +72,7 @@ func _ready() -> void:
 		add_child(prop)
 		_props.append(prop)
 		tile.prop = prop
+		tile.prop_base_y = prop.position.y
 		if t[0] in ["quick", "friends", "tournament", "store"]:
 			var frost := Panel.new()
 			var fsb := StyleBoxFlat.new()
@@ -118,18 +119,14 @@ func _ready() -> void:
 		var what := App.open_on_menu
 		App.open_on_menu = ""
 		_open.call_deferred(what)
-	# app: a first-time player goes straight to creating a username (it never came up in the Godot build, user 2026-12-12)
+	# No username at the start (user 2026-12-17: only friends need one, so a first-time player goes straight to the
+	# menu: Quick Play, tournaments, Practice and lessons play as "You"). Friends Hangout asks for it (_friends).
 	preload("res://core/faceoff.gd").prefetch_for(App.character)   # iPhone: download this player's face-off clips
-	if not Net.valid_name() and not App.OFFLINE:
-		get_tree().create_timer(0.4).timeout.connect(func():
-			if is_inside_tree() and not Net.valid_name():
-				_profile_required())
 	if _reopen_settings:
 		_reopen_settings = false
 		_settings.call_deferred()
 		return   # straight back to Settings: no update or rating card over it
-	_check_update()
-	_check_rating()
+	_check_update()   # the rating card shows on the result card after a win (scenes/game/game.gd _rating_after_win)
 
 ## A newer version in the store (core/updates.gd): once per launch, after anything more urgent on the menu.
 static var _update_checked := false
@@ -137,7 +134,6 @@ static var _update_shown := false   # an update card this launch: no rating card
 var _update_pending := false
 var _update_required := false   # "Update needed" is up: Back does not close it
 const Updates := preload("res://core/updates.gd")
-const Rating := preload("res://core/rating.gd")
 func _check_update() -> void:
 	if _update_checked or App.OFFLINE or OS.has_feature("editor"):
 		return
@@ -149,29 +145,15 @@ func _check_update() -> void:
 	if info.is_empty():
 		_update_checked = true
 		return
-	# after the first-time name picker (it opens 0.4 s in and closes whatever is up) and any open page
+	# after any open page
 	await get_tree().create_timer(0.8).timeout
-	while is_inside_tree() and (_popup != null or (not Net.valid_name() and not App.OFFLINE)):
+	while is_inside_tree() and _popup != null:
 		await get_tree().create_timer(0.5).timeout
 	if is_inside_tree():
 		_update_checked = true
 		_update_shown = true
 		_update_required = info.kind == "required"
 		_popup = Updates.show(self, info, _close)
-
-## Now and then after a win: "Rate Cue Lab" (rules in core/rating.gd). Never over another card or the update card.
-func _check_rating() -> void:
-	var won := App.just_won
-	App.just_won = false
-	var st := Rating.load_state()
-	var roll: float = Rating.test_roll if Rating.test_roll >= 0.0 else randf()
-	if not Rating.decide(st, won, App.games, App.wins, Updates.platform(), int(Time.get_unix_time_from_system()), roll, Rating.shown_this_launch or _update_required):
-		return
-	await get_tree().create_timer(1.2).timeout
-	while is_inside_tree() and (_popup != null or _update_pending):
-		await get_tree().create_timer(0.5).timeout
-	if is_inside_tree() and not _update_required and not _update_shown:
-		_popup = Rating.show(self, Updates.platform(), _close)
 
 # ---------------------------------------------------------------- header
 func _logo() -> void:
@@ -387,9 +369,17 @@ func _set_props_active(active: bool) -> void:
 				if ch is SubViewport:
 					ch.render_target_update_mode = mode
 
-func _apply_online_state(_online: bool) -> void:
+func _apply_online_state(online: bool) -> void:
 	if _offline_pill != null and is_instance_valid(_offline_pill):
 		_offline_pill.visible = false
+	# Keep Practice Lessons live-synced when connectivity changes while the picker is open
+	if _practice_lessons_card != null and is_instance_valid(_practice_lessons_card):
+		var can_l: bool = online or Shop.has("coach") or Shop.has_all_pro()
+		_practice_lessons_card.modulate = Color.WHITE if can_l else Color(0.58, 0.60, 0.58, 0.52)
+		if _practice_lessons_btn != null and is_instance_valid(_practice_lessons_btn):
+			_practice_lessons_btn.disabled = not can_l
+		if _practice_lessons_sub != null and is_instance_valid(_practice_lessons_sub):
+			_practice_lessons_sub.text = "9 interactive drills · Bank shot, Draw, Follow, Side spin & Position" if can_l else "Offline COACH lessons require Cue Lab Pro / AI COACH · connect online for free drills"
 
 func _close() -> void:
 	_set_props_active(true)
@@ -501,16 +491,65 @@ func _guide() -> void:
 		["Controls — Aim & Shoot", "Drag anywhere on the table to aim (small moves give fine control). Pull the power bar down and release to shoot, or slide sideways off the bar to cancel."],
 		["Controls — Spin, Guide & Bank", "Tap SPIN and drag the rulers to apply draw (low), follow (high), or left/right English. GUIDE shows ball paths and BANK displays 3-cushion rail shots."],
 	]
+	# First-play walkthroughs, replayable here (handoff G): each opens Practice and starts from step one.
+	var tour := preload("res://scenes/game/tour.gd")
+	var list_first: Control = null
+	var walk := []
+	for w in [["eight", "8-ball"], ["snooker", "Snooker"], ["coach", "COACH lesson"]]:
+		var b := UI.button(w[1], "dark", 26, 250)
+		var wid: String = w[0]
+		b.pressed.connect(func():
+			tour.replay(wid)
+			_close()
+			if wid == "coach":
+				App.open_lessons = true
+				Shop.preload_rewarded()
+			App.start("snooker" if wid == "snooker" else "eight", "practice"))
+		walk.append(b)
+	var walk_head := UI.label("Walkthroughs", 27, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT)
+	_popup.box.add_child(walk_head)
+	_popup.box.add_child(UI.row(walk, 20))
+	_popup.box.add_child(UI.divider())
+	# a second look at one step (user 2026-12-16): each step by name, opening Practice right at it
+	var steps_box := VBoxContainer.new()
+	steps_box.add_theme_constant_override("separation", 6)
+	steps_box.add_child(UI.label("Go straight to a step", 24, UI.MUTED, false, HORIZONTAL_ALIGNMENT_LEFT))
+	for w in [["eight", "8-ball"], ["snooker", "Snooker"]]:
+		var flow := HFlowContainer.new()
+		flow.name = "Steps_" + w[0]
+		flow.add_theme_constant_override("h_separation", 8)
+		flow.add_theme_constant_override("v_separation", 8)
+		flow.custom_minimum_size.x = 1000
+		flow.add_child(UI.label(w[1], 24, UI.GOLD, true))
+		var names: Array = tour.TOPICS[w[0]]
+		var seen := {}
+		for i in names.size():
+			if seen.has(names[i]):
+				continue   # "Spin" twice (open, then set): the first
+			seen[names[i]] = true
+			var sb := UI.button(names[i], "dark", 22, 0)
+			sb.name = "Step_%s_%d" % [w[0], i]
+			var wid: String = w[0]
+			var at: int = i
+			sb.pressed.connect(func():
+				tour.set_state(wid, at)
+				_close()
+				App.start(wid, "practice"))
+			flow.add_child(sb)
+		steps_box.add_child(flow)
+	list_first = steps_box
 	var scroll := UI.round_scroll(ScrollContainer.new(), false)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.scroll_deadzone = 8
-	var max_h := maxf(300.0, get_viewport_rect().size.y - 340.0)
+	var max_h := maxf(300.0, get_viewport_rect().size.y - 520.0)
 	scroll.custom_minimum_size = Vector2(1040, minf(520.0, max_h))
 	var list := VBoxContainer.new()
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	list.mouse_filter = Control.MOUSE_FILTER_PASS
 	list.add_theme_constant_override("separation", 8)
 	scroll.add_child(list)
+	list.add_child(list_first)
+	list.add_child(UI.divider())
 	for t in tips:
 		var head := UI.label(t[0], 27, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT)
 		head.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -545,7 +584,10 @@ func _friends() -> void:
 		var l := UI.label("Create a username first: friends find you by it.", 28, UI.TEXT, false)
 		box.add_child(l)
 		var make := UI.button("Create username", "go", 30, 360)
-		make.pressed.connect(func(): _profile(true))
+		# the profile editor, then back here (Save or Cancel) to find friends with the new name
+		make.pressed.connect(func():
+			_close()
+			_popup = preload("res://scenes/ui/profile.gd").open(self, _close, func(_editing := false): _open("friends"), true, false, true))
 		box.add_child(UI.row([make]))
 		return
 	# Layout (user 2026-12-11 "looks confusing and lost"): search on top (the keyboard rises from the bottom),
@@ -628,32 +670,48 @@ const LIST_H := 330.0
 func _fr_row(lead: Control, title: String, sub: String, sub_col: Color, actions: Array) -> PanelContainer:
 	App.I18n.keep_name(title)   # a friend called "Home": "Challenge Home" keeps the name (second review)
 	var h := HBoxContainer.new()
+	h.mouse_filter = Control.MOUSE_FILTER_PASS
 	h.add_theme_constant_override("separation", 16)
 	if lead != null:
 		h.add_child(lead)
 	var v := VBoxContainer.new()
+	v.mouse_filter = Control.MOUSE_FILTER_PASS
 	v.add_theme_constant_override("separation", 0)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	v.add_child(UI.raw(UI.label(title, 28, UI.TEXT, true, HORIZONTAL_ALIGNMENT_LEFT)))   # a player's name
+	var nl := UI.raw(UI.label(title, 28, UI.TEXT, true, HORIZONTAL_ALIGNMENT_LEFT))
+	nl.mouse_filter = Control.MOUSE_FILTER_PASS
+	v.add_child(nl)   # a player's name
 	if sub != "":
-		v.add_child(UI.label(sub, 22, sub_col, false, HORIZONTAL_ALIGNMENT_LEFT))
+		var sl := UI.label(sub, 22, sub_col, false, HORIZONTAL_ALIGNMENT_LEFT)
+		sl.mouse_filter = Control.MOUSE_FILTER_PASS
+		v.add_child(sl)
 	h.add_child(v)
 	for a in actions:
 		a.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		a.mouse_filter = Control.MOUSE_FILTER_PASS
 		h.add_child(a)
-	return UI.shell(h, Color("#235a47"), 20, 20, 10)
+	var card := UI.shell(h, Color("#235a47"), 20, 20, 10)
+	card.mouse_filter = Control.MOUSE_FILTER_PASS
+	return card
+
+var _fr_last_filter := "on"
 
 func _fr_scroll(dyn: VBoxContainer) -> VBoxContainer:
 	var scroll := ScrollContainer.new()
+	scroll.name = "FriendsScroll"
 	scroll.custom_minimum_size = Vector2(0, LIST_H)
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL   # fill the card down to its bottom edge
-	UI.round_scroll(scroll)
+	scroll.scroll_deadzone = 10
+	scroll.follow_focus = false
+	UI.round_scroll(scroll, false)
 	var rows := VBoxContainer.new()
 	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rows.mouse_filter = Control.MOUSE_FILTER_PASS
 	rows.add_theme_constant_override("separation", 10)
 	var gap := MarginContainer.new()   # keep the row cards clear of the scroll bar
 	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gap.mouse_filter = Control.MOUSE_FILTER_PASS
 	gap.add_theme_constant_override("margin_right", 18)
 	gap.add_child(rows)
 	scroll.add_child(gap)
@@ -663,7 +721,13 @@ func _fr_scroll(dyn: VBoxContainer) -> VBoxContainer:
 func _render_friends(dyn: VBoxContainer) -> void:
 	if not is_instance_valid(dyn):
 		return
+	var prev_y := 0
+	var old_scroll: ScrollContainer = dyn.find_child("FriendsScroll", true, false)
+	if old_scroll != null and _fr_last_filter == _fr_filter:
+		prev_y = old_scroll.scroll_vertical
+	_fr_last_filter = _fr_filter
 	for c in dyn.get_children():
+		dyn.remove_child(c)
 		c.queue_free()
 	var me = Net.friends.me
 	if is_instance_valid(_fr_tag):
@@ -735,6 +799,10 @@ func _render_friends(dyn: VBoxContainer) -> void:
 					del.remove_meta("sure")
 					del.text = "×"))
 		rows.add_child(_fr_row(UI.dot(col), f.name, Net.ON_WORDS.get(f.on, "Offline"), col if f.on != null else UI.MUTED, [play, del]))
+	if prev_y > 0:
+		var new_scroll: ScrollContainer = dyn.find_child("FriendsScroll", true, false)
+		if new_scroll != null:
+			new_scroll.set_deferred("scroll_vertical", prev_y)
 
 ## Pick which game to play when challenging a friend (prevents accidental wrong-game invites).
 func _challenge_picker(f: Dictionary) -> void:
@@ -796,10 +864,12 @@ func _render_found(dyn: VBoxContainer) -> void:
 			act = add
 		rows.add_child(_fr_row(null, str(r.name), "Tag ID " + str(r.tag), UI.MUTED, [act]))
 
-## Online account deleted on the server: ask for a new username (net.gd sync_account "gone").
+## Online account deleted on the server (net.gd sync_account "gone"): the name goes with it. Nothing pops up; Friends
+## Hangout asks for a new username, straight away if it is the page open now.
 func account_removed() -> void:
 	App.set_profile("", App.profile_avatar)
-	_profile_required()
+	if _fr_render != null and Net.friends_changed.is_connected(_fr_render):
+		_open("friends")
 
 ## Cue Shop (user 2026-12-15: back to the 1.0.9 store-listing layout): a full page with Back, the title and
 ## All cues / My cues tabs; one card per cue (picture, name, guide reach, how to get it, price or status);
@@ -818,7 +888,7 @@ func _cue_status(id: String) -> String:
 		if owned: return "In use"
 		if App.timed_cue(id): return "In use · %d h left" % ceili((int(App.progress.carbonUntil) - Time.get_unix_time_from_system()) / 3600.0)
 		return "In use · this session"
-	if owned: return "Owned" if k.price != "" else "Free"
+	if owned: return "Owned"   # Oak too: it said "Free" among the owned cues (phone 2026-12-19, F17)
 	if App.timed_cue(id): return "24-hour reward · %d h left" % ceili((int(App.progress.carbonUntil) - Time.get_unix_time_from_system()) / 3600.0)
 	if Shop.pass_available(id): return "One-session pass"
 	if Shop.iap_enabled and Shop.CUE_PRODUCT.has(id): return Shop.price_of(Shop.CUE_PRODUCT[id])
@@ -860,6 +930,7 @@ func _cue_try_ad(id: String) -> void:
 			_cue_shop(m))
 
 func _cue_shop(note := "") -> void:
+	Shop.preload_rewarded()
 	_set_props_active(false)   # redraws go through _close(), which turns the 3D props back on
 	if not App.CUES.has(_shop_preview) or (_shop_tab == "mine" and not _cue_usable(_shop_preview)):
 		_shop_preview = App.launch.get("cue", "oak")
@@ -930,7 +1001,29 @@ func _cue_shop(note := "") -> void:
 
 	# preview panel: small table + the selected cue's details and actions
 	box.add_child(_cue_preview_panel(_shop_preview, note))
+	_fit_page(margin, box)
 	_watch_purchases(func(): _cue_shop(_last_purchase_note))
+
+## A full-screen page whose words make it wider or taller than the screen is shrunk to fit: laid out on a larger
+## area and drawn smaller (the Cue Shop in Portuguese and Italian was wider than a 20:9 phone, in Thai taller,
+## 2026-12-18). Fitted again whenever its contents change size (a font arriving) or the screen does (a window
+## made narrower: the page anchored to the screen is resized with it; first review).
+func _fit_page(margin: MarginContainer, box: Control) -> void:
+	box.minimum_size_changed.connect(_fit_page_now.bind(margin, box))
+	margin.resized.connect(_fit_page_now.bind(margin, box))   # settles: the second call sets the same values
+	_fit_page_now(margin, box)
+
+func _fit_page_now(margin: MarginContainer, box: Control) -> void:
+	if not is_instance_valid(margin) or not is_instance_valid(box) or not margin.is_inside_tree() or margin.is_queued_for_deletion():
+		return
+	var pad := Vector2(margin.get_theme_constant("margin_left") + margin.get_theme_constant("margin_right"),
+		margin.get_theme_constant("margin_top") + margin.get_theme_constant("margin_bottom"))
+	var screen := margin.get_viewport_rect().size
+	var need := box.get_combined_minimum_size() + pad
+	var k := minf(1.0, minf(screen.x / need.x, screen.y / need.y))
+	margin.scale = Vector2.ONE * k
+	margin.offset_right = screen.x * (1.0 / k - 1.0)
+	margin.offset_bottom = screen.y * (1.0 / k - 1.0)
 
 func _cue_card(id: String) -> Control:
 	var k: Dictionary = App.CUES[id]
@@ -1032,7 +1125,9 @@ func _cue_preview_panel(id: String, note: String) -> Control:
 		var how: String = {"Buy or watch an ad": "Buy to keep, or watch an ad for one match or practice session.", "Watch an ad for one session": "Watch an ad to use it for one match or practice session."}.get(_cue_get_words(), "")
 		if how != "":
 			info.add_child(UI.label(how, 20, UI.MINT, false, HORIZONTAL_ALIGNMENT_LEFT))
-	info.add_child(UI.label(note if note != "" else "Dashed line: where Diamond’s object-ball line reaches", 20, UI.GOLD if note != "" else UI.MUTED, false, HORIZONTAL_ALIGNMENT_LEFT))
+	var is_max_aim: bool = k.aim >= App.OBJECT_LINE_CM.size() - 1
+	var reach_note := "Maximum object-ball aim reach" if is_max_aim else "Dashed line: where Diamond’s object-ball line reaches"
+	info.add_child(UI.label(note if note != "" else reach_note, 20, UI.GOLD if note != "" else UI.MUTED, false, HORIZONTAL_ALIGNMENT_LEFT))
 	var acts := []
 	var in_use: bool = App.launch.get("cue", "oak") == id
 	if in_use:
@@ -1088,13 +1183,12 @@ func _draw_cue_preview(c: Control, k: Dictionary) -> void:
 	var on := (pocket - obj).normalized()
 	var pd := obj.distance_to(pocket)
 	var ghost := obj - on * 2.0 * 2.86
-	var dash := func(a: Vector2, b: Vector2):
-		c.draw_dashed_line(P.call(a), P.call(b), Color(1, 1, 1, 0.3), 2.5, 8.0)
+	var mine: float = App.OBJECT_LINE_CM[k.aim]
 	var top: float = App.OBJECT_LINE_CM[App.OBJECT_LINE_CM.size() - 1]
-	dash.call(obj, obj + on * minf(top, pd))
+	if top > mine:
+		c.draw_dashed_line(P.call(obj + on * minf(mine, pd)), P.call(obj + on * minf(top, pd)), Color(1, 1, 1, 0.55), 2.5, 8.0)
 	c.draw_line(P.call(cue_b), P.call(ghost), Color("#f2f8fb"), 3.0, true)
 	c.draw_circle(P.call(ghost), R, Color("#f2f8fb"), false, 1.5, true)
-	var mine: float = App.OBJECT_LINE_CM[k.aim]
 	c.draw_line(P.call(obj), P.call(obj + on * minf(mine, pd)), Color("#fff0cf"), 3.5, true)
 	for b in [[cue_b, Color("#f7f4ea")], [obj, Color("#c62f2f")]]:
 		c.draw_circle(P.call(b[0]) + Vector2(1.5, 2), R, Color(0, 0, 0, 0.35))
@@ -1136,6 +1230,7 @@ func _game_picker(title: String, vs_cpu: bool) -> void:
 	var gg := ButtonGroup.new()
 	var games := ["eight", "nine", "uk", "snooker"] if vs_cpu else ["eight", "nine", "uk", "snooker", "empty"]
 	if not vs_cpu:
+		Shop.preload_rewarded()
 		_popup.box.add_child(UI.label("Board Games · Free Practice", 26, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT))
 	var chips := []
 	for g in games:
@@ -1300,6 +1395,8 @@ func _tournament(pick_game := "", pick_level := "") -> void:
 	br.custom_minimum_size = Vector2(1500, 450)
 	_popup.box.add_child(br)
 	if not ended and int(t.round) == 2 and not Shop.wallet.get("adsRemoved", false) and Shop.enabled:
+		if Shop.wallet.matchesPlayed >= Shop.AD_POLICY.firstFreeMatches and Shop.native != null and Shop.native.has_method("preloadAd"):
+			Shop.native.preloadAd("interstitial")
 		_popup.box.add_child(UI.label("A short ad may appear before the final.", 22, UI.MUTED, false))
 	var row := []
 	if int(t.round) == 0 and t.status == "ready" and t.history.is_empty():
@@ -1327,7 +1424,7 @@ func _tournament(pick_game := "", pick_level := "") -> void:
 			if int(t.round) == 2:
 				t.finalAdHandled = true
 				App.save_progress()
-			if due and Shop.enabled and Shop._now() - int(Shop.wallet.lastAdAt) >= Shop.AD_POLICY.minGapMs and Shop.run_ad("interstitial", func(_r): App.start_round()):
+			if due and Shop.enabled and Shop.wallet.matchesPlayed >= Shop.AD_POLICY.firstFreeMatches and Shop._now() - int(Shop.wallet.lastAdAt) >= Shop.AD_POLICY.minGapMs and Shop.run_ad("interstitial", func(_r): App.start_round()):
 				Shop.ad_shown()
 				return
 			App.start_round())
@@ -1337,6 +1434,8 @@ func _tournament(pick_game := "", pick_level := "") -> void:
 ## The bracket drawn like the app's cup tree: quarter-finals at both edges, the cup in the middle.
 class Bracket extends Control:
 	var t: Dictionary
+	var shown: Array[String] = []   # the words drawn last time, in the player's language (tests/tour_rules_i18n);
+	# a new language rebuilds the whole menu (menu._on_setting), so the bracket is drawn again in it
 	var _cup: Texture2D = preload("res://core/faceoff.gd").trophy()   # kept here: a texture loaded inside _draw is freed before it is drawn
 	const POS := [[[7, [22, 44, 66, 88]], [93, [22, 44, 66, 88]]], [[22, [33, 77]], [78, [33, 77]]], [[36, [55]], [64, [55]]]]
 	func _winners(stage: int) -> Array:
@@ -1344,12 +1443,28 @@ class Bracket extends Control:
 	func _pt(x: float, y: float) -> Vector2:
 		return Vector2(x / 100.0 * size.x, y / 100.0 * size.y)
 	func _avatar(name: String) -> Texture2D:
+		var FO := preload("res://core/faceoff.gd")
 		var AVS := preload("res://core/avatars.gd")
 		if name == str(t.get("entrants", t.players)[0]):
+			if App.character != "":
+				var h: Texture2D = FO.head(App.character)
+				if h != null:
+					return h
 			return AVS.texture(App.profile_avatar, 96)
 		var meta = Progress.opponent_meta(name)
+		if meta != null and str(meta.get("character", "")) != "":
+			var h2: Texture2D = FO.head(str(meta.character))
+			if h2 != null:
+				return h2
 		return AVS.texture(meta.avatar if meta != null else "p2", 96)
+	## A word of the bracket drawn in the player's language (draw_string shows text as given: labels translate
+	## themselves, drawn text does not).
+	func _say(font: Font, at: Vector2, text: String, width: float, size: int, col: Color) -> void:
+		var shown_text := atr(text)   # as a Label translates (its auto-translate mode honoured)
+		shown.append(shown_text)
+		draw_string(font, at, shown_text, HORIZONTAL_ALIGNMENT_CENTER, width, size, col)
 	func _draw() -> void:
+		shown.clear()
 		var stages: Array = Progress.bracket_stages(t)
 		var font := UI.bold()
 		var gold := Color("#d9c498")
@@ -1361,7 +1476,7 @@ class Bracket extends Control:
 				var pos: Array = POS[stage][side]
 				var x: float = pos[0]
 				var ys: Array = pos[1]
-				draw_string(font, _pt(x, 4) + Vector2(-110, 10), Progress.ROUNDS[stage], HORIZONTAL_ALIGNMENT_CENTER, 220, 22, UI.MUTED)
+				_say(font, _pt(x, 4) + Vector2(-110, 10), Progress.ROUNDS[stage], 220, 22, UI.MUTED)
 				for i in ys.size():
 					var index: int = side * ys.size() + i
 					var name: String = str(stages[stage][index]) if stages[stage].size() > index else ""
@@ -1394,25 +1509,29 @@ class Bracket extends Control:
 			var h := 120.0
 			var w: float = h * tro.get_width() / tro.get_height()
 			draw_texture_rect(tro, Rect2(c + Vector2(-w / 2, -h - 30), Vector2(w, h)), false, Color.WHITE if champ != "" else Color(1, 1, 1, 0.55))
-		draw_string(font, c + Vector2(-150, -10), "CHAMPION" if champ != "" else "THE CUP", HORIZONTAL_ALIGNMENT_CENTER, 300, 26, gold)
+		_say(font, c + Vector2(-150, -10), "CHAMPION" if champ != "" else "THE CUP", 300, 26, gold)
 		if champ != "":
 			_node(champ, c + Vector2(0, 50), true, false, r, font)
 		else:
 			draw_circle(c + Vector2(0, 50), r, Color(0, 0, 0, 0.3))
 			draw_string(font, c + Vector2(-r, 60), "?", HORIZONTAL_ALIGNMENT_CENTER, r * 2, 30, UI.MUTED)
-			draw_string(font, c + Vector2(-150, 50 + r + 28), "Winner", HORIZONTAL_ALIGNMENT_CENTER, 300, 22, UI.MUTED)
+			_say(font, c + Vector2(-150, 50 + r + 28), "Winner", 300, 22, UI.MUTED)
 	func _node(name: String, p: Vector2, won: bool, lost: bool, r: float, font: Font) -> void:
 		var ring := Color("#d9c498") if won else (Color(1, 1, 1, 0.2) if lost else Color(1, 1, 1, 0.5))
 		draw_circle(p, r + 5, ring)
 		if name == "":
 			draw_circle(p, r, Color("#123528"))
 			draw_string(font, p + Vector2(-r, 10), "?", HORIZONTAL_ALIGNMENT_CENTER, r * 2, 28, UI.MUTED)
-			draw_string(font, p + Vector2(-110, r + 24), "TBD", HORIZONTAL_ALIGNMENT_CENTER, 220, 18, UI.MUTED)
+			_say(font, p + Vector2(-110, r + 24), "TBD", 220, 18, UI.MUTED)
 			return
 		var tex := _avatar(name)
 		draw_texture_rect(tex, Rect2(p - Vector2(r, r), Vector2(r, r) * 2), false, Color(1, 1, 1, 0.45) if lost else Color.WHITE)
 		var me := name == str(t.get("entrants", t.players)[0])
-		draw_string(font, p + Vector2(-110, r + 24), name, HORIZONTAL_ALIGNMENT_CENTER, 220, 19, Color("#d9c498") if me else (Color(1, 1, 1, 0.45) if lost else UI.TEXT))
+		# names stay as they are; only the stand-in "You" (no username yet) is a word in the player's language
+		var shown_name: String = atr(name) if me and name == "You" else name
+		if me and name == "You":
+			shown.append(shown_name)
+		draw_string(font, p + Vector2(-110, r + 24), shown_name, HORIZONTAL_ALIGNMENT_CENTER, 220, 19, Color("#d9c498") if me else (Color(1, 1, 1, 0.45) if lost else UI.TEXT))
 		if won:
 			draw_circle(p + Vector2(r * .75, -r * .75), 13, Color("#2e8b57"))
 			draw_string(font, p + Vector2(r * .75 - 13, -r * .75 + 8), "✓", HORIZONTAL_ALIGNMENT_CENTER, 26, 18, Color.WHITE)
@@ -1460,9 +1579,11 @@ func _rules() -> void:
 		for k in dyn.get_children():
 			k.queue_free()
 		var rows := _fr_scroll(dyn)
+		# Arabic reads from the right: headings and text start at the right edge (phone 2026-12-19: they sat on the left)
+		var side := HORIZONTAL_ALIGNMENT_RIGHT if App.I18n.rtl() else HORIZONTAL_ALIGNMENT_LEFT
 		for item in RULES[i][1]:
-			var head := UI.label(item[0], 29, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT)
-			var body := UI.label(item[1], 26, UI.TEXT, false, HORIZONTAL_ALIGNMENT_LEFT)
+			var head := UI.label(item[0], 29, UI.GOLD, true, side)
+			var body := UI.label(item[1], 26, UI.TEXT, false, side)
 			body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			body.custom_minimum_size.x = 1300
 			rows.add_child(head)
@@ -1490,10 +1611,6 @@ func _on_setting(key: String) -> void:
 func _profile(editing := false) -> void:
 	_close()
 	_popup = preload("res://scenes/ui/profile.gd").open(self, _close, _profile, editing)
-
-func _profile_required() -> void:
-	_close()
-	_popup = preload("res://scenes/ui/profile.gd").open(self, _close, _profile, true, true)
 
 # ---------------------------------------------------------------- Store (app #mmPageStore, renderStore)
 var _feat_tag: Label
@@ -1565,7 +1682,9 @@ func _on_purchase(_id: String, _state: String, msg: String) -> void:
 func _pro_text() -> String:
 	var id := Shop.pro_product()
 	var d := Shop.launch_days_left()
-	return ("Cue Lab Pro · everything · %s · launch week, %d day%s left" % [Shop.price_of(id), d, "" if d == 1 else "s"]) if id == "cue_lab_pro_launch" else "Cue Lab Pro · everything · " + Shop.price_of(id)
+	# "one-time" by the price and no "week" (a 1-star review, Arabic, 2026-12-15, read "launch week" as a weekly charge)
+	var once := "%s one-time" % Shop.price_of(id)
+	return (("Cue Lab Pro · everything · %s · launch price, 1 day left" % once) if d == 1 else ("Cue Lab Pro · everything · %s · launch price, %d days left" % [once, d])) if id == "cue_lab_pro_launch" else "Cue Lab Pro · everything · " + once
 
 ## Store icons (app STORE_ICONS), drawn white then tinted.
 const STORE_ICONS := {
@@ -1628,7 +1747,7 @@ func _store(note := "") -> void:
 	# ---- left: VIP Cue Lab Pro Spotlight Card (warm dark gold theme)
 	var hero := VBoxContainer.new()
 	hero.add_theme_constant_override("separation", 10)
-	var badge_text := ("LAST CHANCE · %d DAY%s LEFT" % [days, "" if days == 1 else "S"] if days <= 2 else "50%% OFF · LAUNCH WEEK · %d DAYS LEFT" % days) if launch else ("YOU HAVE EVERYTHING" if all_pro else "BEST VALUE · ALL-IN-ONE")
+	var badge_text := (("LAST CHANCE · 1 DAY LEFT" if days == 1 else "LAST CHANCE · %d DAYS LEFT" % days) if days <= 2 else "50%% OFF · LAUNCH OFFER · %d DAYS LEFT" % days) if launch else ("YOU HAVE EVERYTHING" if all_pro else "BEST VALUE · ALL-IN-ONE")
 	var badge := UI.shell(UI.label(badge_text, 21, Color("#2a1c06")), UI.GOLD, 14, 14, 4)
 	badge.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	hero.add_child(badge)
@@ -1649,7 +1768,7 @@ func _store(note := "") -> void:
 		r.add_theme_constant_override("separation", 10)
 		var have := Shop.has(line[0])
 		r.add_child(UI.label("✦", 24, UI.GOLD))
-		r.add_child(UI.label(line[1] + ("  · owned" if have and not all_pro else ""), 24, UI.TEXT, false, HORIZONTAL_ALIGNMENT_LEFT))
+		r.add_child(UI.label(line[1] + (" · owned" if have and not all_pro else ""), 24, UI.TEXT, false, HORIZONTAL_ALIGNMENT_LEFT))
 		checks.add_child(r)
 	hero.add_child(checks)
 	var spacer := Control.new()
@@ -1674,6 +1793,8 @@ func _store(note := "") -> void:
 			price_row.add_child(_vcenter(was))
 			price_row.add_child(_vcenter(UI.label("Half price", 24, UI.MINT, false)))
 	hero.add_child(price_row)
+	if not all_pro:
+		hero.add_child(UI.label("One-time payment, no subscription", 22, Color("#e8dfd0"), false, HORIZONTAL_ALIGNMENT_LEFT))
 	if not all_pro:
 		var cta := UI.button("Unlock Cue Lab Pro  ·  " + Shop.price_of(pro_id), "gold", 30)
 		cta.custom_minimum_size = Vector2(0, 78)
@@ -1721,7 +1842,8 @@ func _store(note := "") -> void:
 		if owned:
 			btn = UI.label("Owned ✓", 26, UI.MINT)
 		else:
-			btn = UI.button(Shop.price_of(pid), "gold" if pill_txt != "" else "dark", 27)
+			# a price is a live button: green like the Bank guide's, never the grey that looks switched off (phone 2026-12-19, F18)
+			btn = UI.button(Shop.price_of(pid), "gold" if pill_txt != "" else "go", 27)
 			btn.custom_minimum_size = Vector2(0, 54)
 			btn.pressed.connect(buy.bind(pid))
 		v.add_child(btn)
@@ -1824,13 +1946,15 @@ class Tile extends Control:
 	var sub := ""
 	var gold := false
 	var prop: Control
+	var prop_base_y := 0.0
 	var _down := false
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_STOP
-		var t := UI.label(title, 40, Color("#2a1c06") if gold else UI.TEXT)
+		var shown_title := tr(title)
+		var t := UI.label(shown_title, 40, Color("#2a1c06") if gold else UI.TEXT)
 		var fs := 40
-		while fs > 26 and UI.bold().get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > size.x - 44:
+		while fs > 26 and UI.bold().get_string_size(shown_title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > size.x - 44:
 			fs -= 2
 		t.add_theme_font_size_override("font_size", fs)
 		t.set_meta("title", true)
@@ -1893,10 +2017,12 @@ class Tile extends Control:
 				pressed.emit()
 			queue_redraw()
 			if prop != null:
-				prop.position.y = 78.0 + (5.0 if _down else 0.0)
+				prop.position.y = prop_base_y + (5.0 if _down else 0.0)
 		elif e is InputEventScreenDrag or (e is InputEventMouseMotion and _down and not Rect2(Vector2.ZERO, size).has_point(e.position)):
 			if _down and not Rect2(Vector2.ZERO, size).has_point(e.position):
 				_down = false
+				if prop != null:
+					prop.position.y = prop_base_y
 				queue_redraw()
 
 ## Soft additive light cones under the three lamps and the two wall sconces of menu.jpg.

@@ -6,6 +6,9 @@ extends Node
 func _ready() -> void:
 	App.OFFLINE = true
 	get_tree().root.size = Vector2i(1920, 864)   # phone shape (headless defaults to a square window)
+	# a returning player: the first-play walkthrough (its demos lock COACH) is tests/tour_flow's job
+	for t in ["eight", "snooker", "coach"]:
+		preload("res://scenes/game/tour.gd").set_state(t, "done")
 	App.launch = {"game": "eight", "mode": "practice", "level": "medium", "cue": "oak"}
 	var g: Node3D = load("res://scenes/game/game.tscn").instantiate()
 	add_child(g)
@@ -41,7 +44,7 @@ func _ready() -> void:
 	print(("PASS" if clean else "FAIL") + " no 1 / 2 option buttons on the card")
 	if not clean: fails += 1
 	# COACH's plan numbered on the table (user 2026-12-15): practice pool = every ball in clearance order,
-	# gold 1 on the ball to pot now; quick play = 1 and 2 only
+	# gold 1 on the ball to pot now; quick play the same (user 2026-12-17)
 	var route: Array = g.ai.plan.get("route", [])
 	var first := int(route[0]) if route.size() else -1
 	var grp: Array = g._active().filter(func(b): return int(b.id) != 0 and int(b.id) != 8 and (int(b.id) < 8) == (first < 8)).map(func(b): return int(b.id))
@@ -87,11 +90,12 @@ func _ready() -> void:
 		get_viewport().get_texture().get_image().save_png(OS.get_environment("SHOT"))
 	g.mode = "cpu"
 	g._redraw_guide()
-	var qn: Array = g.hud._coach_marks.filter(func(l): return l.visible and l.text.is_valid_int()).map(func(l): return l.text)
+	# quick play numbers the whole order as practice does (user 2026-12-17: the route in every mode; 1 and 2 before)
+	var qn: Array = g.hud._coach_marks.filter(func(l): return l.visible and l.text.is_valid_int()).map(func(l): return int(l.text))
 	qn.sort()
-	var two: bool = qn == ["1", "2"]
-	print(("PASS" if two else "FAIL") + " quick play: only 1 and 2 (%s)" % [qn])
-	if not two: fails += 1
+	var all_q: bool = qn == range(1, route.size() + 1)
+	print(("PASS" if all_q else "FAIL") + " quick play: numbers 1 to %d too (%s)" % [route.size(), qn])
+	if not all_q: fails += 1
 	g.mode = "practice"
 	g.angle = 180.0   # pointing into that cushion: the stick hits no ball
 	var none: bool = g._aim_hit().get("none", false)

@@ -9,14 +9,19 @@ const URL := "https://cuelab.holadmex.online/version.json"
 const SAVE := "user://update.cfg"
 const SNOOZE := 24 * 3600
 const ANDROID_URL := "https://play.google.com/store/apps/details?id=com.holadmex.cuelab"
+const TESTFLIGHT_URL := "itms-beta://"
 
-## This build's store version number ("1.0.16" on Android, "1.0" on iPhone).
+## This build's store version number ("1.0.17" on Android & TestFlight, "1.0" on App Store iPhone).
 static func ours() -> String:
+	if OS.has_feature("ios_testflight"):
+		return App.VERSION.trim_prefix("Cue Lab ")
 	if OS.has_feature("ios"):
 		return App.IOS_VERSION
 	return App.VERSION.trim_prefix("Cue Lab ")
 
 static func platform() -> String:
+	if OS.has_feature("ios_testflight"):
+		return "ios_testflight"
 	return "ios" if OS.has_feature("ios") else "android"
 
 ## -1 / 0 / 1 for dotted version numbers ("1.0.9" < "1.0.16").
@@ -39,8 +44,12 @@ static func decide(manifest, mine: String, plat: String, now: int, snoozed := {}
 	var latest := str(m.get("latest", ""))
 	if latest == "" or compare(latest, mine) <= 0:
 		return {}
-	var url := str(m.get("url", ANDROID_URL if plat == "android" else ""))
-	if url == "" or not url.begins_with("https://"):
+	var fallback_url := ANDROID_URL if plat == "android" else (TESTFLIGHT_URL if plat == "ios_testflight" else "")
+	var url := str(m.get("url", fallback_url))
+	if url == "":
+		return {}
+	var url_ok := url.begins_with("https://") or (plat == "ios_testflight" and url.begins_with("itms-beta://"))
+	if not url_ok:
 		return {}
 	var required := str(m.get("min", "")) != "" and compare(str(m.min), mine) > 0
 	if not required and str(snoozed.get("version", "")) == latest and now - int(snoozed.get("at", 0)) < SNOOZE:

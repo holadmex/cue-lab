@@ -37,6 +37,12 @@ jobs:
           scons platform=linux target=template_debug -j2
           scons platform=linux target=template_release -j2
 
+      - name: Android store plugin checks (plain Java, no Android SDK)
+        run: |
+          set -euo pipefail
+          javac -d /tmp/adage cue-lab-godot/android-plugin/src/main/java/com/cuelab/store/AdAge.java cue-lab-godot/android-plugin/src/test/java/com/cuelab/store/AdAgeCheck.java
+          java -cp /tmp/adage com.cuelab.store.AdAgeCheck
+
       - name: Install the Chinese font collection (i18n_check draws its Simplified and Traditional faces)
         run: sudo apt-get install -y --no-install-recommends fonts-noto-cjk
 
@@ -46,8 +52,40 @@ jobs:
 
       - name: Run core parity, coach, rules, and unit test suites
         run: |
-          set -euo pipefail
-          for t in net_parity audit_unit_checks coach_help_review coach_menu_review coach_revision lesson_grading position_review flow_check lesson_review coach_live_review regression_dec15 shop_layout online_protocol coach_bench hook_replay coach_scratch coach_live_play update_prompt coach_safety coach_chat_layout mem_budget rating_prompt coach_clearance coach_hard_pot coach_guide_draw coach_plan_follow coach_uk_last_red coach_next_checked i18n_check i18n_quit; do
+          set -uo pipefail
+          failed=""
+          for t in net_parity audit_unit_checks coach_help_review coach_menu_review coach_revision lesson_grading position_review flow_check lesson_review coach_live_review regression_dec15 shop_layout store_one_time username_friends online_protocol hook_replay coach_scratch coach_live_play update_prompt coach_chat_layout mem_budget rating_prompt cloth_keeps_balls faceoff_scope coach_clearance coach_breakout coach_hard_pot coach_guide_draw coach_plan_follow coach_uk_last_red coach_next_checked coach_pocket_choice snooker_scoring pro_endgame_decider cpu_place_glide cpu_no_miss_tag coach_route_checked coach_soft_hard tour_flow tour_more tour_races walkthrough_panels gameplay_feel i18n_check lessons_i18n i18n_quit coach_replan_matrix leave_anytime tour_rules_i18n coach_purpose coach_card_clear coach_careful coach_nine_combo phone_fixes balls_shown; do
             echo "=== Running $t ==="
-            timeout 180 "$GODOT" --headless --path cue-lab-godot "res://tests/$t.tscn"
+            # i18n_check walks every screen in all 12 languages (~120 s on a desktop since round 33)
+            # coach_replan_matrix plays ~30 real shots and computer visits (~10 min here); leave_anytime opens ~85 games (~13 min here);
+            # coach_purpose plays ~6 real shots and two computer breaks (~1 min here)
+            limit=180; [ "$t" = i18n_check ] && limit=300; [ "$t" = leave_anytime ] && limit=1800; [ "$t" = coach_replan_matrix ] && limit=1800; [ "$t" = coach_purpose ] && limit=600
+            # round 39: coach_careful slows its frames on purpose, coach_nine_combo plans 5 tables, phone_fixes opens ~15 games (~1.5 min here each)
+            case "$t" in coach_careful|coach_nine_combo|phone_fixes) limit=480;; esac
+            # every test runs; a failure is named in the run's annotations (readable without signing in) with its
+            # FAIL lines, and the step fails at the end
+            rc=0; timeout "$limit" "$GODOT" --headless --path cue-lab-godot "res://tests/$t.tscn" > "/tmp/$t.log" 2>&1 || rc=$?
+            cat "/tmp/$t.log"
+            if [ "$rc" != 0 ]; then
+              failed="$failed $t"
+              why=$( { grep -E '^FAIL|SCRIPT ERROR|Parse Error' "/tmp/$t.log" | head -n 6; tail -n 3 "/tmp/$t.log"; } | tr '\n' ' ' | cut -c1-900)
+              echo "::error title=$t failed (exit $rc)::$why"
+            fi
           done
+          if [ -n "$failed" ]; then echo "Failed:$failed"; exit 1; fi
+
+      # COACH pots more since round 19 (fewer safeties in 8 turns a board: 1, and the test needs 3 to prove anything),
+      # so its safeties are sampled over 12 turns a board, ~150 s on a desktop: its own step and time limit
+      - name: COACH safety sample (12 turns a board)
+        run: |
+          set -euo pipefail
+          timeout 300 "$GODOT" --headless --path cue-lab-godot "res://tests/coach_safety.tscn" -- plans=12
+
+      # COACH's simulation budgets (round 28): the bench on fixed snooker and 8-ball positions (~50 s on a desktop) and
+      # the budget, cache, cancel and safety-then-pot checks (~100 s): their own step and time limit
+      - name: COACH budgets (bench and budget checks)
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          timeout 400 "$GODOT" --headless --path cue-lab-godot "res://tests/coach_bench.tscn"
+          timeout 400 "$GODOT" --headless --path cue-lab-godot "res://tests/coach_budget.tscn"

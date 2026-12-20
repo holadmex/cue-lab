@@ -2,20 +2,20 @@ extends Node
 ## App-wide state: what the menu asked the game to start, and the small saved profile
 ## (sound, win streak). Saved to user://profile.cfg on the device; nothing is sent anywhere.
 
-const VERSION := "Cue Lab 1.0.16"
+const VERSION := "Cue Lab 1.0.17"
 const IOS_VERSION := "1.0"   # the App Store version (short_version); keep in step with version_label
 static func version_label() -> String:
 	if OS.has_feature("local_offline"):
-		return "LOCAL · 1.0.16"
+		return "LOCAL · 1.0.17"
 	if OS.has_feature("local_dev"):
-		return "LOCAL TEST · 1.0.16"
+		return "LOCAL TEST · 1.0.17"
 	if OS.has_feature("ios_testflight"):
-		return "TESTFLIGHT · 1.0"
+		return "TESTFLIGHT · 1.0.17"
 	if OS.has_feature("ios_prod") or OS.has_feature("ios"):
 		return "Cue Lab 1.0"
 	if OS.has_feature("store_prod"):
-		return "Cue Lab 1.0.16"
-	return "DEV · 1.0.16"
+		return "Cue Lab 1.0.17"
+	return "DEV · 1.0.17"
 const SAVE := "user://profile.cfg"
 const GAME_NAMES := {"eight": "8-ball", "nine": "9-ball", "uk": "UK 8-ball", "snooker": "Snooker", "empty": "Clear table"}
 const LEVEL_NAMES := {"easy": "Easy", "medium": "Medium", "pro": "Professional"}
@@ -51,6 +51,59 @@ var LOCAL_BUILD := OS.has_feature("local_dev") or OS.has_feature("local_offline"
 var OFFLINE := OS.has_feature("local_offline")
 var unlock_all := LOCAL_BUILD
 
+## Test builds keep their own log on the phone, readable over USB without root (round 41: the phone's system log
+## had rolled over before a Friends Hangout fault could be read): Android/data/<package>/files/cuelab-log.txt, the
+## previous one as cuelab-log.1.txt once it passes LOG_MAX bytes. Store builds only print.
+const LOG_MAX := 2000000
+var _log_file: FileAccess = null
+var _log_tried := false
+var _log_flushed_at := 0
+
+func log_line(t: String) -> void:
+	print(t)
+	if not LOCAL_BUILD:
+		return
+	if _log_file == null:
+		if _log_tried:
+			return
+		_log_tried = true
+		var p := log_path()
+		if p == "":
+			return
+		_log_file = FileAccess.open(p, FileAccess.READ_WRITE) if FileAccess.file_exists(p) else FileAccess.open(p, FileAccess.WRITE)
+		if _log_file == null:
+			print("CUELAB_LOG unavailable %s (error %d)" % [p, FileAccess.get_open_error()])   # said once, in the system log
+			return
+		_log_file.seek_end()
+	_log_file.store_line("%s %s" % [Time.get_datetime_string_from_system(), t])
+	# flushing reaches the storage (an fsync on Android): only for a ball fault and at most every 2 s otherwise, so
+	# the lines sent at a stroke cause no hitch (first review R41)
+	var now := Time.get_ticks_msec()
+	if t.begins_with("CUELAB_BALLS") or now - _log_flushed_at > 2000:
+		_log_flushed_at = now
+		_log_file.flush()
+	if _log_file.get_position() > LOG_MAX:
+		var p := log_path()
+		_log_file.close()
+		_log_file = null
+		_log_tried = false
+		var old := p.replace(".txt", ".1.txt")
+		DirAccess.remove_absolute(old)
+		if DirAccess.rename_absolute(p, old) != OK:
+			DirAccess.remove_absolute(p)   # never a log that only grows
+
+## Where a test build on Android keeps its log ("" elsewhere: desktop runs and tests print only).
+static func log_path() -> String:
+	if OS.get_name() != "Android":
+		return ""
+	var pkg := OS.get_user_data_dir().get_base_dir().get_file()   # /data/user/0/<package>/files
+	if not pkg.contains("."):
+		return ""
+	var dir := "/storage/emulated/0/Android/data/%s/files" % pkg
+	if not DirAccess.dir_exists_absolute(dir):
+		DirAccess.make_dir_recursive_absolute(dir)
+	return dir + "/cuelab-log.txt"
+
 func owns(id: String) -> bool:
 	return owned_cues.has(id) or (LOCAL_BUILD and unlock_all and CUES.has(id)) or Shop.owns_cue(id) or timed_cue(id) or Shop.pass_available(id)
 
@@ -68,9 +121,10 @@ var progress: Dictionary = Progress.fresh()
 const PROGRESS_SAVE := "user://progress.json"
 var wins := 0
 var games := 0
-var just_won := false   # the last finished match was a win: the menu may show the "Rate Cue Lab" card (core/rating.gd)
 
 func _ready() -> void:
+	# which build this is (written by build-apk.sh; editor and test runs have none)
+	print("CUELAB_BUILD %s" % (load("res://core/build_id.gd").ID if ResourceLoader.exists("res://core/build_id.gd") else "editor"))
 	if FileAccess.file_exists(PROGRESS_SAVE):
 		progress = Progress.clean(JSON.parse_string(FileAccess.get_file_as_string(PROGRESS_SAVE)))
 	var c := ConfigFile.new()
@@ -84,6 +138,7 @@ func _ready() -> void:
 		character = str(c.get_value("profile", "character", ""))
 		if not (character in preload("res://core/faceoff.gd").CHARS):
 			character = ""
+		seat_tournament()   # a tournament saved before this release steers by my character too (review R25-S3)
 		if not preload("res://core/avatars.gd").ids().has(profile_avatar):
 			profile_avatar = "p0"
 		cloth = c.get_value("settings", "cloth", "baize")
@@ -150,9 +205,14 @@ func set_profile(name: String, avatar: String) -> void:
 	save()
 
 func set_character(c: String) -> void:
+	if c == "":
+		character = ""
+		save()
+		return
 	if c in preload("res://core/faceoff.gd").CHARS:
 		character = c
 		save()
+		seat_tournament()
 		preload("res://core/faceoff.gd").prefetch_for(c)
 
 func set_vibrate(on: bool) -> void:
@@ -194,7 +254,6 @@ func buzz(ms := 60) -> void:
 func record_result(won: bool, id: String, reward_eligible := true) -> void:
 	if not Progress.record(progress, id, won, true, reward_eligible):
 		return
-	just_won = won
 	games += 1
 	if won:
 		wins += 1
@@ -222,10 +281,22 @@ func start_round() -> void:
 	var t = progress.get("tournament")
 	if not (t is Dictionary) or t.status in ["won", "lost"]:
 		return
-	t.status = "playing"
+	launch = round_launch(t)
 	save_progress()
-	launch = {"game": t.game, "mode": "cpu", "level": t.level, "cue": launch.get("cue", "oak"), "tournament": {"id": t.id, "round": int(t.round), "opponent": t.players[1]}}
 	get_tree().change_scene_to_file("res://scenes/game/game.tscn")
+
+## A tournament waiting for my next match: its opponent has a recorded face-off with my character (user 2026-12-17).
+func seat_tournament() -> void:
+	var t = progress.get("tournament") if progress is Dictionary else null
+	if character != "" and t is Dictionary and t.get("status") == "ready" and Progress.seat_recorded(t, character):
+		save_progress()
+
+## The launch of a tournament round: the opponent has a recorded face-off with my character (Progress.seat_recorded).
+func round_launch(t: Dictionary) -> Dictionary:
+	t.status = "playing"
+	if character != "":
+		Progress.seat_recorded(t, character)
+	return {"game": t.game, "mode": "cpu", "level": t.level, "cue": launch.get("cue", "oak"), "tournament": {"id": t.id, "round": int(t.round), "opponent": t.players[1]}}
 
 ## An online frame with a friend (Net: challenge accepted, or back in after a reconnect).
 func start_online(info: Dictionary) -> void:
@@ -260,6 +331,8 @@ func _notification(what: int) -> void:
 # ---------------------------------------------------------------- test-build memory log (logcat tag godot)
 var _mem_t := 0.0
 func _process(dt: float) -> void:
+	if not (OS.is_debug_build() or LOCAL_BUILD):
+		return
 	if dt > 0.06:
 		print("CUELAB_HITCH %d ms scene=%s" % [int(dt * 1000), get_tree().current_scene.name if get_tree().current_scene else "-"])
 	_mem_t += dt

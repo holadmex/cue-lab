@@ -1,5 +1,5 @@
 extends RefCounted
-## Character picker (app openCharacterPicker, prod 1.0.13): six characters, a big preview, "Use <name>".
+## Character picker (app openCharacterPicker, prod 1.0.13): seven characters, a big preview, "Use <name>".
 ## The player chooses who they are in the face-off; it is never guessed from their name. Editable under Profile.
 
 const FO := preload("res://core/faceoff.gd")
@@ -19,7 +19,7 @@ static func open(parent: Node, on_done: Callable) -> Dictionary:
 	body.add_theme_constant_override("separation", 34)
 	pop.box.add_child(body)
 	var grid := GridContainer.new()
-	grid.columns = 3
+	grid.columns = 4   # 7 characters: two rows
 	grid.add_theme_constant_override("h_separation", 16)
 	grid.add_theme_constant_override("v_separation", 16)
 	body.add_child(grid)

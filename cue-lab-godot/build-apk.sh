@@ -19,6 +19,11 @@ OUT="$(realpath -m "$OUT")"
 # second argument: export preset ("Android prod" -> .aab, "Android local" -> offline .apk, "Android test" -> test .apk)
 PRESET="${2:-Android local}"
 mkdir -p "$(dirname "$OUT")"
+# build identity in the app's log (CUELAB_BUILD): the commit it was built from, "+changes" when the tree was not clean
+ID="$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)"
+[ -z "$(git -C "$ROOT" status --porcelain -- cue-lab-godot 2>/dev/null)" ] || ID="$ID+changes"   # untracked files count too
+printf 'const ID := "%s %s"\n' "$ID" "$(date -u +%Y-%m-%dT%H:%MZ)" > "$HERE/core/build_id.gd"
+trap 'rm -f "$HERE/core/build_id.gd" "$HERE/core/build_id.gd.uid"' EXIT   # only this build has it (editor and desktop runs say "editor")
 export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$KEYS/cue-lab.jks"
 export GODOT_ANDROID_KEYSTORE_RELEASE_USER="cuelab"
 GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="$(tr -d '\r\n' < "$KEYS/password.txt")"

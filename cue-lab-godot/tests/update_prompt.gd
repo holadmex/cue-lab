@@ -24,6 +24,19 @@ func _ready() -> void:
 	check(U.decide(man, "1.0.11", "android", now, {"version": "1.0.17", "at": now}).get("kind") == "required", "below the minimum it must update (Later does not apply)")
 	var bad := {"android": {"latest": "1.0.17", "url": "http://evil.example/apk"}}
 	check(U.decide(bad, "1.0.16", "android", now).is_empty(), "only https store links open")
+	var tf_default := {"ios_testflight": {"latest": "1.0.18"}}
+	check(U.decide(tf_default, "1.0.17", "ios_testflight", now).get("url") == "itms-beta://", "TestFlight falls back to itms-beta://")
+	var tf_explicit := {"ios_testflight": {"latest": "1.0.18", "url": "itms-beta://testflight.apple.com/join/abc"}}
+	check(U.decide(tf_explicit, "1.0.17", "ios_testflight", now).get("kind") == "available", "TestFlight accepts explicit itms-beta:// URL")
+	var tf_https := {"ios_testflight": {"latest": "1.0.18", "url": "https://testflight.apple.com/join/abc"}}
+	check(U.decide(tf_https, "1.0.17", "ios_testflight", now).get("kind") == "available", "TestFlight accepts https://testflight.apple.com URL")
+	var tf_bad := {"ios_testflight": {"latest": "1.0.18", "url": "http://evil.example/tf"}}
+	check(U.decide(tf_bad, "1.0.17", "ios_testflight", now).is_empty(), "TestFlight rejects http:// links")
+	var tf_js := {"ios_testflight": {"latest": "1.0.18", "url": "javascript:alert(1)"}}
+	check(U.decide(tf_js, "1.0.17", "ios_testflight", now).is_empty(), "TestFlight rejects javascript: links")
+	var ios_beta := {"ios": {"latest": "1.1", "url": "itms-beta://"}, "ios_testflight": {"latest": "1.1", "url": "itms-beta://"}}
+	check(U.decide(ios_beta, "1.0", "ios", now).is_empty(), "App Store ios rejects itms-beta:// links")
+	check(U.decide(tf_default, "1.0", "ios", now).is_empty(), "App Store ios ignores ios_testflight entries")
 	check(U.decide("junk", "1.0.16", "android", now).is_empty() and U.decide({}, "1.0.16", "android", now).is_empty(), "a broken file shows nothing")
 	# the cards on the real menu
 	App.OFFLINE = true

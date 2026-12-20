@@ -94,9 +94,10 @@ func _ready() -> void:
 	check(g.ai.credits == credits_before, "offline questions do not consume shot credits")
 	g._run_clock(.75)
 	check(absf(g.clock_left - 29.25) < .001, "COACH does not pause the shot clock")
-	# shot clock per game (user 2026-12-16): snooker 45 s, the pool games 40 s
+	# shot clock per game: snooker 45 s (user 2026-12-16), the pool games 45 s too since COACH waits for its careful
+	# plan (owner 2026-12-19; 40 s before)
 	var game_was: String = g.game
-	for gc in [["snooker", 45.0], ["eight", 40.0], ["nine", 40.0], ["uk", 40.0]]:
+	for gc in [["snooker", 45.0], ["eight", 45.0], ["nine", 45.0], ["uk", 45.0]]:
 		g.game = gc[0]
 		g.clock_left = 0.0
 		g._run_clock(0.0)

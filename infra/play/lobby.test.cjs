@@ -23,5 +23,8 @@ vm.runInContext(fs.readFileSync(__dirname+'/index.js','utf8')+'\nglobalThis.test
   assert.deepEqual(players,[{tag:'other-abc',name:'Alex',on:'menu'},{tag:'busy-abc',name:'Amara',on:'game'}]);
   await context.test.activePlayers('self'); assert.equal(scans,1);
   assert(players.every(p=>Object.keys(p).sort().join(',')==='name,on,tag'));
-  console.log('PASS lobby excludes self/stale sessions, strips private fields and caches scans');
+  const src = fs.readFileSync(__dirname+'/index.js','utf8');
+  assert(src.includes('attribute_not_exists(invited) OR invited = :s'), 'join must enforce room.invited');
+  assert(src.includes("ConditionExpression: 'attribute_exists(pk)'"), 'resume must require existing room');
+  console.log('PASS lobby excludes self/stale sessions, strips private fields, caches scans, and guards join/resume');
 })().catch(e=>{console.error(e);process.exitCode=1;});

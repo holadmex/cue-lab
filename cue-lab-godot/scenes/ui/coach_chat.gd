@@ -17,6 +17,9 @@ var _history_box: VBoxContainer   # the left column's past chats (menu chat only
 var _chats: Array = []            # saved chats: [{title, game, msgs: [[q, a], ...]}], newest first
 var _current := -1                # index in _chats of the open chat (-1: not saved yet)
 const HISTORY := "user://coach_chats.json"
+## The suggested topics: saved in English and shown in the app's language (a typed question stays as typed)
+const TOPICS := ["Backspin", "Side spin", "Position play", "8-ball rules", "UK rules", "Push out", "Snooker points", "Free ball", "Fouls",
+	"Streaks", "Tournament", "Online play", "Restore purchases", "Cue Shop"]
 const MAX_CHATS := 20
 var _compact := false
 var _asked := 0
@@ -69,11 +72,16 @@ func setup(start_game: String, compact := false) -> void:
 	_scroll.follow_focus = false
 	_scroll.scroll_deadzone = 8
 	body.add_child(_scroll)
+	var log_gap := MarginContainer.new()
+	log_gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	log_gap.mouse_filter = Control.MOUSE_FILTER_PASS
+	log_gap.add_theme_constant_override("margin_right", 18)
+	_scroll.add_child(log_gap)
 	_log = VBoxContainer.new()
 	_log.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_log.mouse_filter = Control.MOUSE_FILTER_PASS
 	_log.add_theme_constant_override("separation", 12)
-	_scroll.add_child(_log)
+	log_gap.add_child(_log)
 	_welcome()
 	if compact:
 		# in a match: one scrollable row of suggestion pills right above the composer
@@ -116,7 +124,7 @@ func _sidebar() -> PanelContainer:
 	col.mouse_filter = Control.MOUSE_FILTER_PASS
 	col.add_theme_constant_override("separation", 8)
 	scroll.add_child(col)
-	var nw := _side_button("＋  New chat", true)
+	var nw := _side_button("+  New chat", true)
 	nw.name = "NewChat"
 	nw.pressed.connect(_reset_chat)
 	col.add_child(nw)
@@ -142,8 +150,10 @@ func _side_title(t: String) -> Label:
 	l.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	return l
 
-func _side_button(t: String, strong := false) -> Button:
+func _side_button(t: String, strong := false, raw := false) -> Button:
 	var b := Button.new()
+	if raw:
+		UI.raw(b)   # before the text: the player's words are not looked up as a translation
 	b.text = t
 	b.focus_mode = Control.FOCUS_NONE
 	b.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -181,6 +191,10 @@ func _save_history() -> void:
 	if f:
 		f.store_string(JSON.stringify(_chats.slice(0, MAX_CHATS)))
 
+## A saved question as the player sees it: a suggested topic in the app's language, a typed one as typed.
+func _said(q: String) -> String:
+	return tr(q) if q in TOPICS else q
+
 func _fill_history() -> void:
 	if _history_box == null:
 		return
@@ -196,8 +210,8 @@ func _fill_history() -> void:
 		var row := HBoxContainer.new()
 		row.mouse_filter = Control.MOUSE_FILTER_PASS
 		row.add_theme_constant_override("separation", 4)
-		var b := _side_button(("● " if i == _current else "") + str(_chats[i].title))
-		b.tooltip_text = str(_chats[i].title)
+		var b := _side_button(("● " if i == _current else "") + _said(str(_chats[i].title)), false, true)
+		b.tooltip_text = _said(str(_chats[i].title))
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.pressed.connect(_open_chat.bind(i))
 		row.add_child(b)
@@ -262,7 +276,7 @@ func _open_chat(i: int) -> void:
 		tab.set_pressed_no_signal(true)
 	for m in c.msgs:
 		if m is Array and m.size() == 2:
-			_log.add_child(_bubble(str(m[0]), true))
+			_log.add_child(_bubble(_said(str(m[0])), true))
 			var a := _bubble(str(m[1]), false)
 			_log.add_child(a)
 			answer_label = a.get_meta("text")
@@ -346,7 +360,7 @@ func _game_tabs() -> HBoxContainer:
 	row.add_theme_constant_override("separation", 8)
 	var group := ButtonGroup.new()
 	for id in GAMES:
-		var c := UI.chip(Rules.GAME_NAMES[id], group, 24)
+		var c := UI.chip(App.GAME_NAMES[id], group, 24)
 		c.name = "Game_" + id
 		c.button_pressed = id == game
 		c.pressed.connect(func():
@@ -402,7 +416,7 @@ func _fill_topics() -> void:
 	for t in list:
 		var b: Button = UI.button(" " + t + " ", "dark", 22) if _compact else _side_button(t)
 		b.mouse_filter = Control.MOUSE_FILTER_PASS
-		b.pressed.connect(func(): ask(t))
+		b.pressed.connect(func(): ask(t, tr(t)))   # the player's bubble shows the topic in the app's language
 		_topics.add_child(b)
 
 func _scroll_bottom() -> void:
@@ -412,7 +426,7 @@ func _scroll_bottom() -> void:
 	if is_instance_valid(_scroll):
 		_scroll.scroll_vertical = int(_scroll.get_v_scroll_bar().max_value)
 
-func ask(question: String) -> void:
+func ask(question: String, shown := "") -> void:
 	var q := question.strip_edges()
 	if q == "":
 		return
@@ -428,14 +442,15 @@ func ask(question: String) -> void:
 	if answer_label != null:
 		answer_label.name = "CoachAnswerOld%d" % _asked
 	_asked += 1
-	var you := _bubble(q, true)
+	var said := shown if shown != "" else q
+	var you := _bubble(said, true)
 	var coach := _bubble(text, false)
 	answer_label = coach.get_meta("text")
 	answer_label.name = "CoachAnswer"
 	# Chronological ChatGPT order: append user prompt then COACH reply at the bottom, and auto-scroll down.
 	_log.add_child(you)
 	_log.add_child(coach)
-	_remember(q, text)
+	_remember(q if shown != "" else said, text)   # a topic is kept in English, so it follows a new language
 	call_deferred("_scroll_bottom")
 	input.text = ""
 	input.release_focus()
@@ -474,12 +489,23 @@ func _bubble(text: String, mine: bool) -> HBoxContainer:
 		var tag := UI.label("✦ COACH", 19 if _compact else 21, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT)
 		tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		col.add_child(tag)
-	var l := UI.label(text, 25 if _compact else 27, UI.TEXT, false, HORIZONTAL_ALIGNMENT_RIGHT if mine else HORIZONTAL_ALIGNMENT_LEFT)
+	var l := UI.label("" if mine else text, 25 if _compact else 27, UI.TEXT, false, HORIZONTAL_ALIGNMENT_RIGHT if mine else HORIZONTAL_ALIGNMENT_LEFT)
 	if mine:
-		UI.raw(l)   # what the player typed stays as typed
+		UI.raw(l)   # what the player typed stays as typed (raw before the text, so it is not looked up)
+		l.text = text
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.custom_minimum_size.x = 120
+	if mine:
+		# the player's bubble as wide as what they typed, up to the chat's width ("Backspin" had a bar across the
+		# whole chat: phone 2026-12-19, F20); the space on its left stays empty
+		var fs := l.get_theme_font_size("font_size")
+		var w := l.get_theme_font("font").get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var wide: float = _log.size.x if _log != null and _log.size.x > 0 else (_scroll.size.x - 42.0 if _scroll != null and _scroll.size.x > 0 else 560.0)
+		var room: float = wide - 76 - 36 - 8   # before the chat is laid out: its scroll box, else a narrow guess
+		l.custom_minimum_size.x = clampf(ceilf(w) + 4, 60.0, maxf(room, 120.0))
+		card.size_flags_horizontal = Control.SIZE_SHRINK_END
+		pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	col.add_child(l)
 	row.set_meta("text", l)
 	if mine:

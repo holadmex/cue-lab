@@ -29,7 +29,7 @@ static func drag_aim(start: Array, current: Array, cue: Array, initial: float, r
 	var by: float = current[1] - cue[1]
 	var ra := sqrt(ax * ax + ay * ay)
 	var rb := sqrt(bx * bx + by * by)
-	if ra < 18 or rb < 18:
+	if ra < 7 or rb < 7:
 		return initial
 	var delta := wrap_angle(rad_to_deg(atan2(by, bx) - atan2(ay, ax)))
 	var mag := absf(delta)
@@ -209,7 +209,8 @@ static func aim_hit_at(cue: Dictionary, angle: float, objects: Array, result = n
 		var cross := vx * dy - vy * dx
 		if t > 0 and absf(cross) < 2 * r:
 			var near := t - sqrt(4 * r * r - cross * cross)
-			if near > 0:
+			if near >= -0.05:
+				near = maxf(0.0, near)
 				on_line.append([near, b])
 				if near < d:
 					d = near

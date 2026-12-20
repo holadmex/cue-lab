@@ -5,7 +5,8 @@ extends RefCounted
 
 const AV := preload("res://core/avatars.gd")
 
-static func open(parent: Node, on_close: Callable, reopen: Callable, editing := false, required := false) -> Dictionary:
+## need_name: opened to create the username (Friends Hangout): an empty name is not accepted (Cancel still goes back).
+static func open(parent: Node, on_close: Callable, reopen: Callable, editing := false, required := false, need_name := false) -> Dictionary:
 	# required (app openProfile(true)): a first-time player creates a profile (username + avatar + character) before playing.
 	var pop := UI.popup(parent, "Create your profile" if required else "Your player profile", 1040, (func(): pass) if required else on_close)
 	var box: VBoxContainer = pop.box
@@ -18,7 +19,7 @@ static func open(parent: Node, on_close: Callable, reopen: Callable, editing := 
 		why.custom_minimum_size.x = 920
 		box.add_child(why)
 	if editing or required:
-		_editor(parent, box, reopen, on_close if required else Callable())
+		_editor(parent, box, reopen, on_close if required else Callable(), need_name)
 		return pop
 	var pic := TextureRect.new()
 	pic.texture = AV.texture(App.profile_avatar, 160)
@@ -33,6 +34,7 @@ static func open(parent: Node, on_close: Callable, reopen: Callable, editing := 
 	var tag_lbl := UI.label(("Friend tag: " + tag) if tag != "" else "Your username · friends see it when you play online", 20, UI.MUTED, false, HORIZONTAL_ALIGNMENT_LEFT)
 	who.add_child(tag_lbl)
 	var edit := UI.button("✎ Edit profile", "dark", 26)
+	edit.name = "EditProfile"
 	edit.pressed.connect(func(): reopen.call(true))
 	who.add_child(edit)
 	box.add_child(UI.row([pic, who], 30))
@@ -53,7 +55,8 @@ static func open(parent: Node, on_close: Callable, reopen: Callable, editing := 
 	cimg.custom_minimum_size = Vector2(76, 76)
 	cimg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	cimg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	var ctext := ("Character: %s (%s)" % [FO.META[App.character].name, FO.META[App.character].role]) if App.character != "" else "Character: not chosen yet"
+	# the name only: the picker's words for the look ("Mature Man") read as a label on someone (phone 2026-12-19, F19)
+	var ctext := ("Character: %s" % FO.META[App.character].name) if App.character != "" else "Character: not chosen yet"
 	var cbtn := UI.button("Change" if App.character != "" else "Choose", "dark", 24)
 	cbtn.pressed.connect(func():
 		preload("res://scenes/ui/character.gd").open(parent, func(c):
@@ -101,7 +104,7 @@ static func open(parent: Node, on_close: Callable, reopen: Callable, editing := 
 		box.add_child(UI.row(row))
 	return pop
 
-static func _editor(parent: Node, box: VBoxContainer, reopen: Callable, done := Callable()) -> void:
+static func _editor(parent: Node, box: VBoxContainer, reopen: Callable, done := Callable(), need_name := false) -> void:
 	var required := done.is_valid()
 	var name_edit := LineEdit.new()
 	name_edit.text = "" if App.profile_name == "You" else App.profile_name
@@ -153,6 +156,7 @@ static func _editor(parent: Node, box: VBoxContainer, reopen: Callable, done := 
 	crow.add_theme_constant_override("separation", 14)
 	for cid in FO.CHARS:
 		var cb := Button.new()
+		cb.name = "Char_" + cid
 		cb.toggle_mode = true
 		cb.button_group = cg
 		cb.focus_mode = Control.FOCUS_NONE
@@ -177,13 +181,15 @@ static func _editor(parent: Node, box: VBoxContainer, reopen: Callable, done := 
 	box.add_child(crow)
 	box.add_child(UI.divider())
 	var cancel := UI.button("Cancel", "dark", 30, 260)
+	cancel.name = "ProfileCancel"
 	cancel.pressed.connect(func(): reopen.call(false))
 	cancel.visible = not required
 	var save := UI.button("Continue" if required else "Save", "go", 30, 260)
+	save.name = "ProfileSave"
 	save.pressed.connect(func():
 		var n := name_edit.text.strip_edges()
 		# app validUsername: a real name, so friends can find you (not You / Player / Friend / Opponent)
-		if (n != "" or required) and not preload("res://core/net_check.gd").valid_username(n):
+		if (n != "" or required or need_name) and not preload("res://core/net_check.gd").valid_username(n):
 			warn.text = "2–16 letters or numbers (space . _ - allowed), and not You, Player, Friend or Opponent."
 			warn.visible = true
 			return

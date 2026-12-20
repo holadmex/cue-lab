@@ -38,13 +38,17 @@ func _ready() -> void:
 			if plan.get("kind") != "pot":
 				break
 			var route: Array = plan.get("route", [])
+			# the "2" shown as a checked shot: bright on the table (route_checked >= 2). Since every mode numbers the whole
+			# order (user 2026-12-17), a 2 past the checked part is drawn dim as an estimate and promises nothing.
+			var bright2: bool = route.size() > 1 and int(plan.get("route_checked", 1)) >= 2
 			if not plan.get("win", false):
 				pots += 1
-				if route.size() > 1:
+				if bright2:
 					shown += 1
-					if not plan.get("next_checked", false):
+					var nx_id = plan.get("next", {}).get("id") if plan.get("next") is Dictionary else null
+					if not plan.get("next_checked", false) or nx_id == null or int(nx_id) != int(route[1]):
 						unchecked += 1
-						print("   rack %d shot %d: '2' = %s shown without a simulation check" % [i, k, route[1]])
+						print("   rack %d shot %d: '2' = %s shown bright without its simulation check" % [i, k, route[1]])
 			var r: Dictionary = Phys.simulate(state.merged({"angle": plan.aim, "power": plan.power, "top": plan.get("top", 0.0), "side": plan.get("side", 0.0), "record": false}, true))
 			var nx: Dictionary = Rules.resolve_shot(m, state.objects, r)
 			if nx.get("winner") == "human":
@@ -55,7 +59,7 @@ func _ready() -> void:
 				print("   rack %d shot %d: COACH's stroke did not keep the turn (foul=%s)" % [i, k, nx.get("foul")])
 				break
 			var after := {"game": "eight", "cue": r.end[0], "objects": r.end.slice(1).filter(func(o): return o.get("active", true)), "free_table": false}
-			if route.size() > 1:
+			if bright2:
 				# the promise itself: the stroke that proved the shown "2", played from where the white really stopped,
 				# must pot THAT ball legally and keep the turn (or win)
 				var ns = plan.get("next_stroke")
