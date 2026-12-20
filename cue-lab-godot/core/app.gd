@@ -2,7 +2,7 @@ extends Node
 ## App-wide state: what the menu asked the game to start, and the small saved profile
 ## (sound, win streak). Saved to user://profile.cfg on the device; nothing is sent anywhere.
 
-const VERSION := "Cue Lab 1.1.1"
+const VERSION := "Cue Lab 1.1.2"
 const IOS_VERSION := "1.0"   # the App Store version (short_version); keep in step with version_label
 static func version_label() -> String:
 	if OS.has_feature("local_offline"):

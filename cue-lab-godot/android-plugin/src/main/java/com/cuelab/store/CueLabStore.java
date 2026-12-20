@@ -81,6 +81,11 @@ public class CueLabStore extends GodotPlugin implements PurchasesUpdatedListener
     private static final int MAX_PENDING_EVENTS = 16;
     private volatile boolean pendingInterstitialPreload, pendingRewardedPreload;
     private int interstitialRetry, rewardedRetry;
+    private static final int MAX_AUTO_RETRIES = 2;
+    // true only while a retry is queued on the handler (the retry count alone cannot tell "waiting" from "used up")
+    private boolean interstitialRetryWaiting, rewardedRetryWaiting;
+    private final Runnable retryInterstitialTask = () -> { interstitialRetryWaiting = false; loadInterstitial(); };
+    private final Runnable retryRewardedTask = () -> { rewardedRetryWaiting = false; loadRewarded(); };
     /** A preloaded ad is replaced once AdAge calls it stale (AdMob may not count an ad shown after about an hour):
      *  checked every STALE_CHECK_MS while the app is in front, on resume, and before it is shown. */
     private static final long STALE_CHECK_MS = 5L * 60 * 1000;
@@ -299,11 +304,28 @@ public class CueLabStore extends GodotPlugin implements PurchasesUpdatedListener
         // Just-in-time preloading: do NOT eagerly request both Interstitial and Rewarded on cold launch
         // (avoids wasting matched requests on players in their first 10 free matches or quick exits).
         new Thread(() -> MobileAds.initialize(activity, status -> main.post(() -> {
+            if (destroyed) return;
             adsReady.set(true);
             main.removeCallbacks(staleCheck);
-            main.postDelayed(staleCheck, STALE_CHECK_MS);
-            if (pendingInterstitialPreload) { pendingInterstitialPreload = false; loadInterstitial(); }
-            if (pendingRewardedPreload) { pendingRewardedPreload = false; loadRewarded(); }
+            if (!paused) {
+                main.postDelayed(staleCheck, STALE_CHECK_MS);
+                if (pendingInterstitialPreload) {
+                    pendingInterstitialPreload = false;
+                    if (interstitial == null && !interstitialLoading) {
+                        interstitialRetry = 0;
+                        main.removeCallbacks(retryInterstitialTask);
+                        loadInterstitial();
+                    }
+                }
+                if (pendingRewardedPreload) {
+                    pendingRewardedPreload = false;
+                    if (rewarded == null && !rewardedLoading) {
+                        rewardedRetry = 0;
+                        main.removeCallbacks(retryRewardedTask);
+                        loadRewarded();
+                    }
+                }
+            }
         }))).start();
     }
 
@@ -313,19 +335,27 @@ public class CueLabStore extends GodotPlugin implements PurchasesUpdatedListener
         if (destroyed) return;
         final boolean isRewarded = "rewarded".equals(kind);
         if (!isRewarded && !"interstitial".equals(kind)) return;
-        if (!adsReady.get()) {
-            if (isRewarded) pendingRewardedPreload = true;
-            else pendingInterstitialPreload = true;
-            return;
-        }
         main.post(() -> {
-            if (destroyed || !adsReady.get()) return;
+            if (destroyed) return;
+            if (!adsReady.get() || paused) {
+                if (isRewarded) pendingRewardedPreload = true;
+                else pendingInterstitialPreload = true;
+                return;
+            }
             if (isRewarded) {
                 if (rewarded != null && stale(true)) { rewarded = null; }
-                if (rewarded == null) loadRewarded();
+                if (rewarded == null && !rewardedLoading) {
+                    rewardedRetry = 0;
+                    main.removeCallbacks(retryRewardedTask);
+                    loadRewarded();
+                }
             } else {
                 if (interstitial != null && stale(false)) { interstitial = null; }
-                if (interstitial == null) loadInterstitial();
+                if (interstitial == null && !interstitialLoading) {
+                    interstitialRetry = 0;
+                    main.removeCallbacks(retryInterstitialTask);
+                    loadInterstitial();
+                }
             }
         });
     }
@@ -347,43 +377,67 @@ public class CueLabStore extends GodotPlugin implements PurchasesUpdatedListener
         });
     }
 
+    private void scheduleInterstitialRetry() {
+        main.removeCallbacks(retryInterstitialTask);
+        if (destroyed || interstitialRetry >= MAX_AUTO_RETRIES) return;
+        if (paused) { pendingInterstitialPreload = true; return; }   // the failure arrived in the background: reload on resume
+        long delay = interstitialRetry == 0 ? 30_000L : 120_000L;
+        interstitialRetry++;
+        interstitialRetryWaiting = true;
+        main.postDelayed(retryInterstitialTask, delay);
+    }
+
+    private void scheduleRewardedRetry() {
+        main.removeCallbacks(retryRewardedTask);
+        if (destroyed || rewardedRetry >= MAX_AUTO_RETRIES) return;
+        if (paused) { pendingRewardedPreload = true; return; }   // the failure arrived in the background: reload on resume
+        long delay = rewardedRetry == 0 ? 30_000L : 120_000L;
+        rewardedRetry++;
+        rewardedRetryWaiting = true;
+        main.postDelayed(retryRewardedTask, delay);
+    }
+
     private void loadInterstitial() {
         Activity activity = getActivity();
-        if (destroyed || activity == null || interstitialId.isEmpty() || interstitialLoading) return;
+        if (destroyed || paused || !adsReady.get() || activity == null || interstitialId.isEmpty() || interstitialLoading) return;
+        main.removeCallbacks(retryInterstitialTask);
+        interstitialRetryWaiting = false;
         interstitialLoading = true;
         try {
         InterstitialAd.load(activity, interstitialId, new AdRequest.Builder().build(), new InterstitialAdLoadCallback() {
-            @Override public void onAdLoaded(@NonNull InterstitialAd ad) { interstitialLoading = false; interstitialAt = SystemClock.elapsedRealtime(); interstitial = ad; interstitialRetry = 0; Log.i(TAG, "Interstitial ready"); }
+            @Override public void onAdLoaded(@NonNull InterstitialAd ad) { interstitialLoading = false; interstitialAt = SystemClock.elapsedRealtime(); interstitial = ad; interstitialRetry = 0; main.removeCallbacks(retryInterstitialTask); Log.i(TAG, "Interstitial ready"); }
             @Override public void onAdFailedToLoad(@NonNull LoadAdError error) {
                 interstitialLoading = false;
                 interstitial = null; Log.w(TAG, "Interstitial load: " + error.getCode());
-                main.postDelayed(() -> loadInterstitial(), Math.min(300000, 15000L << Math.min(5, interstitialRetry++)));
+                scheduleInterstitialRetry();
             }
         });
         } catch (RuntimeException error) {   // never leave the flag set with no load running (second review R19-F5)
             interstitialLoading = false;
             Log.w(TAG, "Interstitial load call", error);
-            main.postDelayed(() -> loadInterstitial(), Math.min(300000, 15000L << Math.min(5, interstitialRetry++)));
+            scheduleInterstitialRetry();
         }
     }
 
     private void loadRewarded() {
         Activity activity = getActivity();
-        if (destroyed || activity == null || rewardedId.isEmpty() || rewardedLoading) return;
+        if (destroyed || paused || !adsReady.get() || activity == null || rewardedId.isEmpty() || rewardedLoading) return;
+        main.removeCallbacks(retryRewardedTask);
+        rewardedRetryWaiting = false;
         rewardedLoading = true;
         try {
         RewardedAd.load(activity, rewardedId, new AdRequest.Builder().build(), new RewardedAdLoadCallback() {
-            @Override public void onAdLoaded(@NonNull RewardedAd ad) { rewardedLoading = false; rewardedAt = SystemClock.elapsedRealtime(); rewarded = ad; rewardedRetry = 0; Log.i(TAG, "Rewarded ready"); }
+            @Override public void onAdLoaded(@NonNull RewardedAd ad) { rewardedLoading = false; rewardedAt = SystemClock.elapsedRealtime(); rewarded = ad; rewardedRetry = 0; main.removeCallbacks(retryRewardedTask); Log.i(TAG, "Rewarded ready"); }
             @Override public void onAdFailedToLoad(@NonNull LoadAdError error) {
                 rewardedLoading = false;
                 rewarded = null; Log.w(TAG, "Rewarded load: " + error.getCode());
-                main.postDelayed(() -> loadRewarded(), Math.min(300000, 15000L << Math.min(5, rewardedRetry++)));
+                scheduleRewardedRetry();
             }
         });
         } catch (RuntimeException error) {   // never leave the flag set with no load running (second review R19-F5)
             rewardedLoading = false;
             Log.w(TAG, "Rewarded load call", error);
-            main.postDelayed(() -> loadRewarded(), Math.min(300000, 15000L << Math.min(5, rewardedRetry++)));
+            scheduleRewardedRetry();
         }
     }
 
@@ -411,10 +465,31 @@ public class CueLabStore extends GodotPlugin implements PurchasesUpdatedListener
     /** Shows a loaded ad. False straight away when none is ready; otherwise the game hears back through ad_finished. */
     @UsedByGodot
     public boolean showAd(String kind) {
+        if (destroyed) return false;
         final boolean isRewarded = "rewarded".equals(kind);
         if (!isRewarded && !"interstitial".equals(kind)) return false;
         if (isRewarded ? rewarded == null : interstitial == null) {
-            main.post(isRewarded ? this::loadRewarded : this::loadInterstitial);
+            main.post(() -> {
+                if (destroyed) return;
+                if (!adsReady.get() || paused) {
+                    if (isRewarded) pendingRewardedPreload = true;
+                    else pendingInterstitialPreload = true;
+                    return;
+                }
+                if (isRewarded) {
+                    if (rewarded == null && !rewardedLoading) {
+                        rewardedRetry = 0;
+                        main.removeCallbacks(retryRewardedTask);
+                        loadRewarded();
+                    }
+                } else {
+                    if (interstitial == null && !interstitialLoading) {
+                        interstitialRetry = 0;
+                        main.removeCallbacks(retryInterstitialTask);
+                        loadInterstitial();
+                    }
+                }
+            });
             return false;
         }
         if (stale(isRewarded)) { main.post(this::refreshStale); return false; }   // would not count: replaced instead
@@ -452,7 +527,15 @@ public class CueLabStore extends GodotPlugin implements PurchasesUpdatedListener
         Log.i(TAG, (wasRewarded ? "Rewarded" : "Interstitial") + " ad finished, reward earned: " + earned);
         send("ad_finished", earned ? "true" : "false");
         // Rewarded ads may be tapped again soon; interstitials wait 10 games / 3 min and preload contextually.
-        if (wasRewarded) loadRewarded();
+        if (wasRewarded) {
+            main.post(() -> {
+                if (destroyed) return;
+                rewardedRetry = 0;
+                main.removeCallbacks(retryRewardedTask);
+                if (paused || !adsReady.get()) pendingRewardedPreload = true;
+                else if (rewarded == null && !rewardedLoading) loadRewarded();
+            });
+        }
     }
 
     // ---------------- Shared ----------------
@@ -507,6 +590,13 @@ public class CueLabStore extends GodotPlugin implements PurchasesUpdatedListener
     @Override public void onMainPause() {
         paused = true;
         main.removeCallbacks(staleCheck);
+        main.removeCallbacks(retryInterstitialTask);
+        main.removeCallbacks(retryRewardedTask);
+        // a retry that was waiting is dropped with the callbacks above: reload on resume instead
+        if (interstitialRetryWaiting && interstitial == null && !interstitialLoading) pendingInterstitialPreload = true;
+        if (rewardedRetryWaiting && rewarded == null && !rewardedLoading) pendingRewardedPreload = true;
+        interstitialRetryWaiting = false;
+        rewardedRetryWaiting = false;
         super.onMainPause();
     }
 
@@ -518,6 +608,25 @@ public class CueLabStore extends GodotPlugin implements PurchasesUpdatedListener
             main.removeCallbacks(staleCheck);
             main.post(staleCheck);
         }
+        main.post(() -> {
+            if (destroyed || paused || !adsReady.get()) return;
+            if (pendingInterstitialPreload) {
+                pendingInterstitialPreload = false;
+                if (interstitial == null && !interstitialLoading) {
+                    interstitialRetry = 0;
+                    main.removeCallbacks(retryInterstitialTask);
+                    loadInterstitial();
+                }
+            }
+            if (pendingRewardedPreload) {
+                pendingRewardedPreload = false;
+                if (rewarded == null && !rewardedLoading) {
+                    rewardedRetry = 0;
+                    main.removeCallbacks(retryRewardedTask);
+                    loadRewarded();
+                }
+            }
+        });
     }
 
     @Override public void onMainDestroy() {

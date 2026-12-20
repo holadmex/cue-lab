@@ -73,7 +73,7 @@ static func fetch(parent: Node) -> Dictionary:
 	var h := HTTPRequest.new()
 	h.timeout = 5.0
 	parent.add_child(h)
-	if h.request(URL) != OK:
+	if h.request(URL, ["Cache-Control: no-cache"]) != OK:
 		h.queue_free()
 		return {}
 	var r: Array = await h.request_completed
@@ -86,7 +86,10 @@ static func fetch(parent: Node) -> Dictionary:
 ## The card, in plain words.
 static func show(parent: Node, info: Dictionary, on_close: Callable) -> Dictionary:
 	var required: bool = info.kind == "required"
-	var pop: Dictionary = UI.popup(parent, "Update needed" if required else "New update available", 960, on_close if not required else func(): pass)
+	var dismiss := func():
+		snooze(str(info.latest))
+		on_close.call()
+	var pop: Dictionary = UI.popup(parent, "Update needed" if required else "New update available", 960, dismiss if not required else func(): pass)
 	if required:
 		var head: Node = pop.box.get_child(0)
 		head.get_child(head.get_child_count() - 1).visible = false   # no × : this version must update
@@ -100,9 +103,7 @@ static func show(parent: Node, info: Dictionary, on_close: Callable) -> Dictiona
 	var buttons := [go]
 	if not required:
 		var later := UI.button("Later", "dark", 34, 240)
-		later.pressed.connect(func():
-			snooze(str(info.latest))
-			on_close.call())
+		later.pressed.connect(dismiss)
 		buttons.append(later)
 	pop.box.add_child(UI.row(buttons, 24))
 	return pop

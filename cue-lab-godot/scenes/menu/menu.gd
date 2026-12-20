@@ -133,6 +133,7 @@ static var _update_checked_at := -1e9
 static var _update_shown := false   # an update card this launch: no rating card straight after it (second review R2-14)
 var _update_pending := false
 var _update_required := false   # "Update needed" is up: Back does not close it
+var _update_snooze_version := ""
 const UPDATE_COOLDOWN := 1800.0
 const Updates := preload("res://core/updates.gd")
 
@@ -164,9 +165,14 @@ func _check_update() -> void:
 		await get_tree().create_timer(0.5).timeout
 	_update_pending = false
 	if is_inside_tree() and _popup == null:
-		_update_shown = true
-		_update_required = info.kind == "required"
-		_popup = Updates.show(self, info, _close)
+		_show_update(info)
+
+## The update card from the menu: an optional one remembers its version so Back snoozes it like × and Later.
+func _show_update(info: Dictionary) -> void:
+	_update_shown = true
+	_update_required = info.kind == "required"
+	_update_snooze_version = "" if _update_required else str(info.latest)
+	_popup = Updates.show(self, info, _close)
 
 # ---------------------------------------------------------------- header
 func _logo() -> void:
@@ -395,6 +401,8 @@ func _apply_online_state(online: bool) -> void:
 			_practice_lessons_sub.text = "9 interactive drills · Bank shot, Draw, Follow, Side spin & Position" if can_l else "Offline COACH lessons require Cue Lab Pro / AI COACH · connect online for free drills"
 
 func _close() -> void:
+	_update_required = false
+	_update_snooze_version = ""
 	_set_props_active(true)
 	_practice_lessons_card = null
 	_practice_lessons_btn = null
@@ -1951,6 +1959,8 @@ func back() -> void:
 	if _update_required:
 		return   # this version must update: Back leaves the card up
 	if _popup != null:
+		if _update_snooze_version != "":
+			Updates.snooze(_update_snooze_version)
 		_close()
 	else:
 		get_tree().quit()
@@ -1958,6 +1968,11 @@ func back() -> void:
 func _unhandled_input(e: InputEvent) -> void:
 	# Phone back button closes a pop-up first.
 	if e.is_action_pressed("ui_cancel") and _popup != null:
+		if _update_required:
+			get_viewport().set_input_as_handled()
+			return
+		if _update_snooze_version != "":
+			Updates.snooze(_update_snooze_version)
 		_close()
 		get_viewport().set_input_as_handled()
 
