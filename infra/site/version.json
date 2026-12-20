@@ -1,5 +1,5 @@
 {
-  "android": {"latest": "1.1.0", "min": "1.0.0", "url": "https://play.google.com/store/apps/details?id=com.holadmex.cuelab", "notes": "Smarter COACH aim check, black-ball positioning & full COACH card view"},
+  "android": {"latest": "1.1.2", "min": "1.0.0", "url": "https://play.google.com/store/apps/details?id=com.holadmex.cuelab", "notes": "Real-time Friends Hangout sync, unique usernames, top-bar friend alerts, COACH fixes & steadier ads"},
   "ios_testflight": {"latest": "1.1.1", "min": "1.0.0", "url": "itms-beta://", "notes": "Real-time Friends Hangout sync, unique usernames, top-bar friend alerts, COACH fixes & full COACH card view"},
   "ios": {"latest": "1.0", "min": "1.0", "url": "", "notes": ""}
 }
