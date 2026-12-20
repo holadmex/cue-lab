@@ -688,7 +688,7 @@ var _fr_tag: Label = null
 const LIST_H := 330.0
 
 ## A friend list row inside its own card: dot, name with status under it, then the buttons.
-func _fr_row(lead: Control, title: String, sub: String, sub_col: Color, actions: Array) -> PanelContainer:
+func _fr_row(lead: Control, title: String, sub: String, sub_col: Color, actions: Array, sub_shown_as_is := false) -> PanelContainer:
 	App.I18n.keep_name(title)   # a friend called "Home": "Challenge Home" keeps the name (second review)
 	var h := HBoxContainer.new()
 	h.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -704,6 +704,8 @@ func _fr_row(lead: Control, title: String, sub: String, sub_col: Color, actions:
 	v.add_child(nl)   # a player's name
 	if sub != "":
 		var sl := UI.label(sub, 22, sub_col, false, HORIZONTAL_ALIGNMENT_LEFT)
+		if sub_shown_as_is:
+			UI.raw(sl)   # already in the player's language
 		sl.mouse_filter = Control.MOUSE_FILTER_PASS
 		v.add_child(sl)
 	h.add_child(v)
@@ -892,8 +894,11 @@ func _render_found(dyn: VBoxContainer) -> void:
 			var add := UI.button("Add friend", "go", 22)
 			add.pressed.connect(func(): Net.add_friend(r.tag))
 			act = add
-		var sub_txt := ("Username: " + str(r.tag)) if RegEx.create_from_string("-[a-z2-9]{3}$").search(str(r.tag)) == null else ("Tag ID " + str(r.tag))
-		rows.add_child(_fr_row(null, str(r.name), sub_txt, UI.MUTED, [act]))
+		# the line is put together here, so a username such as "red" stays as written (it is not added to the
+		# app-wide names: "You are solids" must still translate for a player called "solids" - second review)
+		var legacy := RegEx.create_from_string("-[a-z2-9]{3}$").search(str(r.tag)) != null
+		var sub_txt := (tr("Tag ID %s") if legacy else tr("Username: %s")) % str(r.tag)
+		rows.add_child(_fr_row(null, str(r.name), sub_txt, UI.MUTED, [act], true))
 
 ## Online account deleted on the server (net.gd sync_account "gone"): the name goes with it. Nothing pops up; Friends
 ## Hangout asks for a new username, straight away if it is the page open now.
@@ -1989,8 +1994,8 @@ class Tile extends Control:
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_STOP
-		var shown_title := tr(title)
-		var t := UI.label(shown_title, 40, Color("#2a1c06") if gold else UI.TEXT)
+		var shown_title := tr(title)   # measured in the player's language; the label itself translates "title" once
+		var t := UI.label(title, 40, Color("#2a1c06") if gold else UI.TEXT)
 		var fs := 40
 		while fs > 26 and UI.bold().get_string_size(shown_title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > size.x - 44:
 			fs -= 2

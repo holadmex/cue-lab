@@ -2079,8 +2079,11 @@ func _finish_mark(g, white: Dictionary, fade: float, end: Dictionary, real_miss)
 	if white.get("active", true) != false:
 		g.ring([white.x, white.y], Phys.R, 1.2 * g.px * 2, Color(1, 1, 1, .45 * fade))
 	elif fade >= 1.0 and (real_miss == null or not "scratch" in str(real_miss)) and not _cpu_has_table():
-		# Show "Scratch" only when actively pulling power (not idle 100%-power preview), and never duplicate BANK's tag_box.
-		if not charging:
+		# Before the pull the preview plays full (or the last) power: on COACH's green line that is a power nobody
+		# chose, so it waits for the pull there (phone 2026-12-19, F15). Off his line the warning still shows.
+		# Never duplicate BANK's own "Scratch" tag.
+		var s = ai.status() if ai != null and not charging else null
+		if s != null and s.aim:
 			return
 		if hud != null and hud.tag_box.visible and hud.tag_label.text == "Scratch":
 			return

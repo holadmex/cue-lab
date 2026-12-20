@@ -1861,7 +1861,7 @@ func _show(bb: String, acts: Array) -> void:
 		var style := "dark"
 		if a[1] == "nextball":
 			style = "gold"
-		elif a[1] in ["phase", "finish"]:
+		elif a[1] == "phase" or a[1] == "finish":
 			style = "dark" if has_nextball else "gold"
 		var b := UI.button("  " + T(a[0]) + "  ", style, 24)
 		b.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
