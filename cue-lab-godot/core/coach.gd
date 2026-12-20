@@ -899,6 +899,19 @@ func _verified_leave_run(c: Dictionary, balls: Array, m: Dictionary, max_seeds :
 		await _yield()
 	return best
 
+static func _is_money_only_for(game_id: String, ids: Array) -> bool:
+	if ids.size() != 1:
+		return false
+	var id := int(ids[0])
+	if game_id in ["eight", "uk"]:
+		return id == 8
+	if game_id == "nine":
+		return id == 9
+	return game_id == "snooker" and id == 21
+
+func _is_money_only(ids: Array) -> bool:
+	return _is_money_only_for(str(S.get("game", "eight")), ids)
+
 # Pace and spin a club player would use, judged by how easy the next shot is; then re-tested with small human mistakes.
 func _develop(list: Array, shapes: Array) -> Dictionary:
 	var tried := []
@@ -952,9 +965,11 @@ func _develop(list: Array, shapes: Array) -> Dictionary:
 			var n_ids := _next_ids(j)
 			var nx: Dictionary = {"e": 1.0, "info": null} if j.win else (_ease(cf, n_ids, end_objs, snooker, ONLY) if n_ids.size() else {"e": .8, "info": null})
 			await _yield()
-			var nn: Dictionary = {} if j.win else (_nn_eval(cf, end_objs, n_ids) if n_ids.size() else {})
+			var hooked_leave: bool = not j.win and n_ids.size() > 0 and Rules.snookered(cf, end_objs, n_ids)
+			var nn: Dictionary = {} if (j.win or hooked_leave) else (_nn_eval(cf, end_objs, n_ids) if n_ids.size() else {})
 			await _yield()
-			var leave_e: float = nx.e if (j.win or nn.is_empty()) else (nx.e * 0.50 + float(nn.get("leave", nx.e)) * 0.50)
+			var leave_e: float = 0.0 if hooked_leave else (nx.e if (j.win or nn.is_empty()) else (nx.e * 0.50 + float(nn.get("leave", nx.e)) * 0.50))
+			var hook_pen: float = (0.45 if _is_money_only(n_ids) else 0.20) if hooked_leave else 0.0
 			# Easy and natural first (user: "easy when it can be, hard only when there is no easy option"): a centre-ball or
 			# small-spin shot at a normal pace beats a screw, heavy side or power shot that leaves only a slightly better ball.
 			var human := 1.0
@@ -1013,7 +1028,7 @@ func _develop(list: Array, shapes: Array) -> Dictionary:
 			var freed := _freed_value(r.end) if _scoring_breakouts and not j.win and leave_e >= .2 else 0.0
 			var tip := "" if j.win else _nn_tip_for(nn, false, cluster)
 			made += 1
-			tried.append(c.merged({"aim": aim, "power": power, "top": top, "side": side, "finish": {"x": cf.x, "y": cf.y}, "next": nx.info, "ease": leave_e, "nn_leave": float(nn.get("leave", leave_e)), "nn_tip": tip, "score": leave_e * human + split + _colour_value(c) + freed, "split": split, "cluster": cluster, "freed": freed, "win": j.win, "objPath": obj_path}, true))
+			tried.append(c.merged({"aim": aim, "power": power, "top": top, "side": side, "finish": {"x": cf.x, "y": cf.y}, "next": nx.info, "next_ids": n_ids, "hooked": hooked_leave, "ease": leave_e, "nn_leave": float(nn.get("leave", leave_e)), "nn_tip": tip, "score": leave_e * human + split + _colour_value(c) + freed - hook_pen, "split": split, "cluster": cluster, "freed": freed, "win": j.win, "objPath": obj_path}, true))
 		_progress()
 	tried = _sort_desc(tried, "score")
 	if M != null and lesson == null and ask == null:
@@ -1026,8 +1041,13 @@ func _develop(list: Array, shapes: Array) -> Dictionary:
 			if snooker and verdict.get("respot", []).size() > 0:
 				Rules.respot_colours(remaining, verdict.respot, result.end[0])
 			var follow := await _verified_leave(result.end[0], remaining, verdict)
+			var n_ids_rerank: Array = Rules.legal_targets(verdict, remaining)
+			var hooked_rerank: bool = bool(follow.get("hooked", false))
+			candidate.hooked = hooked_rerank
+			candidate.next_ids = n_ids_rerank
 			candidate.next = follow.info
-			candidate.score = candidate.score * .4 + follow.e * .6 + _colour_value(candidate) * .6
+			var hook_pen_rerank: float = (0.45 if _is_money_only(n_ids_rerank) else 0.20) if hooked_rerank else 0.0
+			candidate.score = candidate.score * .4 + (0.0 if hooked_rerank else follow.e * .6) + _colour_value(candidate) * .6 - hook_pen_rerank
 			candidate.ease = minf(candidate.ease, follow.e)
 			if float(candidate.get("freed", 0.0)) > 0 and candidate.ease < .2:
 				# a breakout whose checked leave has no next ball: freeing is worth nothing without one (the insurance)
@@ -1661,6 +1681,10 @@ func plan(state: Dictionary, match_in, polish := true) -> Dictionary:
 			safe = {"kind": "safety", "id": c.id, "aim": c.aim, "power": c.power, "top": c.top, "side": 0.0, "tol": .5, "finish": {"x": c.end[0].x, "y": c.end[0].y}, "opp": opp, "raw_opp": c.raw_opp, "nn_tip": _nn_tip_for(c.nn, true), "checked": M != null and not partial}
 		if global_cut:
 			break
+	if stop:
+		if safe != null:
+			return safe.merged({"checked": false, "bestPot": {"id": best.id, "pocket": best.pocket, "rate": best.rate} if best != null else null, "skipped": skipped, "sims": sims}, true)
+		return {"kind": "none", "id": null, "skipped": skipped, "sims": sims}
 	# Never play a loose safety that leaves the opponent an open pot when we have a makeable pot ourselves.
 	var safe_tight: bool = safe != null and safe.opp < .25 and float(safe.get("raw_opp", safe.opp)) < .22
 	# A pot of 30% or better is played (the user: Coach goes for the clearance); a tight safety only wins below that.
@@ -1841,6 +1865,9 @@ func _robust(t: Dictionary) -> void:
 	var n := 0
 	var sp := 0.0
 	var frees := 0   # replays that still pot and free the stuck ball (a breakout's spread of balls is chaotic)
+	var hooked_replays := 0
+	var next_ids_t: Array = t.get("next_ids", [])
+	var money_next := _is_money_only(next_ids_t) or (next_ids_t.is_empty() and t.get("next") is Dictionary and _is_money_only([int(t.next.id)]))
 	# the stroke as a person plays it (human_errors): a soft stroke is repeatable, a full screw at pace is not, so
 	# heavy spin is chosen only where its leave survives the bigger errors
 	for q in human_errors(t):
@@ -1859,6 +1886,11 @@ func _robust(t: Dictionary) -> void:
 			sum += 1.0
 		elif j.next.size():
 			var eo := _objects_of(r.end)
+			if Rules.snookered(r.end[0], eo, j.next):
+				hooked_replays += 1
+				if _is_money_only(j.next):
+					money_next = true
+				continue
 			var ge: float = float(_ease(r.end[0], j.next, eo, snooker, ONLY).e)
 			var nn_r := _nn_eval(r.end[0], eo, j.next)
 			# only a planned cluster split may touch the next balls ("split" also carries the clearance bonuses: review R19-O2)
@@ -1868,7 +1900,7 @@ func _robust(t: Dictionary) -> void:
 			sum += .8
 	t.zone = sum / n
 	t.spread = sp / n
-	t.score = t.score * .45 + t.zone * .55
+	t.score = t.score * .45 + t.zone * .55 - (float(hooked_replays) / maxf(1.0, float(n))) * (0.45 if money_next else 0.25)
 	if float(t.get("freed", 0.0)) > 0:
 		# worth only as often as a person's stroke really frees it (the exact stroke may be the lucky one). The score
 		# now holds .18 of it (.4 left by _develop's checked-leave rerank, then .45 here): that part is scaled too
@@ -2317,30 +2349,54 @@ const FINAL_SHAPES := [[0.0, 0.0], [-.5, 0.0], [-1.0, 0.0], [-1.0, .5], [-1.0, -
 const FINAL_BUDGET := 800
 const FINAL_LEAVES := 4
 func _final_position(sel: Dictionary):
-	if snooker or lesson != null or ask != null or sel.get("mode") != "direct" or sel.get("next_checked", false) or sel.get("win", false):
+	if lesson != null or ask != null or sel.get("mode") != "direct" or sel.get("win", false):
 		return null
-	if M != null and (M.get("ballInHand", false) or M.get("breaking", false)):
+	if snooker and (M == null or M.get("freeBall") != null):
+		return null
+	if sel.get("next_checked", false) and not sel.get("hooked", false) and float(sel.get("ease", 0.0)) >= 0.55:
+		return null
+	if M != null and M.get("breaking", false):
 		return null
 	var start := {"cue": S.cue, "objects": S.objects, "m": M}
 	# only the shot before the winning ball: counted first, before any simulation (review R19-O6)
 	if _route_left(start) != 2:
 		return null
 	var cap := sims + FINAL_BUDGET
-	var leaves := []
-	for pw in FINAL_PACE:
-		for sh in FINAL_SHAPES:
-			var found = await _aimable(start, int(sel.pot), int(sel.pocket), float(sel.aim), [pw, sh[0], sh[1]], cap, int(sel.id))
-			if found == null:
+	var pot_id := int(sel.pot)
+	var pot_b = _find_live(S.objects, pot_id)
+	var pocket_cands := [{"pocket": int(sel.pocket), "aim": float(sel.aim), "cut": float(sel.get("cut", 0.0)), "d1": float(sel.get("d1", 0.0)), "d2": float(sel.get("d2", 0.0)), "changed": false}]
+	if pot_b != null:
+		for p in 6:
+			if p == int(sel.pocket):
 				continue
-			var step: Dictionary = found.step
-			# only the pot that leaves just the winning ball
-			if step.win or step.next.size() != 1 or _route_left(step) != 1:
-				return null
-			if step.kiss:
-				continue   # the white knocks the last ball: luck, not position
-			var e := _ease(step.cue, step.next, step.objects.filter(func(b): return _on(b) and int(b.id) != 0), false)
-			if e.info != null:
-				leaves.append({"stroke": found.stroke, "step": step, "e": float(e.e)})
+			var g = _geom(S.cue, pot_b, p, S.objects)
+			if g != null and g.open and g.cut <= MAX_CUT:
+				pocket_cands.append({"pocket": p, "aim": float(g.aim), "cut": float(g.cut), "d1": float(g.d1), "d2": float(g.d2), "changed": true})
+	var per_pk_budget := int(ceili(float(FINAL_BUDGET) / maxf(1.0, float(pocket_cands.size()))))
+	var leaves := []
+	for pkc in pocket_cands:
+		if stop:
+			return null
+		var pk_i := int(pkc.pocket)
+		var pk_aim := float(pkc.aim)
+		var pk_cap := mini(cap, sims + per_pk_budget)
+		for pw in FINAL_PACE:
+			for sh in FINAL_SHAPES:
+				var found = await _aimable(start, pot_id, pk_i, pk_aim, [pw, sh[0], sh[1]], pk_cap, int(sel.id))
+				if found == null:
+					continue
+				var step: Dictionary = found.step
+				# only the pot that leaves just the winning ball
+				if step.win or step.next.size() != 1 or _route_left(step) != 1:
+					continue
+				if step.kiss:
+					continue   # the white knocks the last ball: luck, not position
+				var live_objs: Array = step.objects.filter(func(b): return _on(b) and int(b.id) != 0)
+				if Rules.snookered(step.cue, live_objs, step.next):
+					continue
+				var e := _ease(step.cue, step.next, live_objs, snooker)
+				if e.info != null:
+					leaves.append({"stroke": found.stroke, "step": step, "e": float(e.e), "pocket": pk_i, "cut": pkc.cut, "d1": pkc.d1, "d2": pkc.d2, "changed": pkc.changed})
 	# judged like every other stroke (review R19-O3): the easiest exact leaves and the best soft one, each replayed as a
 	# person plays it (human_errors); the steadiest leave first, not the one that is only good when played exactly
 	leaves.sort_custom(func(a, b): return a.e > b.e)
@@ -2351,19 +2407,28 @@ func _final_position(sel: Dictionary):
 				short.append(lv)
 				break
 	for lv in short:
+		if stop:
+			return null
 		var c0: Dictionary = lv.stroke
-		var t := sel.merged({"aim": c0.angle, "power": c0.power, "top": c0.top, "side": c0.side, "finish": {"x": lv.step.cue.x, "y": lv.step.cue.y},
+		var t := sel.merged({"aim": c0.angle, "pocket": int(lv.get("pocket", sel.pocket)), "power": c0.power, "top": c0.top, "side": c0.side, "finish": {"x": lv.step.cue.x, "y": lv.step.cue.y},
 			"score": lv.e, "split": 0.0, "cluster": 0.0, "freed": 0.0}, true)
 		await _robust(t)
 		lv.score = float(t.score)
 	short.sort_custom(func(a, b): return a.score > b.score)
 	for lv in short:
+		if stop:
+			return null
 		var node: Dictionary = lv.step
 		var c: Dictionary = lv.stroke
 		# the aim stays where the winning stroke below is proven (recentring would move the leave under it: review
 		# R19-O5); its window is the checked one, and the pot chance is measured for this stroke, never traded away
-		var base := sel.merged({"aim": c.angle, "power": c.power, "top": c.top, "side": c.side, "finish": {"x": node.cue.x, "y": node.cue.y},
-			"ease": lv.e, "score": lv.score, "final_position": true, "recentred": true, "width": ROUTE_AIM_STEP, "rate": null, "freed": 0.0}, true)
+		var base := sel.merged({"aim": c.angle, "pocket": int(lv.get("pocket", sel.pocket)), "power": c.power, "top": c.top, "side": c.side, "finish": {"x": node.cue.x, "y": node.cue.y},
+			"ease": lv.e, "score": lv.score, "hooked": false, "final_position": true, "recentred": true, "width": ROUTE_AIM_STEP, "rate": null, "freed": 0.0}, true)
+		if lv.get("changed", false):
+			base.cut = lv.cut
+			base.d1 = lv.d1
+			base.d2 = lv.d2
+			base.nn_tip = ""
 		base.erase("zone")
 		base.erase("spread")
 		await _rate_of(base)
@@ -2372,7 +2437,7 @@ func _final_position(sel: Dictionary):
 		for cand in _route_pairs(node):
 			for sh in ROUTE_STROKES:
 				var f = await _aimable(node, cand.id, cand.pocket, cand.aim, [sh[0], sh[1], 0.0], cap + 120)
-				if f == null or not f.step.win:
+				if f == null or not (f.step.win or (snooker and f.step.m != null and f.step.m.get("reSpottedBlack", false))):
 					continue
 				pick_log.append(["final_position", int(sel.pot), cand.id, snappedf(lv.e, .01), [c.power, c.top, c.side]])
 				return base.merged({"next": {"id": cand.id, "pocket": cand.pocket}, "next_checked": true, "next_stroke": f.stroke}, true)
@@ -2522,6 +2587,8 @@ func _pot_plan(best: Dictionary, top3: Array, tried: Array, skipped) -> Dictiona
 			var rw := .55 if snooker else .45
 			var lw := .45 if snooker else .55
 			var q: float = float(c.rate) * rw + e * float(c.get("kiss", 1.0)) * lw + _pick_bonus(c, e) - float(c.get("scratch_pen", 0.0))
+			if c.get("hooked", false):
+				q -= 0.50 if _is_money_only(c.get("next_ids", [])) else 0.30
 			var cut_deg := clampf(float(c.get("cut", 0.0)), 0.0, 89.0)
 			var dist_sum := float(c.get("d1", 0.0)) + float(c.get("d2", 0.0))
 			var c_mode := str(c.get("mode", "direct"))
@@ -2551,7 +2618,7 @@ func _pot_plan(best: Dictionary, top3: Array, tried: Array, skipped) -> Dictiona
 				# straight pot leave the black just as well): its own grid of strokes is compared too, once.
 				var target = null
 				var hooked := false
-				if not widened and strongest_leave < .3 and selected.get("pot") != null:
+				if not widened and (strongest_leave < .35 or selected.get("hooked", false)) and selected.get("pot") != null:
 					target = selected
 					hooked = true
 					widened = true
@@ -2613,7 +2680,10 @@ func _pot_plan(best: Dictionary, top3: Array, tried: Array, skipped) -> Dictiona
 			if snooker and verdict.get("respot", []).size() > 0:
 				Rules.respot_colours(remaining, verdict.respot, result.end[0])
 			var follow := await _verified_leave(result.end[0], remaining, verdict)
-			candidate.kiss = _kiss_keep(result.events, int(candidate.pot), Rules.legal_targets(verdict, remaining), S.get("game", "eight"), float(candidate.get("cluster", 0.0)), S.objects, result.end)
+			var n_ids_pick: Array = Rules.legal_targets(verdict, remaining)
+			candidate.kiss = _kiss_keep(result.events, int(candidate.pot), n_ids_pick, S.get("game", "eight"), float(candidate.get("cluster", 0.0)), S.objects, result.end)
+			candidate.hooked = bool(follow.get("hooked", false))
+			candidate.next_ids = n_ids_pick
 			candidate.next = follow.info
 			candidate.ease = follow.e
 			candidate.next_checked = follow.info != null and not follow.get("estimated", false)
@@ -2665,9 +2735,12 @@ func _pot_plan(best: Dictionary, top3: Array, tried: Array, skipped) -> Dictiona
 					runs = 3   # the allowance ran out before a stroke potted: no proof either way, decided as out of checks
 					continue
 				var on_ids: Array = Rules.legal_targets(lc[2], lc[1])
-				if on_ids.size() and Rules.snookered(lc[0], lc[1], on_ids):
+				var lead_hooked: bool = on_ids.size() > 0 and Rules.snookered(lc[0], lc[1], on_ids)
+				if lead_hooked:
 					v.e = minf(float(v.e), .25)
 				lead.erase("leave_ctx")
+				lead.hooked = lead_hooked
+				lead.next_ids = on_ids
 				lead.next = v.info
 				lead.ease = v.e
 				lead.next_stroke = v.get("stroke")

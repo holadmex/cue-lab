@@ -676,8 +676,14 @@ func show() -> void:
 			ball_ids.append(int(plan.pot))
 	G.hud.show_coach_card(bb, _dock_point(), ok, ball_ids, G.game)
 	G.hud.place_coach_card(_dock_point())   # again with the card's real size for this text (a new line can be wider)
+	_redock_after_wrap.call_deferred(job)
 	if G.lessons.active():
 		G.lessons.replace()
+
+func _redock_after_wrap(my_job: int) -> void:
+	if not is_instance_valid(G) or my_job != job or not on or busy or G.hud == null or G.hud.coach_card == null or not G.hud.coach_card.visible:
+		return
+	G.hud.place_coach_card(_dock_point())
 
 var _dock_last := -1   # the rail slot the card sat on last
 
@@ -800,6 +806,31 @@ func _hits(r: Dictionary, id: int) -> bool:
 	var first = Coach._first_cue(r.events)   # the ball the white runs into (the referee has the touching one first)
 	return first != null and id in first.balls.map(func(v): return int(v))
 
+func _sim_pot_ok(p: Dictionary, pw: float, top_v: float, side_v: float) -> Dictionary:
+	_count_verify()
+	var st := {"game": G.game, "cue": G.cue, "objects": G.objects, "angle": G.angle, "power": pw, "top": top_v, "side": side_v, "track": true, "record": false}
+	var r: Dictionary = Phys.simulate(st)
+	var b = Coach._find(r.end, int(p.pot))
+	var fc = Coach._first_cue(r.events)
+	var ok := true
+	if p.get("id") != null and not _hits(r, int(p.id)):
+		ok = false
+	var in_pocket: bool = b != null and b.get("active", true) == false and (b.get("pocket") == null or p.get("pocket") == null or int(b.pocket) == int(p.pocket))
+	if r.get("partial", false) or r.get("limited", false) or (not G.free_table and not _verdict_ok(G.match_state, G.objects, r, true)):
+		ok = false
+	var track = _track(r, p)
+	var w_end = null if r.end[0].get("active", true) == false else {"x": r.end[0].x, "y": r.end[0].y}
+	if b == null or b.get("active", true) != false or r.end[0].get("active", true) == false or (p.get("pocket") != null and b.get("pocket") != null and int(b.pocket) != int(p.pocket)):
+		ok = false
+	var spot: bool = p.get("finish") == null or (w_end != null and Vector2(w_end.x - p.finish.x, w_end.y - p.finish.y).length() <= _spot_tol(p))
+	var extra_hit := false
+	var first_t := float(fc.t) if fc != null else -1.0
+	for e in r.events:
+		if e.type == "contact" and 0 in e.balls and first_t >= 0.0 and float(e.t) > first_t + 0.002:
+			extra_hit = true
+			break
+	return {"ok": ok, "spot": spot, "track": track, "inPocket": in_pocket, "w_end": w_end, "extra_hit": extra_hit}
+
 func verified(p: Dictionary) -> bool:
 	if key() != plan_for:
 		return false
@@ -821,50 +852,31 @@ func verified(p: Dictionary) -> bool:
 		return safe
 	if G.charging and G.power < 2.0:
 		return false
-	var pw: float = G.power if G.charging else p.power
+	var pw: float = G.power if G.charging else float(p.power)
 	# Green is about this exact shot: the answer is kept only for the same aim (to 0.0001 degree), pace and spin.
 	# (It was reused for 90 ms over 0.4 degrees while dragging, wider than a long cut's window: green beside the
 	# line, 2026-12-16.) Dragging or not, the same check, so letting go never changes the colour.
 	var spin_ok_v: bool = Coach.spin_axis_ok(G.top, float(p.top)) and Coach.spin_axis_ok(G.side, float(p.get("side", 0.0)))
 	var v_top: float = G.top if (G.charging or spin_ok_v) else float(p.top)
 	var v_side: float = G.side if (G.charging or spin_ok_v) else float(p.get("side", 0.0))
-	var k := "%s|%.4f|%.3f|%.3f|%.2f|%s|%s|%s" % [plan_for, G.angle, v_top, v_side, pw, p.pot, p.aim, p.get("finish")]
+	var k := "%s|%.4f|%.3f|%.3f|%.2f|%d|%.3f|%.3f|%s|%s|%s" % [plan_for, G.angle, v_top, v_side, pw, 1 if G.charging else 0, G.top, G.side, p.pot, p.aim, p.get("finish")]
 	if _cache.k == k:
 		return _cache.ok
 	if _paced():
 		stale = true
 		return _cache.ok
-	_count_verify()
-	var ok := true
-	var track = null
-	var in_pocket := false
-	var w_end = null
-	var st := {"game": G.game, "cue": G.cue, "objects": G.objects, "angle": G.angle, "power": pw, "top": v_top, "side": v_side, "track": true, "record": false}
-	var r: Dictionary = Phys.simulate(st)
-	var b = Coach._find(r.end, int(p.pot))
-	var fc = Coach._first_cue(r.events)
-	if p.get("id") != null and not _hits(r, int(p.id)):
-		ok = false
-	if r.get("limited", false) or r.get("partial", false) or (not G.free_table and not _verdict_ok(G.match_state, G.objects, r, true)):
-		ok = false
-	track = _track(r, p)
-	w_end = null if r.end[0].get("active", true) == false else {"x": r.end[0].x, "y": r.end[0].y}
-	in_pocket = b != null and b.get("active", true) == false and (b.get("pocket") == null or p.get("pocket") == null or int(b.pocket) == int(p.pocket))
-	if b == null or b.get("active", true) != false or r.end[0].get("active", true) == false or (p.get("pocket") != null and b.get("pocket") != null and int(b.pocket) != int(p.pocket)):
-		ok = false
-	# Banks, combos and direct pots alike: green when the player's own shot, simulated exactly as it will be played,
-	# legally pots the ball in the planned pocket. (Direct pots also had to pot 0.04 degrees either side, but only
-	# after the finger lifted: green that went gold on release, 2026-12-16.)
-	var spot: bool = p.get("finish") == null or (w_end != null and Vector2(w_end.x - p.finish.x, w_end.y - p.finish.y).length() <= _spot_tol(p))
-	var extra_hit := false
-	var first_t := float(fc.t) if fc != null else -1.0
-	for e in r.events:
-		if e.type == "contact" and 0 in e.balls and first_t >= 0.0 and float(e.t) > first_t + 0.002:
-			extra_hit = true
-			break
+	var res: Dictionary
+	if G.charging:
+		res = _sim_pot_ok(p, pw, G.top, G.side)
+	else:
+		res = _sim_pot_ok(p, pw, v_top, v_side)
+		if not res.ok and not spin_ok_v:
+			var r_act := _sim_pot_ok(p, pw, G.top, G.side)
+			if r_act.ok:
+				res = r_act
 	_verify_ms = Time.get_ticks_msec()
-	_cache = {"k": k, "plan": plan_for, "ang": G.angle, "ok": ok, "spot": spot, "track": track, "inPocket": in_pocket, "w_end": w_end, "extra_hit": extra_hit}
-	return ok
+	_cache = {"k": k, "plan": plan_for, "ang": G.angle, "ok": res.ok, "spot": res.spot, "track": res.track, "inPocket": res.inPocket, "w_end": res.w_end, "extra_hit": res.extra_hit}
+	return res.ok
 
 ## The ball COACH wants potted, as it really runs with the player's own aim, pace and spin: up to the pocket or where it stops.
 func _track(r: Dictionary, p: Dictionary):
@@ -945,13 +957,13 @@ func status():
 	if not on or p == null or not p.has("aim"):
 		return null
 	var is_bank_or_combo: bool = str(p.get("mode", "direct")) in ["bank", "combo"]
-	var tol: float = (6.0 if is_bank_or_combo else 4.5) if p.kind == "pot" and p.get("pot") != null else maxf(p.get("tol", .2), .2)
+	var tol: float = (12.0 if is_bank_or_combo else 10.0) if p.kind == "pot" and p.get("pot") != null else maxf(float(p.get("tol", 0.5)), 0.5)
 	if p.kind == "pot" and p.get("id") != null:
 		for tb in G.objects:
 			if int(tb.id) == int(p.id) and tb.get("active", true) != false:
 				var gap := maxf(0.0, Vector2(float(tb.x) - float(G.cue.x), float(tb.y) - float(G.cue.y)).length() - 2.0 * Phys.R)
 				if gap < 25.0:
-					tol = maxf(tol, clampf(2.0 * rad_to_deg(atan2(Phys.R, maxf(gap, 0.5))), 4.5, 22.0))
+					tol = maxf(tol, clampf(2.0 * rad_to_deg(atan2(Phys.R, maxf(gap, 0.5))), 10.0, 22.0))
 				break
 	var pots: bool = absf(_adiff(G.angle, p.aim)) <= tol and verified(p)
 	return {"pots": pots, "aim": pots, "spin": Coach.spin_axis_ok(G.top, float(p.top)) and Coach.spin_axis_ok(G.side, float(p.get("side", 0.0))), "power": G.charging and absf(G.power - p.power) <= 3.0}

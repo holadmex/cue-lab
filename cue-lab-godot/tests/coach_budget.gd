@@ -53,14 +53,14 @@ class FallbackCoach extends Coach:
 		if opp:
 			return {"e": opp_seen, "info": null}
 		return super(cue, ids, balls, snk, only, opp)
-	func _verified_leave_run(c: Dictionary, balls: Array, m: Dictionary, max_seeds := -1, limit := -1, reply := false) -> Dictionary:
+	func _verified_leave_run(c: Dictionary, balls: Array, m: Dictionary, max_seeds := -1, limit := -1, reply := false, abort_above := 1.1) -> Dictionary:
 		if reply and replies >= 0.0:
 			return {"e": replies, "info": null}
-		return await super(c, balls, m, max_seeds, limit, reply)
-	func _reply_pot(c: Dictionary, balls: Array, m: Dictionary) -> float:
+		return await super(c, balls, m, max_seeds, limit, reply, abort_above)
+	func _reply_pot(c: Dictionary, balls: Array, m: Dictionary, abort_above := 1.0, max_sims := -1) -> float:
 		if replies >= 0.0:
 			return replies
-		return await super(c, balls, m)
+		return await super(c, balls, m, abort_above, max_sims)
 
 func _table() -> Dictionary:
 	# 8-ball, open table, the player to shoot: the 15 balls spread on a grid, so there are pots and leaves to check

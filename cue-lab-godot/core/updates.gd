@@ -1,7 +1,7 @@
 extends RefCounted
 ## "A new version is out": the menu reads a small file on the Cue Lab site once per launch
 ## (https://cuelab.holadmex.online/version.json, uploaded with the site when a release is live in the store):
-##   {"android": {"latest": "1.0.17", "min": "1.0.12", "url": "https://play.google.com/...", "notes": "Smoother COACH"},
+##   {"android": {"latest": "1.1.0", "min": "1.0.12", "url": "https://play.google.com/...", "notes": "Smoother COACH"},
 ##    "ios":     {"latest": "1.0.1",  "min": "1.0",    "url": "https://apps.apple.com/...",   "notes": "..."}}
 ## latest > ours  → "Update available" (Update now / Later; Later waits a day for the same version).
 ## min > ours     → "Update needed" (no Later: this version can no longer play online with the new one).
@@ -11,7 +11,7 @@ const SNOOZE := 24 * 3600
 const ANDROID_URL := "https://play.google.com/store/apps/details?id=com.holadmex.cuelab"
 const TESTFLIGHT_URL := "itms-beta://"
 
-## This build's store version number ("1.0.17" on Android & TestFlight, "1.0" on App Store iPhone).
+## This build's store version number ("1.1.0" on Android & TestFlight, "1.0" on App Store iPhone).
 static func ours() -> String:
 	if OS.has_feature("ios_testflight"):
 		return App.VERSION.trim_prefix("Cue Lab ")

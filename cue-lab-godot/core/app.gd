@@ -2,20 +2,20 @@ extends Node
 ## App-wide state: what the menu asked the game to start, and the small saved profile
 ## (sound, win streak). Saved to user://profile.cfg on the device; nothing is sent anywhere.
 
-const VERSION := "Cue Lab 1.0.17"
+const VERSION := "Cue Lab 1.1.0"
 const IOS_VERSION := "1.0"   # the App Store version (short_version); keep in step with version_label
 static func version_label() -> String:
 	if OS.has_feature("local_offline"):
-		return "LOCAL · 1.0.17"
+		return "LOCAL · 1.1.0"
 	if OS.has_feature("local_dev"):
-		return "LOCAL TEST · 1.0.17"
+		return "LOCAL TEST · 1.1.0"
 	if OS.has_feature("ios_testflight"):
-		return "TESTFLIGHT · 1.0.17"
+		return "TESTFLIGHT · 1.1.0"
 	if OS.has_feature("ios_prod") or OS.has_feature("ios"):
 		return "Cue Lab 1.0"
 	if OS.has_feature("store_prod"):
-		return "Cue Lab 1.0.17"
-	return "DEV · 1.0.17"
+		return "Cue Lab 1.1.0"
+	return "DEV · 1.1.0"
 const SAVE := "user://profile.cfg"
 const GAME_NAMES := {"eight": "8-ball", "nine": "9-ball", "uk": "UK 8-ball", "snooker": "Snooker", "empty": "Clear table"}
 const LEVEL_NAMES := {"easy": "Easy", "medium": "Medium", "pro": "Professional"}
