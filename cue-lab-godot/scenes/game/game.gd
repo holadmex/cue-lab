@@ -155,6 +155,7 @@ var bank_job := 0
 const POCKET_NAMES := ["Top left", "Top middle", "Top right", "Bottom left", "Bottom middle", "Bottom right"]
 
 func _ready() -> void:
+	Net.in_table_scene = true
 	hud = preload("res://scenes/game/hud.gd").new()
 	var layer := CanvasLayer.new()
 	add_child(layer)
@@ -297,6 +298,8 @@ func new_game(g: String, play_mode := "", level := "", breaker := "") -> void:
 	cue.id = 0
 	cue.active = true
 	objects = rack.objects
+	if mode == "online":
+		_quantize_online_table()
 	match_state = Rules.create_match(_rules_level(), g, breaker if _duel() else "human")
 	match_state.solo = mode == "practice"
 	if mode == "online" and not Net.push_rule:
@@ -685,6 +688,7 @@ func _enter_tree() -> void:
 
 func _exit_tree() -> void:
 	_leaving = true   # the camera and table are going: nothing redraws the guide from here (lesson tidy-up did)
+	Net.in_table_scene = false
 	if lessons != null:
 		lessons.stop()
 	if ai != null:
@@ -1005,8 +1009,20 @@ func _execute_shot() -> void:
 	elif game == "nine" and match_state.get("pushOut", false):
 		call = "push"
 	var sim_from := Time.get_ticks_usec()
+	if mode == "online":
+		angle = snappedf(angle, 0.0001)
+		power = snappedf(power, 0.01)
+		top = snappedf(top, 0.0001)
+		side = snappedf(side, 0.0001)
+		cue.x = snappedf(float(cue.x), 0.01)
+		cue.y = snappedf(float(cue.y), 0.01)
 	# the stroke as the controls hold it (top/side): the guide's inputs are only what it is drawn from (second review)
 	shot = Phys.simulate(_current(power, null, false).merged({"record": true, "top": top, "side": side}, true))
+	_remote_end_map = {}
+	if mode == "online" and remote_shot and on_pending is Dictionary and on_pending.get("end") is Array:
+		for rb in on_pending.end:
+			if rb is Dictionary and rb.has("id") and rb.get("active", true):
+				_remote_end_map[int(rb.id)] = Vector2(float(rb.x), float(rb.y))
 	_shot_log = {"sim_ms": (Time.get_ticks_usec() - sim_from) / 1000.0, "from": Time.get_ticks_usec(), "frames": []}
 	shot.aim = angle
 	if mode == "online" and not remote_shot:
@@ -1067,10 +1083,26 @@ func _draw_shot(t: float) -> void:
 	i = clampi(i, 0, times.size() - 1)
 	var j := mini(i + 1, times.size() - 1)
 	var mix := clampf((t - times[i]) / (times[j] - times[i]), 0, 1) if times[j] > times[i] else 0.0
+	var blend_w := 0.0
+	var last_row := (times.size() - 1) * n
+	if remote_shot and not _remote_end_map.is_empty() and shot.duration > 0.05:
+		blend_w = smoothstep(maxf(0.0, float(shot.duration) - 0.40), float(shot.duration), t)
 	for k in n:
 		var a := (i * n + k) * 8
 		var b := (j * n + k) * 8
-		var st := {"id": ids[k], "x": lerpf(data[a], data[b], mix), "y": lerpf(data[a + 1], data[b + 1], mix), "active": data[a + 2] != 0.0}
+		var bx := lerpf(data[a], data[b], mix)
+		var by := lerpf(data[a + 1], data[b + 1], mix)
+		var is_act: bool = data[a + 2] != 0.0
+		if blend_w > 0.0 and is_act and _remote_end_map.has(int(ids[k])):
+			var li := (last_row + k) * 8
+			if data[li + 2] != 0.0:
+				var tgt: Vector2 = _remote_end_map[int(ids[k])]
+				var dx := tgt.x - float(data[li])
+				var dy := tgt.y - float(data[li + 1])
+				if dx * dx + dy * dy < 18.0 * 18.0:
+					bx += dx * blend_w
+					by += dy * blend_w
+		var st := {"id": ids[k], "x": bx, "y": by, "active": is_act}
 		var qa := [data[a + 4], data[a + 5], data[a + 6], data[a + 7]]
 		var qb := [data[b + 4], data[b + 5], data[b + 6], data[b + 7]]
 		st.q = _blend_quat(qa, qb, mix)
@@ -1168,6 +1200,16 @@ func _respot_into(m: Dictionary) -> void:
 			if int(b.id) == 8:
 				b.merge(_safe_spot(Phys.W * .68, Phys.H / 2), true)
 				b.active = true
+	if mode == "online":
+		_quantize_online_table()
+
+func _quantize_online_table() -> void:
+	cue.x = snappedf(float(cue.x), 0.01)
+	cue.y = snappedf(float(cue.y), 0.01)
+	for b in objects:
+		if b.get("active", true) != false:
+			b.x = snappedf(float(b.x), 0.01)
+			b.y = snappedf(float(b.y), 0.01)
 
 func _finish_shot() -> void:
 	playing = false
@@ -1391,6 +1433,9 @@ func _notification(what: int) -> void:
 ## app showResult: the #matchResult card (ribbon, trophy, avatar, confetti) instead of a plain pop-up.
 func _show_result() -> void:
 	if mode == "online":
+		if match_state.get("winner") == "aborted":
+			_show_online_aborted(str(match_state.get("message", "Match ended")))
+			return
 		_show_online_result()
 		return
 	if watching:
@@ -3389,6 +3434,7 @@ var _rem_aim_active := false
 var _rem_aim_angle := 0.0
 var _rem_aim_power := 0.0
 var _rem_aim_cue = null
+var _remote_end_map: Dictionary = {}
 var net_level := {"human": "", "cpu": ""}
 var offline_since := 0.0
 var last_contact := 0.0
@@ -3423,6 +3469,14 @@ func _reset_online() -> void:
 	last_aim = ""
 	_rem_aim_active = false
 	_rem_aim_cue = null
+	_remote_end_map = {}
+	if _aborted_layer != null and is_instance_valid(_aborted_layer):
+		_aborted_layer.queue_free()
+	_aborted_layer = null
+	if Net.coach_allowed:
+		coach_net = "on"
+		if ai != null:
+			ai.badge()
 	ping_at = 0.0
 	their_rtt_at = 0.0
 	recorded = false
@@ -3547,6 +3601,8 @@ func _resync_peer(tries := 0) -> void:
 			if is_instance_valid(self) and not _leaving:
 				_resync_peer(tries + 1))
 		return
+	if coach_net == "on":
+		Net.send_move({"kind": "choice", "call": "coach:yes"})
 	_send_state(false)
 
 func _send_state(bump := true) -> void:
@@ -3638,15 +3694,17 @@ func _coach_answer_in(what: String) -> void:
 				_coach_card_show()
 		"yes":
 			if coach_net != "on":
-				_coach_set_on("%s allowed COACH · it takes the place of BANK and TCP" % them)
+				_coach_set_on("%s allowed COACH · you can both use it now" % them)
 		"no":
 			if coach_net == "asked":
 				coach_net = "declined"
 				ai.badge()
-				hud.toast("%s declined COACH · BANK and TCP stay" % them)
+				hud.toast("%s declined COACH · BANK stays" % them)
 
 func _coach_set_on(note: String) -> void:
 	coach_net = "on"
+	Net.coach_allowed = true
+	Net.save_progress()
 	_coach_card_close()
 	_sync_hud()
 	ai.badge()
@@ -3753,6 +3811,7 @@ func _step_remote_aim(dt: float) -> void:
 		_schedule()
 
 func _process_online() -> void:
+	var now := _now()
 	while not on_queue.is_empty():
 		if playing or _paused() or mode != "online":
 			return
@@ -3765,8 +3824,18 @@ func _process_online() -> void:
 			var m_chk = NC.clean_state(d.get("m"))
 			var sw_chk = NC.swap_sides(m_chk) if m_chk != null else null
 			var is_win: bool = sw_chk != null and sw_chk.get("winner") != null
+			var v_chk: int = int(m_chk.get("v", state_v + 1)) if m_chk != null else -1
+			var is_timeout: bool = m_chk != null and str(m_chk.get("foul", "")) == "time_expired"
 			if not is_win and awaiting_state == 0 and awaiting_resync == 0 and match_state.get("turn") != "cpu":
 				continue
+			# Hold a newer state briefly when the opponent's shot packet may still be in flight out-of-order,
+			# so the live shot animation plays instead of jumping straight to final resting balls.
+			if not is_win and not is_timeout and awaiting_state == 0 and awaiting_resync == 0 and match_state.get("turn") == "cpu" and v_chk > state_v and int(d.n) > Net.last_remote + 1:
+				var rx_s := float(d.get("_rx", now))
+				d["_rx"] = rx_s
+				if now - rx_s < 0.75:
+					on_queue.push_front(d)
+					return
 			Net.last_remote = int(d.n)
 			_apply_state(d)
 			continue
@@ -3784,6 +3853,12 @@ func _process_online() -> void:
 					if match_state.get("turn") == "cpu" and match_state.get("winner") == null:
 						on_queue.push_front(d)
 						continue
+				# Otherwise wait briefly for the preceding state packet handing over the turn (prevents skipped shot / jump).
+				var rx_sh := float(d.get("_rx", now))
+				d["_rx"] = rx_sh
+				if now - rx_sh < 1.2:
+					on_queue.push_front(d)
+					return
 			continue   # not their turn: ignore
 		Net.last_remote = int(d.n)
 		if d.kind == "choice" and d.get("call") == "timeout":
@@ -3859,6 +3934,14 @@ func _apply_state(d: Dictionary) -> void:
 	local_verdict = null
 	_rem_aim_active = false
 	_rem_aim_cue = null
+	_remote_end_map = {}
+	if _aborted_layer != null and is_instance_valid(_aborted_layer):
+		_aborted_layer.queue_free()
+	_aborted_layer = null
+	if Net.coach_allowed:
+		coach_net = "on"
+		if ai != null:
+			ai.badge()
 	var R: float = Phys.R
 	for r in d.get("end", []):
 		var cx := clampf(float(r.x), R, Phys.W - R)
@@ -3929,6 +4012,15 @@ func _on_net(m: Dictionary) -> void:
 				if call == "rules:push":
 					Net.send_move({"kind": "choice", "call": "rules:push-ok"})
 				return
+			if d.kind == "choice" and call == "aborted":
+				if match_state.get("winner") == null:
+					playing = false
+					awaiting_state = 0.0
+					match_state.winner = "aborted"
+					match_state.message = "Connection lost · match ended"
+					_sync_hud()
+					_show_online_aborted(str(match_state.message))
+				return
 			if d.kind == "choice" and call.begins_with("coach:"):
 				_coach_answer_in(call.substr(6))
 				return
@@ -3939,7 +4031,9 @@ func _on_net(m: Dictionary) -> void:
 					hud.float_emote(EMOTE_WIRE.find(w.to_int()), true)
 				return
 			if d.kind == "choice" and call == "sync":
-				if match_state.get("winner") != null:
+				if match_state.get("winner") == "aborted":
+					Net.send_move({"kind": "choice", "call": "aborted"})
+				elif match_state.get("winner") != null:
 					_send_state(false)
 				else:
 					_resync_peer()
@@ -3961,6 +4055,7 @@ func _on_net(m: Dictionary) -> void:
 				_peer_back()
 				return
 			if match_state.get("winner") == null or d.kind == "state":
+				d["_rx"] = _now()
 				on_queue.append(d)
 				on_queue.sort_custom(func(a, b): return int(a.get("n", 0)) < int(b.get("n", 0)))
 		"left":
@@ -3976,8 +4071,13 @@ func _on_net(m: Dictionary) -> void:
 				hud.toast("Reconnected." if m.here else "Reconnected · waiting for " + them)
 				if m.here:
 					_resync_peer()
+				elif coach_net == "on":
+					Net.send_move({"kind": "choice", "call": "coach:yes"})
 			elif m.here:
-				_send_state(false)   # decided while they were away (forfeit): tell them, or they wait on a game that is over
+				if match_state.get("winner") == "aborted":
+					Net.send_move({"kind": "choice", "call": "aborted"})
+				else:
+					_send_state(false)   # decided while they were away (forfeit): tell them, or they wait on a game that is over
 		"away":
 			_set_net("cpu", "off")
 			if match_state.get("winner") == null:
@@ -3992,7 +4092,10 @@ func _on_net(m: Dictionary) -> void:
 				hud.toast(them + " is back.")
 				_resync_peer()
 			else:
-				_send_state(false)   # same: the final result for a phone that comes back after the game was decided
+				if match_state.get("winner") == "aborted":
+					Net.send_move({"kind": "choice", "call": "aborted"})
+				else:
+					_send_state(false)   # same: the final result for a phone that comes back after the game was decided
 		"error":
 			if m.e == "gone":
 				Net.lost("The game code expired. The match result could not be confirmed.")
@@ -4032,9 +4135,9 @@ func _online_tick(dt: float) -> void:
 	if match_state.get("winner") != null or Net.room.is_empty():
 		_banner("")
 		return
-	# our aim, for their screen (live only, ~12.5 Hz so aiming & cue-ball placement look real-time)
+	# our aim, for their screen (live only, ~16.6 Hz so aiming & cue-ball placement look real-time)
 	aim_t += dt
-	if aim_t >= 0.08:
+	if aim_t >= 0.06:
 		aim_t = 0.0
 		if not playing and match_state.get("turn") == "human" and Net.connected():
 			var k := "%.2f,%d,%d,%d,%s,%.2f,%.2f" % [angle, roundi(cue.x * 4), roundi(cue.y * 4), roundi(power), charging, top, side]
@@ -4086,7 +4189,7 @@ func _online_tick(dt: float) -> void:
 		var el := now - gone_at
 		if el >= GAME_AWAY:
 			_banner("")
-			_award_forfeit()
+			_end_disconnected_match()
 			return
 		# away past 30 s: whenever it is their turn, take it (ball in hand to us)
 		if el >= TURN_AWAY and match_state.get("turn") == "cpu" and not playing and awaiting_state == 0 and on_queue.is_empty():
@@ -4104,14 +4207,60 @@ var away_for := 0.0
 func _forfeit_due() -> bool:
 	return maxf(away_for, (_now() - offline_since) if offline_since > 0 else 0.0) >= GAME_AWAY - 10.0
 
-func _award_forfeit() -> void:
+var _aborted_layer: CanvasLayer = null
+
+func _end_disconnected_match() -> void:
 	playing = false
 	awaiting_state = 0.0
-	match_state.winner = "human"
-	match_state.message = opponent.name + " left the game"
-	_send_state()   # the server holds it for them if they are away, so they learn the result when they come back
+	match_state.winner = "aborted"
+	match_state.message = "%s disconnected · match ended" % opponent.name
+	Net.send_move({"kind": "choice", "call": "aborted"})
 	_sync_hud()
-	_show_result()
+	_show_online_aborted(str(match_state.message))
+
+## Neutral end card when a friend disconnects past reconnect timeout (no win/loss/streak/head-to-head awarded).
+func _show_online_aborted(reason: String) -> void:
+	Net.finish_soon()
+	rematch = null
+	_close_modal()
+	_coach_card_close()
+	if ai != null:
+		ai.armed = false
+		ai.set_on(false)
+	if not recorded_ad:
+		recorded_ad = true
+		Shop.end_session()
+	if _aborted_layer != null and is_instance_valid(_aborted_layer):
+		return
+	if _result_popup != null and _result_popup is Node and is_instance_valid(_result_popup):
+		_result_popup.get_parent().queue_free()
+	_result_popup = null
+	var host := Control.new()
+	host.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var layer := CanvasLayer.new()
+	layer.layer = 10
+	add_child(layer)
+	layer.add_child(host)
+	_aborted_layer = layer
+	var pop := UI.popup(host, "Match ended", 860, func():
+		_result_left = true
+		Net.end_online()
+		App.to_menu())
+	pop.box.add_theme_constant_override("separation", 18)
+	var sub := UI.label(reason, 28, UI.TEXT, false)
+	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	pop.box.add_child(sub)
+	pop.box.add_child(UI.label("No win or loss was recorded.", 22, UI.MUTED, false))
+	pop.box.add_child(UI.divider())
+	var home_btn := UI.button("Back to menu", "go", 30, 320)
+	home_btn.pressed.connect(func():
+		_result_left = true
+		Net.end_online()
+		App.to_menu())
+	pop.box.add_child(UI.row([home_btn]))
+
+func _award_forfeit() -> void:
+	_end_disconnected_match()
 
 func _result_line(t: String) -> void:
 	if _result_popup != null and is_instance_valid(_result_popup):

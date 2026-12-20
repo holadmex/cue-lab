@@ -36,15 +36,15 @@ const CODE = /^[A-HJ-NP-Z2-9]{8}$/;
 const GAMES = new Set(['eight', 'uk', 'nine', 'snooker']);
 const ALLOWED_ORIGINS = new Set(['https://appassets.androidplatform.net', 'https://cuelab.holadmex.online', 'capacitor://localhost']);
 const JWKS_COOLDOWN = 60 * 1000;   // min gap between JWKS refetches on unknown kid
-const MOVE_RATE_MAX = 20;          // max move frames per second per connection (in-memory burst guard)
+const MOVE_RATE_MAX = 35;          // max move frames per second per connection (in-memory burst guard)
 const moveRates = new Map();       // connectionId -> { sec, count }
 
 const now = () => Math.floor(Date.now() / 1000);
 const newCode = () => { let s = ''; for (const b of crypto.randomBytes(8)) s += ALPHABET[b & 31]; return s; };
 const cleanName = (n) => String(n ?? '').replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, 16) || 'Player';
-// Friend tag: the account's unique hidden username ("Name-k7q"); friends add each other with it.
-const TAG = /^[\p{L}\p{N}_.-]{1,16}-[a-z2-9]{3}$/u;
-const cleanTag = (t) => { const v = String(t ?? '').normalize('NFC'); return TAG.test(v) ? v : ''; };
+// Friend tag / unique username: clean unique names ("Dmex") and legacy accounts ("Name-k7q").
+const TAG = /^[\p{L}\p{N}][\p{L}\p{N}_.-]{1,15}(?:-[a-zA-Z2-9]{3})?$/u;
+const cleanTag = (t) => { const v = String(t ?? '').trim().normalize('NFC'); return TAG.test(v) ? v : ''; };
 const tagKey = (t) => 'u#' + t.toLowerCase();
 
 // ---- Cognito ID token verification (no external libraries) ----
@@ -172,12 +172,15 @@ function validMove(d) {
 //   u#<tag lower>  -> { sub, tag, name }               who owns a friend tag
 //   p#<sub>        -> { conn, on, ttl }                online now ('menu' = free, 'game' = busy)
 //   pc#<conn>      -> { sub, ttl }                     connection -> account (to clear presence)
-//   fr#<sub>       -> { friends: {sub: {tag,name}}, reqs: {sub: {tag,name}} }
+//   fr#<sub>       -> { friends: {sub: {tag,name}}, reqs: {sub: {tag,name}}, sent: {sub: {tag,name}} }
 //   n#<name lower> -> { users: {sub: {tag,name,at}} }  players by username, for "find a friend" (names are not unique)
 // Presence and friend lists are only ever sent to accepted friends.
-const MAX_FRIENDS = 100, MAX_REQS = 30, PRESENCE_SECONDS = 6 * 60, INVITE_SECONDS = 45;
+const MAX_FRIENDS = 100, MAX_REQS = 30, MAX_SENT = 30, PRESENCE_SECONDS = 6 * 60, INVITE_SECONDS = 45;
 const ON = new Set(['menu', 'game']);
-const friendsOf = async (sub) => (await get('fr#' + sub)) || { friends: {}, reqs: {} };
+const friendsOf = async (sub) => {
+  const f = (await get('fr#' + sub)) || {};
+  return { friends: f.friends || {}, reqs: f.reqs || {}, sent: f.sent || {} };
+};
 const isOnline = (p) => !!p && p.ttl > now() && !!p.conn;
 async function hello(ctx, me, sub, tag, name, on) {
   if (!tag) { await send(ctx, me, { t: 'error', e: 'no_tag' }); return; }
@@ -241,7 +244,8 @@ async function friendList(sub, mine) {
   const f = mine || await friendsOf(sub);
   const list = await Promise.all(Object.entries(f.friends || {}).map(async ([fs, e]) => { const p = await get('p#' + fs); return { tag: e.tag, name: e.name, on: isOnline(p) ? p.on : null }; }));
   const reqs = Object.values(f.reqs || {}).map((e) => ({ tag: e.tag, name: e.name }));
-  return { t: 'friends', list, reqs, online: await activePlayers(sub).catch(() => []) };
+  const sent = Object.values(f.sent || {}).map((e) => ({ tag: e.tag, name: e.name }));
+  return { t: 'friends', list, reqs, sent, online: await activePlayers(sub).catch(() => []) };
 }
 // Username index for "find a friend": kept fresh on every hello, the old name dropped after a rename.
 const MAX_SAME_NAME = 50, FIND_PER_MIN = 12;
@@ -272,16 +276,18 @@ async function findPlayers(ctx, me, sub, q) {
   else { if (findRates.size > 500) findRates.clear(); findRates.set(me, { min, count: 1 }); }
   const raw = String(q ?? '').trim().slice(0, 24);
   const mine = await friendsOf(sub);
-  const mark = (os, e) => ({ tag: e.tag, name: e.name, friend: !!mine.friends?.[os], asked: !!mine.reqs?.[os] });
-  let list = [];
+  const mark = (os, e) => ({ tag: e.tag, name: e.name, friend: !!mine.friends?.[os], asked: !!mine.reqs?.[os], sent: !!mine.sent?.[os] });
+  const list = [];
+  const seen = new Set();
+  const push = (os, e) => { if (!os || os === sub || seen.has(os)) return; seen.add(os); list.push(mark(os, e)); };
   const t = cleanTag(raw);
-  if (t) { const o = await get(tagKey(t)); if (o && o.sub !== sub) list = [mark(o.sub, o)]; }
-  else {
-    const n = cleanName(raw);
-    if (n !== 'Player' && n.length >= 2) {
-      const row = await get(nameKey(n));
-      list = Object.entries(row?.users || {}).filter(([os]) => os !== sub)
-        .sort((a, b) => (+b[1].at || 0) - (+a[1].at || 0)).slice(0, 20).map(([os, e]) => mark(os, e));
+  if (t) { const o = await get(tagKey(t)); if (o) push(o.sub, o); }
+  const n = cleanName(raw);
+  if (n !== 'Player' && n.length >= 2) {
+    const row = await get(nameKey(n));
+    for (const [os, e] of Object.entries(row?.users || {}).sort((a, b) => (+b[1].at || 0) - (+a[1].at || 0))) {
+      if (list.length >= 20) break;
+      push(os, e);
     }
   }
   // Only names and tags: online status stays for accepted friends.
@@ -295,20 +301,24 @@ async function addFriend(ctx, me, sub, tag) {
   if (other.sub === sub) { await send(ctx, me, { t: 'error', e: 'self' }); return; }
   const mine = await friendsOf(sub), theirs = await friendsOf(other.sub);
   if (mine.friends?.[other.sub]) { await send(ctx, me, { t: 'error', e: 'already' }); return; }
-  if (Object.keys(mine.friends || {}).length >= MAX_FRIENDS) { await send(ctx, me, { t: 'error', e: 'full' }); return; }
-  // They already asked us: adding them back makes you friends straight away.
+  // They already asked us: adding them back makes you friends straight away (check before mine.sent!).
   if (mine.reqs?.[other.sub]) { await befriend(ctx, sub, myTag, myName, other.sub, other.tag, other.name); return; }
+  if (mine.sent?.[other.sub]) { await send(ctx, me, { t: 'friendSent', tag: other.tag, name: other.name }); return; }
+  if (Object.keys(mine.friends || {}).length >= MAX_FRIENDS) { await send(ctx, me, { t: 'error', e: 'full' }); return; }
+  if (Object.keys(mine.sent || {}).length >= MAX_SENT) { await send(ctx, me, { t: 'error', e: 'busy' }); return; }
   if (Object.keys(theirs.reqs || {}).length >= MAX_REQS) { await send(ctx, me, { t: 'error', e: 'busy' }); return; }
-  await db.send(new UpdateCommand({ TableName: TABLE, Key: { pk: 'fr#' + other.sub }, UpdateExpression: 'SET reqs = if_not_exists(reqs, :e), friends = if_not_exists(friends, :e)', ExpressionAttributeValues: { ':e': {} } }));
+  await db.send(new UpdateCommand({ TableName: TABLE, Key: { pk: 'fr#' + other.sub }, UpdateExpression: 'SET reqs = if_not_exists(reqs, :e), friends = if_not_exists(friends, :e), sent = if_not_exists(sent, :e)', ExpressionAttributeValues: { ':e': {} } }));
   await db.send(new UpdateCommand({ TableName: TABLE, Key: { pk: 'fr#' + other.sub }, UpdateExpression: 'SET reqs.#s = :v', ExpressionAttributeNames: { '#s': sub }, ExpressionAttributeValues: { ':v': { tag: myTag, name: myName } } }));
-  await send(ctx, me, { t: 'friendSent', name: other.name });
+  await db.send(new UpdateCommand({ TableName: TABLE, Key: { pk: 'fr#' + sub }, UpdateExpression: 'SET reqs = if_not_exists(reqs, :e), friends = if_not_exists(friends, :e), sent = if_not_exists(sent, :e)', ExpressionAttributeValues: { ':e': {} } }));
+  await db.send(new UpdateCommand({ TableName: TABLE, Key: { pk: 'fr#' + sub }, UpdateExpression: 'SET sent.#o = :v', ExpressionAttributeNames: { '#o': other.sub }, ExpressionAttributeValues: { ':v': { tag: other.tag, name: other.name } } }));
+  await send(ctx, me, { t: 'friendSent', tag: other.tag, name: other.name });
   const p = await get('p#' + other.sub);
   if (isOnline(p)) await send(ctx, p.conn, { t: 'friendReq', tag: myTag, name: myName });
 }
 async function befriend(ctx, aSub, aTag, aName, bSub, bTag, bName) {
   for (const [x, y] of [[aSub, { s: bSub, tag: bTag, name: bName }], [bSub, { s: aSub, tag: aTag, name: aName }]]) {
-    await db.send(new UpdateCommand({ TableName: TABLE, Key: { pk: 'fr#' + x }, UpdateExpression: 'SET reqs = if_not_exists(reqs, :e), friends = if_not_exists(friends, :e)', ExpressionAttributeValues: { ':e': {} } }));
-    await db.send(new UpdateCommand({ TableName: TABLE, Key: { pk: 'fr#' + x }, UpdateExpression: 'SET friends.#s = :v REMOVE reqs.#s', ExpressionAttributeNames: { '#s': y.s }, ExpressionAttributeValues: { ':v': { tag: y.tag, name: y.name } } }));
+    await db.send(new UpdateCommand({ TableName: TABLE, Key: { pk: 'fr#' + x }, UpdateExpression: 'SET reqs = if_not_exists(reqs, :e), friends = if_not_exists(friends, :e), sent = if_not_exists(sent, :e)', ExpressionAttributeValues: { ':e': {} } }));
+    await db.send(new UpdateCommand({ TableName: TABLE, Key: { pk: 'fr#' + x }, UpdateExpression: 'SET friends.#s = :v REMOVE reqs.#s, sent.#s', ExpressionAttributeNames: { '#s': y.s }, ExpressionAttributeValues: { ':v': { tag: y.tag, name: y.name } } }));
   }
   for (const s of [aSub, bSub]) { const p = await get('p#' + s); if (isOnline(p)) await send(ctx, p.conn, await friendList(s)); }
 }
@@ -318,11 +328,17 @@ async function answerFriend(ctx, me, sub, tag, yes) {
   if (!other || !mine.reqs?.[other.sub]) { await send(ctx, me, await friendList(sub, mine)); return; }
   if (yes) { await befriend(ctx, sub, String(ctx.authorizer?.tag || ''), cleanName(ctx.authorizer?.name), other.sub, other.tag, other.name); return; }
   await db.send(new UpdateCommand({ TableName: TABLE, Key: { pk: 'fr#' + sub }, UpdateExpression: 'REMOVE reqs.#s', ExpressionAttributeNames: { '#s': other.sub } }));
+  await db.send(new UpdateCommand({ TableName: TABLE, Key: { pk: 'fr#' + other.sub }, UpdateExpression: 'REMOVE sent.#s', ExpressionAttributeNames: { '#s': sub } })).catch(() => {});
   await send(ctx, me, await friendList(sub));
+  const p = await get('p#' + other.sub);
+  if (isOnline(p)) await send(ctx, p.conn, await friendList(other.sub));
 }
 async function removeFriend(ctx, me, sub, tag) {
   const other = await byTag(tag);
-  if (other) for (const [x, y] of [[sub, other.sub], [other.sub, sub]]) await db.send(new UpdateCommand({ TableName: TABLE, Key: { pk: 'fr#' + x }, UpdateExpression: 'REMOVE friends.#s', ExpressionAttributeNames: { '#s': y } })).catch(() => {});
+  if (other) for (const [x, y] of [[sub, other.sub], [other.sub, sub]]) {
+    await db.send(new UpdateCommand({ TableName: TABLE, Key: { pk: 'fr#' + x }, UpdateExpression: 'REMOVE friends.#s', ExpressionAttributeNames: { '#s': y } })).catch(() => {});
+    await db.send(new UpdateCommand({ TableName: TABLE, Key: { pk: 'fr#' + x }, UpdateExpression: 'REMOVE sent.#s', ExpressionAttributeNames: { '#s': y } })).catch(() => {});
+  }
   await send(ctx, me, await friendList(sub));
   if (other) { const p = await get('p#' + other.sub); if (isOnline(p)) await send(ctx, p.conn, await friendList(other.sub)); }
 }
@@ -390,7 +406,7 @@ async function sweepDeleted() {
     else if (kind === 'pc' && gone(it.sub)) jobs.push(() => del(it.pk));
     else if (kind === 'fr' || kind === 'n') {
       const paths = [];
-      for (const part of kind === 'fr' ? ['friends', 'reqs'] : ['users']) for (const s of Object.keys(it[part] || {})) if (gone(s)) paths.push([part, s]);
+      for (const part of kind === 'fr' ? ['friends', 'reqs', 'sent'] : ['users']) for (const s of Object.keys(it[part] || {})) if (gone(s)) paths.push([part, s]);
       if (!paths.length) continue;
       if (kind === 'n' && paths.length === Object.keys(it.users || {}).length) { jobs.push(() => del(it.pk)); continue; }
       const names = {};

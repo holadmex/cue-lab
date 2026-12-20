@@ -1,4 +1,5 @@
 {
-  "android": {"latest": "1.0.17", "min": "1.0.0", "url": "https://play.google.com/store/apps/details?id=com.holadmex.cuelab", "notes": "Smarter COACH, equipped cue bar, smoother Friends scroll & stability fixes"},
+  "android": {"latest": "1.1.1", "min": "1.0.0", "url": "https://play.google.com/store/apps/details?id=com.holadmex.cuelab", "notes": "Real-time Friends Hangout sync, unique usernames, top-bar friend alerts, COACH fixes & full COACH card view"},
+  "ios_testflight": {"latest": "1.1.1", "min": "1.0.0", "url": "itms-beta://", "notes": "Real-time Friends Hangout sync, unique usernames, top-bar friend alerts, COACH fixes & full COACH card view"},
   "ios": {"latest": "1.0", "min": "1.0", "url": "", "notes": ""}
 }

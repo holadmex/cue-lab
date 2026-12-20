@@ -30,8 +30,12 @@ static func open(parent: Node, on_close: Callable, reopen: Callable, editing := 
 	var name_lbl: Label = UI.raw(UI.label(App.profile_name, 40, UI.TEXT, true, HORIZONTAL_ALIGNMENT_LEFT))
 	who.add_child(name_lbl)
 	var tag = Net.friends.me.tag if Net.friends.me != null else ""
-	App.I18n.keep_name(str(tag))   # a tag is shown as written inside "Friend tag: %s"
-	var tag_lbl := UI.label(("Friend tag: " + tag) if tag != "" else "Your username · friends see it when you play online", 20, UI.MUTED, false, HORIZONTAL_ALIGNMENT_LEFT)
+	App.I18n.keep_name(str(tag))   # a tag/username is shown as written
+	var tag_lbl_text := "Your username · friends see it when you play online"
+	if tag != "":
+		var is_legacy := RegEx.create_from_string("-[a-z2-9]{3}$").search(str(tag)) != null
+		tag_lbl_text = ("Friend tag: " + tag) if is_legacy else ("Username: " + tag)
+	var tag_lbl := UI.label(tag_lbl_text, 20, UI.MUTED, false, HORIZONTAL_ALIGNMENT_LEFT)
 	who.add_child(tag_lbl)
 	var edit := UI.button("✎ Edit profile", "dark", 26)
 	edit.name = "EditProfile"
@@ -193,6 +197,22 @@ static func _editor(parent: Node, box: VBoxContainer, reopen: Callable, done := 
 			warn.text = "2–16 letters or numbers (space . _ - allowed), and not You, Player, Friend or Opponent."
 			warn.visible = true
 			return
+		if n != "" and not Net.has_account() and not App.OFFLINE and Net.is_online():
+			var prev_txt := save.text
+			save.disabled = true
+			cancel.disabled = true
+			save.text = "Checking…"
+			warn.visible = false
+			var res: String = await Net.register_profile(n)
+			if not is_instance_valid(save):
+				return
+			save.disabled = false
+			cancel.disabled = false
+			save.text = prev_txt
+			if res == "taken":
+				warn.text = "That username is already taken. Try another."
+				warn.visible = true
+				return
 		var renamed := n != App.profile_name
 		App.set_profile(n, chosen[0])
 		App.set_character(chosen_char[0])

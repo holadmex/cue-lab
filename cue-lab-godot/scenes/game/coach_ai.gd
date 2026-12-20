@@ -702,7 +702,9 @@ func _dock_point() -> Vector2:
 	if spin_open:
 		spin_rect = G.hud.spin_panel.get_global_rect().grow(16.0)
 	var card_size := Vector2(520.0, 76.0)
-	if G.hud != null and G.hud.get("coach_card") != null and G.hud.coach_card.size.x > 0:
+	if G.hud != null and G.hud.has_method("coach_card_eff_size"):
+		card_size = G.hud.coach_card_eff_size()
+	elif G.hud != null and G.hud.get("coach_card") != null and G.hud.coach_card.size.x > 0:
 		card_size = G.hud.coach_card.size
 	var pockets: Array[Vector2] = []
 	for pk_i in 6:
@@ -756,16 +758,25 @@ func _dock_point() -> Vector2:
 		var card_box: Rect2 = G.hud.card_box_at(G.cam.unproject_position(Vector3(x, 0, rail_y)), card_size)
 		if spin_open and spin_rect.intersects(card_box):
 			d -= 20.0 + spin_rect.intersection(card_box).get_area() / 1000.0
+		var hits_key := false
+		var hits_other_pk := false
 		for pk_i in 6:
 			var pr := Rect2(pockets[pk_i] - Vector2(28, 28), Vector2(56, 56))
 			if card_box.intersects(pr):
 				d -= 12.0 if pk_i == target_pk else 3.5
+				if pk_i == target_pk:
+					hits_key = true
+				else:
+					hits_other_pk = true
 		for pt in key_pts:
 			if card_box.grow(14.0).has_point(pt):
 				d -= 10.0
+				hits_key = true
 		for pt in other_pts:
 			if card_box.grow(8.0).has_point(pt):
 				d -= 1.2
+		if y == 0.0 and not hits_key and not hits_other_pk and (not spin_open or not spin_rect.intersects(card_box)):
+			d += 1.5   # Prefer top rail when clear, while deferring to cue butt (-2.0), pockets (-3.5), key balls (-10.0), and spin panel (-20.0)
 		if i == _dock_last:
 			d += 0.4
 		if d > bd:

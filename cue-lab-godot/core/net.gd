@@ -34,7 +34,7 @@ signal pong
 signal online_changed(online: bool)
 
 # ---------------------------------------------------------------- state
-var friends := {"me": null, "list": [], "reqs": [], "ready": false}
+var friends := {"me": null, "list": [], "reqs": [], "sent": [], "ready": false}
 var note := ""
 var online_game := "eight"     # the game a challenge is for (chips on the Friends page)
 var room := {}                 # {code, role} of the online game (or the challenge we are hosting)
@@ -43,7 +43,9 @@ var seq := 0                   # our move counter in this room
 var last_remote := -1          # the last of their moves we applied
 var frame := 0                 # online frame number (who breaks alternates)
 var opponent := ""
-var duel_live := false         # set by game.gd: a Quick Play / online frame is being played (presence "game")
+var duel_live := false         # set by game.gd: an online Friends Hangout frame is being played
+var in_table_scene := false    # true whenever game.tscn is active (solo Quick Play / Practice / Tournament / Online)
+var coach_allowed := false     # true once both players allowed COACH in this room (survives reconnect & rematch)
 var rejoining := false
 var deleted := false           # the account was deleted on this device (no automatic sign-up again)
 var net_online := true         # live internet connectivity state (probed non-blocking on startup/resume/poll)
@@ -79,6 +81,13 @@ var _overlay: CanvasLayer
 var _toast: Label
 var _toast_t := 0.0
 var _challenge: Control = null
+var _top_notice: PanelContainer = null
+var _top_notice_lbl: Label = null
+var _top_notice_dot: Control = null
+var _top_notice_t := 0.0
+var _req_banner: Control = null
+var _req_banner_t := 0.0
+var _top_stack: VBoxContainer = null
 
 func _now() -> float:
 	return Time.get_ticks_msec() / 1000.0
@@ -89,8 +98,17 @@ func _ready() -> void:
 	if c.load(ACCOUNT_FILE) == OK:
 		deleted = c.get_value("account", "deleted", false)
 	_overlay = CanvasLayer.new()
-	_overlay.layer = 60
+	_overlay.layer = 65
 	add_child(_overlay)
+	_top_stack = VBoxContainer.new()
+	_top_stack.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	_top_stack.offset_top = 14
+	_top_stack.offset_bottom = 260
+	_top_stack.alignment = BoxContainer.ALIGNMENT_BEGIN
+	_top_stack.add_theme_constant_override("separation", 8)
+	_top_stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_overlay.add_child(_top_stack)
+	_build_top_notice()
 	_toast = Label.new()
 	_toast.add_theme_font_size_override("font_size", 30)
 	_toast.add_theme_font_override("font", preload("res://scenes/ui/ui.gd").bold())
@@ -200,6 +218,113 @@ func set_note(t: String) -> void:
 	note = t
 	note_changed.emit(t)
 
+func _build_top_notice() -> void:
+	var UI := preload("res://scenes/ui/ui.gd")
+	var wrap := CenterContainer.new()
+	wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_top_stack.add_child(wrap)
+	var p := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.04, 0.12, 0.09, 0.94)
+	sb.set_corner_radius_all(24)
+	sb.border_color = Color("#5fe3a4")
+	sb.set_border_width_all(2)
+	sb.content_margin_left = 20
+	sb.content_margin_right = 24
+	sb.content_margin_top = 8
+	sb.content_margin_bottom = 8
+	sb.shadow_size = 10
+	sb.shadow_color = Color(0, 0, 0, 0.35)
+	p.add_theme_stylebox_override("panel", sb)
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_top_notice_dot = UI.dot(Color("#5fe3a4"), 14)
+	_top_notice_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_top_notice_lbl = UI.label("", 24, UI.TEXT, true)
+	_top_notice_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(_top_notice_dot)
+	row.add_child(_top_notice_lbl)
+	p.add_child(row)
+	p.visible = false
+	wrap.add_child(p)
+	_top_notice = p
+
+## Compact non-blocking top-bar notice (works on menu AND while playing without capturing taps).
+func show_top_notice(text: String, accent := Color("#5fe3a4"), duration := 3.5) -> void:
+	if text == "" or _top_notice == null:
+		return
+	_top_notice_lbl.text = text
+	var sb: StyleBoxFlat = _top_notice.get_theme_stylebox("panel")
+	sb.border_color = accent
+	if _top_notice_dot != null:
+		var dsb: StyleBoxFlat = _top_notice_dot.get_theme_stylebox("panel")
+		if dsb != null:
+			var ndsb := dsb.duplicate()
+			ndsb.bg_color = accent
+			_top_notice_dot.add_theme_stylebox_override("panel", ndsb)
+	_top_notice.visible = true
+	_top_notice.modulate.a = 1.0
+	_top_notice_t = duration
+
+func _dismiss_req_banner() -> void:
+	_req_banner_t = 0.0
+	if _req_banner != null and is_instance_valid(_req_banner):
+		_req_banner.queue_free()
+	_req_banner = null
+
+## Global interactive top-bar banner for an incoming friend request (visible on menu, store, practice & games).
+func _show_friend_req_banner(tag: String, name: String) -> void:
+	_dismiss_req_banner()
+	if _top_stack == null:
+		return
+	var UI := preload("res://scenes/ui/ui.gd")
+	var wrap := CenterContainer.new()
+	wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_top_stack.add_child(wrap)
+	var p := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.05, 0.14, 0.11, 0.96)
+	sb.set_corner_radius_all(26)
+	sb.border_color = UI.GOLD
+	sb.set_border_width_all(2)
+	sb.content_margin_left = 22
+	sb.content_margin_right = 14
+	sb.content_margin_top = 8
+	sb.content_margin_bottom = 8
+	sb.shadow_size = 12
+	sb.shadow_color = Color(0, 0, 0, 0.4)
+	p.add_theme_stylebox_override("panel", sb)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	row.add_child(UI.dot(UI.GOLD, 14))
+	row.add_child(UI.label("%s sent a friend request" % name, 24, UI.TEXT, true))
+	var yes := UI.button("Accept", "go", 22, 118)
+	var no := UI.button("Decline", "dark", 22, 118)
+	var cls := UI.button("×", "dark", 22, 46)
+	yes.pressed.connect(func(): _dismiss_req_banner(); answer_friend(tag, name, true))
+	no.pressed.connect(func(): _dismiss_req_banner(); answer_friend(tag, name, false))
+	cls.pressed.connect(_dismiss_req_banner)
+	row.add_child(yes)
+	row.add_child(no)
+	row.add_child(cls)
+	p.add_child(row)
+	wrap.add_child(p)
+	_req_banner = wrap
+	_req_banner_t = 12.0
+	Sfx.turn_cue()
+	App.buzz(50)
+
+func is_request_sent(tag: String) -> bool:
+	var low := tag.strip_edges().to_lower()
+	if low == "":
+		return false
+	for s in friends.get("sent", []):
+		if str(s.get("tag", "")).to_lower() == low:
+			return true
+	return false
+
 # ---------------------------------------------------------------- account (auth.mjs)
 func _pick(alphabet: String, n: int) -> String:
 	var s := ""
@@ -264,18 +389,31 @@ func _sign_in() -> bool:
 
 var _last_error := {}
 
-func _register(name: String) -> bool:
-	for i in 5:
-		var u := name.strip_edges().replace(" ", "_").left(16) + "-" + _pick(SUFFIX, 3)
-		var p := "aA9!" + _pick(PW, 36)
-		var r := await _cognito("SignUp", {"ClientId": CLIENT_ID, "Username": u, "Password": p, "UserAttributes": [{"Name": "name", "Value": name}]})
-		if r.ok:
-			_save_account({"u": u, "p": p, "name": name})
-			return await _sign_in()
-		if r.code != "UsernameExistsException":
-			_last_error = r
-			return false
-	return false
+func _register(name: String) -> String:
+	var u := name.strip_edges().replace(" ", "_").left(16)
+	var p := "aA9!" + _pick(PW, 36)
+	var r := await _cognito("SignUp", {"ClientId": CLIENT_ID, "Username": u, "Password": p, "UserAttributes": [{"Name": "name", "Value": name}]})
+	if r.ok:
+		_save_account({"u": u, "p": p, "name": name})
+		return "ok" if await _sign_in() else "fail"
+	_last_error = r
+	if r.code == "UsernameExistsException":
+		return "taken"
+	return "fail"
+
+## Used when creating a brand-new profile online so duplicate usernames are rejected immediately (no login screen).
+func register_profile(name: String) -> String:
+	if App.OFFLINE or not C.valid_username(name):
+		return "fail"
+	while _acct_busy:
+		await get_tree().process_frame
+	_acct_busy = true
+	var res := "ok"
+	if not has_account():
+		deleted = false
+		res = await _register(name)
+	_acct_busy = false
+	return res
 
 ## A fresh ID token for the game server (signs in again when it is about to expire).
 func id_token() -> String:
@@ -302,7 +440,7 @@ func ensure_account(name: String) -> String:
 func _ensure(name: String) -> String:
 	var a := _load_account()
 	if a.is_empty():
-		return "ok" if await _register(name) else "fail"
+		return await _register(name)
 	_last_error = {}
 	if a.name != name:
 		if _session.is_empty() or Time.get_ticks_msec() > int(_session.exp) - 120000:
@@ -349,7 +487,7 @@ func delete_account() -> bool:
 			if FileAccess.file_exists(fpath):
 				DirAccess.remove_absolute(fpath)
 		close_link(true)
-		friends = {"me": null, "list": [], "reqs": [], "ready": false}
+		friends = {"me": null, "list": [], "reqs": [], "sent": [], "ready": false}
 		friends_changed.emit()
 	_acct_busy = false
 	return ok
@@ -367,7 +505,9 @@ func sync_account(auto := false) -> bool:
 		deleted = false
 		_save_account(_load_account())
 	var r := await ensure_account(App.profile_name)
-	if r == "gone":
+	if r == "taken":
+		set_note("That username is already taken. Change your username in Profile.")
+	elif r == "gone":
 		set_note("Your online account was deleted. Create a username to continue.")
 		var scene := get_tree().current_scene
 		if scene != null and scene.has_method("account_removed"):
@@ -446,6 +586,16 @@ func _process(dt: float) -> void:
 		_toast_t -= dt
 		if _toast_t <= 0:
 			_toast.visible = false
+	if _top_notice_t > 0:
+		_top_notice_t -= dt
+		if _top_notice_t <= 0 and _top_notice != null:
+			_top_notice.visible = false
+		elif _top_notice_t < 0.5 and _top_notice != null:
+			_top_notice.modulate.a = clampf(_top_notice_t / 0.5, 0.0, 1.0)
+	if _req_banner_t > 0:
+		_req_banner_t -= dt
+		if _req_banner_t <= 0:
+			_dismiss_req_banner()
 	if ws != null:
 		ws.poll()
 		var st := ws.get_ready_state()
@@ -496,7 +646,8 @@ func _process(dt: float) -> void:
 			send({"a": "status", "on": _last_on})
 
 func my_on() -> String:
-	return "game" if duel_live else "menu"
+	# Only an active Friends Hangout online match marks the player busy; menu/store/solo modes still receive challenges.
+	return "game" if (not room.is_empty() and duel_live) else "menu"
 
 func _send_hello() -> void:
 	if not connected() or not presence_wanted():
@@ -580,11 +731,16 @@ func _on_friends(m: Dictionary) -> bool:
 			lobby = m.get("online", [])
 			friends.list = m.list
 			friends.reqs = m.reqs
+			friends.sent = m.get("sent", [])
 			friends.ready = true
-			for r in found.get("list", []):   # a request sent from the search results was accepted
-				if r.get("sent", false) and not r.get("friend", false) and m.list.any(func(f): return f.tag == r.tag):
+			for r in found.get("list", []):   # sync search rows with accepted / pending / declined state
+				if not r.get("friend", false) and m.list.any(func(f): return f.tag == r.tag):
+					if r.get("sent", false):
+						set_note("You and %s are friends now." % r.name)
 					r.friend = true
-					set_note("You and %s are friends now." % r.name)
+					r.sent = false
+				else:
+					r.sent = is_request_sent(str(r.tag))
 			friends_changed.emit()
 		"presence":
 			for f in friends.list:
@@ -592,21 +748,32 @@ func _on_friends(m: Dictionary) -> bool:
 					var was = f.on
 					f.on = m.on
 					f.name = m.name
-					if was == null and m.on == "menu" and not duel_live:
-						toast(m.name + " is online")
+					if was == null and m.on != null:
+						show_top_notice("%s is online" % m.name, Color("#5fe3a4"), 3.5)
 					friends_changed.emit()
 		"friendReq":
 			if not friends.reqs.any(func(r): return r.tag == m.tag):
 				friends.reqs.append({"tag": m.tag, "name": m.name})
 			friends_changed.emit()
-			if not duel_live:
-				toast(m.name + " wants to be friends · see Friends Hangout")
+			_show_friend_req_banner(str(m.tag), str(m.name))
 		"friendSent":
+			var st := str(m.get("tag", ""))
+			if st != "" and not is_request_sent(st):
+				if not friends.has("sent") or not (friends.sent is Array):
+					friends.sent = []
+				friends.sent.append({"tag": st, "name": str(m.name)})
+			for r in found.get("list", []):
+				if st != "" and str(r.tag).to_lower() == st.to_lower():
+					r.sent = true
 			set_note("Friend request sent to %s. They’ll show here when they accept." % m.name)
+			friends_changed.emit()
 		"found":
 			found = {"q": str(m.q), "list": m.list if typeof(m.list) == TYPE_ARRAY else []}
+			for r in found.list:
+				if is_request_sent(str(r.tag)):
+					r.sent = true
 			if found.list.is_empty():
-				set_note("No player called “%s”. Check the spelling, or ask for their tag ID." % found.q)
+				set_note("No player called “%s”. Check the spelling and try again." % found.q)
 			else:
 				set_note("")
 			friends_changed.emit()
@@ -629,7 +796,7 @@ func _on_friends(m: Dictionary) -> bool:
 func find_player(text: String) -> void:
 	var q := text.strip_edges()
 	if q.length() < 2:
-		set_note("Type your friend’s username (or their tag ID).")
+		set_note("Type your friend’s username.")
 		return
 	if not await online_connect():
 		return
@@ -645,7 +812,7 @@ func clear_found() -> void:
 func add_friend(text: String) -> void:
 	var t := C.clean_tag(text)
 	if t == "":
-		set_note("Tag IDs look like name-abc (the name, a dash and 3 characters).")
+		set_note("Enter a valid username (2–16 letters or numbers).")
 		return
 	if not await online_connect():
 		return
@@ -653,6 +820,10 @@ func add_friend(text: String) -> void:
 		_send_hello()
 	send({"a": "addFriend", "tag": t})
 	set_note("Sending…")
+	if not is_request_sent(t):
+		if not friends.has("sent") or not (friends.sent is Array):
+			friends.sent = []
+		friends.sent.append({"tag": t, "name": t})
 	for r in found.get("list", []):
 		if str(r.tag).to_lower() == t.to_lower():
 			r.sent = true
@@ -682,7 +853,7 @@ func challenge(f: Dictionary) -> void:
 	friends_changed.emit()
 
 func _show_challenge(m: Dictionary) -> void:
-	if busy() or duel_live:
+	if busy():
 		send({"a": "decline", "code": m.code})
 		return
 	if _incoming is Dictionary and _incoming.get("code", "") != "" and _incoming.get("code") != m.get("code"):
@@ -693,6 +864,52 @@ func _show_challenge(m: Dictionary) -> void:
 	if _challenge != null:
 		_challenge.queue_free()
 	var UI := preload("res://scenes/ui/ui.gd")
+	var secs := [maxi(5, int(round(float(m.expires))) - 3)]
+	if in_table_scene:
+		# Inside a solo match/practice: show a compact top-bar banner so we never block the table mid-shot.
+		var wrap := CenterContainer.new()
+		wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_top_stack.add_child(wrap)
+		_challenge = wrap
+		var p := PanelContainer.new()
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.05, 0.14, 0.11, 0.96)
+		sb.set_corner_radius_all(26)
+		sb.border_color = UI.GOLD
+		sb.set_border_width_all(2)
+		sb.content_margin_left = 22
+		sb.content_margin_right = 14
+		sb.content_margin_top = 8
+		sb.content_margin_bottom = 8
+		sb.shadow_size = 12
+		sb.shadow_color = Color(0, 0, 0, 0.4)
+		p.add_theme_stylebox_override("panel", sb)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 12)
+		var lbl := UI.label("", 24, UI.TEXT, true)
+		var no := UI.button("Decline", "dark", 22, 118)
+		no.pressed.connect(func(): answer_challenge(false))
+		var yes := UI.button("Accept", "go", 22, 118)
+		yes.pressed.connect(func(): answer_challenge(true))
+		row.add_child(UI.dot(UI.GOLD, 14))
+		row.add_child(lbl)
+		row.add_child(yes)
+		row.add_child(no)
+		p.add_child(row)
+		wrap.add_child(p)
+		var t_b := Timer.new()
+		wrap.add_child(t_b)
+		var tick_b := func():
+			lbl.text = "%s · %s (%ds)" % [m.name, GAME_NAMES.get(m.game, "a game"), secs[0]]
+			secs[0] -= 1
+			if secs[0] < 0 and _incoming == m:
+				answer_challenge(false, true)
+		tick_b.call()
+		t_b.timeout.connect(tick_b)
+		t_b.start(1.0)
+		Sfx.turn_cue()
+		App.buzz(80)
+		return
 	var host := Control.new()
 	host.set_anchors_preset(Control.PRESET_FULL_RECT)
 	host.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -708,7 +925,6 @@ func _show_challenge(m: Dictionary) -> void:
 	var yes := UI.button("Accept", "go", 32, 280)
 	yes.pressed.connect(func(): answer_challenge(true))
 	pop.box.add_child(UI.row([no, yes], 26))
-	var secs := [maxi(5, int(round(float(m.expires))) - 3)]
 	var timer := Timer.new()
 	host.add_child(timer)
 	var tick := func():
@@ -787,6 +1003,7 @@ func _on_message(m: Dictionary) -> void:
 					seq = int(saved.get("seq", 0))
 					last_remote = int(saved.get("last", -1))
 					push_rule = bool(saved.get("push", false))   # agreed before the drop: still agreed
+					coach_allowed = bool(saved.get("coach", false))
 					_start_game(m.game, m.role, m.opponent, maxi(0, int(saved.get("frame", 0))), true)
 					toast("Back in your game with %s." % m.opponent)
 					return
@@ -807,9 +1024,12 @@ func _on_message(m: Dictionary) -> void:
 				return
 			if m.e != "gone":
 				var t: String = ERRORS.get(m.e, "Could not do that. Please try again.")
-				if m.e in FRIEND_ERRORS:
+				if m.e in FRIEND_ERRORS or m.e == "busy":
 					if not hosting.get("invite", {}).is_empty() and not hosting.has("code"):
 						hosting = {}
+					if m.e in FRIEND_ERRORS or m.e == "busy":
+						# Roll back any optimistic sent state that the server rejected.
+						send({"a": "friends"})
 					set_note(t)
 					friends_changed.emit()
 				else:
@@ -824,6 +1044,7 @@ func _start_game(g: String, role: String, them: String, fr: int, resumed: bool) 
 		seq = 0
 		last_remote = -1
 		push_rule = false
+		coach_allowed = false
 	frame = fr
 	opponent = them
 	duel_live = true
@@ -853,7 +1074,7 @@ func _save() -> void:
 		return
 	var c := ConfigFile.new()
 	var vals := {"code": room.code, "role": room.role, "game": hosting.get("game", App.launch.get("game", "eight")), "opponent": opponent, "tag": opponent_tag,
-			"frame": frame, "seq": seq, "last": last_remote, "push": push_rule, "at": Time.get_unix_time_from_system()}
+			"frame": frame, "seq": seq, "last": last_remote, "push": push_rule, "coach": coach_allowed, "at": Time.get_unix_time_from_system()}
 	for k in vals:
 		c.set_value("online", k, vals[k])
 	c.save(ONLINE_FILE)
@@ -928,6 +1149,7 @@ func lost(msg: String, winner = null) -> void:
 	var had := not room.is_empty()
 	room = {}
 	hosting = {}
+	coach_allowed = false
 	_reconnect_at = 0
 	_code_deadline = 0
 	if not presence_wanted() or not connected():
@@ -945,6 +1167,7 @@ func end_online() -> void:
 	hosting = {}
 	seq = 0
 	last_remote = -1
+	coach_allowed = false
 	duel_live = false
 	_reconnect_at = 0
 	_code_deadline = 0

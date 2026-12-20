@@ -42,12 +42,15 @@ func _init(game: Node) -> void:
 
 func sync_visibility() -> void:
 	if ask_button != null and is_instance_valid(ask_button):
-		var right_power := App.power_side == "right"
-		ask_button.position = Vector2(G.hud.coach_button.size.x + 6, 30) if right_power else Vector2(-64, 30)
-		ask_button.visible = G.mode == "online"
+		# Friends Hangout uses the COACH shot guide only — never show AI COACH chat pill inside online friend matches.
+		ask_button.visible = false
+		if G.mode == "online" and panel != null and panel.visible:
+			close_help()
 
 ## The chat card sits clear of both the power bar and tool column; closes overlapping HUD panels cleanly.
 func open() -> void:
+	if G.mode == "online":
+		return
 	if G.hud != null:
 		G.hud.spin_panel.visible = false
 		G.hud.emote_panel.visible = false
