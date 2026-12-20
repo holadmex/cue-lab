@@ -1508,6 +1508,8 @@ class CoachBallDot extends Control:
 
 var coach_balls_box: HBoxContainer
 
+var _coach_card_at := Vector2.ZERO
+
 # ---------------------------------------------------------------- COACH card and marks
 func _build_coach_card() -> void:
 	coach_card = PanelContainer.new()
@@ -1544,11 +1546,18 @@ func _build_coach_card() -> void:
 	h.add_child(coach_balls_box)
 	coach_card.visible = false
 	add_child(coach_card)
+	coach_card.resized.connect(_reclamp_coach_card)
+	coach_text.resized.connect(_reclamp_coach_card)
+
+func _reclamp_coach_card() -> void:
+	if coach_card != null and coach_card.visible:
+		coach_card.position = card_box_at(_coach_card_at, coach_card.size).position
 
 ## The plan card: bbcode text, optional target/next ball icons, centred on a rail point (screen px).
 func show_coach_card(bb: String, at: Vector2, ok := false, ball_ids: Array = [], game_id := "eight") -> void:
 	if coach_card == null:
 		_build_coach_card()
+	_coach_card_at = at
 	coach_text.text = bb
 	for c in coach_balls_box.get_children():
 		coach_balls_box.remove_child(c)
@@ -1567,19 +1576,25 @@ func show_coach_card(bb: String, at: Vector2, ok := false, ball_ids: Array = [],
 	# one line per sentence; a sentence longer than the lane between the power bar and the buttons wraps
 	# (Indonesian safety advice ran under the power bar)
 	var vp := get_viewport_rect().size
+	var right_p := App.power_side == "right"
+	var left_m := 200.0 if right_p else 230.0
+	var right_m := 230.0 if right_p else 200.0
 	coach_text.autowrap_mode = TextServer.AUTOWRAP_OFF
 	coach_text.custom_minimum_size.x = 0
 	coach_card.reset_size()
-	var lane := minf(560.0, vp.x - 200 - 230)
+	var lane := minf(640.0, vp.x - left_m - right_m)
 	if coach_card.size.x > lane:
+		var balls_w := coach_balls_box.get_combined_minimum_size().x if coach_balls_box.visible else 0.0
+		var overhead := (balls_w + 52.0) if coach_balls_box.visible else 40.0
 		coach_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		coach_text.custom_minimum_size.x = maxf(240.0, lane - 90.0)
+		coach_text.custom_minimum_size.x = maxf(220.0, lane - overhead)
 		coach_card.reset_size()
 	place_coach_card(at)
-	place_coach_card.call_deferred(at)
+	_reclamp_coach_card.call_deferred()
 
 ## The card centred on a rail point (screen px), kept between the power bar and the buttons.
 func place_coach_card(at: Vector2) -> void:
+	_coach_card_at = at
 	coach_card.position = card_box_at(at, coach_card.size).position
 
 ## Where the card of this size sits when centred on `at` (screen px): the same clamp place_coach_card uses.
@@ -1588,7 +1603,9 @@ func card_box_at(at: Vector2, size: Vector2) -> Rect2:
 	var right_p := App.power_side == "right"
 	var left_m := 200.0 if right_p else 230.0
 	var right_m := 230.0 if right_p else 200.0
-	return Rect2(Vector2(clampf(at.x - size.x / 2, left_m, vp.x - right_m - size.x), clampf(at.y - size.y / 2, 90, vp.y - size.y - 12)), size)
+	var max_x := maxf(left_m, vp.x - right_m - size.x)
+	var max_y := maxf(90.0, vp.y - size.y - 12.0)
+	return Rect2(Vector2(clampf(at.x - size.x / 2, left_m, max_x), clampf(at.y - size.y / 2, 90.0, max_y)), size)
 
 func set_coach_ok(ok: bool) -> void:
 	if coach_card != null and coach_card.visible:
@@ -1608,6 +1625,9 @@ func hold_coach_card(held: bool) -> void:
 	coach_card_held = held
 	if coach_card != null:
 		coach_card.visible = coach_card_on and not held
+		if coach_card.visible:
+			_reclamp_coach_card()
+			_reclamp_coach_card.call_deferred()
 
 ## Words on the table: [[text, screen position, colour], ...]; the rest of the pool hides.
 func coach_marks(list: Array) -> void:
