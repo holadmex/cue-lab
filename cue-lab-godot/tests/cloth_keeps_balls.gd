@@ -99,6 +99,86 @@ func _mid_shot() -> void:
 		g.queue_free()
 		await get_tree().process_frame
 
+## Round 40 (user 2026-12-19: the balls went missing after a colour change "while i was playing with a friend today on
+## friend hangout"): a friend game runs on the same code, but Settings does not pause it, and the friend's shot is
+## replayed on this phone. A new colour while aiming, during our shot, during the friend's shot and once all is still
+## keeps every ball on the table showing, where the shot has it. 8-ball, 9-ball and snooker.
+func _friend_game() -> void:
+	for game in ["eight", "nine", "snooker"]:
+		App.cloth = "baize"
+		App.launch = {"game": game, "mode": "online", "level": "medium", "cue": "oak", "online": {"role": "host", "frame": 0}}
+		var g = load("res://scenes/game/game.tscn").instantiate()
+		add_child(g)
+		await get_tree().create_timer(0.6).timeout
+		if g.faceoff_view != null and g.faceoff_view.has_method("finish"):
+			g.faceoff_view.finish()
+		if g.tour_view != null:
+			g.tour_view.stop()
+		await get_tree().create_timer(0.3).timeout
+		_check(g.mode == "online" and g.match_state.get("turn") == "human", "%s friend game: our turn (%s, %s)" % [game, g.mode, g.match_state.get("turn")])
+		g.set_process(false)   # the test drives the clock
+		# aiming on our turn
+		var before := _shown(g)
+		g._open_settings()
+		App.cloth = "blue"
+		g._apply_setting("cloth")
+		await get_tree().process_frame
+		_check(before.size() == _on_table(g) and _same(before, _shown(g)), "%s friend game, new colour while aiming: all %d balls showing where they were" % [game, before.size()])
+		g._close_modal()
+		# our shot rolling: online, Settings does not pause it
+		g.angle = 0.0
+		g.power = 90.0
+		g._execute_shot()
+		while g.playing and g.shot_t < 0.6:
+			g._process(1.0 / 30.0)
+		g._open_settings()
+		_check(g.playing and not g._paused(), "%s friend game: our shot rolls on with Settings open" % game)
+		var rolling := _shown(g)
+		App.cloth = "red"
+		g._apply_setting("cloth")
+		await get_tree().process_frame
+		_check(_same(rolling, _shown(g)), "%s friend game, new colour during our shot: all %d balls where the shot has them" % [game, rolling.size()])
+		var guard := 0
+		while g.playing and guard < 2000:
+			g._process(1.0 / 30.0)
+			guard += 1
+		g._close_modal()
+		await get_tree().process_frame
+		_check(not g.playing and _shown(g).size() == _on_table(g), "%s friend game, after our shot: %d balls showing, %d on the table" % [game, _shown(g).size(), _on_table(g)])
+		# the friend's shot, replayed here as it arrives (remote_shot), with Settings already open: online the modal
+		# does not hold it back (first review R40)
+		g._open_settings()
+		g.match_state.turn = "cpu"
+		g.awaiting_state = 0
+		# as the friend's "shot" message arrives: the game's own online queue plays it (second review R40)
+		g.on_queue.append({"kind": "shot", "n": Net.last_remote + 1, "angle": PI * 0.9, "power": 70.0, "top": 0.0, "side": 0.0})
+		g._process(1.0 / 30.0)
+		_check(g.playing and g.remote_shot, "%s friend game: the friend's shot plays from the online queue with Settings open" % game)
+		while g.playing and g.shot_t < 0.5:
+			g._process(1.0 / 30.0)
+		var theirs := _shown(g)
+		App.cloth = "ivory"
+		g._apply_setting("cloth")
+		await get_tree().process_frame
+		_check(g.playing and _same(theirs, _shown(g)), "%s friend game, new colour during the friend's shot: all %d balls where the shot has them" % [game, theirs.size()])
+		guard = 0
+		while g.playing and guard < 2000:
+			g._process(1.0 / 30.0)
+			guard += 1
+		g._close_modal()
+		await get_tree().process_frame
+		# all still: a new colour once more
+		var still := _shown(g)
+		App.cloth = "baize"
+		g._apply_setting("cloth")
+		await get_tree().process_frame
+		_check(still.size() == _on_table(g) and _same(still, _shown(g)), "%s friend game, new colour with the balls still: all %d showing where they were" % [game, still.size()])
+		g.queue_free()
+		await get_tree().process_frame
+
+func _on_table(g: Node) -> int:
+	return 1 + g.objects.filter(func(b): return b.get("active", true) != false).size()
+
 func _same(a: Dictionary, b: Dictionary) -> bool:
 	var ok := a.size() == b.size() and a.size() > 0
 	for id in a:
@@ -150,6 +230,7 @@ func _ready() -> void:
 		g.queue_free()
 		await get_tree().process_frame
 	await _mid_shot()
+	await _friend_game()
 	App.cloth = cloth0
 	print("cloth_keeps_balls failures=%d" % fails)
 	get_tree().quit(1 if fails > 0 else 0)

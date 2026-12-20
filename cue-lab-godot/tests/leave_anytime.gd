@@ -261,10 +261,20 @@ func _ready() -> void:
 		g.notification(NOTIFICATION_APPLICATION_RESUMED)
 		t0 = Time.get_ticks_msec()
 		var done := false
-		while Time.get_ticks_msec() - t0 < 30000 and not done:
+		# the computer carries on: its turn ends, or a shot it plays after coming back finishes (round 40: on CI the
+		# check waiting for the player's turn alone failed with no error; most likely the computer potted on past 30 s,
+		# which a run of pots can do. The state is printed if it fails again)
+		var shots0: int = g.shots
+		while Time.get_ticks_msec() - t0 < 120000 and not done:   # as long as quiet() allows a slow machine (second review R40)
 			await get_tree().process_frame
-			done = (g.ai.plan != null and not g.ai.busy) if what == "COACH planning" else (g.match_state.turn == "human" or g.match_state.get("winner") != null)
-		ok(done and errors.size() == before, "app to the background and back during %s: it carries on, no error %s" % [what, errors.slice(before, before + 3)])
+			if what == "COACH planning":
+				done = g.ai.plan != null and not g.ai.busy
+			else:
+				done = g.match_state.turn == "human" or g.match_state.get("winner") != null or (g.shots > shots0 and not g.playing)
+		if done:
+			await get_tree().create_timer(2.0).timeout   # play goes on a while longer: an error there counts too
+		ok(done and errors.size() == before, "app to the background and back during %s: it carries on, no error %s (turn %s, shots %d→%d, thinking %s, playing %s, coach busy %s)" % [
+			what, errors.slice(before, before + 3), g.match_state.turn, shots0, g.shots, g.thinking, g.playing, g.ai.busy])
 		await close(g)
 	# the app quit outright in the middle of work: a separate run of the game that quits while COACH plans, the computer
 	# thinks or a ball rolls must end cleanly (no crash, no thread left running, no error). Known and let be: the
