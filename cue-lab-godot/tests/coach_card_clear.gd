@@ -35,10 +35,9 @@ func keep_points(g: Node3D, p: Dictionary) -> Array:
 		pts.append(g.cam.unproject_position(Vector3(gh.x, 0, gh.y)))
 	return pts
 
-## The card's box when centred on a rail point: between the power bar (230 px) and the buttons (200 px from the right).
+## The card's box when centred on a rail point: matches hud.card_box_at (same left/right/bottom margins).
 func box_at(g: Node3D, at: Vector2, size: Vector2) -> Rect2:
-	var vp: Vector2 = g.hud.get_viewport_rect().size
-	return Rect2(Vector2(clampf(at.x - size.x / 2, 230, vp.x - 200 - size.x), clampf(at.y - size.y / 2, 90, vp.y - size.y - 4)), size)
+	return g.hud.card_box_at(at, size)
 
 func covers(box: Rect2, pts: Array) -> int:
 	return pts.filter(func(pt): return box.grow(14.0).has_point(pt)).size()

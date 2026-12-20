@@ -32,16 +32,18 @@ static func clean_name(n) -> String:
 	var s := _rx("[^\\p{L}\\p{N} ._-]").sub("" if n == null else str(n), "", true).strip_edges().left(16)
 	return s if s != "" else "Player"
 
-## Friend tag: the account's unique name ("ola-x2z"), lower case like the server keeps it.
+## Friend tag / unique username: clean unique names ("dmex") and legacy accounts ("ola-x2z"), lower case.
 static func clean_tag(t) -> String:
 	var v := ("" if t == null else str(t)).strip_edges().to_lower()
-	return v if _rx("^[\\p{L}\\p{N}_.-]{1,16}-[a-z2-9]{3}$").search(v) != null else ""
+	if _rx("^[\\p{L}\\p{N}][\\p{L}\\p{N}_.-]{1,15}(?:-[a-z2-9]{3})?$").search(v) == null:
+		return ""
+	return v
 
-## App validUsername: a real name (not You / Player / Friend / Opponent).
+## App validUsername: a real name (not You / Player / Friend / Opponent; normalizes '_' like PreSignUpFunction).
 static func valid_username(n: String) -> bool:
 	if _rx("^[\\p{L}\\p{N}][\\p{L}\\p{N} ._-]{1,15}$").search(n) == null:
 		return false
-	return _rx("(?i)^(you|player( ?\\d+)?|friend|opponent)$").search(n.strip_edges()) == null
+	return _rx("(?i)^(you|player( ?\\d+)?|friend|opponent)$").search(n.replace("_", " ").strip_edges()) == null
 
 static func _friend(f):
 	if typeof(f) != TYPE_DICTIONARY or clean_tag(f.get("tag")) == "":
@@ -256,9 +258,10 @@ static func parse_server(raw: String):
 		"friends":
 			var l = m.get("list")
 			var r = m.get("reqs")
+			var s = m.get("sent", [])
 			if not (l is Array and l.size() <= 100 and r is Array and r.size() <= 30):
 				return null
-			return {"t": "friends", "list": l.map(_friend).filter(func(x): return x != null), "reqs": r.map(_friend).filter(func(x): return x != null), "online": m.get("online", []).slice(0, 40).map(_friend).filter(func(x): return x != null) if m.get("online", []) is Array else []}
+			return {"t": "friends", "list": l.map(_friend).filter(func(x): return x != null), "reqs": r.map(_friend).filter(func(x): return x != null), "sent": s.slice(0, 100).map(_friend).filter(func(x): return x != null) if s is Array else [], "online": m.get("online", []).slice(0, 40).map(_friend).filter(func(x): return x != null) if m.get("online", []) is Array else []}
 		"presence":
 			var f = _friend(m)
 			return null if f == null else {"t": "presence", "tag": f.tag, "name": f.name, "on": f.on}
@@ -266,7 +269,7 @@ static func parse_server(raw: String):
 			var f = _friend(m)
 			return null if f == null else {"t": "friendReq", "tag": f.tag, "name": f.name}
 		"friendSent":
-			return {"t": "friendSent", "name": clean_name(m.get("name"))}
+			return {"t": "friendSent", "tag": clean_tag(m.get("tag")), "name": clean_name(m.get("name"))}
 		"found":   # "find a friend" results: names and tags only
 			var l = m.get("list")
 			if not (l is Array and l.size() <= 20):
@@ -274,7 +277,7 @@ static func parse_server(raw: String):
 			var out := []
 			for e in l:
 				if e is Dictionary and clean_tag(e.get("tag")) != "":
-					out.append({"tag": clean_tag(e.tag), "name": clean_name(e.get("name")), "friend": e.get("friend") == true, "asked": e.get("asked") == true})
+					out.append({"tag": clean_tag(e.tag), "name": clean_name(e.get("name")), "friend": e.get("friend") == true, "asked": e.get("asked") == true, "sent": e.get("sent") == true})
 			return {"t": "found", "q": str(m.get("q", "")).left(24), "list": out}
 		"invited":
 			if not (valid_code(m.get("code")) and m.get("game") in GAMES and clean_tag(m.get("tag")) != ""):

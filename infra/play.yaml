@@ -48,7 +48,7 @@ Resources:
             const name = String(event.request?.userAttributes?.name || '');
             const user = String(event.userName || '');
             const goodName = /^[\p{L}\p{N}][\p{L}\p{N} ._-]{1,15}$/u.test(name) && !/^(you|player( ?\d+)?|friend|opponent)$/i.test(name.trim());
-            const goodUser = /^[\p{L}\p{N}][\p{L}\p{N}._-]{1,15}-[a-z2-9]{3}$/u.test(user);
+            const goodUser = /^[\p{L}\p{N}][\p{L}\p{N}._-]{1,15}(?:-[a-z2-9]{3})?$/u.test(user) && !/^(you|player( ?\d+)?|friend|opponent)$/i.test(user.replace(/_/g, ' ').trim());
             if (!goodName || !goodUser) throw new Error('Invalid username');
             event.response.autoConfirmUser = true;
             return event;

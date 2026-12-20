@@ -96,6 +96,21 @@ func _ready() -> void:
 	g._apply_state(_theirs(g, {"winner": "human"}, 6))
 	check(g.match_state.get("winner") == "cpu", "their forfeit win after our 95 s outage is accepted")
 	g.queue_free()
+	# --- 2c. disconnect timeout ends neutrally as "Match ended" (no win/loss awarded)
+	g = await _game("eight")
+	g.match_state.turn = "cpu"
+	g.match_state.breaking = false
+	g._end_disconnected_match()
+	check(g.match_state.get("winner") == "aborted", "disconnect timeout ends neutrally as aborted (no win awarded)")
+	check("match ended" in str(g.match_state.get("message", "")).to_lower(), "disconnect message says match ended")
+	g.queue_free()
+	# incoming aborted choice also ends neutrally
+	g = await _game("eight")
+	g.match_state.turn = "cpu"
+	g.match_state.breaking = false
+	g._on_net({"t": "move", "d": {"kind": "choice", "call": "aborted", "n": 2}})
+	check(g.match_state.get("winner") == "aborted", "incoming aborted ends neutrally")
+	g.queue_free()
 	# play resumed: our own shot ends the outage window
 	g = await _game("eight")
 	g.match_state.turn = "human"

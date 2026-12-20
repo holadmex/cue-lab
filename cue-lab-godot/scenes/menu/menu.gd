@@ -128,29 +128,42 @@ func _ready() -> void:
 		return   # straight back to Settings: no update or rating card over it
 	_check_update()   # the rating card shows on the result card after a win (scenes/game/game.gd _rating_after_win)
 
-## A newer version in the store (core/updates.gd): once per launch, after anything more urgent on the menu.
-static var _update_checked := false
+## A newer version in the store (core/updates.gd): checked on launch and re-checked on resume/menu return every 30 min.
+static var _update_checked_at := -1e9
 static var _update_shown := false   # an update card this launch: no rating card straight after it (second review R2-14)
 var _update_pending := false
 var _update_required := false   # "Update needed" is up: Back does not close it
+const UPDATE_COOLDOWN := 1800.0
 const Updates := preload("res://core/updates.gd")
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_RESUMED or what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		if is_inside_tree():
+			_check_update()
+
 func _check_update() -> void:
-	if _update_checked or App.OFFLINE or OS.has_feature("editor"):
+	var now_s := Time.get_unix_time_from_system()
+	if _update_pending or _update_required or (now_s - _update_checked_at < UPDATE_COOLDOWN) or App.OFFLINE or OS.has_feature("editor"):
 		return
 	_update_pending = true
-	var info: Dictionary = Updates.decide(await Updates.fetch(self), Updates.ours(), Updates.platform(), int(Time.get_unix_time_from_system()), Updates.snoozed())
+	var manifest: Dictionary = await Updates.fetch(self)
 	if not is_inside_tree():
+		_update_pending = false
 		return   # left the menu during the check: the next menu checks again (second review R2-14)
-	_update_pending = false
+	if manifest.is_empty():
+		_update_pending = false
+		return   # offline / transient error: retry on next resume/menu return
+	_update_checked_at = Time.get_unix_time_from_system()
+	var info: Dictionary = Updates.decide(manifest, Updates.ours(), Updates.platform(), int(_update_checked_at), Updates.snoozed())
 	if info.is_empty():
-		_update_checked = true
+		_update_pending = false
 		return
 	# after any open page
 	await get_tree().create_timer(0.8).timeout
 	while is_inside_tree() and _popup != null:
 		await get_tree().create_timer(0.5).timeout
-	if is_inside_tree():
-		_update_checked = true
+	_update_pending = false
+	if is_inside_tree() and _popup == null:
 		_update_shown = true
 		_update_required = info.kind == "required"
 		_popup = Updates.show(self, info, _close)
@@ -593,7 +606,7 @@ func _friends() -> void:
 	# Layout (user 2026-12-11 "looks confusing and lost"): search on top (the keyboard rises from the bottom),
 	# then two cards side by side: you (tag ID + game to play) on the left, your friends in row cards on the right.
 	var add_edit := LineEdit.new()
-	add_edit.placeholder_text = "Find a friend by username or tag ID"
+	add_edit.placeholder_text = "Find a friend by username"
 	add_edit.max_length = 22
 	add_edit.custom_minimum_size = Vector2(900, 64)
 	add_edit.add_theme_font_size_override("font_size", 28)
@@ -757,14 +770,23 @@ func _render_friends(dyn: VBoxContainer) -> void:
 	head.add_child(fall)
 	dyn.add_child(head)
 	var rows := _fr_scroll(dyn)
-	var nearby: Array = Net.lobby.filter(func(person): return not all.any(func(f): return f.tag == person.tag))
+	var nearby: Array = Net.lobby.filter(func(person): return not all.any(func(f): return f.tag == person.tag) and not Net.friends.reqs.any(func(q): return q.tag == person.tag))
 	if not nearby.is_empty():
 		rows.add_child(UI.label("Players online", 26, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT))
 		for person in nearby:
 			var entry: Dictionary = person
-			var add := UI.button("Add friend", "go", 22)
-			add.pressed.connect(func(): Net.add_friend(entry.tag); add.disabled = true; add.text = "Sent")
-			rows.add_child(_fr_row(UI.dot(UI.GOLD), entry.name, Net.ON_WORDS.get(entry.on, "Online"), UI.MUTED, [add]))
+			var act: Control
+			if Net.friends.reqs.any(func(q): return q.tag == entry.tag):
+				var acc := UI.button("Accept", "go", 22)
+				acc.pressed.connect(func(): Net.answer_friend(entry.tag, entry.name, true))
+				act = acc
+			elif Net.is_request_sent(entry.tag):
+				act = UI.label("Request sent", 22, UI.MUTED, false)
+			else:
+				var add := UI.button("Add friend", "go", 22)
+				add.pressed.connect(func(): Net.add_friend(entry.tag))
+				act = add
+			rows.add_child(_fr_row(UI.dot(UI.GOLD), entry.name, Net.ON_WORDS.get(entry.on, "Online"), UI.MUTED, [act]))
 	# friend requests first, in a gold-edged card
 	for r in Net.friends.reqs:
 		var req: Dictionary = r
@@ -856,13 +878,14 @@ func _render_found(dyn: VBoxContainer) -> void:
 			var acc := UI.button("Accept", "go", 22)
 			acc.pressed.connect(func(): Net.answer_friend(r.tag, r.name, true))
 			act = acc
-		elif r.get("sent", false):
+		elif r.get("sent", false) or Net.is_request_sent(str(r.tag)):
 			act = UI.label("Request sent", 22, UI.MUTED, false)
 		else:
 			var add := UI.button("Add friend", "go", 22)
 			add.pressed.connect(func(): Net.add_friend(r.tag))
 			act = add
-		rows.add_child(_fr_row(null, str(r.name), "Tag ID " + str(r.tag), UI.MUTED, [act]))
+		var sub_txt := ("Username: " + str(r.tag)) if RegEx.create_from_string("-[a-z2-9]{3}$").search(str(r.tag)) == null else ("Tag ID " + str(r.tag))
+		rows.add_child(_fr_row(null, str(r.name), sub_txt, UI.MUTED, [act]))
 
 ## Online account deleted on the server (net.gd sync_account "gone"): the name goes with it. Nothing pops up; Friends
 ## Hangout asks for a new username, straight away if it is the page open now.

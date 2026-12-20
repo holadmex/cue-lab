@@ -1548,10 +1548,27 @@ func _build_coach_card() -> void:
 	add_child(coach_card)
 	coach_card.resized.connect(_reclamp_coach_card)
 	coach_text.resized.connect(_reclamp_coach_card)
+	coach_text.finished.connect(func(): _reclamp_coach_card.call_deferred())
+	coach_text.minimum_size_changed.connect(func(): _reclamp_coach_card.call_deferred())
+
+var _reclamping_coach_card := false
+
+func coach_card_eff_size() -> Vector2:
+	if coach_card == null:
+		return Vector2(520.0, 76.0)
+	var min_sz := coach_card.get_combined_minimum_size()
+	var text_h := float(coach_text.get_content_height()) + 18.0 if coach_text != null else 0.0
+	return Vector2(min_sz.x, maxf(min_sz.y, text_h))
 
 func _reclamp_coach_card() -> void:
-	if coach_card != null and coach_card.visible:
-		coach_card.position = card_box_at(_coach_card_at, coach_card.size).position
+	if _reclamping_coach_card or coach_card == null or not coach_card.visible:
+		return
+	_reclamping_coach_card = true
+	var sz := coach_card_eff_size()
+	if coach_card.size.distance_squared_to(sz) > 0.25:
+		coach_card.size = sz
+	coach_card.position = card_box_at(_coach_card_at, sz).position
+	_reclamping_coach_card = false
 
 ## The plan card: bbcode text, optional target/next ball icons, centred on a rail point (screen px).
 func show_coach_card(bb: String, at: Vector2, ok := false, ball_ids: Array = [], game_id := "eight") -> void:
@@ -1595,7 +1612,9 @@ func show_coach_card(bb: String, at: Vector2, ok := false, ball_ids: Array = [],
 ## The card centred on a rail point (screen px), kept between the power bar and the buttons.
 func place_coach_card(at: Vector2) -> void:
 	_coach_card_at = at
-	coach_card.position = card_box_at(at, coach_card.size).position
+	var sz := coach_card_eff_size()
+	coach_card.size = sz
+	coach_card.position = card_box_at(at, sz).position
 
 ## Where the card of this size sits when centred on `at` (screen px): the same clamp place_coach_card uses.
 func card_box_at(at: Vector2, size: Vector2) -> Rect2:
@@ -1604,7 +1623,7 @@ func card_box_at(at: Vector2, size: Vector2) -> Rect2:
 	var left_m := 200.0 if right_p else 230.0
 	var right_m := 230.0 if right_p else 200.0
 	var max_x := maxf(left_m, vp.x - right_m - size.x)
-	var max_y := maxf(90.0, vp.y - size.y - 12.0)
+	var max_y := maxf(90.0, vp.y - size.y - 24.0)
 	return Rect2(Vector2(clampf(at.x - size.x / 2, left_m, max_x), clampf(at.y - size.y / 2, 90.0, max_y)), size)
 
 func set_coach_ok(ok: bool) -> void:
