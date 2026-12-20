@@ -1,4 +1,5 @@
 #!/bin/bash
+# Release 1.1.1 (iOS 1.0)
 # Builds the Godot game for iPhone on a Mac (GitHub Actions macos runner):
 # native physics for iPhone (xcframework) and the Godot iOS export (Xcode project); testflight.sh then signs and uploads.
 # When IOS_PRESET="iOS prod", also compiles CueLabStore (StoreKit 2 + ATT + Google Mobile Ads v12 + UMP) and runs CocoaPods.
