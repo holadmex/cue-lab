@@ -10,7 +10,7 @@ static func version_label() -> String:
 	if OS.has_feature("local_dev"):
 		return "LOCAL TEST · 1.0.17"
 	if OS.has_feature("ios_testflight"):
-		return "TESTFLIGHT · 1.0"
+		return "TESTFLIGHT · 1.0.17"
 	if OS.has_feature("ios_prod") or OS.has_feature("ios"):
 		return "Cue Lab 1.0"
 	if OS.has_feature("store_prod"):
