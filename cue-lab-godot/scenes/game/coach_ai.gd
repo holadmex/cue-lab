@@ -11,6 +11,9 @@ const GOLD := Color("#ffd76a")
 const GREEN := Color("#7be08f")
 const RED := Color("#ff6b5b")
 const FREE_PER_DAY := 3
+## No reward ad to show (no fill, consent not given yet, iPhone with limited ads): COACH still helps, a free shot at a
+## time, this many a day (owner 2026-12-20: a friend tapped COACH all frame and only saw "No ad is ready").
+const NO_AD_PER_DAY := 3
 
 var G: Node                    # the game (scenes/game/game.gd)
 var on := false
@@ -88,6 +91,21 @@ static func left_today() -> int:
 	if c.get_value("daily", "d", "") != _today():
 		return FREE_PER_DAY
 	return maxi(0, FREE_PER_DAY - int(c.get_value("daily", "used", 0)))
+
+static func no_ad_left_today() -> int:
+	var c := ConfigFile.new()
+	c.load("user://coach.cfg")
+	if c.get_value("noad", "d", "") != _today():
+		return NO_AD_PER_DAY
+	return maxi(0, NO_AD_PER_DAY - int(c.get_value("noad", "used", 0)))
+
+static func use_no_ad() -> void:
+	var c := ConfigFile.new()
+	c.load("user://coach.cfg")
+	var used := 0 if c.get_value("noad", "d", "") != _today() else int(c.get_value("noad", "used", 0))
+	c.set_value("noad", "d", _today())
+	c.set_value("noad", "used", used + 1)
+	c.save("user://coach.cfg")
 
 static func use_one() -> void:
 	if unlimited():
@@ -170,7 +188,22 @@ func press(v: bool) -> void:
 		credits += 3
 		badge()
 		if G.match_state.get("winner") == null:
-			_go(), func(note: String): G.hud.toast(note if note != "" else ("No free COACH shots left today. Watch an ad or get Pro." if Shop.iap_enabled else "No free COACH shots left today. Watch an ad for 3 more.")))
+			_go(), func(note: String): G.hud.toast(note if note != "" else ("No free COACH shots left today. Watch an ad or get Pro." if Shop.iap_enabled else "No free COACH shots left today. Watch an ad for 3 more.")),
+		_no_ad_shot)
+
+## No ad could be shown: one COACH shot on us while the day's allowance lasts, else the usual note.
+func _no_ad_shot() -> void:
+	if not is_instance_valid(G) or G._leaving or G.match_state.get("winner") != null:
+		return   # the frame is over (or the game left): nothing to coach, no free shot spent (first review R4)
+	if no_ad_left_today() <= 0:
+		G.hud.toast("No ad is ready yet. Try again in a moment.")
+		return
+	use_no_ad()
+	credits += 1
+	badge()
+	var left := no_ad_left_today()
+	G.hud.toast("No ad right now, so this COACH shot is free. %d more like this today." % left if left > 0 else "No ad right now, so this COACH shot is free.")
+	_go()   # last: when COACH has to wait for the next turn, that note is the one left on screen
 
 func _go() -> void:
 	if can_start():
