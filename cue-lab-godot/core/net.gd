@@ -521,7 +521,12 @@ func presence_wanted() -> bool:
 func connected() -> bool:
 	return ws != null and _ws_open and ws.get_ready_state() == WebSocketPeer.STATE_OPEN
 
+var outbox = null   # tests: an Array here gets each message's JSON text instead of the link (two phones in one test)
+
 func send(obj: Dictionary) -> void:
+	if outbox is Array:
+		outbox.append(JSON.stringify(obj))
+		return
 	if connected():
 		ws.send_text(JSON.stringify(obj))
 		ws.poll()

@@ -346,20 +346,37 @@ func run_ad(kind: String, on_done: Callable) -> bool:
 	return false
 
 ## A rewarded ad the player asked for: on_reward only after watching to the end. Returns a note to show, or "".
-func rewarded_ad(on_reward: Callable, on_note: Callable) -> void:
+## on_no_ad: called instead of the "No ad is ready" note when no ad could be shown (COACH gives a capped free shot).
+## An ad that closes unearned within NO_SHOW_MS of opening never really showed (failed to show, no activity): that is
+## "no ad" too (first review R2), not "watch to the end".
+const NO_SHOW_MS := 1500
+## A second tap this soon after an ad opened is that ad's (it covers the game within a moment). Later, the ad's close
+## report was lost: the tap goes on as usual instead of doing nothing for minutes (second review F4).
+const SECOND_TAP_MS := 5000
+func rewarded_ad(on_reward: Callable, on_note: Callable, on_no_ad := Callable()) -> void:
 	if App.OFFLINE or not enabled:   # Godot local, and iPhone while it has no ads: the reward without an ad
 		on_reward.call()
 		return
+	if _ad_done.is_valid() and ad_open_at > 0 and Time.get_ticks_msec() - ad_open_at < SECOND_TAP_MS:
+		return   # a second tap while the first ad opens: that ad keeps its reward, and nothing is given twice (first review R3)
+	var opened := [0]
 	var ok := run_ad("rewarded", func(earned: bool):
 		if earned:
 			wallet.lastAdAt = _now()   # counts as an ad, so a full-screen one never follows straight after
 			_save()
 			on_reward.call()
+		elif on_no_ad.is_valid() and opened[0] > 0 and Time.get_ticks_msec() - opened[0] < NO_SHOW_MS:
+			on_no_ad.call()
 		else:
 			on_note.call("Watch the ad to the end to get the reward."))
+	if ok:
+		opened[0] = maxi(1, ad_open_at)
 	if not ok and enabled:
 		if native != null:
 			preload_rewarded()
+			if on_no_ad.is_valid():
+				on_no_ad.call()
+				return
 		on_note.call("No ad is ready yet. Try again in a moment." if native != null else "Ads with rewards are in the Cue Lab app on %s." % STORE_NAME)
 
 ## Between games: shows a due interstitial, then runs next (straight away when none is due).

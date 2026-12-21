@@ -299,7 +299,7 @@ func new_game(g: String, play_mode := "", level := "", breaker := "") -> void:
 	cue.active = true
 	objects = rack.objects
 	if mode == "online":
-		_quantize_online_table()
+		_quantize_online_table(true)
 	match_state = Rules.create_match(_rules_level(), g, breaker if _duel() else "human")
 	match_state.solo = mode == "practice"
 	if mode == "online" and not Net.push_rule:
@@ -1010,12 +1010,15 @@ func _execute_shot() -> void:
 		call = "push"
 	var sim_from := Time.get_ticks_usec()
 	if mode == "online":
-		angle = snappedf(angle, 0.0001)
-		power = snappedf(power, 0.01)
-		top = snappedf(top, 0.0001)
-		side = snappedf(side, 0.0001)
-		cue.x = snappedf(float(cue.x), 0.01)
-		cue.y = snappedf(float(cue.y), 0.01)
+		# exactly the numbers the other phone reads from the shot's JSON (_wire), so both simulate the same stroke
+		angle = _wire(angle, 0.0001)
+		power = _wire(power, 0.01)
+		top = _wire(top, 0.0001)
+		side = _wire(side, 0.0001)
+		cue.x = _wire(float(cue.x), 0.01)
+		cue.y = _wire(float(cue.y), 0.01)
+		if not remote_shot and match_state.get("ballInHand", false) and _legal_remote_cue(cue) == null:
+			_wire_legal_cue()
 	# the stroke as the controls hold it (top/side): the guide's inputs are only what it is drawn from (second review)
 	shot = Phys.simulate(_current(power, null, false).merged({"record": true, "top": top, "side": side}, true))
 	_remote_end_map = {}
@@ -1027,8 +1030,8 @@ func _execute_shot() -> void:
 	shot.aim = angle
 	if mode == "online" and not remote_shot:
 		# sent at the strike, so the other phone plays it live
-		var d := {"kind": "shot", "angle": snappedf(angle, 0.0001), "power": snappedf(power, 0.01), "top": snappedf(top, 0.0001),
-			"side": snappedf(side, 0.0001), "cue": {"x": snappedf(cue.x, 0.01), "y": snappedf(cue.y, 0.01)}, "end": shot.end.map(_ball_state)}
+		var d := {"kind": "shot", "angle": _wire(angle, 0.0001), "power": _wire(power, 0.01), "top": _wire(top, 0.0001),
+			"side": _wire(side, 0.0001), "cue": {"x": _wire(cue.x, 0.01), "y": _wire(cue.y, 0.01)}, "end": shot.end.map(_ball_state)}
 		if call != "":
 			d.call = call
 		Net.send_move(d)
@@ -1203,13 +1206,42 @@ func _respot_into(m: Dictionary) -> void:
 	if mode == "online":
 		_quantize_online_table()
 
-func _quantize_online_table() -> void:
-	cue.x = snappedf(float(cue.x), 0.01)
-	cue.y = snappedf(float(cue.y), 0.01)
+## Friends Hangout (round 44, owner 2026-12-20: "a sudden reset in the balls right after my friend's shot"). Both
+## phones play every shot from the same table, so they must hold the very same numbers. snappedf(x, 0.01) is not
+## always the number the other phone reads back from the JSON text (198.39000000000001 on one phone, 198.39 on the
+## other: 1 rounded position in 7, 1 aim in 3), and near touching balls that last bit changes the shot.
+static func _wire(v: float, step: float) -> float:
+	return float(JSON.parse_string(JSON.stringify([snappedf(v, step)]))[0])
+
+## rack: the new rack, which each phone builds itself and never sends before the break. It keeps the plain rounding
+## that 1.1.1 / 1.1.2 phones use for it, or a match against one of them breaks from racks 1 bit apart (first review R1).
+func _quantize_online_table(rack := false) -> void:
+	var q := func(v): return snappedf(float(v), 0.01) if rack else _wire(float(v), 0.01)
+	cue.x = q.call(cue.x)
+	cue.y = q.call(cue.y)
 	for b in objects:
 		if b.get("active", true) != false:
-			b.x = snappedf(float(b.x), 0.01)
-			b.y = snappedf(float(b.y), 0.01)
+			b.x = q.call(b.x)
+			b.y = q.call(b.y)
+
+## Ball in hand: a white dragged to the very edge of the D or the head line can round 0.005 outside it, and the other
+## phone then refuses it and plays from its own white. Moved back in by 0.01 steps (at most 0.1) to the nearest spot
+## the other phone accepts (_legal_remote_cue, same table).
+func _wire_legal_cue() -> void:
+	var x0 := float(cue.x)
+	var y0 := float(cue.y)
+	for r in 11:
+		for dx in range(-r, r + 1):
+			for dy in range(-r, r + 1):
+				if maxi(absi(dx), absi(dy)) != r:
+					continue
+				var c := {"x": _wire(x0 + dx * 0.01, 0.01), "y": _wire(y0 + dy * 0.01, 0.01)}
+				var p = _legal_remote_cue(c)
+				# and clear of every ball as the drag keeps it (the other phone allows 0.01 of overlap: first review R5)
+				if p != null and p.x == c.x and p.y == c.y and _active().all(func(b): return Vector2(b.x - c.x, b.y - c.y).length() > 2 * Phys.R):
+					cue.x = c.x
+					cue.y = c.y
+					return
 
 func _finish_shot() -> void:
 	playing = false
@@ -2079,8 +2111,11 @@ func _finish_mark(g, white: Dictionary, fade: float, end: Dictionary, real_miss)
 	if white.get("active", true) != false:
 		g.ring([white.x, white.y], Phys.R, 1.2 * g.px * 2, Color(1, 1, 1, .45 * fade))
 	elif fade >= 1.0 and (real_miss == null or not "scratch" in str(real_miss)) and not _cpu_has_table():
-		# Show "Scratch" only when actively pulling power (not idle 100%-power preview), and never duplicate BANK's tag_box.
-		if not charging:
+		# Before the pull the preview plays full (or the last) power: on COACH's green line that is a power nobody
+		# chose, so it waits for the pull there (phone 2026-12-19, F15). Off his line the warning still shows.
+		# Never duplicate BANK's own "Scratch" tag.
+		var s = ai.status() if ai != null and not charging else null
+		if s != null and s.aim:
 			return
 		if hud != null and hud.tag_box.visible and hud.tag_label.text == "Scratch":
 			return
@@ -2514,6 +2549,12 @@ func _apply_timeout(remote := false, claim := false) -> void:
 		m.pushChoice = false
 		m.foulChoice = false
 	match_state = m
+	if mode == "online":
+		_quantize_online_table()   # the white stays where it was dragged (snooker): the table that goes out is this one
+		if remote:
+			# their timeout came first: their table (their white as they dragged it, not the last aim message) follows
+			# at once. It is my turn now, so it would be turned away as "my turn, not waiting" (second review F1).
+			awaiting_state = _now() + 3.0
 	if mode == "online" and not remote:
 		_send_state()
 	_after_rules()   # the message box shows the short "Time up · …" and blinks its ring
@@ -3454,7 +3495,7 @@ func net_toast(text: String) -> void:
 	hud.toast(text)
 
 func _ball_state(b: Dictionary) -> Dictionary:
-	return {"id": int(b.id), "x": snappedf(float(b.x), 0.01), "y": snappedf(float(b.y), 0.01), "active": b.get("active", true) != false}
+	return {"id": int(b.id), "x": _wire(float(b.x), 0.01), "y": _wire(float(b.y), 0.01), "active": b.get("active", true) != false}
 
 func _reset_online() -> void:
 	last_contact = _now()
@@ -3606,6 +3647,9 @@ func _resync_peer(tries := 0) -> void:
 	_send_state(false)
 
 func _send_state(bump := true) -> void:
+	# the table that goes out is the one this phone keeps: the plain-rounded rack before the break (a resync) would
+	# otherwise stay 1 bit off what the other phone reads (second review F3)
+	_quantize_online_table()
 	if bump:
 		state_v += 1
 	var m := {}
@@ -3944,8 +3988,11 @@ func _apply_state(d: Dictionary) -> void:
 			ai.badge()
 	var R: float = Phys.R
 	for r in d.get("end", []):
-		var cx := clampf(float(r.x), R, Phys.W - R)
-		var cy := clampf(float(r.y), R, Phys.H - R)
+		# a ball resting in a pocket's jaws lies past the cushion line (up to ~2 units): kept where their phone has it.
+		# Clamped to the cushions, it sat elsewhere on this phone only and later shots near it played out differently
+		# (round 44: the "sudden change" after a friend's shot; second review B1)
+		var cx := clampf(float(r.x), -R * 3, Phys.W + R * 3)
+		var cy := clampf(float(r.y), -R * 3, Phys.H + R * 3)
 		if int(r.id) == 0:
 			if r.active:
 				cue = {"x": cx, "y": cy, "id": 0, "active": true}

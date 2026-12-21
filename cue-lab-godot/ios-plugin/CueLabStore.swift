@@ -23,6 +23,7 @@ public final class CueLabStoreIOS: NSObject {
     private static let testInterstitialUnitID = "ca-app-pub-3940256099942544/4411468910"
     private static let testRewardedUnitID = "ca-app-pub-3940256099942544/1712485313"
     private static let adMaxAgeSec: CFTimeInterval = 50.0 * 60.0
+    private static let maxAutoRetries = 2
 
     private var products: [String: Product] = [:]
     private var updatesTask: Task<Void, Never>?
@@ -30,6 +31,8 @@ public final class CueLabStoreIOS: NSObject {
     private var interstitialUnitID = ""
     private var rewardedUnitID = ""
     private let adLock = NSLock()
+    private var lifecycleRegistered = false
+    private var inBackground = false
     private var adsStarted = false
     private var adsReady = false
     private var pendingInterstitialPreload = false
@@ -45,6 +48,10 @@ public final class CueLabStoreIOS: NSObject {
     private var rewardedAt: CFTimeInterval = 0
     private var interstitialRetry = 0
     private var rewardedRetry = 0
+    private var interstitialRetryGen: UInt64 = 0
+    private var rewardedRetryGen: UInt64 = 0
+    private var interstitialRetryWork: DispatchWorkItem?
+    private var rewardedRetryWork: DispatchWorkItem?
     private var loadingInterstitial = false
     private var loadingRewarded = false
     #endif
@@ -54,9 +61,15 @@ public final class CueLabStoreIOS: NSObject {
     }
 
     @objc public func start(interstitialId: String, rewardedId: String) {
-        let forceTestAds = (Bundle.main.object(forInfoDictionaryKey: "CueLabUseTestAds") as? Bool) == true
+        let rawTestFlag = Bundle.main.object(forInfoDictionaryKey: "CueLabUseTestAds")
+        let forceTestAds = (rawTestFlag as? Bool) == true
+            || (rawTestFlag as? NSNumber)?.boolValue == true
+            || (rawTestFlag as? String)?.lowercased() == "true"
+        adLock.lock()
         self.interstitialUnitID = forceTestAds ? Self.testInterstitialUnitID : interstitialId
         self.rewardedUnitID = forceTestAds ? Self.testRewardedUnitID : rewardedId
+        adLock.unlock()
+        registerLifecycleObserversIfNeeded()
 
         updatesTask?.cancel()
         updatesTask = Task { [weak self] in
@@ -147,8 +160,7 @@ public final class CueLabStoreIOS: NSObject {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.adLock.lock()
-            let started = self.adsReady
-            if !started {
+            if !self.adsReady || self.inBackground {
                 if kind == "interstitial" { self.pendingInterstitialPreload = true }
                 else if kind == "rewarded" { self.pendingRewardedPreload = true }
                 self.adLock.unlock()
@@ -156,12 +168,24 @@ public final class CueLabStoreIOS: NSObject {
             }
             if kind == "interstitial" {
                 if self.isStale(self.interstitialAt) { self.interstitialAd = nil }
-                let need = (self.interstitialAd == nil)
+                let need = (self.interstitialAd == nil && !self.loadingInterstitial)
+                if need {
+                    self.interstitialRetryGen &+= 1
+                    self.interstitialRetryWork?.cancel()
+                    self.interstitialRetryWork = nil
+                    self.interstitialRetry = 0
+                }
                 self.adLock.unlock()
                 if need { self.loadInterstitial() }
             } else if kind == "rewarded" {
                 if self.isStale(self.rewardedAt) { self.rewardedAd = nil }
-                let need = (self.rewardedAd == nil)
+                let need = (self.rewardedAd == nil && !self.loadingRewarded)
+                if need {
+                    self.rewardedRetryGen &+= 1
+                    self.rewardedRetryWork?.cancel()
+                    self.rewardedRetryWork = nil
+                    self.rewardedRetry = 0
+                }
                 self.adLock.unlock()
                 if need { self.loadRewarded() }
             } else {
@@ -185,8 +209,22 @@ public final class CueLabStoreIOS: NSObject {
         if kind == "interstitial" {
             guard let ad = interstitialAd, !isStale(interstitialAt) else {
                 interstitialAd = nil
+                if !adsReady || inBackground {
+                    pendingInterstitialPreload = true
+                    adLock.unlock()
+                    return false
+                }
+                let shouldLoad = !loadingInterstitial
+                if shouldLoad {
+                    interstitialRetryGen &+= 1
+                    interstitialRetryWork?.cancel()
+                    interstitialRetryWork = nil
+                    interstitialRetry = 0
+                }
                 adLock.unlock()
-                DispatchQueue.main.async { [weak self] in self?.loadInterstitial() }
+                if shouldLoad {
+                    DispatchQueue.main.async { [weak self] in self?.loadInterstitial() }
+                }
                 return false
             }
             adShowing = true
@@ -210,8 +248,22 @@ public final class CueLabStoreIOS: NSObject {
         } else if kind == "rewarded" {
             guard let ad = rewardedAd, !isStale(rewardedAt) else {
                 rewardedAd = nil
+                if !adsReady || inBackground {
+                    pendingRewardedPreload = true
+                    adLock.unlock()
+                    return false
+                }
+                let shouldLoad = !loadingRewarded
+                if shouldLoad {
+                    rewardedRetryGen &+= 1
+                    rewardedRetryWork?.cancel()
+                    rewardedRetryWork = nil
+                    rewardedRetry = 0
+                }
                 adLock.unlock()
-                DispatchQueue.main.async { [weak self] in self?.loadRewarded() }
+                if shouldLoad {
+                    DispatchQueue.main.async { [weak self] in self?.loadRewarded() }
+                }
                 return false
             }
             adShowing = true
@@ -307,24 +359,112 @@ public final class CueLabStoreIOS: NSObject {
             guard let self else { return }
             self.adLock.lock()
             self.adsReady = true
-            let needI = self.pendingInterstitialPreload
-            let needR = self.pendingRewardedPreload
-            self.pendingInterstitialPreload = false
-            self.pendingRewardedPreload = false
+            let bg = self.inBackground
+            var needI = false
+            var needR = false
+            if !bg {
+                needI = self.pendingInterstitialPreload
+                needR = self.pendingRewardedPreload
+                self.pendingInterstitialPreload = false
+                self.pendingRewardedPreload = false
+            }
+            self.adLock.unlock()
+            if needI || needR {
+                DispatchQueue.main.async { [weak self] in
+                    guard let self else { return }
+                    if needI { self.loadInterstitial() }
+                    if needR { self.loadRewarded() }
+                }
+            }
+        }
+        #endif
+    }
+
+    private func registerLifecycleObserversIfNeeded() {
+        adLock.lock()
+        guard !lifecycleRegistered else {
+            adLock.unlock()
+            return
+        }
+        lifecycleRegistered = true
+        adLock.unlock()
+        let syncInitialState = { [weak self] in
+            guard let self else { return }
+            let bg = (UIApplication.shared.applicationState == .background)
+            self.adLock.lock()
+            self.inBackground = bg
+            self.adLock.unlock()
+        }
+        if Thread.isMainThread {
+            syncInitialState()
+        } else {
+            DispatchQueue.main.async(execute: syncInitialState)
+        }
+        NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+            guard let self else { return }
+            self.adLock.lock()
+            self.inBackground = true
+            #if canImport(GoogleMobileAds)
+            // a retry that was waiting is cancelled below: reload on return to the foreground instead
+            if self.interstitialRetryWork != nil { self.pendingInterstitialPreload = true }
+            if self.rewardedRetryWork != nil { self.pendingRewardedPreload = true }
+            self.interstitialRetryGen &+= 1
+            self.interstitialRetryWork?.cancel()
+            self.interstitialRetryWork = nil
+            self.rewardedRetryGen &+= 1
+            self.rewardedRetryWork?.cancel()
+            self.rewardedRetryWork = nil
+            #endif
+            self.adLock.unlock()
+        }
+        NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
+            guard let self else { return }
+            self.adLock.lock()
+            self.inBackground = false
+            #if canImport(GoogleMobileAds)
+            var needI = false
+            var needR = false
+            if self.adsReady {
+                if self.pendingInterstitialPreload {
+                    self.pendingInterstitialPreload = false
+                    if self.interstitialAd == nil && !self.loadingInterstitial {
+                        self.interstitialRetryGen &+= 1
+                        self.interstitialRetryWork?.cancel()
+                        self.interstitialRetryWork = nil
+                        self.interstitialRetry = 0
+                        needI = true
+                    }
+                }
+                if self.pendingRewardedPreload {
+                    self.pendingRewardedPreload = false
+                    if self.rewardedAd == nil && !self.loadingRewarded {
+                        self.rewardedRetryGen &+= 1
+                        self.rewardedRetryWork?.cancel()
+                        self.rewardedRetryWork = nil
+                        self.rewardedRetry = 0
+                        needR = true
+                    }
+                }
+            }
             self.adLock.unlock()
             if needI { self.loadInterstitial() }
             if needR { self.loadRewarded() }
+            #else
+            self.adLock.unlock()
+            #endif
         }
-        #endif
     }
 
     #if canImport(GoogleMobileAds)
     private func loadInterstitial() {
         adLock.lock()
-        guard !interstitialUnitID.isEmpty, !loadingInterstitial, interstitialAd == nil else {
+        guard adsReady, !inBackground, !interstitialUnitID.isEmpty, !loadingInterstitial, interstitialAd == nil else {
             adLock.unlock()
             return
         }
+        interstitialRetryGen &+= 1
+        interstitialRetryWork?.cancel()
+        interstitialRetryWork = nil
         loadingInterstitial = true
         let unit = interstitialUnitID
         adLock.unlock()
@@ -336,26 +476,51 @@ public final class CueLabStoreIOS: NSObject {
                 self.interstitialAd = ad
                 self.interstitialAt = CACurrentMediaTime()
                 self.interstitialRetry = 0
+                self.interstitialRetryGen &+= 1
+                self.interstitialRetryWork?.cancel()
+                self.interstitialRetryWork = nil
                 ad.fullScreenContentDelegate = self
                 self.adLock.unlock()
             } else {
                 self.interstitialAd = nil
-                let delay = min(300.0, 15.0 * pow(2.0, Double(min(5, self.interstitialRetry))))
-                self.interstitialRetry += 1
-                self.adLock.unlock()
-                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-                    self?.loadInterstitial()
+                guard !self.inBackground, self.interstitialRetry < Self.maxAutoRetries else {
+                    // the failure arrived in the background: reload on return to the foreground
+                    if self.inBackground && self.interstitialRetry < Self.maxAutoRetries { self.pendingInterstitialPreload = true }
+                    self.adLock.unlock()
+                    return
                 }
+                let delay: TimeInterval = self.interstitialRetry == 0 ? 30.0 : 120.0
+                self.interstitialRetry += 1
+                self.interstitialRetryGen &+= 1
+                let gen = self.interstitialRetryGen
+                self.interstitialRetryWork?.cancel()
+                let work = DispatchWorkItem { [weak self] in
+                    guard let self else { return }
+                    self.adLock.lock()
+                    guard self.interstitialRetryGen == gen, !self.inBackground else {
+                        self.adLock.unlock()
+                        return
+                    }
+                    self.interstitialRetryWork = nil
+                    self.adLock.unlock()
+                    self.loadInterstitial()
+                }
+                self.interstitialRetryWork = work
+                self.adLock.unlock()
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
             }
         }
     }
 
     private func loadRewarded() {
         adLock.lock()
-        guard !rewardedUnitID.isEmpty, !loadingRewarded, rewardedAd == nil else {
+        guard adsReady, !inBackground, !rewardedUnitID.isEmpty, !loadingRewarded, rewardedAd == nil else {
             adLock.unlock()
             return
         }
+        rewardedRetryGen &+= 1
+        rewardedRetryWork?.cancel()
+        rewardedRetryWork = nil
         loadingRewarded = true
         let unit = rewardedUnitID
         adLock.unlock()
@@ -367,16 +532,38 @@ public final class CueLabStoreIOS: NSObject {
                 self.rewardedAd = ad
                 self.rewardedAt = CACurrentMediaTime()
                 self.rewardedRetry = 0
+                self.rewardedRetryGen &+= 1
+                self.rewardedRetryWork?.cancel()
+                self.rewardedRetryWork = nil
                 ad.fullScreenContentDelegate = self
                 self.adLock.unlock()
             } else {
                 self.rewardedAd = nil
-                let delay = min(300.0, 15.0 * pow(2.0, Double(min(5, self.rewardedRetry))))
-                self.rewardedRetry += 1
-                self.adLock.unlock()
-                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-                    self?.loadRewarded()
+                guard !self.inBackground, self.rewardedRetry < Self.maxAutoRetries else {
+                    // the failure arrived in the background: reload on return to the foreground
+                    if self.inBackground && self.rewardedRetry < Self.maxAutoRetries { self.pendingRewardedPreload = true }
+                    self.adLock.unlock()
+                    return
                 }
+                let delay: TimeInterval = self.rewardedRetry == 0 ? 30.0 : 120.0
+                self.rewardedRetry += 1
+                self.rewardedRetryGen &+= 1
+                let gen = self.rewardedRetryGen
+                self.rewardedRetryWork?.cancel()
+                let work = DispatchWorkItem { [weak self] in
+                    guard let self else { return }
+                    self.adLock.lock()
+                    guard self.rewardedRetryGen == gen, !self.inBackground else {
+                        self.adLock.unlock()
+                        return
+                    }
+                    self.rewardedRetryWork = nil
+                    self.adLock.unlock()
+                    self.loadRewarded()
+                }
+                self.rewardedRetryWork = work
+                self.adLock.unlock()
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
             }
         }
     }
@@ -448,9 +635,21 @@ extension CueLabStoreIOS: FullScreenContentDelegate {
         adShowing = false
         pendingAdKind = ""
         rewardEarned = false
+        var shouldLoadRewarded = false
+        if kind == "rewarded" {
+            rewardedRetry = 0
+            rewardedRetryGen &+= 1
+            rewardedRetryWork?.cancel()
+            rewardedRetryWork = nil
+            if !adsReady || inBackground {
+                pendingRewardedPreload = true
+            } else {
+                shouldLoadRewarded = true
+            }
+        }
         adLock.unlock()
         send("ad_finished", "false")
-        if kind == "rewarded" { loadRewarded() }
+        if shouldLoadRewarded { loadRewarded() }
     }
 
     public func adDidDismissFullScreenContent(_ ad: FullScreenPresentingAd) {
@@ -460,9 +659,21 @@ extension CueLabStoreIOS: FullScreenContentDelegate {
         adShowing = false
         pendingAdKind = ""
         rewardEarned = false
+        var shouldLoadRewarded = false
+        if kind == "rewarded" {
+            rewardedRetry = 0
+            rewardedRetryGen &+= 1
+            rewardedRetryWork?.cancel()
+            rewardedRetryWork = nil
+            if !adsReady || inBackground {
+                pendingRewardedPreload = true
+            } else {
+                shouldLoadRewarded = true
+            }
+        }
         adLock.unlock()
         send("ad_finished", earned ? "true" : "false")
-        if kind == "rewarded" { loadRewarded() }
+        if shouldLoadRewarded { loadRewarded() }
     }
 }
 #endif
