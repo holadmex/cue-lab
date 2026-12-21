@@ -97,6 +97,7 @@ func _ready() -> void:
 	var c := ConfigFile.new()
 	if c.load(ACCOUNT_FILE) == OK:
 		deleted = c.get_value("account", "deleted", false)
+	_tidy_keychain()
 	_overlay = CanvasLayer.new()
 	_overlay.layer = 65
 	add_child(_overlay)
@@ -349,6 +350,7 @@ func _save_account(a: Dictionary) -> void:
 		for k in a:
 			c.set_value("account", k, a[k])
 	c.save(ACCOUNT_FILE)
+	_keep_in_keychain(a)
 
 func has_account() -> bool:
 	return not _load_account().is_empty()
@@ -451,8 +453,8 @@ var _recover_tried := false
 func _device_id() -> String:
 	return device_id_override if device_id_override != "" else id_for(OS.get_unique_id(), OS.has_feature)
 
-## Android only for now: there the ID stays through a reinstall of the same app. On iPhone it changes when the
-## app is deleted (and is shared by all of a developer's apps), so iPhone needs the Keychain (first review O11).
+## Android only: there the ID stays through a reinstall of the same app. On iPhone it changes when the
+## app is deleted (and is shared by all of a developer's apps), so iPhone uses the Keychain instead (first review O11).
 ## The test and local apps are signed with the same key, so they share Android's ID: the build kind keeps their
 ## accounts apart (second review F9). The Play app is store_prod.
 static func id_for(raw: String, has: Callable) -> String:
@@ -550,16 +552,27 @@ func recover_account() -> Dictionary:
 ## network failed), or {error} when the server could not be asked.
 func _recover() -> Dictionary:
 	_recover_tried = true
-	if App.OFFLINE or device_lookup() == "":
+	if App.OFFLINE:
 		return {}
-	var r := await _ask_recovery({"a": "recover"}, "recovered")
-	if r.is_empty():
-		_recover_tried = false   # ask again next time
-		return {"error": true}
-	var a := _unseal(str(r.get("sealed", "")))
-	if a.is_empty():
+	var a := {}
+	if _keychain() != null:
+		a = _from_keychain()   # iPhone: the Keychain's copy, no server question (round 47)
+		if a.has("error"):
+			_recover_tried = false   # not readable yet (before the first unlock): ask again, and make nothing meanwhile
+			return {"error": true}
+		if a.is_empty():
+			return {}
+	elif device_lookup() == "":
 		return {}
-	a.dev = device_lookup()
+	else:
+		var r := await _ask_recovery({"a": "recover"}, "recovered")
+		if r.is_empty():
+			_recover_tried = false   # ask again next time
+			return {"error": true}
+		a = _unseal(str(r.get("sealed", "")))
+		if a.is_empty():
+			return {}
+		a.dev = device_lookup()
 	_save_account(a)
 	if not await _sign_in() and _gone(_last_error):
 		_session = {}
@@ -578,7 +591,7 @@ func _auto_recover() -> void:
 			App.set_profile(str(a.name), App.profile_avatar)
 			friends_changed.emit()
 		return
-	if device_lookup() == "":
+	if device_lookup() == "" and _keychain() == null:
 		_recover_tried = true
 		return
 	var back := await recover_account()
@@ -589,6 +602,62 @@ func _auto_recover() -> void:
 	friends_changed.emit()
 	_presence_next = 0.0   # online with friends now, not after the back-off
 
+# ---------------------------------------------------------------- iPhone Keychain (round 47)
+## On iPhone the account is also kept in the Keychain (native CueKeychain), which stays when the app is deleted,
+## so a reinstall reads it back: no server copy and no phone ID. The TestFlight and App Store apps share it
+## (one app ID), so they are one account. Only the app's own name, username and password are kept there.
+const KEYCHAIN_KEY := "account"
+var keychain_override = null   # tests: an object with read(key), write(key, value), erase(key)
+var _kc = null
+var _kc_known := "-"           # what this run last wrote there ("-": nothing yet)
+
+func _keychain():
+	if keychain_override != null:
+		return keychain_override
+	if _kc == null and OS.has_feature("ios"):
+		if ClassDB.class_exists("CueKeychain"):
+			_kc = ClassDB.instantiate("CueKeychain")
+		elif not _kc_warned:
+			_kc_warned = true
+			push_warning("CueKeychain missing on iPhone: no account recovery after a reinstall")
+	return _kc
+
+var _kc_warned := false
+
+## At start: a Keychain copy left by an erase that failed at deletion goes now (first review, round 47).
+func _tidy_keychain() -> void:
+	if deleted and not has_account():
+		_keep_in_keychain({})
+
+static func _kc_name(a: Dictionary) -> String:
+	var n := str(a.get("name", ""))
+	return n if n != "" else str(a.u)
+
+## The Keychain's copy follows account.cfg; {} removes it (deleted, or gone on the server).
+func _keep_in_keychain(a: Dictionary) -> void:
+	var kc = _keychain()
+	if kc == null:
+		return
+	var text := "" if a.is_empty() else JSON.stringify({"u": str(a.u), "p": str(a.p), "name": _kc_name(a)})
+	if text == _kc_known:
+		return
+	var ok: bool = kc.erase(KEYCHAIN_KEY) if text == "" else kc.write(KEYCHAIN_KEY, text)
+	if ok:
+		_kc_known = text
+
+func _from_keychain() -> Dictionary:
+	var kc = _keychain()
+	if kc == null:
+		return {}
+	var raw = kc.read(KEYCHAIN_KEY)
+	if raw == null:
+		return {"error": true}   # the Keychain could not be read (not "no account": first review, round 47)
+	var text := str(raw)
+	var d = JSON.parse_string(text) if text.begins_with("{") else null
+	if typeof(d) != TYPE_DICTIONARY or str(d.get("u", "")) == "" or str(d.get("p", "")) == "":
+		return {}
+	return {"u": str(d.u), "p": str(d.p), "name": _kc_name(d)}
+
 ## The name is taken: the server frees it only if its account has been unused for 3 months.
 func free_name(name: String) -> bool:
 	var r := await _ask_recovery({"a": "free", "name": name.strip_edges().replace(" ", "_").left(16)}, "freed")
@@ -598,6 +667,8 @@ func free_name(name: String) -> bool:
 func _remember_device() -> void:
 	var lk := device_lookup()
 	var a := _load_account()
+	if not a.is_empty():
+		_keep_in_keychain(a)   # iPhone: accounts made before round 47 get their Keychain copy here
 	if lk == "" or a.is_empty() or str(a.get("dev", "")) == lk:
 		return
 	send({"a": "device", "lookup": lk, "sealed": _seal(a)})

@@ -6,6 +6,9 @@ import os
 env = SConscript("../../tools/godot-cpp/SConstruct")
 env.Append(CPPPATH=["src/"])
 sources = Glob("src/*.cpp")
+if env["platform"] == "ios":
+    # keychain.cpp (CueKeychain): the iPhone Keychain keeps the online account through a reinstall
+    env.Append(LINKFLAGS=["-framework", "Security", "-framework", "CoreFoundation"])
 suffix = env["suffix"]  # e.g. .linux.template_release.x86_64
 lib = env.SharedLibrary("../bin/libcuesim{}{}".format(suffix, env["SHLIBSUFFIX"]), source=sources)
 Default(lib)

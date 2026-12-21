@@ -217,7 +217,10 @@ public:
 	}
 };
 
+void register_cue_keychain(); // keychain.cpp: the iPhone Keychain (iOS only; nothing elsewhere)
+
 void initialize_cuesim(godot::ModuleInitializationLevel p_level) {
 	if (p_level != godot::MODULE_INITIALIZATION_LEVEL_SCENE) return;
 	GDREGISTER_CLASS(CueSim);
+	register_cue_keychain();
 }
