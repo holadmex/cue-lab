@@ -5,7 +5,7 @@ extends Node
 ## The one place a release changes the version: the menu and Settings label and the update check
 ## (Updates.ours) are built from these. tests/version_label checks them against export_presets.cfg
 ## (Android prod version/name, iOS prod short_version), so a release that bumps only one side fails CI.
-const VERSION := "Cue Lab 1.1.2"
+const VERSION := "Cue Lab 1.1.3"
 const IOS_VERSION := "1.0"   # the App Store version (iOS prod short_version)
 static func version_label() -> String:
 	return label_from(OS.has_feature)

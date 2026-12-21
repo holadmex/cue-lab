@@ -6,7 +6,8 @@ const assert = require('node:assert/strict');
 const now = Math.floor(Date.now() / 1000);
 const store = new Map();
 const sent = [];
-let afterGet = null;   // runs after a read: another phone's action landing in between
+let afterGet = null;
+let liveSubs = [];   // accounts Cognito still lists (the daily sweep)   // runs after a read: another phone's action landing in between
 // The friend-row updates the server makes: SET a = if_not_exists(a, :e), SET a.#s = :v, REMOVE a.#s
 function update(input) {
   const it = store.get(input.Key.pk) || { pk: input.Key.pk };
@@ -24,8 +25,8 @@ function update(input) {
       it[attr][names[key]] = structuredClone(vals[val]);
     } else if (dflt) { if (it[attr] === undefined) it[attr] = structuredClone(vals[dflt]); } else it[attr] = structuredClone(vals[val]);
   }
-  for (const x of rem.matchAll(/(\w+)\.(#\w+)/g)) {
-    const [, attr, key] = x;
+  for (const x of rem.matchAll(/(#?\w+)\.(#\w+)/g)) {
+    const attr = x[1].startsWith('#') ? names[x[1]] : x[1], key = x[2];
     if (!it[attr]) throw Object.assign(new Error('invalid path'), { name: 'ValidationException' });
     delete it[attr][names[key]];
   }
@@ -38,6 +39,8 @@ const client = { send: async (c) => {
     case 'PutCommand': store.set(c.input.Item.pk, structuredClone(c.input.Item)); return {};
     case 'DeleteCommand': store.delete(c.input.Key.pk); return {};
     case 'UpdateCommand': return update(c.input);
+    case 'ListUsersCommand': return { Users: liveSubs.map((v) => ({ Attributes: [{ Name: 'sub', Value: v }] })) };
+    case 'ScanCommand': return { Items: [...store.values()].filter((it) => /^(u#|fr#|p|n#|d)/.test(it.pk)).map((it) => structuredClone(it)) };
     case 'PostToConnectionCommand': sent.push({ conn: c.input.ConnectionId, msg: JSON.parse(c.input.Data) }); return {};
     default: return {};
   }
@@ -134,6 +137,12 @@ const check = (ok, what) => { console.log((ok ? 'PASS ' : 'FAIL ') + what); if (
   for (let i = 0; i < 8; i++) { await say('dave', { a: 'addFriend', tag: 'frank' }); await say('dave', { a: 'cancelFriend', tag: 'frank' }); }
   check(sent.filter((x) => x.conn === 'conn-f' && x.msg.t === 'friendReq').length === 1, 'frank sees one request banner, not one per loop');
   check(sent.filter((x) => x.conn === 'conn-d' && x.msg.t === 'error' && x.msg.e === 'busy').length === 6, 'dave is told to slow down after ten in a minute');
+
+  // the daily sweep: a deleted account's cancel time goes from other players' rows too (it holds its account ID)
+  store.get('fr#sub-a').cx['sub-gone'] = now;
+  liveSubs = Object.values(players).map((p) => p.sub);
+  await handler({ sweep: 'deleted-accounts' });
+  check(!('sub-gone' in store.get('fr#sub-a').cx) && 'sub-e' in store.get('fr#sub-a').cx, 'the daily sweep removes a deleted account\'s cancel time, keeps the others');
 
   console.log(fails ? `FRIENDS FAILED ${fails}` : 'FRIENDS PASS');
   process.exit(fails ? 1 : 0);

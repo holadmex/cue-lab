@@ -560,7 +560,7 @@ async function sweepDeleted() {
     else if (kind === 'pc' && gone(it.sub)) jobs.push(() => del(it.pk));
     else if (kind === 'fr' || kind === 'n') {
       const paths = [];
-      for (const part of kind === 'fr' ? ['friends', 'reqs', 'sent'] : ['users']) for (const s of Object.keys(it[part] || {})) if (gone(s)) paths.push([part, s]);
+      for (const part of kind === 'fr' ? ['friends', 'reqs', 'sent', 'cx'] : ['users']) for (const s of Object.keys(it[part] || {})) if (gone(s)) paths.push([part, s]);
       if (!paths.length) continue;
       if (kind === 'n' && paths.length === Object.keys(it.users || {}).length) { jobs.push(() => del(it.pk)); continue; }
       const names = {};

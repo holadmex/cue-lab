@@ -14,7 +14,7 @@
   <main class="card doc">
     <img class="logo" src="/logo.png?v=2" alt="Cue Lab">
     <h1>Privacy Policy</h1>
-    <p class="meta">Cue Lab: Pool &amp; Snooker · Effective December 13, 2026</p>
+    <p class="meta">Cue Lab: Pool &amp; Snooker · Effective December 21, 2026</p>
 
     <p>Cue Lab is a 3D pool and snooker game for Android and iOS. This policy explains what information the app and the website at cuelab.holadmex.online use, why, and the choices you have. Questions: <a href="mailto:cuelab.help@outlook.com">cuelab.help@outlook.com</a>.</p>
 
@@ -24,11 +24,20 @@
     <h2>Online play account</h2>
     <p>Cue Lab asks for a username when you first open it. The app then creates an online-play account for you in the background (when you're connected), so you can play friends online in Friends Hangout. We store:</p>
     <ul>
-      <li>the username you chose, a hidden account name made from it (your username plus a dash and 3 random characters, for example Player-k7q) and an account ID;</li>
+      <li>the username you chose (each username belongs to one player; accounts made before December 2026 may also have an older hidden name, your username plus a dash and 3 random characters, for example Player-k7q) and an account ID;</li>
       <li>a secure hash of a sign-in password generated on your device (you never see the password);</li>
-      <li>the dates the account was created and last changed.</li>
+      <li>the dates the account was created and last changed, and when the app last connected to our game server.</li>
     </ul>
-    <p>We do not ask for your email address, phone number or real name. Accounts are kept with Amazon Web Services (Amazon Cognito, London region) until you delete them. If you uninstall the app or clear its data without first deleting your account, the account stays on our server until you ask us to delete it.</p>
+    <p>We do not ask for your email address, phone number or real name. Accounts are kept with Amazon Web Services (Amazon Cognito, London region) until you delete them. If you uninstall the app or clear its data without first deleting your account, the account stays on our server until you ask us to delete it, or until its username is released as described below.</p>
+    <p><b>Unused usernames.</b> If an account has not been used for 3 months, its username can be released when another player asks for that exact name. The old account and everything we hold for it (its friends list, requests and recovery record) are then deleted, the friends list within a day.</p>
+    <p><b>Getting your account back on the same phone.</b> So that reinstalling Cue Lab on the same phone brings back your username and friends:</p>
+    <ul>
+      <li>On Android, the app sends our server a one-way code made from your phone's Android ID (not the ID itself) and a copy of your account's sign-in details that is encrypted with a key only your phone can make, so we cannot read it. We keep these until you delete your account or its username is released.</li>
+      <li>On iPhone, the app keeps a copy of your account's sign-in details in your iPhone's Keychain. It is never sent to us and is not synced to your other devices through iCloud Keychain, though like other Keychain items it can be included in an encrypted backup of your iPhone. It is removed when you delete your online account in the app.</li>
+    </ul>
+    <p>To stop abuse of this, our server counts recovery requests from each IP address per hour; these counts are deleted automatically after 2 hours.</p>
+    <h2>Friends</h2>
+    <p>In Friends Hangout you can find other players by username and add them as friends. We store your friends list, the friend requests you have sent and received, and when you last took back a request to a player (so a request sent again straight away does not notify them again). Other players can find your username and send you a request. While the app is open and connected, your username and whether you are in the menus or in a game appear to other players in the “Players online” list on the Friends Hangout page, so they can add you; your friends are also told when you come online. When you play someone, your games are handled as described below. Removing a friend, declining or taking back a request removes it on both sides.</p>
 
     <h2>Online games</h2>
     <p>During an online game, your username, the game code and the moves of the game pass through our game server so your friend can see them. The server keeps a short record of each game: the game code, both players' usernames and account IDs, the game type, connection identifiers and, if one player is briefly disconnected, up to 20 of their opponent's moves until they reconnect. The record is deleted when a player leaves the game, or otherwise expires 2 hours after the game was created and is then erased automatically, normally within a few days. Our server logs contain only technical entries (request timings, errors and refused connections), not your username, moves or IP address, and are deleted after 14 days. Like any internet service, the server sees your IP address while you are connected, and Amazon Web Services keeps its own security records of account sign-ups and sign-ins, including IP address, for up to 90 days.</p>
@@ -56,7 +65,7 @@
     <p>Cue Lab is not directed at children under 13, and we do not knowingly collect information from them. If you believe a child has created an online account, email us and we will delete it.</p>
 
     <h2>Your choices and deleting your data</h2>
-    <p>You can delete your online account at any time in the app: <b>Settings → Delete online account</b>. If you no longer have the app, or played on another device, see <a href="/delete-account.html">how to delete your Cue Lab account</a>. You can also email us to ask what we hold about you, to correct it or to delete it. If you are in the UK or EEA you can also complain to your data protection authority (in the UK, the ICO).</p>
+    <p>You can delete your online account at any time in the app: <b>Settings → Delete online account</b>. Within a day, our server also removes your friends list, your requests, your place on other players' friends lists and your recovery record. If you no longer have the app, or played on another device, see <a href="/delete-account.html">how to delete your Cue Lab account</a>. You can also email us to ask what we hold about you, to correct it or to delete it. If you are in the UK or EEA you can also complain to your data protection authority (in the UK, the ICO).</p>
 
     <h2>Security</h2>
     <p>All connections to our services are encrypted (HTTPS and secure WebSockets). Account and game data are stored encrypted by Amazon Web Services.</p>
