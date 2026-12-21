@@ -2,20 +2,30 @@ extends Node
 ## App-wide state: what the menu asked the game to start, and the small saved profile
 ## (sound, win streak). Saved to user://profile.cfg on the device; nothing is sent anywhere.
 
+## The one place a release changes the version: the menu and Settings label and the update check
+## (Updates.ours) are built from these. tests/version_label checks them against export_presets.cfg
+## (Android prod version/name, iOS prod short_version), so a release that bumps only one side fails CI.
 const VERSION := "Cue Lab 1.1.2"
-const IOS_VERSION := "1.0"   # the App Store version (short_version); keep in step with version_label
+const IOS_VERSION := "1.0"   # the App Store version (iOS prod short_version)
 static func version_label() -> String:
-	if OS.has_feature("local_offline"):
-		return "LOCAL · 1.1.1"
-	if OS.has_feature("local_dev"):
-		return "LOCAL TEST · 1.1.1"
-	if OS.has_feature("ios_testflight"):
-		return "TESTFLIGHT · 1.1.1"
-	if OS.has_feature("ios_prod") or OS.has_feature("ios"):
-		return "Cue Lab 1.0"
-	if OS.has_feature("store_prod"):
-		return "Cue Lab 1.1.1"
-	return "DEV · 1.1.1"
+	return label_from(OS.has_feature)
+## The label for a build with these feature tags (has: tag -> bool). A TestFlight build also has "ios",
+## so ios_testflight comes before ios; tests/version_label runs every export preset's tags through this.
+static func label_from(has: Callable) -> String:
+	for kind in ["local_offline", "local_dev", "ios_testflight", "ios_prod", "ios", "store_prod"]:
+		if has.call(kind):
+			return label_for(kind)
+	return label_for("dev")
+## The label for one build kind (an export feature tag), always from VERSION / IOS_VERSION.
+static func label_for(kind: String) -> String:
+	var v := VERSION.trim_prefix("Cue Lab ")
+	match kind:
+		"local_offline": return "LOCAL · " + v
+		"local_dev": return "LOCAL TEST · " + v
+		"ios_testflight": return "TESTFLIGHT · " + v
+		"ios_prod", "ios": return "Cue Lab " + IOS_VERSION
+		"store_prod": return VERSION
+	return "DEV · " + v
 const SAVE := "user://profile.cfg"
 const GAME_NAMES := {"eight": "8-ball", "nine": "9-ball", "uk": "UK 8-ball", "snooker": "Snooker", "empty": "Clear table"}
 const LEVEL_NAMES := {"easy": "Easy", "medium": "Medium", "pro": "Professional"}
