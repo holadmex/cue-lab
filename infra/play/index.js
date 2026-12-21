@@ -21,7 +21,7 @@
 const crypto = require('crypto');
 const { DynamoDBClient } = require('@aws-sdk/client-dynamodb');
 const { DynamoDBDocumentClient, GetCommand, PutCommand, UpdateCommand, DeleteCommand, ScanCommand } = require('@aws-sdk/lib-dynamodb');
-const { CognitoIdentityProviderClient, ListUsersCommand } = require('@aws-sdk/client-cognito-identity-provider');
+const { CognitoIdentityProviderClient, ListUsersCommand, AdminGetUserCommand, AdminDeleteUserCommand } = require('@aws-sdk/client-cognito-identity-provider');
 const { ApiGatewayManagementApiClient, PostToConnectionCommand, DeleteConnectionCommand } = require('@aws-sdk/client-apigatewaymanagementapi');
 
 const db = DynamoDBDocumentClient.from(new DynamoDBClient({}));
@@ -46,6 +46,18 @@ const cleanName = (n) => String(n ?? '').replace(/[^\p{L}\p{N} ._-]/gu, '').trim
 const TAG = /^[\p{L}\p{N}][\p{L}\p{N}_.-]{1,15}(?:-[a-zA-Z2-9]{3})?$/u;
 const cleanTag = (t) => { const v = String(t ?? '').trim().normalize('NFC'); return TAG.test(v) ? v : ''; };
 const tagKey = (t) => 'u#' + t.toLowerCase();
+// Same-phone recovery and dormant names (round 46).
+const RECOVER_TOKEN = /^r\.[0-9a-f]{64}$/;
+const LOOKUP = /^[0-9a-f]{64}$/;
+const SEALED = /^[A-Za-z0-9+/]{32,600}={0,2}$/;      // the phone's account, locked with a key only that phone has
+const DORMANT_DAYS = 90;                           // a username unused this long is freed when someone asks for it
+// No account is freed for DORMANT_DAYS after this shipped, whatever its age (first review O10).
+const SEEN_SINCE = +(process.env.SEEN_SINCE || Date.UTC(2026, 11, 21) / 1000);
+const USERNAME = /^[\p{L}\p{N}][\p{L}\p{N}._-]{1,15}$/u;   // a username as the app makes it (old "name-abc" ones match too)
+const RECOVER_PER_HOUR = 120;                      // recovery-link messages one address may send in an hour (shared carrier
+                                                   // addresses carry many players: second review F3)
+const FREE_PER_HOUR = 10;                          // of them 'free' (two Cognito admin calls each, and it deletes)
+const recoverAsks = new Map();                     // connectionId -> asks (a recovery link gets a few, then is closed)
 
 // ---- Cognito ID token verification (no external libraries) ----
 const ISSUER = `https://cognito-idp.${process.env.AWS_REGION}.amazonaws.com/${process.env.USER_POOL_ID}`;
@@ -82,6 +94,11 @@ async function verifyIdToken(token) {
 }
 // WebSocket REQUEST authorizer: allow the connection only with a valid token.
 async function authorize(event) {
+  // A phone with no account yet (a reinstall, or a name that is taken) may open a recovery link: its token is
+  // "r." + a 64-hex hash only Cue Lab on that phone can make. It can ask only for that phone's account
+  // ('recover') or to free a username unused for DORMANT_DAYS ('free'); everything else is refused.
+  const rt = String(event.queryStringParameters?.token ?? '');
+  if (RECOVER_TOKEN.test(rt)) return { principalId: 'recover', policyDocument: { Version: '2012-10-17', Statement: [{ Action: 'execute-api:Invoke', Effect: 'Allow', Resource: event.methodArn }] }, context: { recover: rt.slice(2) } };
   const claims = await verifyIdToken(event.queryStringParameters?.token).catch(() => null);
   if (!claims) throw new Error('Unauthorized');
   return { principalId: claims.sub, policyDocument: { Version: '2012-10-17', Statement: [{ Action: 'execute-api:Invoke', Effect: 'Allow', Resource: event.methodArn }] }, context: { name: cleanName(claims.name), sub: claims.sub, tag: cleanTag(claims['cognito:username']) } };
@@ -186,7 +203,7 @@ async function hello(ctx, me, sub, tag, name, on) {
   if (!tag) { await send(ctx, me, { t: 'error', e: 'no_tag' }); return; }
   const st = ON.has(on) ? on : 'menu';
   const was = await get(tagKey(tag));
-  await db.send(new PutCommand({ TableName: TABLE, Item: { pk: tagKey(tag), sub, tag, name } }));
+  await db.send(new PutCommand({ TableName: TABLE, Item: { pk: tagKey(tag), sub, tag, name, seen: now() } }));
   await indexName(sub, tag, name, was?.name).catch(() => {});
   await db.send(new PutCommand({ TableName: TABLE, Item: { pk: 'p#' + sub, conn: me, on: st, tag, name, ttl: now() + PRESENCE_SECONDS } }));
   await db.send(new PutCommand({ TableName: TABLE, Item: { pk: 'pc#' + me, sub, ttl: now() + 24 * 3600 } }));
@@ -375,6 +392,89 @@ async function decline(ctx, me, sub, code) {
   if (room.host) { await del('c#' + room.host).catch(() => {}); await send(ctx, room.host, { t: 'declined', name: cleanName((await friendsOf(room.hostSub)).friends?.[sub]?.name) }); }
 }
 
+// ---- Same-phone recovery and dormant usernames ----
+// A signed-in phone leaves its account here, locked (AES) with a key made from an ID only Cue Lab on that phone
+// can read, under a hash of that ID: the server cannot open it. After a reinstall the phone asks for it back
+// with the same hash, so the same name, friends and records return without a password or code.
+async function rememberDevice(ctx, me, sub, m) {
+  const lookup = String(m.lookup ?? ''), sealed = String(m.sealed ?? '');
+  if (!LOOKUP.test(lookup) || !SEALED.test(sealed)) { await send(ctx, me, { t: 'device', ok: false }); return; }   // quietly: no error toast
+  // one phone row per account (dv#<sub> -> lookup): a new phone or a new ID replaces the old row
+  const was = await get('dv#' + sub);
+  if (was?.lookup && was.lookup !== lookup && (await get('d#' + was.lookup))?.sub === sub) await del('d#' + was.lookup).catch(() => {});   // only its own (F6)
+  await db.send(new PutCommand({ TableName: TABLE, Item: { pk: 'd#' + lookup, sub, sealed, at: now() } }));
+  await db.send(new PutCommand({ TableName: TABLE, Item: { pk: 'dv#' + sub, lookup, at: now() } }));
+  await send(ctx, me, { t: 'device', ok: true });
+}
+// "Delete online account": the phone's row goes with it (second review F8).
+async function forgetDevice(ctx, me, sub) {
+  const dv = await get('dv#' + sub);
+  if (dv?.lookup && (await get('d#' + dv.lookup))?.sub === sub) await del('d#' + dv.lookup).catch(() => {});
+  await del('dv#' + sub).catch(() => {});
+  await send(ctx, me, { t: 'forgot' });
+}
+async function recoverDevice(ctx, me, lookup) {
+  const row = LOOKUP.test(lookup) ? await get('d#' + lookup) : null;
+  await send(ctx, me, row?.sealed ? { t: 'recovered', sealed: row.sealed } : { t: 'recovered' });
+}
+// A username nobody has used for DORMANT_DAYS is freed only when someone asks for that exact name:
+// the old account is deleted (its friends lists and records go in the daily sweep) and the name can be taken.
+async function cognitoUser(username) {
+  const idp = new CognitoIdentityProviderClient({});
+  try {   // AdminGetUser matches usernames without case, like sign-up does ("Dmex" is "dmex")
+    return { idp, user: await idp.send(new AdminGetUserCommand({ UserPoolId: process.env.USER_POOL_ID, Username: username })) };
+  } catch (e) {
+    if (e.name === 'UserNotFoundException') return { idp, user: null };
+    throw e;
+  }
+}
+const subOf = (user) => (user?.UserAttributes || []).find((a) => a.Name === 'sub')?.Value || '';
+async function freeName(ctx, me, name) {
+  const username = String(name ?? '').trim().normalize('NFC');
+  if (!USERNAME.test(username) || /^(you|player( ?\d+)?|friend|opponent)$/i.test(username.replace(/_/g, ' '))) { await send(ctx, me, { t: 'freed', ok: false }); return; }
+  const { idp, user } = await cognitoUser(username);
+  if (!user) { await send(ctx, me, { t: 'freed', ok: true }); return; }
+  const sub = subOf(user);
+  // the row of the account Cognito found (its own username, its own sub), not of the name as typed (review O9)
+  const row = await get(tagKey(String(user.Username).normalize('NFC')));   // as hello writes it (F10)
+  const seen = row && row.sub === sub ? +row.seen || 0 : 0;
+  const secs = (d) => Math.floor(new Date(d).getTime() / 1000) || 0;
+  const last = Math.max(SEEN_SINCE, seen, secs(user.UserCreateDate), secs(user.UserLastModifiedDate));
+  if (now() - last < DORMANT_DAYS * 24 * 3600) { await send(ctx, me, { t: 'freed', ok: false }); return; }
+  // still the same account a moment later (not one made or renamed in between, review O12)
+  const again = (await cognitoUser(username)).user;
+  if (!again || subOf(again) !== sub) { await send(ctx, me, { t: 'freed', ok: !again }); return; }
+  await idp.send(new AdminDeleteUserCommand({ UserPoolId: process.env.USER_POOL_ID, Username: user.Username }));
+  if (row && row.sub === sub) await del(tagKey(String(user.Username).normalize('NFC'))).catch(() => {});
+  const dv = await get('dv#' + sub);   // its phone row goes too: that phone cannot keep trying the new owner's account
+  if (dv?.lookup) await del('d#' + dv.lookup).catch(() => {});
+  await del('dv#' + sub).catch(() => {});
+  console.log('freed a dormant username');   // never the name itself
+  await send(ctx, me, { t: 'freed', ok: true });
+}
+async function recoveryLink(ctx, me, raw) {
+  // per address and hour, kept in the table (each Lambda instance has its own memory): review O4
+  // counted atomically (ADD), so parallel links cannot get past it
+  const ip = String(ctx.identity?.sourceIp || 'none').slice(0, 64);
+  const hour = Math.floor(now() / 3600);
+  const count = async (kind, max) => {
+    const r = await db.send(new UpdateCommand({ TableName: TABLE, Key: { pk: 'rl#' + kind + '#' + ip + '#' + hour }, UpdateExpression: 'ADD #n :one SET #t = :ttl',
+      ExpressionAttributeNames: { '#n': 'n', '#t': 'ttl' }, ExpressionAttributeValues: { ':one': 1, ':ttl': now() + 7200 }, ReturnValues: 'UPDATED_NEW' }));
+    return +(r?.Attributes?.n || 0) <= max;
+  };
+  const close = () => management(ctx).send(new DeleteConnectionCommand({ ConnectionId: me })).catch(() => {});
+  if (!(await count('all', RECOVER_PER_HOUR))) { await close(); return; }
+  const n = (recoverAsks.get(me) || 0) + 1;
+  recoverAsks.set(me, n);
+  if (recoverAsks.size > 5000) recoverAsks.clear();
+  let m = null;
+  try { m = Buffer.byteLength(raw) <= 1024 ? JSON.parse(raw) : null; } catch { m = null; }
+  if (n > 4 || !m || typeof m !== 'object') { await management(ctx).send(new DeleteConnectionCommand({ ConnectionId: me })).catch(() => {}); return; }
+  if (m.a === 'recover') await recoverDevice(ctx, me, String(ctx.authorizer.recover));
+  else if (m.a === 'free') { if (await count('free', FREE_PER_HOUR)) await freeName(ctx, me, m.name); else await close(); }
+  else await send(ctx, me, { t: 'error', e: 'bad_message' });
+}
+
 // ---- Deleted accounts (Google Play: data goes with the account) ----
 // Players delete their account in the app straight with Cognito, so the server never hears of it.
 // Once a day (EventBridge rule cuelab-play-sweep) every record of an account that no longer exists is
@@ -392,8 +492,8 @@ async function sweepDeleted() {
   const items = [];
   let start;
   do {
-    const r = await db.send(new ScanCommand({ TableName: TABLE, ExclusiveStartKey: start, FilterExpression: 'begins_with(pk, :u) OR begins_with(pk, :f) OR begins_with(pk, :p) OR begins_with(pk, :n)',
-      ExpressionAttributeValues: { ':u': 'u#', ':f': 'fr#', ':p': 'p', ':n': 'n#' } }));
+    const r = await db.send(new ScanCommand({ TableName: TABLE, ExclusiveStartKey: start, FilterExpression: 'begins_with(pk, :u) OR begins_with(pk, :f) OR begins_with(pk, :p) OR begins_with(pk, :n) OR begins_with(pk, :d)',
+      ExpressionAttributeValues: { ':u': 'u#', ':f': 'fr#', ':p': 'p', ':n': 'n#', ':d': 'd' } }));
     items.push(...(r.Items || []));
     start = r.LastEvaluatedKey;
   } while (start);
@@ -401,7 +501,8 @@ async function sweepDeleted() {
   const jobs = [];
   for (const it of items) {
     const [kind, rest] = [it.pk.slice(0, it.pk.indexOf('#')), it.pk.slice(it.pk.indexOf('#') + 1)];
-    if (kind === 'u' && gone(it.sub)) jobs.push(() => del(it.pk));
+    if ((kind === 'u' || kind === 'd') && gone(it.sub)) jobs.push(() => del(it.pk));
+    else if (kind === 'dv' && gone(rest)) jobs.push(() => del(it.pk));
     else if ((kind === 'p' || kind === 'fr') && gone(rest)) jobs.push(() => del(it.pk));
     else if (kind === 'pc' && gone(it.sub)) jobs.push(() => del(it.pk));
     else if (kind === 'fr' || kind === 'n') {
@@ -432,7 +533,8 @@ exports.handler = async (event) => {
     if (origin && !ALLOWED_ORIGINS.has(origin)) { console.log('connect refused: origin', String(origin).slice(0, 80)); return { statusCode: 403 }; }
     return { statusCode: 200 };
   }
-  if (ctx.routeKey === '$disconnect') { await drop(ctx, me).catch(() => {}); await offline(ctx, me).catch(() => {}); return { statusCode: 200 }; }
+  if (ctx.routeKey === '$disconnect') { recoverAsks.delete(me); await drop(ctx, me).catch(() => {}); await offline(ctx, me).catch(() => {}); return { statusCode: 200 }; }
+  if (ctx.authorizer?.recover) { await recoveryLink(ctx, me, event.body || '').catch((e) => console.error('recover error', e.name)); return { statusCode: 200 }; }
   const sub = String(ctx.authorizer?.sub || '');
   if (!sub) return { statusCode: 403 };
 
@@ -457,6 +559,8 @@ exports.handler = async (event) => {
       case 'removeFriend': await removeFriend(ctx, me, sub, m.tag); break;
       case 'invite': await invite(ctx, me, sub, m); break;
       case 'decline': await decline(ctx, me, sub, m.code); break;
+      case 'device': await rememberDevice(ctx, me, sub, m); break;
+      case 'forget': await forgetDevice(ctx, me, sub); break;
 
       case 'create': {
         if (!GAMES.has(m.game)) { await reply({ t: 'error', e: 'bad_game' }); break; }

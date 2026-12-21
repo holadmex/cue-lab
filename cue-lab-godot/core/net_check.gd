@@ -253,6 +253,8 @@ static func parse_server(raw: String):
 	match m.t:
 		"created":
 			return {"t": "created", "code": m.code, "game": m.game, "invite": m.get("invite") == true} if valid_code(m.get("code")) and m.get("game") in GAMES else null
+		"device":   # the server kept this phone's locked account (same-phone recovery)
+			return {"t": "device", "ok": m.get("ok") == true}
 		"me":
 			return {"t": "me", "tag": clean_tag(m.get("tag")), "name": clean_name(m.get("name"))} if clean_tag(m.get("tag")) != "" else null
 		"friends":

@@ -148,6 +148,15 @@ Resources:
               - Effect: Allow
                 Action: dynamodb:Scan
                 Resource: !GetAtt Rooms.Arn
+        # Dormant usernames (round 46, added by hand as inline policy dormant-names; keep in step): a name unused
+        # for 90 days is looked up and its account deleted when another player asks for that name.
+        - PolicyName: dormant-names
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [cognito-idp:AdminGetUser, cognito-idp:AdminDeleteUser]
+                Resource: !GetAtt UserPool.Arn
 
   Function:
     Type: AWS::Lambda::Function
