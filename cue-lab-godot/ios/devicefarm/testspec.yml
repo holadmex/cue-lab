@@ -1,0 +1,42 @@
+version: 0.1
+
+phases:
+  install:
+    commands:
+      - echo "Device Farm Python testspec install"
+      - python3 --version
+      - export PATH=$PATH:$HOME/.local/bin
+      - pip3 install --upgrade pip
+      - pip3 install -r $DEVICEFARM_TEST_PACKAGE_PATH/requirements.txt
+      - export APPIUM_BASE_PATH=${APPIUM_BASE_PATH:-/}
+
+  pre_test:
+    commands:
+      - echo "Starting Appium server"
+      - >-
+        appium --log-timestamp
+        --port 4723
+        --base-path /wd/hub
+        --relaxed-security
+        --default-capabilities "{\"appium:udid\":\"$DEVICEFARM_DEVICE_UDID\",\"appium:app\":\"$DEVICEFARM_APP_PATH\",\"appium:platformName\":\"iOS\",\"appium:automationName\":\"XCUITest\",\"appium:wdaLocalPort\":8100}"
+        > $DEVICEFARM_LOG_DIR/appiumlog.txt 2>&1 &
+      - >-
+        for i in $(seq 1 30); do
+          curl -fsS http://127.0.0.1:4723/wd/hub/status > /dev/null 2>&1 && break;
+          sleep 1;
+        done
+      - curl -sS http://127.0.0.1:4723/wd/hub/status || true
+
+  test:
+    commands:
+      - echo "Running Cue Lab iPhone Test Suite"
+      - mkdir -p $DEVICEFARM_SCREENSHOT_PATH
+      - pytest -v -s --tb=short $DEVICEFARM_TEST_PACKAGE_PATH/tests/
+
+  post_test:
+    commands:
+      - echo "Completed Cue Lab iPhone Test Suite"
+
+artifacts:
+  - $DEVICEFARM_LOG_DIR
+  - $DEVICEFARM_SCREENSHOT_PATH
