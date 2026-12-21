@@ -196,7 +196,7 @@ const MAX_FRIENDS = 100, MAX_REQS = 30, MAX_SENT = 30, PRESENCE_SECONDS = 6 * 60
 const ON = new Set(['menu', 'game']);
 const friendsOf = async (sub) => {
   const f = (await get('fr#' + sub)) || {};
-  return { friends: f.friends || {}, reqs: f.reqs || {}, sent: f.sent || {} };
+  return { friends: f.friends || {}, reqs: f.reqs || {}, sent: f.sent || {}, cx: f.cx || {} };
 };
 const isOnline = (p) => !!p && p.ttl > now() && !!p.conn;
 async function hello(ctx, me, sub, tag, name, on) {
@@ -311,7 +311,18 @@ async function findPlayers(ctx, me, sub, q) {
   await send(ctx, me, { t: 'found', q: raw, list });
 }
 async function byTag(tag) { const t = cleanTag(tag); return t ? get(tagKey(t)) : null; }
+// Adding and cancelling friends: at most FRIEND_PER_MIN a minute on one connection, so add -> cancel -> add in a
+// loop cannot flood a player with request banners or the table with writes (first review, round 48).
+const FRIEND_PER_MIN = 10, CANCEL_QUIET = 10 * 60;
+const friendRates = new Map();       // connectionId -> { min, count }
+async function friendRateOk(ctx, me) {
+  const min = Math.floor(now() / 60), r = friendRates.get(me);
+  if (r && r.min === min) { if (++r.count > FRIEND_PER_MIN) { await send(ctx, me, { t: 'error', e: 'busy' }); return false; } }
+  else { if (friendRates.size > 500) friendRates.clear(); friendRates.set(me, { min, count: 1 }); }
+  return true;
+}
 async function addFriend(ctx, me, sub, tag) {
+  if (!await friendRateOk(ctx, me)) return;
   const myTag = String(ctx.authorizer?.tag || ''), myName = cleanName(ctx.authorizer?.name);
   const other = await byTag(tag);
   if (!other) { await send(ctx, me, { t: 'error', e: 'no_player' }); return; }
@@ -329,6 +340,8 @@ async function addFriend(ctx, me, sub, tag) {
   await db.send(new UpdateCommand({ TableName: TABLE, Key: { pk: 'fr#' + sub }, UpdateExpression: 'SET reqs = if_not_exists(reqs, :e), friends = if_not_exists(friends, :e), sent = if_not_exists(sent, :e)', ExpressionAttributeValues: { ':e': {} } }));
   await db.send(new UpdateCommand({ TableName: TABLE, Key: { pk: 'fr#' + sub }, UpdateExpression: 'SET sent.#o = :v', ExpressionAttributeNames: { '#o': other.sub }, ExpressionAttributeValues: { ':v': { tag: other.tag, name: other.name } } }));
   await send(ctx, me, { t: 'friendSent', tag: other.tag, name: other.name });
+  // Asked again soon after cancelling: the request is there in their Friends list, but no new banner pops up.
+  if (now() - (+mine.cx?.[other.sub] || 0) < CANCEL_QUIET) return;
   const p = await get('p#' + other.sub);
   if (isOnline(p)) await send(ctx, p.conn, { t: 'friendReq', tag: myTag, name: myName });
 }
@@ -343,7 +356,18 @@ async function answerFriend(ctx, me, sub, tag, yes) {
   const other = await byTag(tag);
   const mine = await friendsOf(sub);
   if (!other || !mine.reqs?.[other.sub]) { await send(ctx, me, await friendList(sub, mine)); return; }
-  if (yes) { await befriend(ctx, sub, String(ctx.authorizer?.tag || ''), cleanName(ctx.authorizer?.name), other.sub, other.tag, other.name); return; }
+  if (yes) {
+    // Take the request only if it is still there: a Cancel landing between the read above and now must win, or
+    // the player who cancelled ends up friends anyway (second review, round 48).
+    try {
+      await db.send(new UpdateCommand({ TableName: TABLE, Key: { pk: 'fr#' + sub }, UpdateExpression: 'REMOVE reqs.#s', ConditionExpression: 'attribute_exists(reqs.#s)', ExpressionAttributeNames: { '#s': other.sub } }));
+    } catch (e) {
+      if (e?.name === 'ConditionalCheckFailedException') { await send(ctx, me, await friendList(sub)); return; }
+      throw e;
+    }
+    await befriend(ctx, sub, String(ctx.authorizer?.tag || ''), cleanName(ctx.authorizer?.name), other.sub, other.tag, other.name);
+    return;
+  }
   await db.send(new UpdateCommand({ TableName: TABLE, Key: { pk: 'fr#' + sub }, UpdateExpression: 'REMOVE reqs.#s', ExpressionAttributeNames: { '#s': other.sub } }));
   await db.send(new UpdateCommand({ TableName: TABLE, Key: { pk: 'fr#' + other.sub }, UpdateExpression: 'REMOVE sent.#s', ExpressionAttributeNames: { '#s': sub } })).catch(() => {});
   await send(ctx, me, await friendList(sub));
@@ -358,6 +382,35 @@ async function removeFriend(ctx, me, sub, tag) {
   }
   await send(ctx, me, await friendList(sub));
   if (other) { const p = await get('p#' + other.sub); if (isOnline(p)) await send(ctx, p.conn, await friendList(other.sub)); }
+}
+// Take back a friend request this player sent (user 2026-12-21): it goes from both rows, so the other player can
+// no longer accept it. Never touches friends: tapping Cancel just after they accepted does not unfriend them.
+// The player is found in this player's own sent requests (still there if their name was freed since), and their
+// phone is told straight away, so a request banner still showing goes.
+async function cancelFriend(ctx, me, sub, tag) {
+  if (!await friendRateOk(ctx, me)) return;
+  const mine = await friendsOf(sub);
+  const t = cleanTag(tag);
+  let os = t ? Object.keys(mine.sent).find((k) => String(mine.sent[k]?.tag || '').toLowerCase() === t.toLowerCase()) : null;
+  if (!os) { const other = await byTag(tag); if (other && mine.sent[other.sub]) os = other.sub; }
+  if (os) {
+    // The request goes from both rows first; the time of the Cancel (no new banner if asked again soon) is kept
+    // after, best effort, and stamps older than that are dropped (second review, round 48).
+    await db.send(new UpdateCommand({ TableName: TABLE, Key: { pk: 'fr#' + sub }, UpdateExpression: 'REMOVE sent.#s', ExpressionAttributeNames: { '#s': os } }));
+    await db.send(new UpdateCommand({ TableName: TABLE, Key: { pk: 'fr#' + os }, UpdateExpression: 'REMOVE reqs.#s', ExpressionAttributeNames: { '#s': sub } })).catch(() => {});
+    const old = Object.keys(mine.cx).filter((k) => k !== os && now() - (+mine.cx[k] || 0) >= CANCEL_QUIET).slice(0, 20);
+    const names = { '#s': os };
+    old.forEach((k, i) => { names['#o' + i] = k; });
+    await db.send(new UpdateCommand({ TableName: TABLE, Key: { pk: 'fr#' + sub }, UpdateExpression: 'SET cx = if_not_exists(cx, :e)', ExpressionAttributeValues: { ':e': {} } }))
+      .then(() => db.send(new UpdateCommand({ TableName: TABLE, Key: { pk: 'fr#' + sub }, UpdateExpression: 'SET cx.#s = :t' + (old.length ? ' REMOVE ' + old.map((_, i) => 'cx.#o' + i).join(', ') : ''), ExpressionAttributeNames: names, ExpressionAttributeValues: { ':t': now() } })))
+      .catch(() => {});
+    const p = await get('p#' + os);
+    if (isOnline(p)) {
+      await send(ctx, p.conn, { t: 'friendCancel', tag: String(ctx.authorizer?.tag || '') });
+      await send(ctx, p.conn, await friendList(os));
+    }
+  }
+  await send(ctx, me, await friendList(sub));
 }
 // Challenge a friend: a room is made exactly like "Generate code", and the code goes
 // straight to the friend's phone instead of being shared by hand.
@@ -557,6 +610,7 @@ exports.handler = async (event) => {
       case 'find': await findPlayers(ctx, me, sub, m.q); break;
       case 'answerFriend': await answerFriend(ctx, me, sub, m.tag, m.yes === true); break;
       case 'removeFriend': await removeFriend(ctx, me, sub, m.tag); break;
+      case 'cancelFriend': await cancelFriend(ctx, me, sub, m.tag); break;
       case 'invite': await invite(ctx, me, sub, m); break;
       case 'decline': await decline(ctx, me, sub, m.code); break;
       case 'device': await rememberDevice(ctx, me, sub, m); break;

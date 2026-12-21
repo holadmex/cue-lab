@@ -210,6 +210,7 @@ static func apply(lang: String) -> void:
 	active = lang if LANGS.has(lang) else "en"
 	ensure_thai()
 	ensure_fonts()   # Chinese only
+	UI.ensure_emoji()   # every language: iPhone cannot draw its own emoji
 	var d := strings(active)
 	if not d.is_empty():
 		var t := Patterned.new()

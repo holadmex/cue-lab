@@ -447,6 +447,8 @@
  "Remove": "ลบออก",
  "Remove ads": "ลบโฆษณา",
  "Request sent": "ส่งคำขอแล้ว",
+ "Requests you sent": "คำขอที่คุณส่ง",
+ "Friend request to %s cancelled.": "ยกเลิกคำขอเป็นเพื่อนถึง %s แล้ว",
  "Restore purchases": "กู้คืนการซื้อ",
  "Retry": "ลองใหม่",
  "Right": "ขวา",

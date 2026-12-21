@@ -37,6 +37,50 @@ static func add_script_font(f: Font, heavy: Font = null) -> void:
 	bf.append(heavy)
 	bold().fallbacks = bf
 
+## The app's own emoji and symbols (assets/fonts/, made by make_icon_fonts.py) behind every font, plain and bold, on
+## every phone: iOS's emoji and symbol fonts cannot be loaded by the font engine and the app font has neither, so on
+## iPhone REACT, the face-off cup, the streak badges and symbols like ✓ ▶ ↶ ⌂ drew blank (Friends Hangout
+## 2026-12-21). The symbols come first, in the bold face for bold text. Neither changes text height.
+## Android builds leave assets/fonts/ out and use the phone's own fonts, which work there.
+const EMOJI_FONT := "res://assets/fonts/emoji.ttf"
+const SYMBOL_FONTS := ["res://assets/fonts/symbols.ttf", "res://assets/fonts/symbols-bold.ttf"]
+static var _emoji: Font = null
+static var _symbols: Array = []   # [plain, bold]
+static var _emoji_tried := false
+
+static func ensure_emoji() -> void:
+	if not _emoji_tried:
+		_emoji_tried = true
+		_emoji = load(EMOJI_FONT) if ResourceLoader.exists(EMOJI_FONT) else null
+		if ResourceLoader.exists(SYMBOL_FONTS[0]) and ResourceLoader.exists(SYMBOL_FONTS[1]):
+			_symbols = [load(SYMBOL_FONTS[0]), load(SYMBOL_FONTS[1])]
+		if (_emoji == null or _symbols.size() != 2 or _symbols.has(null)) and OS.get_name() != "Android":
+			push_warning("emoji: the app's emoji or symbol font is missing")
+		if _symbols.has(null):
+			_symbols = []
+	for pair in [[ThemeDB.fallback_font, 0], [bold(), 1]]:
+		var f: Font = pair[0]
+		var fb: Array[Font] = f.fallbacks
+		var add: Array[Font] = []
+		if not _symbols.is_empty():
+			add.append(_symbols[pair[1]])
+		if _emoji != null:
+			add.append(_emoji)
+		var changed := false
+		for x in add:
+			if not fb.has(x):
+				fb.append(x)
+				changed = true
+		if changed:
+			f.fallbacks = fb
+
+static func emoji_font() -> Font:
+	return _emoji
+
+## [plain, bold] symbol fonts, or [] when the build has none (Android).
+static func symbol_fonts() -> Array:
+	return _symbols
+
 static func remove_script_font(f: Font) -> void:
 	var keep: Array[Font] = []
 	for x in ThemeDB.fallback_font.fallbacks:
@@ -45,7 +89,7 @@ static func remove_script_font(f: Font) -> void:
 	ThemeDB.fallback_font.fallbacks = keep
 	var keep_bold: Array[Font] = []
 	for x in bold().fallbacks:
-		if x.get_meta("script_font_of", null) != f:
+		if not (x.has_meta("script_font_of") and x.get_meta("script_font_of") == f):   # (the emoji font has no such meta)
 			keep_bold.append(x)
 	bold().fallbacks = keep_bold
 

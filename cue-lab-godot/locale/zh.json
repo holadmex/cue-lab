@@ -447,6 +447,8 @@
  "Remove": "移除",
  "Remove ads": "去除广告",
  "Request sent": "请求已发送",
+ "Requests you sent": "你发出的请求",
+ "Friend request to %s cancelled.": "已取消发给 %s 的好友请求。",
  "Restore purchases": "恢复购买",
  "Retry": "重试",
  "Right": "右侧",
