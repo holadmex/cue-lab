@@ -123,6 +123,18 @@ static func _editor(parent: Node, box: VBoxContainer, reopen: Callable, done := 
 	warn.custom_minimum_size.x = 880
 	warn.visible = false
 	box.add_child(warn)
+	# A reinstall on this phone: its account comes back (same name, friends, records) before a new name is made.
+	if not Net.has_account() and not App.OFFLINE:
+		var try_back := func():
+			var back: Dictionary = await Net.recover_account()
+			if back.is_empty() or not is_instance_valid(name_edit):
+				return
+			if name_edit.text.strip_edges() == "":   # never over what the player is typing (first review O7)
+				name_edit.text = back.name
+			warn.text = TranslationServer.translate("Welcome back! This phone's account is %s.") % back.name
+			warn.add_theme_color_override("font_color", UI.GOLD)
+			warn.visible = true
+		try_back.call()
 	box.add_child(UI.divider())
 	box.add_child(UI.label("Choose a picture", 22, UI.MUTED, false))
 	var chosen := [App.profile_avatar]
@@ -213,6 +225,11 @@ static func _editor(parent: Node, box: VBoxContainer, reopen: Callable, done := 
 				warn.text = "That username is already taken. Try another."
 				warn.visible = true
 				return
+			if res == "fail":   # the server could not be asked: no account yet, tried again when going online
+				Net.toast(TranslationServer.translate("Could not reach the Cue Lab server. Check your internet connection."))
+			if res == "back":   # this phone's account came back after a reinstall: its own name
+				n = Net.recovered_name
+				Net.toast(TranslationServer.translate("Welcome back, %s. Your friends are here.") % n)
 		var renamed := n != App.profile_name
 		App.set_profile(n, chosen[0])
 		App.set_character(chosen_char[0])

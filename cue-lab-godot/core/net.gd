@@ -336,7 +336,10 @@ func _load_account() -> Dictionary:
 	var c := ConfigFile.new()
 	if c.load(ACCOUNT_FILE) != OK or str(c.get_value("account", "u", "")) == "":
 		return {}
-	return {"u": str(c.get_value("account", "u")), "p": str(c.get_value("account", "p")), "name": str(c.get_value("account", "name", ""))}
+	var a := {"u": str(c.get_value("account", "u")), "p": str(c.get_value("account", "p")), "name": str(c.get_value("account", "name", ""))}
+	if str(c.get_value("account", "dev", "")) != "":
+		a.dev = str(c.get_value("account", "dev"))   # this account is left on the server for this phone (recover_account)
+	return a
 
 func _save_account(a: Dictionary) -> void:
 	var c := ConfigFile.new()
@@ -354,7 +357,11 @@ func has_account() -> bool:
 func account_name() -> String:
 	return str(_load_account().get("u", ""))
 
+var cognito_hook = null   # tests: Callable(target, body) -> {ok, code?, data?} answering instead of Cognito
+
 func _cognito(target: String, body: Dictionary) -> Dictionary:
+	if cognito_hook is Callable:
+		return cognito_hook.call(target, body)
 	var h := HTTPRequest.new()
 	h.timeout = 20.0
 	add_child(h)
@@ -411,9 +418,189 @@ func register_profile(name: String) -> String:
 	var res := "ok"
 	if not has_account():
 		deleted = false
-		res = await _register(name)
+		res = await _create(name)
+	elif recovered_name != "":
+		res = "back"   # the profile screen's look brought it back while this waited (first review O7)
 	_acct_busy = false
 	return res
+
+## A phone with no account: its own account back if it had one (a reinstall), else a new one, with a name
+## unused for 3 months freed for it. "back", "ok", "taken", or "fail" when recovery could not be asked
+## (then nothing is made, so a reinstall never ends up with a second account: first review O2 / O5).
+func _create(name: String) -> String:
+	var back := await _recover()
+	if back.has("error"):
+		return "fail"
+	if not back.is_empty():
+		return "back"
+	var res := await _register(name)
+	if res == "taken" and await free_name(name):
+		res = await _register(name)   # the name had been unused for 3 months and was freed
+	return res
+
+# ---------------------------------------------------------------- same-phone recovery (round 46)
+## Cue Lab on this phone can read an ID no other app sees (on Android it stays through a reinstall of the same app).
+## A signed-in phone leaves its account on the server locked (AES-256) with a key made from that ID, under a hash
+## of it, so after a reinstall the same name and friends come back (head-to-head records stay only on the phone) with no password or code.
+## The server cannot open it, and another phone cannot ask for it.
+var device_id_override := ""   # tests: the phone's ID
+var ask_hook = null            # tests: Callable(msg) -> reply, answering instead of the recovery link
+var recovered_name := ""       # the name of the account recover_account / register_profile brought back
+var _recover_tried := false
+
+func _device_id() -> String:
+	return device_id_override if device_id_override != "" else id_for(OS.get_unique_id(), OS.has_feature)
+
+## Android only for now: there the ID stays through a reinstall of the same app. On iPhone it changes when the
+## app is deleted (and is shared by all of a developer's apps), so iPhone needs the Keychain (first review O11).
+## The test and local apps are signed with the same key, so they share Android's ID: the build kind keeps their
+## accounts apart (second review F9). The Play app is store_prod.
+static func id_for(raw: String, has: Callable) -> String:
+	if raw == "" or not has.call("android"):
+		return ""
+	for kind in ["store_prod", "local_dev", "local_offline"]:
+		if has.call(kind):
+			return raw + "|" + kind
+	return raw
+
+static func _sha(text: String) -> PackedByteArray:
+	var h := HashingContext.new()
+	h.start(HashingContext.HASH_SHA256)
+	h.update(text.to_utf8_buffer())
+	return h.finish()
+
+func device_lookup() -> String:
+	var id := _device_id()
+	return "" if id == "" else _sha("cuelab-find|" + id).hex_encode()
+
+func _seal(a: Dictionary) -> String:
+	var data := JSON.stringify({"u": a.u, "p": a.p, "name": a.name}).to_utf8_buffer()
+	var pad := 16 - data.size() % 16
+	for i in pad:
+		data.append(pad)
+	var iv := Crypto.new().generate_random_bytes(16)
+	var aes := AESContext.new()
+	aes.start(AESContext.MODE_CBC_ENCRYPT, _sha("cuelab-lock|" + _device_id()), iv)
+	var out := aes.update(data)
+	aes.finish()
+	return Marshalls.raw_to_base64(iv + out)
+
+func _unseal(sealed: String) -> Dictionary:
+	if sealed.length() < 44 or sealed.length() % 4 != 0 or RegEx.create_from_string("^[A-Za-z0-9+/]+={0,2}$").search(sealed) == null:
+		return {}
+	var raw := Marshalls.base64_to_raw(sealed)
+	if raw.size() < 32 or raw.size() % 16 != 0:
+		return {}
+	var aes := AESContext.new()
+	aes.start(AESContext.MODE_CBC_DECRYPT, _sha("cuelab-lock|" + _device_id()), raw.slice(0, 16))
+	var plain := aes.update(raw.slice(16))
+	aes.finish()
+	var pad := plain[plain.size() - 1]
+	if pad < 1 or pad > 16:
+		return {}
+	var d = JSON.parse_string(plain.slice(0, plain.size() - pad).get_string_from_utf8())
+	if typeof(d) != TYPE_DICTIONARY or str(d.get("u", "")) == "" or str(d.get("p", "")) == "":
+		return {}
+	return {"u": str(d.u), "p": str(d.p), "name": str(d.get("name", d.u))}
+
+## One question on a short recovery link (no account needed): "recover" or "free". {} when there is no answer.
+func _ask_recovery(msg: Dictionary, want: String) -> Dictionary:
+	if ask_hook is Callable:
+		var r = await ask_hook.call(msg)
+		return r if typeof(r) == TYPE_DICTIONARY and r.get("t") == want else {}
+	var lk := device_lookup()
+	if lk == "":
+		lk = Crypto.new().generate_random_bytes(32).hex_encode()
+	var p := WebSocketPeer.new()
+	if p.connect_to_url(SERVER + "/?token=r." + lk) != OK:
+		return {}
+	var t0 := _now()
+	var asked := false
+	while _now() - t0 < 8.0:
+		await get_tree().process_frame
+		p.poll()
+		var st := p.get_ready_state()
+		if st == WebSocketPeer.STATE_CLOSED:
+			return {}
+		if st != WebSocketPeer.STATE_OPEN:
+			continue
+		if not asked:
+			p.send_text(JSON.stringify(msg))
+			asked = true
+		while p.get_available_packet_count() > 0:
+			var d = JSON.parse_string(p.get_packet().get_string_from_utf8())
+			if typeof(d) == TYPE_DICTIONARY and d.get("t") == want:
+				p.close()
+				return d
+	p.close()
+	return {}
+
+## After a reinstall: the account this phone had, signed in again ({} if none, or if it was deleted).
+func recover_account() -> Dictionary:
+	if App.OFFLINE or has_account() or _recover_tried:
+		return {}
+	while _acct_busy:
+		await get_tree().process_frame
+	_acct_busy = true
+	var a := {} if has_account() else await _recover()
+	_acct_busy = false
+	return {} if a.has("error") else a
+
+## {} when this phone had no account, the account (signed in, or kept for a later sign-in when only the
+## network failed), or {error} when the server could not be asked.
+func _recover() -> Dictionary:
+	_recover_tried = true
+	if App.OFFLINE or device_lookup() == "":
+		return {}
+	var r := await _ask_recovery({"a": "recover"}, "recovered")
+	if r.is_empty():
+		_recover_tried = false   # ask again next time
+		return {"error": true}
+	var a := _unseal(str(r.get("sealed", "")))
+	if a.is_empty():
+		return {}
+	a.dev = device_lookup()
+	_save_account(a)
+	if not await _sign_in() and _gone(_last_error):
+		_session = {}
+		_save_account({})   # deleted since, or its name freed and taken by someone else: a new name then
+		return {}
+	deleted = false   # signed in, or kept for the next sign-in when only the network failed (first review O5)
+	recovered_name = a.name
+	return a
+
+## A fresh install opens straight on the menu (no name yet): this phone's account, if it had one, comes back by
+## itself, with its name, and the player is welcomed back without opening Profile (phone test 2026-12-21).
+func _auto_recover() -> void:
+	if has_account():   # brought back but closed before Save: the account's own name, not "You"
+		var a := _load_account()
+		if C.valid_username(str(a.get("name", ""))):
+			App.set_profile(str(a.name), App.profile_avatar)
+			friends_changed.emit()
+		return
+	if device_lookup() == "":
+		_recover_tried = true
+		return
+	var back := await recover_account()
+	if back.is_empty() or has_account() == false:
+		return
+	App.set_profile(back.name, App.profile_avatar)
+	toast(TranslationServer.translate("Welcome back, %s. Your friends are here.") % back.name)
+	friends_changed.emit()
+	_presence_next = 0.0   # online with friends now, not after the back-off
+
+## The name is taken: the server frees it only if its account has been unused for 3 months.
+func free_name(name: String) -> bool:
+	var r := await _ask_recovery({"a": "free", "name": name.strip_edges().replace(" ", "_").left(16)}, "freed")
+	return r.get("ok", false) == true
+
+## A signed-in phone leaves its account (locked) for a reinstall; again after a rename.
+func _remember_device() -> void:
+	var lk := device_lookup()
+	var a := _load_account()
+	if lk == "" or a.is_empty() or str(a.get("dev", "")) == lk:
+		return
+	send({"a": "device", "lookup": lk, "sealed": _seal(a)})
 
 ## A fresh ID token for the game server (signs in again when it is about to expire).
 func id_token() -> String:
@@ -440,7 +627,13 @@ func ensure_account(name: String) -> String:
 func _ensure(name: String) -> String:
 	var a := _load_account()
 	if a.is_empty():
-		return await _register(name)
+		# named offline, or before the server answered: the same recovery as the profile screen (first review O2)
+		var made := await _create(name)
+		if made != "back":
+			return made
+		App.set_profile(recovered_name, App.profile_avatar)
+		toast(TranslationServer.translate("Welcome back, %s. Your friends are here.") % recovered_name)
+		return "ok"
 	_last_error = {}
 	if a.name != name:
 		if _session.is_empty() or Time.get_ticks_msec() > int(_session.exp) - 120000:
@@ -451,8 +644,12 @@ func _ensure(name: String) -> String:
 			_last_error = r
 			return _fail_or_gone()
 		a.name = name
+		a.erase("dev")   # leave the new name for a reinstall (_remember_device)
 		_save_account(a)
-		return "ok" if await _sign_in() else _fail_or_gone()   # the new token carries the new name
+		if not await _sign_in():   # the new token carries the new name
+			return _fail_or_gone()
+		_remember_device()   # now, not at the next start (second review F7; nothing is sent while offline)
+		return "ok"
 	if _session.is_empty():
 		if not await _sign_in():
 			return _fail_or_gone()
@@ -474,6 +671,7 @@ func delete_account() -> bool:
 	var a := _load_account()
 	var ok := true
 	if not a.is_empty():
+		send({"a": "forget"})   # the server drops this phone's copy of the account (second review F8)
 		if await _sign_in():
 			var r := await _cognito("DeleteUser", {"AccessToken": _session.access})
 			ok = r.ok or r.code in ["NotAuthorizedException", "UserNotFoundException"]
@@ -646,6 +844,8 @@ func _process(dt: float) -> void:
 		if not connected():
 			if room.is_empty() and net_online and now >= _presence_next:
 				presence_up()
+			if not valid_name() and not deleted and (has_account() or (net_online and not _recover_tried)):
+				_auto_recover()
 		elif friends.ready and my_on() != _last_on:
 			_last_on = my_on()
 			send({"a": "status", "on": _last_on})
@@ -732,6 +932,12 @@ func _on_friends(m: Dictionary) -> bool:
 		"me":
 			friends.me = {"tag": m.tag, "name": m.name}
 			friends_changed.emit()
+			_remember_device()
+		"device":
+			var a := _load_account()
+			if not a.is_empty() and m.get("ok", false):
+				a.dev = device_lookup()
+				_save_account(a)
 		"friends":
 			lobby = m.get("online", [])
 			friends.list = m.list
