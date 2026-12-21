@@ -1,5 +1,7 @@
 cjk_sc.otf and cjk_tc.otf are Noto Sans CJK SC and TC (https://github.com/notofonts/noto-cjk),
 cut down to the characters of the Chinese translations by make_cjk_subset.py.
+emoji.ttf is Noto Color Emoji (https://github.com/googlefonts/noto-emoji), cut down to the emoji the game
+uses by make_icon_fonts.py. Copyright 2021 Google Inc. All Rights Reserved.
 
 Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
 Copyright 2010-2012 Google Corporation.

@@ -270,6 +270,9 @@ static func parse_server(raw: String):
 		"friendReq":
 			var f = _friend(m)
 			return null if f == null else {"t": "friendReq", "tag": f.tag, "name": f.name}
+		"friendCancel":   # the player who asked took the request back
+			var ct := clean_tag(m.get("tag"))
+			return null if ct == "" else {"t": "friendCancel", "tag": ct}
 		"friendSent":
 			return {"t": "friendSent", "tag": clean_tag(m.get("tag")), "name": clean_name(m.get("name"))}
 		"found":   # "find a friend" results: names and tags only

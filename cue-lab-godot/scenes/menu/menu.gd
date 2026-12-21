@@ -780,7 +780,8 @@ func _render_friends(dyn: VBoxContainer) -> void:
 	head.add_child(fall)
 	dyn.add_child(head)
 	var rows := _fr_scroll(dyn)
-	var nearby: Array = Net.lobby.filter(func(person): return not all.any(func(f): return f.tag == person.tag) and not Net.friends.reqs.any(func(q): return q.tag == person.tag))
+	var nearby: Array = Net.lobby.filter(func(person): return not all.any(func(f): return f.tag == person.tag) and not Net.friends.reqs.any(func(q): return q.tag == person.tag) \
+		and not Net.is_request_sent(str(person.tag)))   # asked already: under "Requests you sent", with Cancel
 	if not nearby.is_empty():
 		rows.add_child(UI.label("Players online", 26, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT))
 		for person in nearby:
@@ -805,6 +806,13 @@ func _render_friends(dyn: VBoxContainer) -> void:
 		yes.pressed.connect(func(): Net.answer_friend(req.tag, req.name, true))
 		no.pressed.connect(func(): Net.answer_friend(req.tag, req.name, false))
 		rows.add_child(_fr_row(UI.dot(UI.GOLD), req.name, "Wants to be friends · " + req.tag, UI.GOLD, [yes, no]))
+	# requests this player sent, each with Cancel (user 2026-12-21: a sent request can be taken back)
+	var sent_list: Array = Net.friends.get("sent", []) if Net.friends.get("sent") is Array else []
+	if not sent_list.is_empty():
+		rows.add_child(UI.label("Requests you sent", 26, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT))
+		for s0 in sent_list:
+			var s: Dictionary = s0
+			rows.add_child(_fr_row(UI.dot(UI.MUTED), str(s.get("name", s.tag)), "Request sent · " + str(s.tag), UI.MUTED, [_cancel_request_button(s)]))
 	var list: Array = onl if _fr_filter == "on" else all
 	if list.is_empty():
 		var t := "Loading…" if Net.connected() and not Net.friends.ready else ("Offline · friends show when you’re connected." if not Net.friends.ready else
@@ -889,7 +897,11 @@ func _render_found(dyn: VBoxContainer) -> void:
 			acc.pressed.connect(func(): Net.answer_friend(r.tag, r.name, true))
 			act = acc
 		elif r.get("sent", false) or Net.is_request_sent(str(r.tag)):
-			act = UI.label("Request sent", 22, UI.MUTED, false)
+			var sent_box := HBoxContainer.new()
+			sent_box.add_theme_constant_override("separation", 12)
+			sent_box.add_child(UI.label("Request sent", 22, UI.MUTED, false))
+			sent_box.add_child(_cancel_request_button(r))
+			act = sent_box
 		else:
 			var add := UI.button("Add friend", "go", 22)
 			add.pressed.connect(func(): Net.add_friend(r.tag))
@@ -899,6 +911,15 @@ func _render_found(dyn: VBoxContainer) -> void:
 		var legacy := RegEx.create_from_string("-[a-z2-9]{3}$").search(str(r.tag)) != null
 		var sub_txt := (tr("Tag ID %s") if legacy else tr("Username: %s")) % str(r.tag)
 		rows.add_child(_fr_row(null, str(r.name), sub_txt, UI.MUTED, [act], true))
+
+## A sent friend request's Cancel button: takes it back on both phones (Net.cancel_request).
+func _cancel_request_button(who: Dictionary) -> Button:
+	var b := UI.button("Cancel", "dark", 22)
+	b.name = "CancelRequest"
+	b.pressed.connect(func():
+		b.disabled = true
+		Net.cancel_request(str(who.get("tag", "")), str(who.get("name", ""))))
+	return b
 
 ## Online account deleted on the server (net.gd sync_account "gone"): the name goes with it. Nothing pops up; Friends
 ## Hangout asks for a new username, straight away if it is the page open now.

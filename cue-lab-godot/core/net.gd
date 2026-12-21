@@ -87,6 +87,9 @@ var _top_notice_dot: Control = null
 var _top_notice_t := 0.0
 var _req_banner: Control = null
 var _req_banner_t := 0.0
+var _req_banner_tag := ""   # whose request the banner shows (it goes if they take it back)
+var _cancelled_at := {}   # lower-case tag -> ticks msec of this player's Cancel on a request they sent
+const CANCEL_HOLD_MS := 10000
 var _top_stack: VBoxContainer = null
 
 func _now() -> float:
@@ -274,12 +277,14 @@ func _dismiss_req_banner() -> void:
 	if _req_banner != null and is_instance_valid(_req_banner):
 		_req_banner.queue_free()
 	_req_banner = null
+	_req_banner_tag = ""
 
 ## Global interactive top-bar banner for an incoming friend request (visible on menu, store, practice & games).
 func _show_friend_req_banner(tag: String, name: String) -> void:
 	_dismiss_req_banner()
 	if _top_stack == null:
 		return
+	_req_banner_tag = tag
 	var UI := preload("res://scenes/ui/ui.gd")
 	var wrap := CenterContainer.new()
 	wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1015,6 +1020,11 @@ func _on_friends(m: Dictionary) -> bool:
 			friends.reqs = m.reqs
 			friends.sent = m.get("sent", [])
 			friends.ready = true
+			# a list built before a Cancel reached the server (the hello one after reconnecting) still has the
+			# request: it stays gone for a few seconds (first review, round 48)
+			var t_now := Time.get_ticks_msec()
+			friends.sent = friends.sent.filter(func(e): return not (_cancelled_at.has(str(e.get("tag", "")).to_lower()) \
+				and t_now - int(_cancelled_at[str(e.get("tag", "")).to_lower()]) < CANCEL_HOLD_MS))
 			for r in found.get("list", []):   # sync search rows with accepted / pending / declined state
 				if not r.get("friend", false) and m.list.any(func(f): return f.tag == r.tag):
 					if r.get("sent", false):
@@ -1038,8 +1048,18 @@ func _on_friends(m: Dictionary) -> bool:
 				friends.reqs.append({"tag": m.tag, "name": m.name})
 			friends_changed.emit()
 			_show_friend_req_banner(str(m.tag), str(m.name))
+		"friendCancel":   # they took their request back (cancel_request on their phone): its banner and row go
+			var ct := str(m.get("tag", "")).to_lower()
+			friends.reqs = friends.reqs.filter(func(r): return str(r.get("tag", "")).to_lower() != ct)
+			for r in found.get("list", []):   # a search row showing Accept for it goes back to Add friend
+				if str(r.get("tag", "")).to_lower() == ct:
+					r.asked = false
+			if ct != "" and _req_banner_tag.to_lower() == ct:
+				_dismiss_req_banner()
+			friends_changed.emit()
 		"friendSent":
 			var st := str(m.get("tag", ""))
+			_cancelled_at.erase(st.to_lower())   # asked again: their lists show it again
 			if st != "" and not is_request_sent(st):
 				if not friends.has("sent") or not (friends.sent is Array):
 					friends.sent = []
@@ -1112,9 +1132,38 @@ func add_friend(text: String) -> void:
 	friends_changed.emit()
 
 func answer_friend(tag: String, name: String, yes: bool) -> void:
+	var still: bool = friends.reqs.any(func(r): return str(r.tag).to_lower() == tag.to_lower())
 	send({"a": "answerFriend", "tag": tag, "yes": yes})
-	if yes:
+	if yes and still:   # (not if they had taken it back meanwhile: the server makes no friendship then)
 		set_note("You and %s are friends now." % name)
+
+## Takes back a friend request this player sent (user 2026-12-21): it goes from their phone too, so it can no longer
+## be accepted. The server never unfriends here, even if they accepted a moment before.
+func cancel_request(tag: String, name := "") -> void:
+	var low := tag.strip_edges().to_lower()
+	var in_search: bool = found.get("list", []).any(func(r): return str(r.tag).to_lower() == low and r.get("sent", false))
+	if low == "" or not (is_request_sent(low) or in_search):
+		friends_changed.emit()   # (redrawn: the button it came from is usable again)
+		return
+	if not (outbox is Array) and not await online_connect():   # (tests collect what is sent in outbox)
+		friends_changed.emit()   # offline: "Could not reach" shows, the Cancel button comes back to try again
+		return
+	send({"a": "cancelFriend", "tag": tag})
+	_cancelled_at[low] = Time.get_ticks_msec()
+	var who := name
+	var keep := []
+	for s in friends.get("sent", []):
+		if str(s.get("tag", "")).to_lower() == low:
+			if who == "":
+				who = str(s.get("name", tag))
+		else:
+			keep.append(s)
+	friends.sent = keep
+	for r in found.get("list", []):
+		if str(r.tag).to_lower() == low:
+			r.sent = false
+	set_note("Friend request to %s cancelled." % (who if who != "" else tag))
+	friends_changed.emit()
 
 func remove_friend(tag: String) -> void:
 	send({"a": "removeFriend", "tag": tag})
@@ -1304,6 +1353,12 @@ func _on_message(m: Dictionary) -> void:
 			if m.e == "gone" and not duel_live:
 				lost("That game has ended.")
 				return
+			if (m.e == "busy" or m.e == "unknown") and not _cancelled_at.is_empty():
+				# a Cancel the server refused (too many in a minute, or an older server): the request is still
+				# there, so the list fetched next must show it again (second review, round 48)
+				_cancelled_at.clear()
+				if m.e == "unknown":
+					send({"a": "friends"})
 			if m.e != "gone":
 				var t: String = ERRORS.get(m.e, "Could not do that. Please try again.")
 				if m.e in FRIEND_ERRORS or m.e == "busy":

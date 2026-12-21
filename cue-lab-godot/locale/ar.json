@@ -450,6 +450,8 @@
  "Remove": "إزالة",
  "Remove ads": "إزالة الإعلانات",
  "Request sent": "تم إرسال الطلب",
+ "Requests you sent": "الطلبات التي أرسلتها",
+ "Friend request to %s cancelled.": "تم إلغاء طلب الصداقة إلى %s.",
  "Restore purchases": "استعادة المشتريات",
  "Retry": "إعادة المحاولة",
  "Right": "يمين",
