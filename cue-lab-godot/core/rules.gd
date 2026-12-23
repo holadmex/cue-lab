@@ -165,6 +165,7 @@ func create_match(difficulty := "medium", game := "eight", breaker := "human") -
 		"ballInHand": true, "placement": "D" if game == "snooker" else "head", "winner": null, "scores": {"human": 0, "cpu": 0},
 		"phase": "red", "clearance": 16, "breakScore": 0, "fouls": {"human": 0, "cpu": 0},
 		"message": "Your break." if breaker == "human" else "Opponent breaks."}
+	m.realPots = true   # the computer leaves the pots a real player would not play (Planner.REAL_SIDE_FROM)
 	if game == "snooker" and difficulty in ["hard", "pro"]:
 		m.proChanceAt = pro_chance_points()
 	if difficulty in ["hard", "pro"]:

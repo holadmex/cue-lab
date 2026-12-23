@@ -11,6 +11,16 @@ class_name Planner
 
 const PRO_CHANCES := {"eight": 1, "nine": 1, "snooker": 2}
 const RAILS := ["top", "bottom", "left", "right"]
+## Pots a real player would hardly play (owner 2026-12-23: "un imaginable shots e.g middle pocket shots ... the goal is
+## to simulate real play"): a middle pocket entered flatter than REAL_SIDE_FROM degrees off square, or a cut thinner
+## than REAL_CUT_FROM, costs up to REAL_PEN (more than a pot is worth, so a safety wins over the flattest) and counts
+## as a hard shot for the frame's natural misses. The physics still drops them; the computer just plays like a person.
+## Only for matches that carry realPots (Rules.create_match), so the recorded JS cases replay unchanged.
+const REAL_SIDE_FROM := 40.0
+const REAL_SIDE_TO := 62.0
+const REAL_CUT_FROM := 72.0
+const REAL_CUT_TO := 84.0
+const REAL_PEN := 1300.0
 
 var sim: RefCounted = ClassDB.instantiate("CueSim") if ClassDB.class_exists("CueSim") else null
 var rng: Callable          # () -> float in [0, 1)
@@ -361,6 +371,36 @@ func _shot_difficulty(state: Dictionary, c: Dictionary) -> float:
 	var d1 := clampf((dist - .45) / .9, 0, 1)
 	return clampf(.7 * c1 + .45 * d1 + .35 * c1 * d1, 0, 1)
 
+## 0 for a pot any player would play .. 1 for one a real player would not (see REAL_SIDE_FROM).
+static func unreal(state: Dictionary, c: Dictionary) -> float:
+	if c.get("pocket") == null or c.has("contact") or c.has("rail"):
+		return 0.0
+	var b = null
+	for o in state.objects:
+		if int(o.id) == int(c.ball) and o.get("active", true) != false:
+			b = o
+			break
+	if b == null:
+		return 0.0
+	var p := _pk(int(c.pocket))
+	var bp := maxf(_dist(p, b), 1e-6)
+	var nx: float = (p.x - b.x) / bp
+	var ny: float = (p.y - b.y) / bp
+	var u := 0.0
+	if absf(p.x - Phys.W / 2) < Phys.W * .1:   # a middle pocket: how far off square to its cushion the ball goes in
+		var entry := rad_to_deg(acos(clampf(absf(ny), 0, 1)))
+		# a ball in the jaws drops from any side (review R53-1: one 5-7 cm off the pocket point read as 55-62 deg):
+		# nothing within two ball widths, the whole cost from four
+		var near := clampf((bp - 4 * Phys.R) / (4 * Phys.R), 0, 1)
+		u = clampf((entry - REAL_SIDE_FROM) / (REAL_SIDE_TO - REAL_SIDE_FROM), 0, 1) * near
+	var gx: float = b.x - 2 * Phys.R * nx
+	var gy: float = b.y - 2 * Phys.R * ny
+	var cg := sqrt((gx - state.cue.x) ** 2 + (gy - state.cue.y) ** 2)
+	if cg > 1e-6:
+		var cut := rad_to_deg(acos(clampf(((gx - state.cue.x) * nx + (gy - state.cue.y) * ny) / cg, -1, 1)))
+		u = maxf(u, clampf((cut - REAL_CUT_FROM) / (REAL_CUT_TO - REAL_CUT_FROM), 0, 1))
+	return u
+
 func choose_shot(state: Dictionary, m: Dictionary) -> Dictionary:
 	if _busy == 0 and checked == 0:
 		_slice = Time.get_ticks_msec()
@@ -369,6 +409,7 @@ func choose_shot(state: Dictionary, m: Dictionary) -> Dictionary:
 	var pro := difficulty in ["hard", "pro"]
 	var hard: bool = pro and not m.get("watch", false)
 	var medium: bool = difficulty == "medium" or (pro and m.get("watch", false))
+	var real: bool = m.get("realPots", false)
 	var ids: Array = Rules.legal_targets(m, state.objects)
 	var seeds := shot_seeds(state, ids, true)
 	var pool := seeds.slice(0, 55 if hard else (24 if medium else 12))
@@ -424,8 +465,13 @@ func choose_shot(state: Dictionary, m: Dictionary) -> Dictionary:
 		if outcome.get("turn") == me:
 			score += 100
 		var diff := _shot_difficulty(state, candidate)
+		# only the ball aimed at: a fluke in with another ball is no such shot (review R53-5)
+		var unr := unreal(state, candidate) if real and aimed else 0.0
 		if aimed or potted.size():
 			score -= (700 if pro else (500 if medium else 300)) * diff * diff
+			if unr > 0.0:
+				score -= REAL_PEN * pow(unr, 1.5)
+				diff = maxf(diff, unr)   # a shot like that is missed now and then, like a person would (smooth: review R53-2)
 		if hard:
 			score += _position_score(outcome, result, me)
 		score -= candidate.power * .02
@@ -798,7 +844,8 @@ func _self_hook(state: Dictionary, m: Dictionary, chosen: Dictionary, ranked: Ar
 	# a small misjudgement of pace or spin first, not a smash (review R52-3)
 	tries.sort_custom(func(a, b): return absf(float(a.power) - pw0) / 10.0 + absf(float(a.top) - tp0) < absf(float(b.power) - pw0) / 10.0 + absf(float(b.top) - tp0))
 	for c in ranked:
-		if c.get("aimed", false) and c.get("pots", false) and not c.get("foul", false) and not c.get("wins", false) and not c.get("secures", false) and c.get("ball") != chosen.get("ball") and absf(float(c.power) - pw0) <= HOOK_PACE:
+		if c.get("aimed", false) and c.get("pots", false) and not c.get("foul", false) and not c.get("wins", false) and not c.get("secures", false) and c.get("ball") != chosen.get("ball") and absf(float(c.power) - pw0) <= HOOK_PACE \
+				and not (m.get("realPots", false) and unreal(state, c) > .5):   # no pot a person would not play (review R53-3)
 			tries.append(c)
 	var seen := {}
 	var n := 0

@@ -129,7 +129,8 @@ func _ready() -> void:
 	g.match_state.cpuMisses = 0
 	g._cpu_ready(g.cpu_job, {"angle": 0.0, "power": 10.0, "top": 0.0, "side": 0.0, "planHook": true})
 	ok(int(g.match_state.get("cpuHooks", 0)) == 1 and int(g.match_state.get("cpuMisses", 0)) == 0, "the game counts the self-snooker, and spends none of the frame's chances on it (hooks %d, misses %d)" % [int(g.match_state.get("cpuHooks", 0)), int(g.match_state.get("cpuMisses", 0))])
+	g.cpu_job += 1   # drop the game's own plan, still being worked out, so nothing is left running at exit
 	g.queue_free()
-	await get_tree().process_frame
+	await get_tree().create_timer(0.3).timeout   # its coroutines wind down before the quit (no leaks reported at exit)
 	print("PRO_SELF_HOOK OK" if fails == 0 else "PRO_SELF_HOOK FAIL %d" % fails)
 	get_tree().quit(1 if fails else 0)

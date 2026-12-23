@@ -785,7 +785,12 @@ func show() -> void:
 	if not busy and plan != null and plan.has("id") and plan.kind in ["pot", "kick", "safety"]:
 		ball_ids.append(int(plan.id))
 		var r2: Array = plan.get("route", [])
-		if plan.kind == "pot" and plan.get("mode") != "combo" and r2.size() > 1:
+		# "→ 14" on the card is a promise: only for a next ball COACH really played through (the plan's checked next
+		# stroke, or the route check's bright "2"). The owner's 1.1.3 phone shots (23 Dec): "10 → 14" with the 14 tied
+		# up against the 8 from every stroke on the 10; the next visit had no pot at all.
+		var next_shown: bool = (plan.get("next_checked", false) and plan.get("next") is Dictionary and int(plan.next.get("id", -1)) == int(r2[1])) \
+			or int(plan.get("route_checked", 0)) >= 2 if r2.size() > 1 else false
+		if plan.kind == "pot" and plan.get("mode") != "combo" and r2.size() > 1 and next_shown:
 			ball_ids.append(int(r2[1]))
 		elif plan.get("mode") == "combo" and plan.has("pot"):
 			ball_ids.append(int(plan.pot))

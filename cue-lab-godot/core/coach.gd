@@ -436,6 +436,22 @@ func _stuck(balls: Array) -> Array:
 			out.append(int(id))
 	return out
 
+## My stuck balls that the 8 alone holds (still tied up with only the 8 beside them): nobody moves the 8 in normal play,
+## so such a ball is now or never at any count, not only with BREAK_OPEN balls left (owner's 1.1.3 phone shots,
+## 23 Dec 2026: the 14 left last against the 8, "it should have paved way for himself before getting to 14").
+var held8: Array = []
+var held_eight := true          # (tests: A/B against the old count-only rule)
+func _held_by_eight(balls: Array) -> Array:
+	var out := []
+	var eight = _find_live(balls, 8)
+	if not held_eight or eight == null:
+		return out
+	for id in stuck0:
+		var b = _find_live(balls, int(id))
+		if b != null and _tied_up([eight, b], [int(id)]) > 0:
+			out.append(int(id))
+	return out
+
 ## At the final pick: a pot that splits a cluster or frees a stuck ball earns it only with a next ball to play (leave
 ## over .3); freeing counts as the replays scaled it (_robust).
 func _pick_bonus(c: Dictionary, e: float) -> float:
@@ -464,7 +480,8 @@ func _freed_value(end: Array) -> float:
 	if freed == 0:
 		return 0.0
 	var open_left := _open_mine(end)
-	return w_b * freed * (1.0 if open_left <= 2 else .4)
+	var urgent: bool = open_left <= 2 or held8.any(func(id): return not (id in still))
+	return w_b * freed * (1.0 if urgent else .4)
 
 # ---------- simulation ----------
 ## The most simulations between two looks at the clock (a frame can only be given back at a look).
@@ -1219,6 +1236,10 @@ const ERR_PEN := 0.12   # per miss-hit that loses the white
 var err_check := true           # tests compare COACH's choices with and without it on the same tables
 var err_pen_w := ERR_PEN        # (tests: the weight tried against clearances)
 var err_widen := true           # (tests: other strokes of a pot that loses the white)
+var err_final := true           # (tests: the final position check)
+var err_min := 2                # how many of the ERR_SCRATCH samples must lose the white before it counts: one alone cost
+                                # clearances on exact play (40 racks: 27 cleared, 31 without the check; at two: 30, and a
+                                # miss-hit still loses the white less often, 8-ball 17 -> 11 of 168)
 func _err_scratch(c: Dictionary) -> void:
 	if not err_check or lesson != null or c.get("aim") == null or c.get("power") == null:
 		return
@@ -1230,9 +1251,9 @@ func _err_scratch(c: Dictionary) -> void:
 		var r := await _full({"angle": float(c.aim) + float(q[0]), "power": minf(100.0, float(c.power) * float(q[1])), "top": float(c.get("top", 0.0)), "side": float(c.get("side", 0.0))})
 		if not _on(r.end[0]):
 			n += 1
-	c.err_scratch = n
+	c.err_scratch = n if n >= err_min else 0
 	c.err_key = key
-	c.err_pen = err_pen_w * n
+	c.err_pen = err_pen_w * float(c.err_scratch)
 
 func _rate_of(t: Dictionary) -> float:
 	if t.get("rate") != null:
@@ -1297,6 +1318,7 @@ func plan(state: Dictionary, match_in, polish := true) -> Dictionary:
 		group = legal.filter(func(i): return i != 8)
 	tied0 = _tied_up(state.objects, group)
 	stuck0 = _stuck(state.objects) if runout and not snooker and game != "nine" else []
+	held8 = _held_by_eight(state.objects)
 	problem = _problem_balls(state.objects, group) if runout else []
 	lesson = state.get("lesson")
 	ONLY = {"id": lesson.second, "pockets": lesson.pockets} if lesson != null and lesson.get("second") != null and lesson.get("pockets") != null else null
@@ -1393,7 +1415,7 @@ func plan(state: Dictionary, match_in, polish := true) -> Dictionary:
 	# aim search when a stroke throws the pot.
 	var brk := []
 	if break_on and polish and runout and lesson == null and ask == null and not snooker and stuck0.size() and pots.size() \
-			and D.top.size() and _groups_decided() and _open_mine(state.objects) <= BREAK_OPEN:
+			and D.top.size() and _groups_decided() and (_open_mine(state.objects) <= BREAK_OPEN or held8.size()):
 		break_gate = true
 		var used := _leave_sims
 		var lb := leave_budget
@@ -2618,9 +2640,10 @@ func _final_position(sel: Dictionary):
 		await _rate_of(base)
 		if float(base.rate) < float(sel.get("rate", 0.0)) - .15:
 			continue   # this leave costs too much of the pot
-		await _err_scratch(sel)   # a pick never compared (Clear Table, or no option scored) is measured too (review R51-4)
-		await _err_scratch(base)
-		if int(base.get("err_scratch", 0)) > int(sel.get("err_scratch", 0)):
+		if err_final:
+			await _err_scratch(sel)   # a pick never compared (Clear Table, or no option scored) is measured too (review R51-4)
+			await _err_scratch(base)
+		if err_final and int(base.get("err_scratch", 0)) > int(sel.get("err_scratch", 0)):
 			continue   # better position, but the white goes in more often on a small miss-hit
 		for cand in _route_pairs(node):
 			for sh in ROUTE_STROKES:

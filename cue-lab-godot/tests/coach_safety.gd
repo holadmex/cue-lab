@@ -54,6 +54,9 @@ func _ready() -> void:
 			var rack: Dictionary = Rules.make_rack(game, func(): return rr.randf())
 			var state := {"game": game, "cue": rack.cue, "objects": rack.objects}
 			var m: Dictionary = Rules.create_match("hard", game, "cpu")
+			# the opponent's strokes only set the boards up: the frames the safeties were reviewed on (round 53's
+			# realistic pots sent the UK board elsewhere, and two safeties were left, under the three this needs)
+			m.erase("realPots")
 			var guard := 0
 			while m.get("winner") == null and guard < 60 and used < plans:
 				guard += 1
