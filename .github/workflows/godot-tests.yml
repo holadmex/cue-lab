@@ -63,14 +63,15 @@ jobs:
         run: |
           set -uo pipefail
           failed=""
-          for t in net_parity audit_unit_checks coach_help_review coach_menu_review coach_revision lesson_grading position_review flow_check lesson_review coach_live_review regression_dec15 shop_layout store_one_time username_friends online_protocol hook_replay coach_scratch coach_live_play update_prompt coach_chat_layout mem_budget rating_prompt cloth_keeps_balls faceoff_scope coach_clearance coach_breakout coach_hard_pot coach_guide_draw coach_plan_follow coach_uk_last_red coach_next_checked coach_pocket_choice snooker_scoring pro_endgame_decider cpu_place_glide cpu_no_miss_tag coach_route_checked tour_flow tour_more tour_races walkthrough_panels gameplay_feel i18n_check lessons_i18n i18n_quit coach_replan_matrix leave_anytime tour_rules_i18n coach_purpose coach_card_clear coach_careful coach_nine_combo phone_fixes balls_shown coach_green_black_card ads_retry_resume username_i18n friends_sync_exact coach_no_ad version_label account_recover keychain_recover friend_cancel emoji_font aim_honest bracket_faces profile_face coach_hand; do
+          for t in net_parity audit_unit_checks coach_help_review coach_menu_review coach_revision lesson_grading position_review flow_check lesson_review coach_live_review regression_dec15 shop_layout store_one_time username_friends online_protocol hook_replay coach_scratch coach_live_play update_prompt coach_chat_layout mem_budget rating_prompt cloth_keeps_balls faceoff_scope coach_clearance coach_breakout coach_hard_pot coach_guide_draw coach_plan_follow coach_uk_last_red coach_next_checked coach_pocket_choice snooker_scoring pro_endgame_decider cpu_place_glide cpu_no_miss_tag coach_route_checked tour_flow tour_more tour_races walkthrough_panels gameplay_feel i18n_check lessons_i18n i18n_quit coach_replan_matrix leave_anytime tour_rules_i18n coach_purpose coach_card_clear coach_careful coach_nine_combo phone_fixes balls_shown coach_green_black_card ads_retry_resume username_i18n friends_sync_exact coach_no_ad version_label account_recover keychain_recover friend_cancel emoji_font aim_honest bracket_faces profile_face coach_hand coach_err_safety coach_route_chain; do
             echo "=== Running $t ==="
             # i18n_check walks every screen in all 12 languages (~120 s on a desktop since round 33)
             # coach_replan_matrix plays ~30 real shots and computer visits (~10 min here); leave_anytime opens ~85 games (~13 min here);
             # coach_purpose plays ~6 real shots and two computer breaks (~1 min here)
             limit=180; [ "$t" = i18n_check ] && limit=300; [ "$t" = leave_anytime ] && limit=1800; [ "$t" = coach_replan_matrix ] && limit=1800; [ "$t" = coach_purpose ] && limit=600
             # round 39: coach_careful slows its frames on purpose, coach_nine_combo plans 5 tables, phone_fixes opens ~15 games (~1.5 min here each)
-            case "$t" in coach_careful|coach_nine_combo|phone_fixes) limit=480;; esac
+            # round 51: coach_route_chain plays ~30 coached shots in chains on all four games (~2 min here)
+            case "$t" in coach_careful|coach_nine_combo|phone_fixes|coach_route_chain) limit=480;; esac
             # every test runs; a failure is named in the run's annotations (readable without signing in) with its
             # FAIL lines, and the step fails at the end
             rc=0; timeout "$limit" "$GODOT" --headless --path cue-lab-godot "res://tests/$t.tscn" > "/tmp/$t.log" 2>&1 || rc=$?

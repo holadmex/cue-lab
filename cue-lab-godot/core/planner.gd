@@ -15,6 +15,8 @@ const RAILS := ["top", "bottom", "left", "right"]
 var sim: RefCounted = ClassDB.instantiate("CueSim") if ClassDB.class_exists("CueSim") else null
 var rng: Callable          # () -> float in [0, 1)
 var clock := true          # false: ignore the time budgets (tests)
+var sim_ms := 0.0          # >0: the time budgets count simulations at this many ms each instead of the clock, so the
+                           # search stops at the same point on any device (COACH's look at the Professional's safety)
 var on_progress := Callable()
 var slice_ms := 0          # 0: never yield (tests); 8: about 8 ms of work per frame
 var checked := 0
@@ -34,6 +36,8 @@ func _init(random := Callable()) -> void:
 		rng = func(): return r.randf()
 
 func _now() -> int:
+	if sim_ms > 0.0:
+		return int(checked * sim_ms)
 	return _busy + Time.get_ticks_msec() - _slice if clock else 0
 
 func _maybe_yield() -> void:

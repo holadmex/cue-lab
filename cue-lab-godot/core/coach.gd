@@ -1159,6 +1159,81 @@ func _breakouts(pots: Array) -> Array:
 	prof["breakout"] = prof.get("breakout", 0) + _break_sims
 	return out
 
+## The Professional computer's safety for this table (core/planner.gd: its Professional search, with no chances
+## to give and its best ball and stroke always taken), as a COACH safety candidate. (Watch mode was a
+## medium-strength search: review R51-1.) Its search budgets count simulations (PRO_SIM_MS each), not the clock: the
+## same stroke on any phone and in CI, about 110 simulations (second review F51-1). The quick and fine plans of one
+## table share it (_pro_cache).
+var pro_safety := true          # tests compare COACH's safeties with and without it on the same tables
+const PRO_SAFETY_GATE := 0.15   # COACH's own safety leaving the opponent this little or less needs no second opinion
+const PRO_SIM_MS := 40.0        # its 2600-4500 ms budgets end after about 65-112 simulations
+static var _pro_cache := {}     # table + whose turn -> the Professional's stroke
+func _pro_safety(legal: Array):
+	var m2: Dictionary = M.duplicate(true)
+	m2.difficulty = "pro"
+	m2.watch = false
+	m2.proChances = 0        # no chance to give: every stroke played as meant (no planned miss, no in-off)
+	m2.cpuMisses = 0
+	m2.erase("proFlaw")
+	var ck := "%s|%.3f,%.3f|%s|%s|%s|%s|" % [S.get("game", "eight"), float(S.cue.x), float(S.cue.y), legal, M.get("turn"), M.get("groups"), M.get("phase")]
+	for b in S.objects:
+		if _on(b):
+			ck += "%d:%.3f,%.3f;" % [int(b.id), float(b.x), float(b.y)]
+	var ch: Dictionary
+	if _pro_cache.has(ck):
+		ch = _pro_cache[ck].duplicate(true)
+	else:
+		var pl := Planner.new(func(): return 0.0)   # the best ball and stroke of those it ranks level
+		pl.slice_ms = slice_ms if slice_ms > 0 else 0
+		pl.sim_ms = PRO_SIM_MS
+		ch = await pl.choose_shot({"game": S.get("game", "eight"), "cue": S.cue, "objects": S.objects}, m2)
+		if stop:
+			return null
+		if _pro_cache.size() > 24:
+			_pro_cache.clear()
+		_pro_cache[ck] = ch.duplicate(true)
+	if stop or ch.get("pots", true) or ch.get("safety") == null or ch.get("foul", false) or ch.get("angle") == null:
+		return null
+	var c := {"angle": float(ch.angle), "power": float(ch.get("power", 30.0)), "top": float(ch.get("top", 0.0)), "side": float(ch.get("side", 0.0))}
+	var r := await _full(c)
+	var first = _first_cue(r.events)
+	if first == null or not (_other(first) in legal) or not _on(r.end[0]):
+		return null
+	var out: Dictionary = Rules.resolve_shot(M, S.objects, r)
+	if out.get("foul") or out.get("winner") or out.turn == me:
+		return null
+	var theirs: Array = Rules.legal_targets(out, _objects_of(r.end))
+	var end_s := _objects_of(r.end)
+	var raw_opp: float = _ease(r.end[0], theirs, end_s, snooker, null, true).e
+	var opp: float = raw_opp
+	var nn_s := _nn_eval(r.end[0], end_s, legal, theirs)
+	if not nn_s.is_empty():
+		opp = maxf(raw_opp, 1.0 - float(nn_s.get("safety", 1.0 - raw_opp)))
+	return {"id": _other(first), "aim": c.angle, "power": c.power, "top": c.top, "side": c.side, "end": r.end, "theirs": theirs, "reply": out, "opp": opp, "raw_opp": raw_opp, "nn": nn_s, "pro": true}
+
+## Plays a pot out in full at a small aim error either way and a little firmer: each white lost counts against it.
+const PREFER_BONUS := 0.2   # the ball the last card promised is kept unless another is clearly better (route chain: 0.1 flipped near-ties)
+const PREFER_STUCK := 0.35  # a promised ball whose leave rates below this leaves no real next shot
+const ERR_SCRATCH := [[.25, 1.0], [-.25, 1.0], [.5, 1.0], [-.5, 1.0], [0.0, 1.15]]   # +-.25 too: an in-off window can sit between 0 and .5 (review R51-3)
+const ERR_PEN := 0.12   # per miss-hit that loses the white
+var err_check := true           # tests compare COACH's choices with and without it on the same tables
+var err_pen_w := ERR_PEN        # (tests: the weight tried against clearances)
+var err_widen := true           # (tests: other strokes of a pot that loses the white)
+func _err_scratch(c: Dictionary) -> void:
+	if not err_check or lesson != null or c.get("aim") == null or c.get("power") == null:
+		return
+	var key := "%.3f|%.2f|%.2f|%.2f" % [float(c.aim), float(c.power), float(c.get("top", 0.0)), float(c.get("side", 0.0))]
+	if c.get("err_key") == key:
+		return   # measured for this very stroke (a recentred or re-paced copy is measured again)
+	var n := 0
+	for q in ERR_SCRATCH:
+		var r := await _full({"angle": float(c.aim) + float(q[0]), "power": minf(100.0, float(c.power) * float(q[1])), "top": float(c.get("top", 0.0)), "side": float(c.get("side", 0.0))})
+		if not _on(r.end[0]):
+			n += 1
+	c.err_scratch = n
+	c.err_key = key
+	c.err_pen = err_pen_w * n
+
 func _rate_of(t: Dictionary) -> float:
 	if t.get("rate") != null:
 		return t.rate
@@ -1651,48 +1726,79 @@ func plan(state: Dictionary, match_in, polish := true) -> Dictionary:
 	# The geometric estimate misses pots the opponent really has (thin cuts, near-blocked lines): user 2026-12-15
 	# "safety still leaves an open shot". The best few are checked with real physics against every pot the opponent
 	# could try, on their own budget (the pot planning may have used the follow-up budget already).
-	safe_cands = _sort_asc(safe_cands, func(c): return c.opp)
+	safe_cands = _sort_asc(safe_cands, func(c): return float(c.opp))
 	_reply_sims = 0   # the safety checks' own budget (REPLY_BUDGET): the pot plan keeps its follow-up checks
 	var checked := 0
-	for c in safe_cands:
-		if checked >= SAFETY_CHECKS or stop:
-			break
-		if safe != null and c.opp >= safe.opp:
-			break   # sorted: nothing further can beat the safety we have
-		# A thin safety must survive a human's aim: a fraction either way must still hit a legal ball first with no foul.
-		var firm := true
-		for da in [-.2, .2]:
-			var q := await _full({"angle": c.aim + da, "power": c.power, "top": c.top, "side": 0.0})
-			var f2 = _first_cue(q.events)
-			if f2 == null or not (_other(f2) in legal) or not _on(q.end[0]) or (M != null and Rules.resolve_shot(M, S.objects, q).get("foul")):
-				firm = false
+	var cut_short := false
+	var own_safe := false   # COACH found a safety of its own (else it escapes with a kick below)
+	# The Professional computer's own safety (owner 2026-12-23: "implement that safety shot from computer
+	# professional playing style"): when COACH's best checked safety still leaves the opponent something
+	# (PRO_SAFETY_GATE), the Professional's pick is checked after it with the same physics and reply checks, and
+	# is shown only when it leaves strictly less. (A/B on the same tables: given ties it left 9-ball opponents more.)
+	for pass_i in 2:
+		var pass_cands: Array = safe_cands
+		if pass_i == 1:
+			if cut_short or stop or not pro_safety or M == null or lesson != null or ask != null or (safe != null and float(safe.opp) <= PRO_SAFETY_GATE):
 				break
-		if not firm:
-			continue
-		checked += 1
-		var opp: float = c.opp
-		var partial := false
-		var global_cut := false
-		if M != null:
-			var cand_cap := mini(110, maxi(0, REPLY_BUDGET - _reply_sims))
-			var abort_at := float(safe.opp) if safe != null else 0.55
-			var reply := await _verified_leave_run(c.end[0], _objects_of(c.end), c.reply, 12, cand_cap, true, abort_at)
-			opp = maxf(opp, reply.e)
-			global_cut = _reply_sims >= REPLY_BUDGET or stop
-			partial = (reply.get("cut", false) and reply.info == null) or global_cut
-			if opp < abort_at and not partial:
-				opp = maxf(opp, await _reply_pot(c.end[0], _objects_of(c.end), c.reply, abort_at, mini(110, maxi(0, REPLY_BUDGET - _reply_sims))))
+			own_safe = safe != null
+			var pro_c = await _pro_safety(legal)
+			if pro_c == null:
+				break
+			prof["pro_safety"] = 1
+			pass_cands = [pro_c]
+			checked = mini(checked, SAFETY_CHECKS - 1)   # its own check
+		for c in pass_cands:
+			if checked >= SAFETY_CHECKS or stop:
+				break
+			if safe != null and c.opp >= safe.opp:
+				break   # sorted: nothing further can beat the safety we have
+			# A thin safety must survive a human's aim: a fraction either way must still hit a legal ball first with no foul.
+			var firm := true
+			for da in [-.2, .2]:
+				var q := await _full({"angle": c.aim + da, "power": c.power, "top": c.top, "side": float(c.get("side", 0.0))})
+				var f2 = _first_cue(q.events)
+				if f2 == null or not (_other(f2) in legal) or not _on(q.end[0]) or (M != null and Rules.resolve_shot(M, S.objects, q).get("foul")):
+					firm = false
+					break
+			if not firm:
+				continue
+			checked += 1
+			var opp: float = c.opp
+			var partial := false
+			var global_cut := false
+			if M != null:
+				var cand_cap := mini(110, maxi(0, REPLY_BUDGET - _reply_sims))
+				var abort_at := float(safe.opp) if safe != null else 0.55
+				var reply := await _verified_leave_run(c.end[0], _objects_of(c.end), c.reply, 12, cand_cap, true, abort_at)
+				opp = maxf(opp, reply.e)
 				global_cut = _reply_sims >= REPLY_BUDGET or stop
-				partial = _reply_truncated or global_cut
-			if partial:
-				opp = maxf(opp, 0.55)   # never treat an incomplete check as safe
-		# second review R2-7: a check cut short by the global budget stops searching; keep any fully checked safety
-		if global_cut and safe != null:
-			break
-		if safe == null or opp < safe.opp:
-			safe = {"kind": "safety", "id": c.id, "aim": c.aim, "power": c.power, "top": c.top, "side": 0.0, "tol": .5, "finish": {"x": c.end[0].x, "y": c.end[0].y}, "opp": opp, "raw_opp": c.raw_opp, "nn_tip": _nn_tip_for(c.nn, true), "checked": M != null and not partial}
-		if global_cut:
-			break
+				partial = (reply.get("cut", false) and reply.info == null) or global_cut
+				if opp < abort_at and not partial:
+					opp = maxf(opp, await _reply_pot(c.end[0], _objects_of(c.end), c.reply, abort_at, mini(110, maxi(0, REPLY_BUDGET - _reply_sims))))
+					global_cut = _reply_sims >= REPLY_BUDGET or stop
+					partial = _reply_truncated or global_cut
+				if partial:
+					opp = maxf(opp, 0.55)   # never treat an incomplete check as safe
+			# second review R2-7: a check cut short by the global budget stops searching; keep any fully checked safety
+			if global_cut and safe != null:
+				cut_short = true
+				break
+			if safe == null or opp < safe.opp:
+				safe = {"kind": "safety", "id": c.id, "aim": c.aim, "power": c.power, "top": c.top, "side": float(c.get("side", 0.0)), "pro": c.get("pro", false), "tol": .5, "finish": {"x": c.end[0].x, "y": c.end[0].y}, "opp": opp, "raw_opp": c.raw_opp, "nn_tip": _nn_tip_for(c.nn, true), "checked": M != null and not partial}
+			if global_cut:
+				cut_short = true
+				break
+	# with no safety of COACH's own the pick would be a kick, which is never weighed against a safety: the
+	# Professional's safety replaces it only when it leaves the opponent next to nothing (A/B, 9-ball: kicks that
+	# left the opponent snookered lost to Professional safeties COACH itself rated 0.20-0.85)
+	# (review R51-2: compared with the kick itself, which reports what it leaves, rather than a fixed bar)
+	var kick_pre = null
+	var kick_done := false
+	if safe != null and safe.get("pro", false) and not own_safe and float(safe.opp) > PRO_SAFETY_GATE and not stop:
+		kick_pre = await _find_kick()
+		kick_done = true
+		if kick_pre != null and float(kick_pre.get("opp", 1.0)) <= float(safe.opp):
+			safe = null
 	if stop:
 		if safe != null:
 			return safe.merged({"checked": false, "bestPot": {"id": best.id, "pocket": best.pocket, "rate": best.rate} if best != null else null, "skipped": skipped, "sims": sims}, true)
@@ -1722,7 +1828,7 @@ func plan(state: Dictionary, match_in, polish := true) -> Dictionary:
 	if safe != null:
 		return safe.merged({"bestPot": {"id": best.id, "pocket": best.pocket, "rate": best.rate} if best != null else null, "skipped": skipped, "sims": sims}, true)
 	# 6. Snookered: find the ball off one or two cushions (mirror the ball across the cushions, then check with real physics).
-	var kick = await _find_kick()
+	var kick = kick_pre if kick_done else await _find_kick()
 	if kick != null:
 		return kick.merged({"skipped": skipped, "sims": sims}, true)
 	if best != null and best.rate > 0:
@@ -2067,7 +2173,7 @@ func _mk(best0: Dictionary, skipped) -> Dictionary:
 	return {"frees": float(best.get("freed", 0.0)) > 0, "kind": "pot", "mode": best.mode, "pot": best.pot, "objPath": best.get("objPath"), "kiss_ball": best.get("kiss_ball"), "id": best.id, "pocket": best.pocket, "aim": best.aim,
 		"power": best.power, "top": best.top, "side": best.get("side", 0.0), "tol": clampf(best.get("width", 0.0) / 3.0, .12, .45), "width": best.get("width"), "finish": best.finish, "cut": cut,
 		"rate": best.rate, "next": best.get("next"), "next_checked": best.get("next_checked", false), "route_checked": route_checked if route_checked > 2 else (2 if best.get("next_checked", false) and route.size() > 1 and best.get("next") != null and int(route[1]) == int(best.next.id) else 1), "route_strokes": route_strokes if route_checked > 2 else [], "route_clears": route_clears, "next_stroke": best.get("next_stroke") if best.get("next_checked", false) else null, "route": route, "win": best.get("win", false), "ease": best.get("ease"), "zone": best.get("zone"),
-		"nn_leave": best.get("nn_leave", best.get("ease", 0.0)), "nn_tip": best.get("nn_tip", ""), "white_clean": white_clean, "from": S.cue.duplicate(),
+		"nn_leave": best.get("nn_leave", best.get("ease", 0.0)), "nn_tip": best.get("nn_tip", ""), "prefer_why": best.get("prefer_why"), "white_clean": white_clean, "from": S.cue.duplicate(),
 		"spread": best.get("spread"), "skipped": skipped if skipped != null and skipped.rate < best.rate else null, "sims": sims}
 
 ## Practice (user 2026-12-15): the order COACH would clear the table in, after this pot and its planned next ball.
@@ -2512,6 +2618,10 @@ func _final_position(sel: Dictionary):
 		await _rate_of(base)
 		if float(base.rate) < float(sel.get("rate", 0.0)) - .15:
 			continue   # this leave costs too much of the pot
+		await _err_scratch(sel)   # a pick never compared (Clear Table, or no option scored) is measured too (review R51-4)
+		await _err_scratch(base)
+		if int(base.get("err_scratch", 0)) > int(sel.get("err_scratch", 0)):
+			continue   # better position, but the white goes in more often on a small miss-hit
 		for cand in _route_pairs(node):
 			for sh in ROUTE_STROKES:
 				var f = await _aimable(node, cand.id, cand.pocket, cand.aim, [sh[0], sh[1], 0.0], cap + 120)
@@ -2655,6 +2765,12 @@ func _pot_plan(best: Dictionary, top3: Array, tried: Array, skipped) -> Dictiona
 			var pref := _sort_desc((top3 + tried).filter(func(t): return int(t.get("pot", -1)) == prefer), "score")
 			if not pref.is_empty():
 				options.append(pref[0])
+		# the white must stay up on a small miss-hit too (owner 2026-12-23: "COACH guide also leads to scratch"):
+		# the pot chance is measured with sims that stop when the ball drops, so a white that follows it in a
+		# moment later on a hair of aim error was never seen
+		# (measured on each compared stroke below, after its recentring; a pick that still loses it gets other
+		# paces and spins of the same pot compared, once)
+		var scratch_tried := false
 		var widened := false
 		var easy_tried := false
 		var widen_from := 1 << 30
@@ -2664,7 +2780,7 @@ func _pot_plan(best: Dictionary, top3: Array, tried: Array, skipped) -> Dictiona
 		var qual := func(c: Dictionary, e: float) -> float:
 			var rw := .55 if snooker else .45
 			var lw := .45 if snooker else .55
-			var q: float = float(c.rate) * rw + e * float(c.get("kiss", 1.0)) * lw + _pick_bonus(c, e) - float(c.get("scratch_pen", 0.0))
+			var q: float = float(c.rate) * rw + e * float(c.get("kiss", 1.0)) * lw + _pick_bonus(c, e) - float(c.get("scratch_pen", 0.0)) - float(c.get("err_pen", 0.0))
 			if c.get("hooked", false):
 				q -= 0.50 if _is_money_only(c.get("next_ids", [])) else 0.30
 			var cut_deg := clampf(float(c.get("cut", 0.0)), 0.0, 89.0)
@@ -2680,8 +2796,10 @@ func _pot_plan(best: Dictionary, top3: Array, tried: Array, skipped) -> Dictiona
 			else:
 				q -= .1 * (1.0 - cos(deg_to_rad(cut_deg)))
 				q -= .08 * minf(1.0, dist_sum / (W * 1.6))
-			if prefer >= 0 and int(c.get("pot", -1)) == prefer and float(c.get("rate", 0.0)) >= .5:
-				q += .1
+			# (not for a promised ball that would leave no next shot: the coach_clearance rack #3 potted its promised 3
+			# with nothing left on the 5)
+			if prefer >= 0 and int(c.get("pot", -1)) == prefer and float(c.get("rate", 0.0)) >= .5 and e >= PREFER_STUCK:
+				q += PREFER_BONUS
 			return q + _colour_value(c)
 		var i := 0
 		while true:
@@ -2703,6 +2821,10 @@ func _pot_plan(best: Dictionary, top3: Array, tried: Array, skipped) -> Dictiona
 				elif not easy_tried and not selected.get("win", false):
 					easy_tried = true
 					target = _easier_lost(scored, selected)   # null: nothing simpler lost on its leave
+				if target == null and not scratch_tried and err_check and err_widen and int(selected.get("err_scratch", 0)) > 0 and selected.get("pot") != null and not selected.get("win", false):
+					scratch_tried = true
+					target = selected   # the white goes in on a small miss-hit: other strokes of this pot may keep it up
+					prof["err_widen"] = int(prof.get("err_widen", 0)) + 1
 				if target == null:
 					break
 				widen_from = mini(widen_from, options.size())
@@ -2754,6 +2876,7 @@ func _pot_plan(best: Dictionary, top3: Array, tried: Array, skipped) -> Dictiona
 			if verdict.get("winner") == me:
 				selected = candidate
 				break
+			await _err_scratch(candidate)   # after the verdict: a foul or a miss is dropped without its sims (review R51-5)
 			var remaining := _objects_of(result.end)
 			if snooker and verdict.get("respot", []).size() > 0:
 				Rules.respot_colours(remaining, verdict.respot, result.end[0])
@@ -2828,6 +2951,17 @@ func _pot_plan(best: Dictionary, top3: Array, tried: Array, skipped) -> Dictiona
 		# a much simpler pot was there and lost on position: the card says why the harder one (handoff D)
 		if not selected.get("win", false) and _easier_lost(scored, selected) != null:
 			selected.nn_tip = "Better position than the easier pot"
+		# the ball the last card promised and why it was not kept (owner 2026-12-23: "recommended a new guide
+		# different from the previous one"): it cannot be made now, it would leave no next shot, or another
+		# ball is clearly better (by more than PREFER_BONUS)
+		if prefer >= 0 and int(selected.get("pot", -1)) != prefer:
+			var mine_p: Array = _sort_desc(scored.filter(func(c): return int(c.get("pot", -1)) == prefer), "quality")
+			if mine_p.is_empty() or float(mine_p[0].get("rate", 0.0)) < .5:
+				selected.prefer_why = "unmakeable"
+			elif float(mine_p[0].get("ease", 0.0)) < PREFER_STUCK or mine_p[0].get("hooked", false):
+				selected.prefer_why = "stuck"
+			else:
+				selected.prefer_why = "better"
 	var fp = await _final_position(selected)
 	if fp != null:
 		selected = fp

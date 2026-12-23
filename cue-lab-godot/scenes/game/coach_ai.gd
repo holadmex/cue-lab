@@ -396,6 +396,7 @@ func request() -> void:
 	var m = _match()
 	_engine = Coach.new()
 	_engine.slice_ms = 12   # with a frame between each heavy step: ~30 fps while thinking, thinking time kept
+	_engine.pro_safety = _place == null   # a ball-in-hand spot is kept only for a pot: no Professional safety for it
 	var eng := _engine
 	var t_ask := Time.get_ticks_msec()
 	var quick: Dictionary = await eng.plan(st, m, false)
@@ -409,6 +410,7 @@ func request() -> void:
 		st = _state()
 		_engine = Coach.new()
 		_engine.slice_ms = 12
+		_engine.pro_safety = _place == null
 		eng = _engine
 		quick = await eng.plan(st, m, false)
 		if eng.stop or my != job or not on or key() != plan_for:
