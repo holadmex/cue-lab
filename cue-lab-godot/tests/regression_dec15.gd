@@ -59,6 +59,11 @@ func _ready() -> void:
 	var opening: Dictionary = Guide.aim_hit_at(g.cue, g._break_angle(), g.objects, null)
 	check(opening.get("hit") != null and int(opening.hit.id) in Rules.legal_targets(g.match_state, g.objects), "snooker opening aim contacts a red before a colour")
 	var marks := FinishProbe.new()
+	g.power = 0.0
+	g.last_full = {"finish_key":g._full_key(), "end":[g.cue.duplicate()]}
+	g._draw_live_finish(marks, opening, null)
+	check(marks.rings == 0, "no finish ring before the pull (the full-power preview is a pace nobody chose, round 49)")
+	g.power = 40.0
 	g.last_full = {"finish_key":g._full_key(), "end":[g.cue.duplicate()]}
 	g._draw_live_finish(marks, opening, null)
 	check(marks.rings == 1, "shared live finish draws the current prediction")

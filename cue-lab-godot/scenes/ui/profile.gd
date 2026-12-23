@@ -1,20 +1,21 @@
 extends RefCounted
 ## Player profile (app #profileDialog): picture, username (friends see it online), stats, your friend tag, and
-## Delete online account (Google Play: accounts made in the app can be deleted in the app). Edit changes name/picture.
+## Delete online account (Google Play: accounts made in the app can be deleted in the app). Edit changes the name and
+## the character. The character is the player's picture everywhere (owner 2026-12-23: no separate picture to choose).
 ## Shared by the home menu and Settings (menu or game). reopen(editing) swaps between the view and the editor.
 
 const AV := preload("res://core/avatars.gd")
 
 ## need_name: opened to create the username (Friends Hangout): an empty name is not accepted (Cancel still goes back).
 static func open(parent: Node, on_close: Callable, reopen: Callable, editing := false, required := false, need_name := false) -> Dictionary:
-	# required (app openProfile(true)): a first-time player creates a profile (username + avatar + character) before playing.
+	# required (app openProfile(true)): a first-time player creates a profile (username + character) before playing.
 	var pop := UI.popup(parent, "Create your profile" if required else "Your player profile", 1040, (func(): pass) if required else on_close)
 	var box: VBoxContainer = pop.box
 	box.add_theme_constant_override("separation", 12 if (editing or required) else 18)
 	if required:
 		var head: Node = box.get_child(0)
 		head.get_child(head.get_child_count() - 1).visible = false
-		var why := UI.label("Pick your username, avatar and face-off character. You can change them anytime in Profile.", 21, UI.MUTED, false)
+		var why := UI.label("Pick your username and face-off character. You can change them anytime in Profile.", 21, UI.MUTED, false)
 		why.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		why.custom_minimum_size.x = 920
 		box.add_child(why)
@@ -22,7 +23,8 @@ static func open(parent: Node, on_close: Callable, reopen: Callable, editing := 
 		_editor(parent, box, reopen, on_close if required else Callable(), need_name)
 		return pop
 	var pic := TextureRect.new()
-	pic.texture = AV.texture(App.profile_avatar, 160)
+	pic.texture = face(160)
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	pic.custom_minimum_size = Vector2(130, 130)
 	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	var who := VBoxContainer.new()
@@ -93,7 +95,7 @@ static func open(parent: Node, on_close: Callable, reopen: Callable, editing := 
 				App.set_character("")
 				name_lbl.text = App.profile_name
 				tag_lbl.text = "Your username · friends see it when you play online"
-				pic.texture = AV.texture(App.profile_avatar, 160)
+				pic.texture = face(160)
 				for c in parent.get_tree().root.find_children("*", "Control", true, false):
 					c.queue_redraw()
 				note.text = "Your online account and profile name were deleted."
@@ -107,6 +109,12 @@ static func open(parent: Node, on_close: Callable, reopen: Callable, editing := 
 	else:
 		box.add_child(UI.row(row))
 	return pop
+
+## The player's picture: their character's face; before one is chosen, the old picture.
+static func face(px := 160) -> Texture2D:
+	var FO := preload("res://core/faceoff.gd")
+	var h: Texture2D = FO.head(App.character) if App.character != "" else null
+	return h if h != null else AV.texture(App.profile_avatar, px)
 
 static func _editor(parent: Node, box: VBoxContainer, reopen: Callable, done := Callable(), need_name := false) -> void:
 	var required := done.is_valid()
@@ -135,33 +143,6 @@ static func _editor(parent: Node, box: VBoxContainer, reopen: Callable, done := 
 			warn.add_theme_color_override("font_color", UI.GOLD)
 			warn.visible = true
 		try_back.call()
-	box.add_child(UI.divider())
-	box.add_child(UI.label("Choose a picture", 22, UI.MUTED, false))
-	var chosen := [App.profile_avatar]
-	var grid := GridContainer.new()
-	grid.columns = 6
-	grid.add_theme_constant_override("h_separation", 14)
-	grid.add_theme_constant_override("v_separation", 8)
-	var g := ButtonGroup.new()
-	for id in AV.ids():
-		var b := Button.new()
-		b.toggle_mode = true
-		b.button_group = g
-		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(78, 78)
-		b.button_pressed = id == App.profile_avatar
-		for st in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
-			b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
-		var pic_id: String = id
-		b.draw.connect(func():
-			b.draw_texture_rect(AV.texture(pic_id, 96), Rect2(Vector2(4, 4), Vector2(70, 70)), false)
-			if b.button_pressed:
-				b.draw_arc(Vector2(39, 39), 37, 0, TAU, 48, UI.GOLD, 4.5, true))
-		b.pressed.connect(func(): chosen[0] = pic_id)
-		grid.add_child(b)
-	var wrap := CenterContainer.new()
-	wrap.add_child(grid)
-	box.add_child(wrap)
 	box.add_child(UI.divider())
 	box.add_child(UI.label("Choose your face-off character", 22, UI.MUTED, false))
 	var FO := preload("res://core/faceoff.gd")
@@ -231,8 +212,10 @@ static func _editor(parent: Node, box: VBoxContainer, reopen: Callable, done := 
 				n = Net.recovered_name
 				Net.toast(TranslationServer.translate("Welcome back, %s. Your friends are here.") % n)
 		var renamed := n != App.profile_name
-		App.set_profile(n, chosen[0])
+		App.set_profile(n, App.profile_avatar)   # the old picture stays saved (online data), but is no longer shown
 		App.set_character(chosen_char[0])
+		for c in parent.get_tree().root.find_children("*", "Control", true, false):
+			c.queue_redraw()   # the menu's Profile button shows the new character
 		if required:
 			done.call()
 			return

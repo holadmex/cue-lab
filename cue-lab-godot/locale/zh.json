@@ -373,7 +373,7 @@
  "Pick a rack to play from the break, Clear table to place any balls you like, or COACH lessons to learn one skill at a time. You can drag any ball to set up a shot, and ↶ restores your previous shot setup.": "选择一种摆球从开球开始，选择空台随意摆放球，或选择 COACH 课程逐项学习技巧。你可以拖动任意球摆出球形，↶ 可恢复上一次的摆放。",
  "Pick the table colour in Settings. Ball colours depend on the game.": "在设置中选择球台颜色。球的颜色取决于玩法。",
  "Pick the table size in Settings. Snooker uses the full-size table.": "在设置中选择球台尺寸。斯诺克使用全尺寸球台。",
- "Pick your username, avatar and face-off character. You can change them anytime in Profile.": "选择你的用户名、头像和对决角色。之后可随时在资料中修改。",
+ "Pick your username and face-off character. You can change them anytime in Profile.": "选择你的用户名和对决角色。之后可随时在资料中修改。",
  "Pink": "粉球",
  "Place any ball and drag it anywhere": "放置任意球并拖到任何位置",
  "Place at least one ball on the table first.": "请先在球台上放至少一颗球。",
@@ -1049,5 +1049,6 @@
  "You are out of the tournament": "你已被淘汰出锦标赛",
  "Draw: {hit} {power} to bring it back for the {ball}.": "缩杆：{power}{hit}，让它回来，走位打{ball}。",
  "Follow: {hit} {power} to roll it on for the {ball}.": "跟杆：{power}{hit}，让它继续向前，走位打{ball}。",
- "{hit} {power} so it stops for the {ball}.": "{power}{hit}，让它停住，走位打{ball}。"
+ "{hit} {power} so it stops for the {ball}.": "{power}{hit}，让它停住，走位打{ball}。",
+ "Pot the [b]{ball}[/b] off the [b]{other}[/b] (a kiss: follow the line).": "让[b]{ball}[/b]擦过[b]{other}[/b]落袋（擦碰球：沿着线路打）。"
 }

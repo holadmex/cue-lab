@@ -373,7 +373,7 @@
  "Pick a rack to play from the break, Clear table to place any balls you like, or COACH lessons to learn one skill at a time. You can drag any ball to set up a shot, and ↶ restores your previous shot setup.": "Pumili ng rack para maglaro mula sa break, Linisin ang mesa para maglagay ng kahit anong bola, o mga aralin ng COACH para matuto ng isang kasanayan sa bawat pagkakataon. Puwede mong i-drag ang kahit anong bola para mag-set up ng tira, at ibinabalik ng ↶ ang dati mong set-up.",
  "Pick the table colour in Settings. Ball colours depend on the game.": "Piliin ang kulay ng mesa sa Mga Setting. Nakadepende sa laro ang kulay ng mga bola.",
  "Pick the table size in Settings. Snooker uses the full-size table.": "Piliin ang laki ng mesa sa Mga Setting. Full-size na mesa ang gamit sa snooker.",
- "Pick your username, avatar and face-off character. You can change them anytime in Profile.": "Piliin ang username, avatar at face-off na karakter mo. Puwede mo itong palitan anumang oras sa Profile.",
+ "Pick your username and face-off character. You can change them anytime in Profile.": "Piliin ang username at face-off na karakter mo. Puwede mo itong palitan anumang oras sa Profile.",
  "Pink": "Rosas",
  "Place any ball and drag it anywhere": "Maglagay ng kahit anong bola at i-drag kahit saan",
  "Place at least one ball on the table first.": "Maglagay muna ng kahit isang bola sa mesa.",
@@ -1049,5 +1049,6 @@
  "You are out of the tournament": "Laglag ka na sa torneo",
  "Draw: {hit} {power} to bring it back for the {ball}.": "Draw: {hit} {power} para bumalik ito, handa sa {ball}.",
  "Follow: {hit} {power} to roll it on for the {ball}.": "Follow: {hit} {power} para tumuloy ito, handa sa {ball}.",
- "{hit} {power} so it stops for the {ball}.": "{hit} {power} para huminto ito, handa sa {ball}."
+ "{hit} {power} so it stops for the {ball}.": "{hit} {power} para huminto ito, handa sa {ball}.",
+ "Pot the [b]{ball}[/b] off the [b]{other}[/b] (a kiss: follow the line).": "Ipasok ang [b]{ball}[/b] nang dumadaplis sa [b]{other}[/b] (kiss: sundan ang linya)."
 }

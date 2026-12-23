@@ -48,15 +48,27 @@ var _verify_ms := -100000
 const VERIFY_PACE_MS := 28   # as the snooker aim preview: a 22-ball check costs 8-16 ms on a phone
 
 var stale := false   # the colour on screen is the last check's, not this aim's: the game redraws once the pace allows
+## Green means the shot as the player will really strike it pots, with room to spare: the same pot also has to drop
+## a hair either side of the aim, and (pulling) a touch softer and firmer. A pot that only drops at one exact angle
+## or pace stayed green and then missed on the release (owner 2026-12-23: "green on shots that won't enter").
+const AIM_MARGIN := 0.05     # degrees either side of the aim
+const POWER_MARGIN := 1.5    # power points either side while pulling
+const HELD_POWER := 1.0      # a paced pull holds its green this far: the tries sit on a half-point grid, at least 1.0 away
 
 ## Snooker while dragging: one check per VERIFY_PACE_MS, the last answer in between. When the finger then stays
 ## still, the game redraws the guide as soon as the pace allows (stale), so within a frame or two the colour is
 ## the one for the aim held; lifting the finger is never paced. Other games: every frame.
+## A pull is paced the same way (first review R49-1: a green check costs up to 5 sims and the power moves every frame).
 func _paced() -> bool:
-	return G.game == "snooker" and G.drag is String and G.drag == "aim" and _cache.k != "" and Time.get_ticks_msec() - _verify_ms < VERIFY_PACE_MS
+	return G.game == "snooker" and ((G.drag is String and G.drag == "aim") or G.charging) and _cache.k != "" and Time.get_ticks_msec() - _verify_ms < VERIFY_PACE_MS
 
+## True once when a paced answer is due again: the flag is consumed, so the guide is redrawn once, not every frame
+## (second review R49-2: a cache hit or a new table left it set and the guide redrew every frame).
 func pace_over() -> bool:
-	return stale and not _paced()
+	if stale and not _paced():
+		stale = false
+		return true
+	return false
 
 func _count_verify() -> void:
 	verify_sims += 1
@@ -244,6 +256,7 @@ func set_on(v: bool) -> void:
 		busy = false
 		plan = null
 		plan_for = ""
+		stale = false
 		_shown_route = []
 		G.hud.hide_coach_card()
 		G.hud.coach_marks([])
@@ -645,6 +658,8 @@ func show() -> void:
 			bb += _t("Pot the [b]{ball}[/b] off the cushion.", ball)
 		elif plan.get("mode") == "combo":
 			bb += _t("Hit the [b]{ball}[/b] so it knocks the [b]{other}[/b] in.", {"ball": ball.ball, "other": _ball(int(plan.pot))})
+		elif plan.get("mode") == "kiss" and plan.get("kiss_ball") != null:
+			bb += _t("Pot the [b]{ball}[/b] off the [b]{other}[/b] (a kiss: follow the line).", {"ball": ball.ball, "other": _ball(int(plan.kiss_ball))})
 		else:
 			bb += _t("Pot the [b]{ball}[/b].", ball)
 		# a language that starts the line with the ball's name starts it with a capital too (Turkish "[b]sarı 1[/b]
@@ -850,9 +865,9 @@ func _hits(r: Dictionary, id: int) -> bool:
 	var first = Coach._first_cue(r.events)   # the ball the white runs into (the referee has the touching one first)
 	return first != null and id in first.balls.map(func(v): return int(v))
 
-func _sim_pot_ok(p: Dictionary, pw: float, top_v: float, side_v: float) -> Dictionary:
+func _sim_pot_ok(p: Dictionary, pw: float, top_v: float, side_v: float, track_it := true) -> Dictionary:
 	_count_verify()
-	var st := {"game": G.game, "cue": G.cue, "objects": G.objects, "angle": G.angle, "power": pw, "top": top_v, "side": side_v, "track": true, "record": false}
+	var st := {"game": G.game, "cue": G.cue, "objects": G.objects, "angle": G.angle, "power": pw, "top": top_v, "side": side_v, "track": track_it, "record": false}
 	var r: Dictionary = Phys.simulate(st)
 	var b = Coach._find(r.end, int(p.pot))
 	var fc = Coach._first_cue(r.events)
@@ -883,7 +898,7 @@ func verified(p: Dictionary) -> bool:
 		if _cache.k == live_key: return _cache.ok
 		if _paced():
 			stale = true
-			return _cache.ok
+			return _held_green(null)
 		var pw0: float = G.power if G.charging else p.power
 		if G.charging and G.power < 2.0:
 			_cache = {"k": live_key, "ok": false}
@@ -892,35 +907,78 @@ func verified(p: Dictionary) -> bool:
 		var r: Dictionary = Phys.simulate({"game": G.game, "cue": G.cue, "objects": G.objects, "angle": G.angle, "power": pw0, "top": G.top, "side": G.side, "record": false})
 		var safe: bool = not r.get("limited", false) and not r.get("partial", false) and Coach._on(r.end[0]) and _hits(r, int(p.id)) and (G.free_table or _verdict_ok(G.match_state, G.objects, r, false))
 		_verify_ms = Time.get_ticks_msec()   # the pace counts from the end of the check
-		_cache = {"k": live_key, "ok": safe}
+		_cache = {"k": live_key, "plan": plan_for, "ok": safe, "ang": G.angle, "pw": pw0, "top": G.top, "side": G.side, "charging": G.charging, "pmargin": 1.0 if G.charging else 0.0, "amargin": AIM_MARGIN}
 		return safe
 	if G.charging and G.power < 2.0:
 		return false
 	var pw: float = G.power if G.charging else float(p.power)
-	# Green is about this exact shot: the answer is kept only for the same aim (to 0.0001 degree), pace and spin.
-	# (It was reused for 90 ms over 0.4 degrees while dragging, wider than a long cut's window: green beside the
-	# line, 2026-12-16.) Dragging or not, the same check, so letting go never changes the colour.
-	var spin_ok_v: bool = Coach.spin_axis_ok(G.top, float(p.top)) and Coach.spin_axis_ok(G.side, float(p.get("side", 0.0)))
-	var v_top: float = G.top if (G.charging or spin_ok_v) else float(p.top)
-	var v_side: float = G.side if (G.charging or spin_ok_v) else float(p.get("side", 0.0))
-	var k := "%s|%.4f|%.3f|%.3f|%.2f|%d|%.3f|%.3f|%s|%s|%s" % [plan_for, G.angle, v_top, v_side, pw, 1 if G.charging else 0, G.top, G.side, p.pot, p.aim, p.get("finish")]
+	# Green is about this exact shot: the player's own aim, spin and (pulling) pace. Before the pull there is no pace
+	# yet, so COACH's pace stands in; the spin is always the player's own (COACH's spin used to stand in when the
+	# player's differed, so the aim went green for a stroke the player was not going to play, owner 2026-12-23).
+	var k := "%s|%.4f|%.3f|%.3f|%.2f|%d|%s|%s|%s" % [plan_for, G.angle, G.top, G.side, pw, 1 if G.charging else 0, p.pot, p.aim, p.get("finish")]
 	if _cache.k == k:
 		return _cache.ok
 	if _paced():
 		stale = true
-		return _cache.ok
-	var res: Dictionary
-	if G.charging:
-		res = _sim_pot_ok(p, pw, G.top, G.side)
-	else:
-		res = _sim_pot_ok(p, pw, v_top, v_side)
-		if not res.ok and not spin_ok_v:
-			var r_act := _sim_pot_ok(p, pw, G.top, G.side)
-			if r_act.ok:
-				res = r_act
+		return _held_green(p)
+	var res := _sim_pot_ok(p, pw, G.top, G.side)
+	var margin_ok := true
+	var am := aim_margin(p)
+	if res.ok:
+		# room to spare: a hair either side of the aim, and a touch softer and firmer while pulling. The tries need no
+		# drawn track, and the softer/firmer ones are on a half-point grid so the next frames of a pull reuse them
+		# (first review R49-1: up to 5 sims a frame on a phone).
+		var a0: float = G.angle
+		# pulling, every try is on the half-point grid (the aim tries too), so as the thumb moves most frames reuse them
+		# and a frame costs about one sim in every game (second review R49-3)
+		var pg: float = clampf(snappedf(pw, 0.5), 2.0, 100.0) if G.charging else pw
+		var tries := [[a0 - am, pg], [a0 + am, pg]]
+		if G.charging:
+			tries.append([a0, maxf(2.0, snappedf(pw - POWER_MARGIN, 0.5))])
+			tries.append([a0, minf(100.0, snappedf(pw + POWER_MARGIN, 0.5))])
+		if _margin_memo.get("_for", "") != plan_for:
+			_margin_memo = {"_for": plan_for}
+		for t in tries:
+			var mk := "%s|%s|%.4f|%.2f|%.3f|%.3f" % [p.pot, p.aim, float(t[0]), float(t[1]), G.top, G.side]
+			if not _margin_memo.has(mk):
+				G.angle = float(t[0])
+				var okv: bool = _sim_pot_ok(p, float(t[1]), G.top, G.side, false).ok
+				G.angle = a0
+				if _margin_memo.size() > 160:
+					_margin_memo = {"_for": plan_for}   # full: start again, keeping the result just found (second review R49-1)
+				_margin_memo[mk] = okv
+			if not _margin_memo.get(mk, false):
+				margin_ok = false
+				break
 	_verify_ms = Time.get_ticks_msec()
-	_cache = {"k": k, "plan": plan_for, "ang": G.angle, "ok": res.ok, "spot": res.spot, "track": res.track, "inPocket": res.inPocket, "w_end": res.w_end, "extra_hit": res.extra_hit}
-	return res.ok
+	var ok: bool = res.ok and margin_ok
+	_cache = {"k": k, "plan": plan_for, "pot": p.pot, "aim": p.aim, "ang": G.angle, "pw": pw, "top": G.top, "side": G.side, "charging": G.charging,
+		"pmargin": HELD_POWER if G.charging else 0.0, "amargin": am, "ok": ok, "fine": res.ok and not margin_ok, "spot": res.spot, "track": res.track, "inPocket": res.inPocket, "w_end": res.w_end, "extra_hit": res.extra_hit}
+	return ok
+
+var _margin_memo := {}
+## The hair either side that a green needs: AIM_MARGIN, or a quarter of the plan's own pot window when that is
+## narrower (a long snooker cut or a bank that COACH found only a 0.1 degree window for could otherwise never go
+## green even played exactly; first review R49-3).
+static func aim_margin(p: Dictionary) -> float:
+	var wd := float(p.get("width", 0.0)) if p.get("width") != null else 0.0
+	return minf(AIM_MARGIN, wd / 4.0) if wd > 0.0 else AIM_MARGIN
+
+## While a snooker drag is paced, the last answer stands only if it still covers this aim: a green that was checked
+## a hair either side (AIM_MARGIN) still holds for an aim inside that hair at the same pace and spin; anything else
+## shows gold until the next check (it used to show the last aim's green for an aim that misses).
+func _held_green(p) -> bool:
+	if not _cache.get("ok", false) or not _cache.has("ang") or _cache.get("plan") != plan_for:
+		return false
+	if p != null and (_cache.get("pot") != p.pot or _cache.get("aim") != p.aim):
+		return false   # the plan was replaced (the fine pass) since the last check
+	if bool(_cache.get("charging", false)) != G.charging:
+		return false
+	# pulling: the check covered its own power +-POWER_MARGIN
+	if G.charging and absf(G.power - float(_cache.pw)) > float(_cache.get("pmargin", 0.0)):
+		return false
+	return absf(_adiff(G.angle, float(_cache.ang))) <= float(_cache.get("amargin", 0.0)) \
+		and is_equal_approx(float(_cache.top), G.top) and is_equal_approx(float(_cache.side), G.side)
 
 ## The ball COACH wants potted, as it really runs with the player's own aim, pace and spin: up to the pocket or where it stops.
 func _track(r: Dictionary, p: Dictionary):
@@ -1000,7 +1058,7 @@ func status():
 	var p = plan
 	if not on or p == null or not p.has("aim"):
 		return null
-	var is_bank_or_combo: bool = str(p.get("mode", "direct")) in ["bank", "combo"]
+	var is_bank_or_combo: bool = str(p.get("mode", "direct")) in ["bank", "combo", "kiss"]
 	var tol: float = (12.0 if is_bank_or_combo else 10.0) if p.kind == "pot" and p.get("pot") != null else maxf(float(p.get("tol", 0.5)), 0.5)
 	if p.kind == "pot" and p.get("id") != null:
 		for tb in G.objects:

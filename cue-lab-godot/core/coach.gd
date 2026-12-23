@@ -990,6 +990,8 @@ func _develop(list: Array, shapes: Array) -> Dictionary:
 			elif power > 60:
 				human -= .1
 			var obj_path = null
+			var kiss_b = null
+			var mode_v: String = str(c.mode)
 			if c.mode == "bank":
 				var rl = null
 				for e in r.events:
@@ -998,6 +1000,16 @@ func _develop(list: Array, shapes: Array) -> Dictionary:
 						break
 				var b = _ball_at(int(c.pot))
 				obj_path = [{"x": b.x, "y": b.y}, {"x": rl.get("bx", rl.x), "y": rl.get("by", rl.y)} if rl != null else c.rail, _pt(int(c.pocket))]
+			elif c.mode == "kiss" or c.mode == "direct":
+				# a plain pot whose stroke glances off another ball on the way in is a kiss too, with its own path
+				# (first review R49-2: only the sweep's candidates were checked, so the arrow stayed straight)
+				var kp = _kiss_path(r.events, c)
+				if kp != null:
+					obj_path = kp.path
+					kiss_b = kp.other
+					mode_v = "kiss"
+				elif c.mode == "kiss":
+					mode_v = "direct"
 			elif c.mode == "combo":
 				var A = _ball_at(int(c.hit))
 				var B = _ball_at(int(c.pot))
@@ -1028,7 +1040,7 @@ func _develop(list: Array, shapes: Array) -> Dictionary:
 			var freed := _freed_value(r.end) if _scoring_breakouts and not j.win and leave_e >= .2 else 0.0
 			var tip := "" if j.win else _nn_tip_for(nn, false, cluster)
 			made += 1
-			tried.append(c.merged({"aim": aim, "power": power, "top": top, "side": side, "finish": {"x": cf.x, "y": cf.y}, "next": nx.info, "next_ids": n_ids, "hooked": hooked_leave, "ease": leave_e, "nn_leave": float(nn.get("leave", leave_e)), "nn_tip": tip, "score": leave_e * human + split + _colour_value(c) + freed - hook_pen, "split": split, "cluster": cluster, "freed": freed, "win": j.win, "objPath": obj_path}, true))
+			tried.append(c.merged({"aim": aim, "power": power, "top": top, "side": side, "finish": {"x": cf.x, "y": cf.y}, "next": nx.info, "next_ids": n_ids, "hooked": hooked_leave, "ease": leave_e, "nn_leave": float(nn.get("leave", leave_e)), "nn_tip": tip, "score": leave_e * human + split + _colour_value(c) + freed - hook_pen, "split": split, "cluster": cluster, "freed": freed, "win": j.win, "objPath": obj_path, "kiss_ball": kiss_b, "mode": mode_v}, true))
 		_progress()
 	tried = _sort_desc(tried, "score")
 	if M != null and lesson == null and ask == null:
@@ -1164,7 +1176,7 @@ func _rate_of(t: Dictionary) -> float:
 		if not _on(r_op.end[0]):
 			scratch_pen = 0.28
 	t.scratch_pen = scratch_pen
-	t.final = t.rate * .6 + t.get("score", 0.0) * .4 + float(t.get("freed", 0.0)) + _colour_value(t) * .6 - (0.0 if t.mode == "direct" else (.18 if t.mode == "combo" else .14)) - scratch_pen - (0.14 * minf(1.0, (float(t.get("d1", 0.0)) + float(t.get("d2", 0.0))) / (W * 1.4)) if snooker else 0.0)
+	t.final = t.rate * .6 + t.get("score", 0.0) * .4 + float(t.get("freed", 0.0)) + _colour_value(t) * .6 - (0.0 if t.mode == "direct" else (.18 if t.mode in ["combo", "kiss"] else .14)) - scratch_pen - (0.14 * minf(1.0, (float(t.get("d1", 0.0)) + float(t.get("d2", 0.0))) / (W * 1.4)) if snooker else 0.0)
 	return t.rate
 
 func _progress() -> void:
@@ -1781,7 +1793,7 @@ func _sweep(mine: Array) -> Array:
 					# ball on used to count, so a 1-9 combination that wins was thrown away (phone 2026-12-19, F13)
 					if not free and not (pot in legal_ids) and not nine:
 						continue
-					var mode := "combo" if pot != hit else ("bank" if railed.has(pot) else "direct")
+					var mode := "combo" if pot != hit else ("bank" if railed.has(pot) else ("kiss" if _kiss_of(r.events, pot) != null else "direct"))
 					var k := "%s|%d|%d|%d|%s" % [pw, hit, pot, int(e.pocket), mode]
 					if not runs.has(k):
 						runs[k] = []
@@ -1953,15 +1965,76 @@ func _recentre(t: Dictionary) -> Dictionary:
 				return t
 	var nx: Dictionary = {"e": 1.0, "info": null} if j.win else _ease(cf, n_ids, _objects_of(r.end), snooker, ONLY)
 	var obj_path = t.get("objPath")
+	var kiss_ball = t.get("kiss_ball")
+	var mode_now: String = str(t.mode)
+	if mode_now == "direct" and _kiss_of(r.events, int(t.pot)) != null:
+		mode_now = "kiss"   # a plain pot whose centred stroke glances off another ball on the way in
+	if mode_now == "kiss":
+		var kp = _kiss_path(r.events, t)
+		if kp != null:
+			obj_path = kp.path
+			kiss_ball = kp.other
+		else:
+			# the centred stroke no longer glances off anything: a plain pot, with no kiss point drawn (first review R49-2)
+			mode_now = "direct"
+			obj_path = null
+			kiss_ball = null
 	if t.mode == "bank":
 		for e in r.events:
 			if e.type == "rail" and int(e.ball) == int(t.pot) and not e.jaw:
 				var b = _ball_at(int(t.pot))
 				obj_path = [{"x": b.x, "y": b.y}, {"x": e.get("bx", e.x), "y": e.get("by", e.y)}, _pt(int(t.pocket))]
 				break
-	var updated := t.merged({"aim": aim, "width": hi - lo + st, "finish": {"x": cf.x, "y": cf.y}, "next": nx.info, "ease": nx.e, "win": j.win, "objPath": obj_path, "rate": null}, true)
+	var updated := t.merged({"aim": aim, "width": hi - lo + st, "finish": {"x": cf.x, "y": cf.y}, "next": nx.info, "ease": nx.e, "win": j.win, "objPath": obj_path, "kiss_ball": kiss_ball, "mode": mode_now, "rate": null}, true)
 	await _rate_of(updated)
 	return updated
+
+## A kiss pot: after the white hits it, the ball COACH pots glances off another ball on its way in. It goes down as
+## its own kind with its real path drawn (a kiss used to be filed as a plain pot with a straight arrow to the pocket,
+## so the player lined up the straight pot and the green never came, owner 2026-12-23).
+static func _kiss_of(events: Array, pot: int):
+	var t0 := -1.0
+	var start = null   # the pot ball where the white first touched a ball
+	var t_pot := INF
+	for e in events:
+		if e.type == "pot" and int(e.ball) == pot:
+			t_pot = float(e.t)
+			break
+	for e in events:
+		if e.type != "contact":
+			continue
+		var bs: Array = e.balls.map(func(v): return int(v))
+		if t0 < 0.0:
+			if 0 in bs:
+				t0 = float(e.t)
+				start = _pos_of(e, pot)
+			continue
+		if float(e.t) > t_pot:
+			break
+		if pot in bs and not (0 in bs):
+			var at = _pos_of(e, pot)
+			# a push against a ball it was already touching (a red off the side of the pack) is no kiss: the pot ball
+			# has to have travelled a ball's radius first (first review R49-4)
+			if at != null and start != null and Vector2(float(at[0]) - float(start[0]), float(at[1]) - float(start[1])).length() < Phys.R:
+				continue
+			var other: int = bs[0] if bs[1] == pot else bs[1]
+			return {"other": other, "at": {"x": float(at[0]) if at != null else float(e.x), "y": float(at[1]) if at != null else float(e.y)}}
+	return null
+
+## A ball's position in a contact event (its keys may be ints, floats or strings after JSON).
+static func _pos_of(e: Dictionary, id: int):
+	var pos: Dictionary = e.get("pos", {})
+	for k in pos:
+		if int(k) == id:
+			return pos[k]
+	return null
+
+func _kiss_path(events: Array, t: Dictionary):
+	var k = _kiss_of(events, int(t.pot))
+	var b = _ball_at(int(t.pot))
+	if k == null or b == null:
+		return null
+	return {"path": [{"x": b.x, "y": b.y}, k.at, _pt(int(t.pocket))], "other": k.other}
 
 func _mk(best0: Dictionary, skipped) -> Dictionary:
 	var best: Dictionary = best0 if best0.get("recentred", false) else await _recentre(best0)
@@ -1991,8 +2064,8 @@ func _mk(best0: Dictionary, skipped) -> Dictionary:
 			var g = _geom(S.cue, pb, int(best.pocket), S.objects)
 			if g != null:
 				cut = float(g.cut)   # practice: every ball numbered in COACH's clearance order
-	return {"frees": float(best.get("freed", 0.0)) > 0, "kind": "pot", "mode": best.mode, "pot": best.pot, "objPath": best.get("objPath"), "id": best.id, "pocket": best.pocket, "aim": best.aim,
-		"power": best.power, "top": best.top, "side": best.get("side", 0.0), "tol": clampf(best.get("width", 0.0) / 3.0, .12, .45), "finish": best.finish, "cut": cut,
+	return {"frees": float(best.get("freed", 0.0)) > 0, "kind": "pot", "mode": best.mode, "pot": best.pot, "objPath": best.get("objPath"), "kiss_ball": best.get("kiss_ball"), "id": best.id, "pocket": best.pocket, "aim": best.aim,
+		"power": best.power, "top": best.top, "side": best.get("side", 0.0), "tol": clampf(best.get("width", 0.0) / 3.0, .12, .45), "width": best.get("width"), "finish": best.finish, "cut": cut,
 		"rate": best.rate, "next": best.get("next"), "next_checked": best.get("next_checked", false), "route_checked": route_checked if route_checked > 2 else (2 if best.get("next_checked", false) and route.size() > 1 and best.get("next") != null and int(route[1]) == int(best.next.id) else 1), "route_strokes": route_strokes if route_checked > 2 else [], "route_clears": route_clears, "next_stroke": best.get("next_stroke") if best.get("next_checked", false) else null, "route": route, "win": best.get("win", false), "ease": best.get("ease"), "zone": best.get("zone"),
 		"nn_leave": best.get("nn_leave", best.get("ease", 0.0)), "nn_tip": best.get("nn_tip", ""), "white_clean": white_clean, "from": S.cue.duplicate(),
 		"spread": best.get("spread"), "skipped": skipped if skipped != null and skipped.rate < best.rate else null, "sims": sims}
@@ -2431,6 +2504,11 @@ func _final_position(sel: Dictionary):
 			base.nn_tip = ""
 		base.erase("zone")
 		base.erase("spread")
+		# a position stroke whose ball glances off another on its way in is a kiss, not the plain pot shown: such a
+		# leave is skipped (second review R49-5: drawn as a straight arrow, the owner's kiss complaint)
+		var rk := await _full({"angle": c.angle, "power": c.power, "top": c.top, "side": c.side})
+		if _kiss_of(rk.get("events", []), int(base.pot)) != null:
+			continue
 		await _rate_of(base)
 		if float(base.rate) < float(sel.get("rate", 0.0)) - .15:
 			continue   # this leave costs too much of the pot
@@ -2592,7 +2670,7 @@ func _pot_plan(best: Dictionary, top3: Array, tried: Array, skipped) -> Dictiona
 			var cut_deg := clampf(float(c.get("cut", 0.0)), 0.0, 89.0)
 			var dist_sum := float(c.get("d1", 0.0)) + float(c.get("d2", 0.0))
 			var c_mode := str(c.get("mode", "direct"))
-			if c_mode == "combo":
+			if c_mode == "combo" or c_mode == "kiss":
 				q -= .18
 			elif c_mode == "bank":
 				q -= .14

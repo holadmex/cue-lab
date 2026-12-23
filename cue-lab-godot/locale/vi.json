@@ -373,7 +373,7 @@
  "Pick a rack to play from the break, Clear table to place any balls you like, or COACH lessons to learn one skill at a time. You can drag any ball to set up a shot, and ↶ restores your previous shot setup.": "Chọn một bàn để chơi từ cú khai cuộc, Dọn bàn để đặt bóng tùy thích, hoặc Bài học COACH để học từng kỹ năng. Bạn có thể kéo bất kỳ bóng nào để dựng cú đánh, và ↶ khôi phục cú đánh trước đó.",
  "Pick the table colour in Settings. Ball colours depend on the game.": "Chọn màu bàn trong Cài đặt. Màu bóng tùy theo chế độ chơi.",
  "Pick the table size in Settings. Snooker uses the full-size table.": "Chọn kích thước bàn trong Cài đặt. Snooker dùng bàn cỡ lớn.",
- "Pick your username, avatar and face-off character. You can change them anytime in Profile.": "Chọn tên người dùng, ảnh đại diện và nhân vật đối đầu. Bạn có thể đổi bất cứ lúc nào trong Hồ sơ.",
+ "Pick your username and face-off character. You can change them anytime in Profile.": "Chọn tên người dùng và nhân vật đối đầu. Bạn có thể đổi bất cứ lúc nào trong Hồ sơ.",
  "Pink": "Hồng",
  "Place any ball and drag it anywhere": "Đặt bất kỳ bóng nào và kéo đến bất cứ đâu",
  "Place at least one ball on the table first.": "Hãy đặt ít nhất một bóng lên bàn trước.",
@@ -1049,5 +1049,6 @@
  "You are out of the tournament": "Bạn đã bị loại khỏi giải đấu",
  "Draw: {hit} {power} to bring it back for the {ball}.": "Kéo lùi: {hit} {power} để nó lùi về, sẵn sàng cho bóng {ball}.",
  "Follow: {hit} {power} to roll it on for the {ball}.": "Theo: {hit} {power} để nó lăn tiếp, sẵn sàng cho bóng {ball}.",
- "{hit} {power} so it stops for the {ball}.": "{hit} {power} để nó dừng lại, sẵn sàng cho bóng {ball}."
+ "{hit} {power} so it stops for the {ball}.": "{hit} {power} để nó dừng lại, sẵn sàng cho bóng {ball}.",
+ "Pot the [b]{ball}[/b] off the [b]{other}[/b] (a kiss: follow the line).": "Đưa [b]{ball}[/b] vào lỗ bằng cách chạm nhẹ [b]{other}[/b] (bi hôn: đi theo đường kẻ)."
 }

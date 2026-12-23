@@ -1499,7 +1499,14 @@ class Bracket extends Control:
 		return t.history[stage].winners if t.history.size() > stage else []
 	func _pt(x: float, y: float) -> Vector2:
 		return Vector2(x / 100.0 * size.x, y / 100.0 * size.y)
+	# every face drawn is kept here too: a face loaded inside _draw and held only there was freed before the frame
+	# drew it, so each player showed as a white square (owner 2026-12-23)
+	var _faces := {}
 	func _avatar(name: String) -> Texture2D:
+		if not _faces.has(name):
+			_faces[name] = _face(name)
+		return _faces[name]
+	func _face(name: String) -> Texture2D:
 		var FO := preload("res://core/faceoff.gd")
 		var AVS := preload("res://core/avatars.gd")
 		if name == str(t.get("entrants", t.players)[0]):
@@ -2153,6 +2160,8 @@ class CueStroke extends Control:
 ## Simple line icons for the right column and the header pills.
 class Icon extends Control:
 	var kind := "eye"
+	var _face: Texture2D
+	var _face_key := "-"
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 	func _draw() -> void:
@@ -2206,5 +2215,10 @@ class Icon extends Control:
 					f.append(c + Vector2(cos(ang) * r * 0.9, sin(ang) * r + s * 0.08) + Vector2(0, -s * 0.22 * pow(maxf(0.0, -sin(ang)), 6.0)))
 				draw_polyline(f, UI.GOLD, w, true)
 			"avatar":
-				# the player's own profile picture (app setAvatar)
-				draw_texture_rect(preload("res://core/avatars.gd").texture(App.profile_avatar, 96), Rect2(Vector2.ZERO, Vector2(s, s)), false)
+				# the player's own picture: their character's face (kept in _face: one loaded inside _draw and held
+				# only there is freed before it is drawn)
+				var key := App.character + "|" + App.profile_avatar
+				if _face_key != key:
+					_face_key = key
+					_face = preload("res://scenes/ui/profile.gd").face(96)
+				draw_texture_rect(_face, Rect2(Vector2.ZERO, Vector2(s, s)), false)

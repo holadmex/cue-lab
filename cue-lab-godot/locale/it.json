@@ -373,7 +373,7 @@
  "Pick a rack to play from the break, Clear table to place any balls you like, or COACH lessons to learn one skill at a time. You can drag any ball to set up a shot, and ↶ restores your previous shot setup.": "Scegli un rack da giocare dalla spaccata, Tavolo libero per mettere le palle che vuoi, oppure Lezioni COACH per imparare un'abilità alla volta. Puoi trascinare qualsiasi palla per preparare un colpo, e ↶ ripristina la disposizione precedente.",
  "Pick the table colour in Settings. Ball colours depend on the game.": "Scegli il colore del tavolo in Impostazioni. I colori delle palle dipendono dal gioco.",
  "Pick the table size in Settings. Snooker uses the full-size table.": "Scegli la dimensione del tavolo in Impostazioni. Lo snooker usa il tavolo a grandezza piena.",
- "Pick your username, avatar and face-off character. You can change them anytime in Profile.": "Scegli nome utente, immagine e personaggio della sfida. Puoi cambiarli quando vuoi in Profilo.",
+ "Pick your username and face-off character. You can change them anytime in Profile.": "Scegli nome utente e personaggio della sfida. Puoi cambiarli quando vuoi in Profilo.",
  "Pink": "Rosa",
  "Place any ball and drag it anywhere": "Metti qualsiasi palla e trascinala dove vuoi",
  "Place at least one ball on the table first.": "Metti prima almeno una palla sul tavolo.",
@@ -1049,5 +1049,6 @@
  "You are out of the tournament": "Sei fuori dal torneo",
  "Draw: {hit} {power} to bring it back for the {ball}.": "Retro: {hit} {power} per farla tornare in posizione per la palla {ball}.",
  "Follow: {hit} {power} to roll it on for the {ball}.": "Seguito: {hit} {power} per farla proseguire in posizione per la palla {ball}.",
- "{hit} {power} so it stops for the {ball}.": "{hit} {power} così si ferma in posizione per la palla {ball}."
+ "{hit} {power} so it stops for the {ball}.": "{hit} {power} così si ferma in posizione per la palla {ball}.",
+ "Pot the [b]{ball}[/b] off the [b]{other}[/b] (a kiss: follow the line).": "Imbuca la [b]{ball}[/b] di sponda sulla [b]{other}[/b] (un bacio: segui la linea)."
 }

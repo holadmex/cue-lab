@@ -261,7 +261,21 @@ func _green_check() -> void:
 			potting.append(a)
 			lo = minf(lo, a)
 			hi = maxf(hi, a)
-	var mid: float = potting[potting.size() / 2] if potting.size() else centre   # an aim that pots (the window can have gaps)
+	# an aim with room to spare (it also pots a hair either side, AIM_MARGIN): the middle of the longest such run
+	# (round 49: a pot balanced on the jaw, or next to a scratch, is no longer green)
+	var safe := func(a: float) -> bool: return pots.call(a) and pots.call(a - 0.05) and pots.call(a + 0.05)
+	var runs := []
+	var cur := []
+	for a in potting:
+		if safe.call(a) and (cur.is_empty() or a - cur[-1] < step * 1.5):
+			cur.append(a)
+		else:
+			if cur.size() > 0: runs.append(cur)
+			cur = [a] if safe.call(a) else []
+	if cur.size() > 0: runs.append(cur)
+	runs.sort_custom(func(x, y): return x.size() > y.size())
+	var mid: float = runs[0][runs[0].size() / 2] if runs.size() else centre
+	var off_line: float = runs[0][0] if runs.size() else lo   # another aim with room to spare, off COACH's own line
 	var plan := {"kind": "pot", "id": 1, "pot": 1, "pocket": 5, "aim": mid, "power": 40.0, "top": 0.0, "side": 0.0, "mode": "direct"}
 	g.ai.on = true
 	g.ai.plan = plan
@@ -273,7 +287,7 @@ func _green_check() -> void:
 	g.ai._cache = {"k": ""}
 	var in_mid: bool = at.call(mid, true)
 	var outside: bool = at.call(hi + 0.06, true)   # moved past the window's edge within the same moment
-	var edge := hi   # an aim that pots with a miss 0.04 degrees away (it went gold when the finger lifted)
+	var edge := hi   # an aim that pots with a miss 0.04 degrees away: gold (no room to spare), the same dragging or not
 	for a in potting:
 		if not pots.call(a + 0.04) or not pots.call(a - 0.04):
 			edge = a
@@ -281,17 +295,17 @@ func _green_check() -> void:
 	g.ai._cache = {"k": ""}
 	var edge_drag: bool = at.call(edge, true)
 	var edge_up: bool = at.call(edge, false)   # the finger lifts on the same aim
-	check(lo < hi and hi - lo < 0.6 and in_mid and not outside and edge_drag == edge_up and edge_up,
-		"green only for a shot that pots: window %.3f degrees; centre %s, just past the edge %s, at the edge %s dragging / %s let go" % [hi - lo, in_mid, outside, edge_drag, edge_up])
+	check(lo < hi and hi - lo < 0.6 and in_mid and not outside and edge_drag == edge_up and not edge_up,
+		"green only for a shot that pots with room to spare: window %.3f degrees; middle %s, just past the edge %s, on the jaw %s dragging / %s let go" % [hi - lo, in_mid, outside, edge_drag, edge_up])
 	# green on a line other than COACH's: the AIM HERE ring follows the player's line
 	g.drag = null
-	g.angle = lo
+	g.angle = off_line
 	g.ai.plan_for = g.ai.key()
 	g.ai._cache = {"k": ""}
 	g.guide_mesh.begin(Phys.W)
 	g.ai.draw(g.guide_mesh, true)
 	g.guide_mesh.finish()
-	var a2 := deg_to_rad(lo)
+	var a2 := deg_to_rad(off_line)
 	var fx: float = ball.x - cue_p.x
 	var fy: float = ball.y - cue_p.y
 	var t := fx * cos(a2) + fy * sin(a2)

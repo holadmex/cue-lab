@@ -746,6 +746,10 @@ func _full_preview_tick() -> void:
 func _pull_key() -> String:
 	return "%.5f,%.4f,%.4f,%.3f,%.4f,%.4f" % [angle, cue.x, cue.y, power, top, side]
 
+## The same key without the pace: a finish from a moment ago in the same pull still belongs to this aim.
+func _pull_aim_key() -> String:
+	return "%.5f,%.4f,%.4f,%.4f,%.4f" % [angle, cue.x, cue.y, top, side]
+
 func _pull_finish_tick() -> void:
 	if _cpu_inputs():
 		return   # the computer's pull: its finish is the plan's own full guide (_cpu_stroke), not the animated bar
@@ -755,9 +759,12 @@ func _pull_finish_tick() -> void:
 		WorkerThreadPool.wait_for_task_completion(pull_job.task)
 		var r: Dictionary = pull_job.out
 		var key: String = pull_job.key
+		var job_aim: String = pull_job.get("aim", "")
 		pull_job = {}
-		if charging and key == _pull_key() and r.has("end"):
-			pull_finish = {"key": key, "white": r.end[0], "events": r.get("events", [])}
+		if charging and job_aim == _pull_aim_key() and r.has("end"):
+			# kept while the thumb is still moving (same aim, cue and spin, last pace): the ring follows the pull a
+			# job behind instead of vanishing until the thumb stops (owner 2026-12-23: "dances around")
+			pull_finish = {"key": key, "aim": _pull_aim_key(), "white": r.end[0], "events": r.get("events", [])}
 			_redraw_guide()
 	if not charging or cue.is_empty() or power < 2:
 		return
@@ -766,10 +773,10 @@ func _pull_finish_tick() -> void:
 		return
 	var opts := {"game": game, "cue": cue.duplicate(true), "objects": objects.duplicate(true), "angle": angle, "power": power,
 		"top": top, "side": side, "record": false, "packed": true}
-	var job := {"key": key, "out": {}}
+	var job := {"key": key, "aim": _pull_aim_key(), "out": {}}
 	if pull_sim == null:   # no native simulator: same physics on this thread
 		var r_pf := Phys.simulate(opts)
-		pull_finish = {"key": key, "white": r_pf.end[0], "events": r_pf.get("events", [])}
+		pull_finish = {"key": key, "aim": _pull_aim_key(), "white": r_pf.end[0], "events": r_pf.get("events", [])}
 		_redraw_guide()
 		return
 	var sim := pull_sim
@@ -2078,7 +2085,10 @@ func _redraw_guide() -> void:
 			var tl := sqrt(tx * tx + ty * ty)
 			if tl > 0.035:   # about 2 degrees off full ball: a full hit has no tangent line
 				var D: float = DEFLECT_LINE[lvl] * scale
-				var stub := _clip_to_cloth([[float(end.x), float(end.y)], [end.x + tx / tl * D, end.y + ty / tl * D]], R)
+				# the white's line stops at the first ball in its way (it used to run through balls, so the white
+				# looked set to hit balls it never reaches, owner 2026-12-23)
+				var s_end := _clip_white_ray([float(end.x), float(end.y)], [end.x + tx / tl * D, end.y + ty / tl * D], int(end.hit.id))
+				var stub := _clip_to_cloth([[float(end.x), float(end.y)], s_end], R)
 				if stub.size() >= 2:
 					g.line(stub, Color(0.886, 0.929, 0.949, .85), 2.1, false, Guide_draw_y(0), true)
 	ai.draw(g, true)
@@ -2100,8 +2110,13 @@ func _draw_live_finish(g, end: Dictionary, real_miss) -> void:
 	if charging and not _cpu_inputs():
 		# one steady look (no fading between results, so it never blinks); each result is the exact shot at
 		# that power, and the next one (~20 ms) replaces it, so it lands exactly where the release sends the white
-		if pull_finish != null and pull_finish.key == _pull_key():
+		# (not below power 2: a release there cancels the shot, so no finish; second review R49-4)
+		if pull_finish != null and power >= 2.0 and (pull_finish.key == _pull_key() or pull_finish.get("aim", "") == _pull_aim_key()):
 			_finish_mark(g, pull_finish.white, 1.0, end, real_miss)
+	elif not charging and power < 2 and not _cpu_inputs():
+		# before the pull the preview runs at full power, a pace nobody chose: its finish sent the ring round the
+		# table and into balls before the pull settled it (owner 2026-12-23); the ring now comes with the pull
+		return
 	elif last_full != null and last_full.get("finish_key", "") == _full_key():
 		_finish_mark(g, last_full.end[0], 1.0, end, real_miss)
 
@@ -2112,7 +2127,8 @@ func _finish_mark(g, white: Dictionary, fade: float, end: Dictionary, real_miss)
 		g.ring([white.x, white.y], Phys.R, 1.2 * g.px * 2, Color(1, 1, 1, .45 * fade))
 	elif fade >= 1.0 and (real_miss == null or not "scratch" in str(real_miss)) and not _cpu_has_table():
 		# Before the pull the preview plays full (or the last) power: on COACH's green line that is a power nobody
-		# chose, so it waits for the pull there (phone 2026-12-19, F15). Off his line the warning still shows.
+		# chose, so it waits for the pull there (phone 2026-12-19, F15). Since round 49 no finish shows before the
+		# pull at all (_draw_live_finish), so in play this warning comes with the pull, at the pull's own power.
 		# Never duplicate BANK's own "Scratch" tag.
 		var s = ai.status() if ai != null and not charging else null
 		if s != null and s.aim:
@@ -2120,7 +2136,9 @@ func _finish_mark(g, white: Dictionary, fade: float, end: Dictionary, real_miss)
 		if hud != null and hud.tag_box.visible and hud.tag_label.text == "Scratch":
 			return
 		var anchor := end
-		var src_events = pull_finish.get("events", []) if (pull_finish != null and pull_finish.key == _pull_key()) else (last_full.get("events", []) if last_full != null else [])
+		# the pull's own result whenever it is the one shown (same aim, the power a step behind: first review R49-5)
+		var pull_shown: bool = charging and power >= 2.0 and pull_finish != null and (pull_finish.key == _pull_key() or pull_finish.get("aim", "") == _pull_aim_key())
+		var src_events = pull_finish.get("events", []) if pull_shown else (last_full.get("events", []) if last_full != null else [])
 		if src_events is Array:
 			for ev in src_events:
 				if (ev.type == "scratch" or (ev.type == "pot" and int(ev.get("ball", -1)) == 0)) and ev.get("pocket") != null:
@@ -2128,6 +2146,29 @@ func _finish_mark(g, white: Dictionary, fade: float, end: Dictionary, real_miss)
 					anchor = {"x": pk_pt[0], "y": pk_pt[1]}
 					break
 		_show_miss_tag("Scratch", anchor)
+
+## The white's tangent line from contact: it ends where the white would touch the first other ball on it.
+func _clip_white_ray(a: Array, b: Array, hit_id: int) -> Array:
+	var dx: float = b[0] - a[0]
+	var dy: float = b[1] - a[1]
+	var L := sqrt(dx * dx + dy * dy)
+	if L < 1e-6:
+		return b
+	var ux := dx / L
+	var uy := dy / L
+	var best := L
+	var two_r := 2.0 * Phys.R
+	for ob in _active():
+		if int(ob.id) == hit_id:
+			continue
+		var fx: float = ob.x - a[0]
+		var fy: float = ob.y - a[1]
+		var proj := fx * ux + fy * uy
+		if proj > 0.0:
+			var perp2 := fx * fx + fy * fy - proj * proj
+			if perp2 < two_r * two_r:
+				best = minf(best, maxf(0.0, proj - sqrt(two_r * two_r - perp2)))
+	return [a[0] + ux * best, a[1] + uy * best]
 
 ## Clips the object-ball aim ray smoothly at the pocket mouth or first blocking ball (no pocket-jaw flicker or dangling).
 func _clip_obj_ray(a: Array, b: Array, hit_id: int) -> Array:
@@ -3808,7 +3849,10 @@ func _show_remote_aim(d: Dictionary) -> void:
 	_rem_aim_angle = target_a
 	_rem_aim_power = target_p
 	_rem_aim_active = true
+	var was_pulling := charging
 	charging = d.get("call") == "pull"
+	if charging and not was_pulling:
+		pull_finish = null   # a new pull: never the last pull's finish, even on the same aim (second review R49-4)
 	if d.has("top"):
 		top = float(d.top)
 	if d.has("side"):

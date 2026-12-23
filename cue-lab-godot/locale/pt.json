@@ -373,7 +373,7 @@
  "Pick a rack to play from the break, Clear table to place any balls you like, or COACH lessons to learn one skill at a time. You can drag any ball to set up a shot, and ↶ restores your previous shot setup.": "Escolha um rack para jogar desde a saída, Mesa livre para colocar as bolas que quiser, ou Aulas do COACH para aprender uma habilidade por vez. Você pode arrastar qualquer bola para montar uma jogada, e ↶ restaura a montagem anterior.",
  "Pick the table colour in Settings. Ball colours depend on the game.": "Escolha a cor da mesa em Configurações. As cores das bolas dependem do jogo.",
  "Pick the table size in Settings. Snooker uses the full-size table.": "Escolha o tamanho da mesa em Configurações. O snooker usa a mesa de tamanho oficial.",
- "Pick your username, avatar and face-off character. You can change them anytime in Profile.": "Escolha seu nome de usuário, foto e personagem do duelo. Você pode mudar tudo quando quiser em Perfil.",
+ "Pick your username and face-off character. You can change them anytime in Profile.": "Escolha seu nome de usuário e personagem do duelo. Você pode mudar tudo quando quiser em Perfil.",
  "Pink": "Rosa",
  "Place any ball and drag it anywhere": "Coloque qualquer bola e arraste para onde quiser",
  "Place at least one ball on the table first.": "Coloque pelo menos uma bola na mesa primeiro.",
@@ -1049,5 +1049,6 @@
  "You are out of the tournament": "Você está fora do torneio",
  "Draw: {hit} {power} to bring it back for the {ball}.": "Puxada: {hit} {power} para ela voltar e ficar na bola {ball}.",
  "Follow: {hit} {power} to roll it on for the {ball}.": "Seguida: {hit} {power} para ela seguir e ficar na bola {ball}.",
- "{hit} {power} so it stops for the {ball}.": "{hit} {power} para ela parar e ficar na bola {ball}."
+ "{hit} {power} so it stops for the {ball}.": "{hit} {power} para ela parar e ficar na bola {ball}.",
+ "Pot the [b]{ball}[/b] off the [b]{other}[/b] (a kiss: follow the line).": "Encaçape a [b]{ball}[/b] tocando na [b]{other}[/b] (um beijo: siga a linha)."
 }

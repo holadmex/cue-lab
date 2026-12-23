@@ -373,7 +373,7 @@
  "Pick a rack to play from the break, Clear table to place any balls you like, or COACH lessons to learn one skill at a time. You can drag any ball to set up a shot, and ↶ restores your previous shot setup.": "Pilih susunan untuk bermain dari break, Meja kosong untuk menaruh bola sesukamu, atau Pelajaran COACH untuk belajar satu keterampilan sekaligus. Kamu bisa menyeret bola mana pun untuk menyiapkan pukulan, dan ↶ mengembalikan susunan sebelumnya.",
  "Pick the table colour in Settings. Ball colours depend on the game.": "Pilih warna meja di Pengaturan. Warna bola tergantung permainannya.",
  "Pick the table size in Settings. Snooker uses the full-size table.": "Pilih ukuran meja di Pengaturan. Snooker memakai meja ukuran penuh.",
- "Pick your username, avatar and face-off character. You can change them anytime in Profile.": "Pilih nama pengguna, foto, dan karakter duelmu. Kamu bisa mengubahnya kapan saja di Profil.",
+ "Pick your username and face-off character. You can change them anytime in Profile.": "Pilih nama pengguna dan karakter duelmu. Kamu bisa mengubahnya kapan saja di Profil.",
  "Pink": "Merah muda",
  "Place any ball and drag it anywhere": "Taruh bola apa saja dan seret ke mana saja",
  "Place at least one ball on the table first.": "Taruh setidaknya satu bola di meja dulu.",
@@ -1049,5 +1049,6 @@
  "You are out of the tournament": "Kamu tersingkir dari turnamen",
  "Draw: {hit} {power} to bring it back for the {ball}.": "Tarik: {hit} {power} agar kembali ke posisi untuk bola {ball}.",
  "Follow: {hit} {power} to roll it on for the {ball}.": "Dorong: {hit} {power} agar terus maju ke posisi untuk bola {ball}.",
- "{hit} {power} so it stops for the {ball}.": "{hit} {power} agar berhenti di posisi untuk bola {ball}."
+ "{hit} {power} so it stops for the {ball}.": "{hit} {power} agar berhenti di posisi untuk bola {ball}.",
+ "Pot the [b]{ball}[/b] off the [b]{other}[/b] (a kiss: follow the line).": "Masukkan [b]{ball}[/b] lewat pantulan [b]{other}[/b] (kiss: ikuti garisnya)."
 }

@@ -373,7 +373,7 @@
  "Pick a rack to play from the break, Clear table to place any balls you like, or COACH lessons to learn one skill at a time. You can drag any ball to set up a shot, and ↶ restores your previous shot setup.": "Elige un rack para jugar desde el saque, Mesa libre para colocar las bolas que quieras, o Lecciones de COACH para aprender una habilidad cada vez. Puedes arrastrar cualquier bola para preparar un tiro, y ↶ recupera la colocación anterior.",
  "Pick the table colour in Settings. Ball colours depend on the game.": "Elige el color de la mesa en Ajustes. Los colores de las bolas dependen del juego.",
  "Pick the table size in Settings. Snooker uses the full-size table.": "Elige el tamaño de la mesa en Ajustes. El snooker usa la mesa de tamaño completo.",
- "Pick your username, avatar and face-off character. You can change them anytime in Profile.": "Elige tu nombre de usuario, tu foto y tu personaje del duelo. Puedes cambiarlos cuando quieras en Perfil.",
+ "Pick your username and face-off character. You can change them anytime in Profile.": "Elige tu nombre de usuario y tu personaje del duelo. Puedes cambiarlos cuando quieras en Perfil.",
  "Pink": "Rosa",
  "Place any ball and drag it anywhere": "Coloca cualquier bola y arrástrala a donde quieras",
  "Place at least one ball on the table first.": "Coloca primero al menos una bola en la mesa.",
@@ -1049,5 +1049,6 @@
  "You are out of the tournament": "Estás fuera del torneo",
  "Draw: {hit} {power} to bring it back for the {ball}.": "Retroceso: {hit} {power} para que vuelva y te deje la bola {ball}.",
  "Follow: {hit} {power} to roll it on for the {ball}.": "Seguimiento: {hit} {power} para que siga y te deje la bola {ball}.",
- "{hit} {power} so it stops for the {ball}.": "{hit} {power} para que se quede quieta y te deje la bola {ball}."
+ "{hit} {power} so it stops for the {ball}.": "{hit} {power} para que se quede quieta y te deje la bola {ball}.",
+ "Pot the [b]{ball}[/b] off the [b]{other}[/b] (a kiss: follow the line).": "Mete la [b]{ball}[/b] rozando la [b]{other}[/b] (un beso: sigue la línea)."
 }

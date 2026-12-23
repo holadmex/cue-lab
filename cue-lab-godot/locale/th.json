@@ -373,7 +373,7 @@
  "Pick a rack to play from the break, Clear table to place any balls you like, or COACH lessons to learn one skill at a time. You can drag any ball to set up a shot, and ↶ restores your previous shot setup.": "เลือกชุดลูกเพื่อเล่นตั้งแต่เบรก \"เคลียร์โต๊ะ\" เพื่อวางลูกตามใจ หรือบทเรียน COACH เพื่อเรียนทีละทักษะ คุณลากลูกไหนก็ได้เพื่อจัดช็อต และ ↶ จะคืนการจัดช็อตครั้งก่อน",
  "Pick the table colour in Settings. Ball colours depend on the game.": "เลือกสีโต๊ะในการตั้งค่า สีลูกขึ้นอยู่กับเกม",
  "Pick the table size in Settings. Snooker uses the full-size table.": "เลือกขนาดโต๊ะในการตั้งค่า สนุกเกอร์ใช้โต๊ะขนาดเต็ม",
- "Pick your username, avatar and face-off character. You can change them anytime in Profile.": "เลือกชื่อผู้ใช้ รูปโปรไฟล์ และตัวละครเผชิญหน้า เปลี่ยนได้ทุกเมื่อในโปรไฟล์",
+ "Pick your username and face-off character. You can change them anytime in Profile.": "เลือกชื่อผู้ใช้และตัวละครเผชิญหน้า เปลี่ยนได้ทุกเมื่อในโปรไฟล์",
  "Pink": "ชมพู",
  "Place any ball and drag it anywhere": "วางลูกไหนก็ได้และลากไปตรงไหนก็ได้",
  "Place at least one ball on the table first.": "วางลูกบนโต๊ะอย่างน้อยหนึ่งลูกก่อน",
@@ -1049,5 +1049,6 @@
  "You are out of the tournament": "คุณตกรอบทัวร์นาเมนต์แล้ว",
  "Draw: {hit} {power} to bring it back for the {ball}.": "ลูกดึง: {hit} {power} เพื่อให้ลูกขาวดึงกลับมาเล่นลูก{ball}",
  "Follow: {hit} {power} to roll it on for the {ball}.": "ลูกตาม: {hit} {power} เพื่อให้ลูกขาวไหลตามไปเล่นลูก{ball}",
- "{hit} {power} so it stops for the {ball}.": "{hit} {power} เพื่อให้ลูกขาวหยุดรอเล่นลูก{ball}"
+ "{hit} {power} so it stops for the {ball}.": "{hit} {power} เพื่อให้ลูกขาวหยุดรอเล่นลูก{ball}",
+ "Pot the [b]{ball}[/b] off the [b]{other}[/b] (a kiss: follow the line).": "แทง[b]{ball}[/b]ให้เฉียด[b]{other}[/b]ลงหลุม (ลูกเฉียด: ตามเส้นที่แสดง)"
 }

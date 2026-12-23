@@ -373,7 +373,7 @@
  "Pick a rack to play from the break, Clear table to place any balls you like, or COACH lessons to learn one skill at a time. You can drag any ball to set up a shot, and ↶ restores your previous shot setup.": "Açıştan oynamak için bir diziliş seç, istediğin topları koymak için Boş masa'yı, ya da her seferinde bir beceri öğrenmek için COACH derslerini seç. Atış kurmak için istediğin topu sürükleyebilirsin; ↶ önceki dizilişi geri getirir.",
  "Pick the table colour in Settings. Ball colours depend on the game.": "Masa rengini Ayarlar'dan seç. Top renkleri oyuna göre değişir.",
  "Pick the table size in Settings. Snooker uses the full-size table.": "Masa boyutunu Ayarlar'dan seç. Snooker tam boy masayı kullanır.",
- "Pick your username, avatar and face-off character. You can change them anytime in Profile.": "Kullanıcı adını, resmini ve düello karakterini seç. İstediğin zaman Profil'den değiştirebilirsin.",
+ "Pick your username and face-off character. You can change them anytime in Profile.": "Kullanıcı adını ve düello karakterini seç. İstediğin zaman Profil'den değiştirebilirsin.",
  "Pink": "Pembe",
  "Place any ball and drag it anywhere": "İstediğin topu koy ve istediğin yere sürükle",
  "Place at least one ball on the table first.": "Önce masaya en az bir top koy.",
@@ -1049,5 +1049,6 @@
  "You are out of the tournament": "Turnuvadan elendin",
  "Draw: {hit} {power} to bring it back for the {ball}.": "Geri çekme: {power} {hit}, beyaz top {ball} topu için geri gelsin.",
  "Follow: {hit} {power} to roll it on for the {ball}.": "Takip: {power} {hit}, beyaz top {ball} topu için ileri gitsin.",
- "{hit} {power} so it stops for the {ball}.": "{power} {hit}, beyaz top {ball} topu için orada dursun."
+ "{hit} {power} so it stops for the {ball}.": "{power} {hit}, beyaz top {ball} topu için orada dursun.",
+ "Pot the [b]{ball}[/b] off the [b]{other}[/b] (a kiss: follow the line).": "[b]{ball}[/b] topunu [b]{other}[/b] topuna sürterek sok (öpücük: çizgiyi takip et)."
 }

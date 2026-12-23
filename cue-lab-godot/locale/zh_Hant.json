@@ -373,7 +373,7 @@
  "Pick a rack to play from the break, Clear table to place any balls you like, or COACH lessons to learn one skill at a time. You can drag any ball to set up a shot, and ↶ restores your previous shot setup.": "選擇一種排球從開球開始，選擇空檯隨意擺放球，或選擇 COACH 課程逐項學習技巧。你可以拖曳任一顆球擺出球形，↶ 可還原上一次的擺放。",
  "Pick the table colour in Settings. Ball colours depend on the game.": "在設定中選擇球台顏色。球的顏色取決於玩法。",
  "Pick the table size in Settings. Snooker uses the full-size table.": "在設定中選擇球台尺寸。司諾克使用全尺寸球台。",
- "Pick your username, avatar and face-off character. You can change them anytime in Profile.": "選擇你的使用者名稱、頭像和對決角色。之後可隨時在個人檔案中修改。",
+ "Pick your username and face-off character. You can change them anytime in Profile.": "選擇你的使用者名稱和對決角色。之後可隨時在個人檔案中修改。",
  "Pink": "粉球",
  "Place any ball and drag it anywhere": "放置任一顆球並拖到任何位置",
  "Place at least one ball on the table first.": "請先在球台上放至少一顆球。",
@@ -1049,5 +1049,6 @@
  "You are out of the tournament": "你已被淘汰出錦標賽",
  "Draw: {hit} {power} to bring it back for the {ball}.": "縮桿：{power}{hit}，讓它回來，走位打{ball}。",
  "Follow: {hit} {power} to roll it on for the {ball}.": "跟桿：{power}{hit}，讓它繼續向前，走位打{ball}。",
- "{hit} {power} so it stops for the {ball}.": "{power}{hit}，讓它停住，走位打{ball}。"
+ "{hit} {power} so it stops for the {ball}.": "{power}{hit}，讓它停住，走位打{ball}。",
+ "Pot the [b]{ball}[/b] off the [b]{other}[/b] (a kiss: follow the line).": "讓[b]{ball}[/b]擦過[b]{other}[/b]落袋（擦碰球：沿著線路打）。"
 }

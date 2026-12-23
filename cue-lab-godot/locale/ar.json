@@ -376,7 +376,7 @@
  "Pick a rack to play from the break, Clear table to place any balls you like, or COACH lessons to learn one skill at a time. You can drag any ball to set up a shot, and ↶ restores your previous shot setup.": "اختر ترتيبًا للعب من الكسر، أو الطاولة الفارغة لوضع ما تشاء من الكرات، أو دروس COACH لتعلّم مهارة واحدة في كل مرة. يمكنك سحب أي كرة لتجهيز ضربة، و↶ يعيد الوضع السابق.",
  "Pick the table colour in Settings. Ball colours depend on the game.": "اختر لون الطاولة من الإعدادات. ألوان الكرات تعتمد على اللعبة.",
  "Pick the table size in Settings. Snooker uses the full-size table.": "اختر حجم الطاولة من الإعدادات. يستخدم السنوكر الطاولة بالحجم الكامل.",
- "Pick your username, avatar and face-off character. You can change them anytime in Profile.": "اختر اسم المستخدم والصورة وشخصية المواجهة. يمكنك تغييرها في أي وقت من ملفي.",
+ "Pick your username and face-off character. You can change them anytime in Profile.": "اختر اسم المستخدم وشخصية المواجهة. يمكنك تغييرهما في أي وقت من ملفي.",
  "Pink": "الوردية",
  "Place any ball and drag it anywhere": "ضع أي كرة واسحبها إلى أي مكان",
  "Place at least one ball on the table first.": "ضع كرة واحدة على الأقل على الطاولة أولاً.",
@@ -1057,5 +1057,6 @@
  "You are out of the tournament": "خرجت من البطولة",
  "Draw: {hit} {power} to bring it back for the {ball}.": "السحب: {hit} {power} لتعود من أجل الكرة {ball}.",
  "Follow: {hit} {power} to roll it on for the {ball}.": "المتابعة: {hit} {power} لتتقدم من أجل الكرة {ball}.",
- "{hit} {power} so it stops for the {ball}.": "{hit} {power} لتتوقف من أجل الكرة {ball}."
+ "{hit} {power} so it stops for the {ball}.": "{hit} {power} لتتوقف من أجل الكرة {ball}.",
+ "Pot the [b]{ball}[/b] off the [b]{other}[/b] (a kiss: follow the line).": "أدخل [b]{ball}[/b] بملامسة [b]{other}[/b] (تقبيل: اتبع الخط)."
 }
