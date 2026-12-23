@@ -1052,7 +1052,6 @@
  "Hit the [b]{ball}[/b]. Every shot here leaves them a chance; this one leaves the least.": "Acerte a bola [b]{ball}[/b]. Toda jogada aqui deixa uma chance para o adversário; esta deixa a menor.",
  "Play safe: hit the [b]{ball}[/b] and {tip}.": "Jogue seguro: acerte a bola [b]{ball}[/b] e {tip}.",
  "Play safe: hit the [b]{ball}[/b]. It leaves them no clear pot.": "Jogue seguro: acerte a bola [b]{ball}[/b]. Assim o adversário fica sem encaçapada clara.",
- "Play safe: hit the [b]{ball}[/b]. It leaves them only a hard pot.": "Jogue seguro: acerte a bola [b]{ball}[/b]. Assim só sobra uma encaçapada difícil para o adversário.",
- "Potting the [b]{ball}[/b] works about 1 time in {n}: the safe shot leaves you in a better position.": "Encaçapar a bola [b]{ball}[/b] dá certo cerca de 1 vez em {n}: a jogada segura deixa você em melhor posição.",
+ "Play safe: hit the [b]{ball}[/b]. It leaves them little to pot.": "Jogue seguro: acerte a bola [b]{ball}[/b]. Assim sobra pouco para o adversário encaçapar.",
  "Go for the [b]{ball}[/b]: a safe shot here would still leave them a pot.": "Vá na bola [b]{ball}[/b]: uma jogada segura aqui ainda deixaria uma encaçapada para o adversário."
 }

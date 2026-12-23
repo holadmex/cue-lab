@@ -1052,7 +1052,6 @@
  "Hit the [b]{ball}[/b]. Every shot here leaves them a chance; this one leaves the least.": "打[b]{ball}[/b]。这里每一杆都会给对手留机会，这一杆留得最少。",
  "Play safe: hit the [b]{ball}[/b] and {tip}.": "打安全球：碰[b]{ball}[/b]，并{tip}。",
  "Play safe: hit the [b]{ball}[/b]. It leaves them no clear pot.": "打安全球：碰[b]{ball}[/b]。对手没有明显的进球机会。",
- "Play safe: hit the [b]{ball}[/b]. It leaves them only a hard pot.": "打安全球：碰[b]{ball}[/b]。对手只剩难进的球。",
- "Potting the [b]{ball}[/b] works about 1 time in {n}: the safe shot leaves you in a better position.": "打进[b]{ball}[/b]大约{n}次才成功1次：打安全球让你下一杆位置更好。",
+ "Play safe: hit the [b]{ball}[/b]. It leaves them little to pot.": "打安全球：碰[b]{ball}[/b]。对手只剩很少的进球机会。",
  "Go for the [b]{ball}[/b]: a safe shot here would still leave them a pot.": "去打[b]{ball}[/b]：这里打安全球也还会给对手留下进球机会。"
 }

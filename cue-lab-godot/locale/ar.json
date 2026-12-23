@@ -1060,7 +1060,6 @@
  "Hit the [b]{ball}[/b]. Every shot here leaves them a chance; this one leaves the least.": "اضرب الكرة [b]{ball}[/b]. كل ضربة هنا تترك للخصم فرصة، وهذه تترك أقلها.",
  "Play safe: hit the [b]{ball}[/b] and {tip}.": "العب بأمان: اضرب الكرة [b]{ball}[/b] و{tip}.",
  "Play safe: hit the [b]{ball}[/b]. It leaves them no clear pot.": "العب بأمان: اضرب الكرة [b]{ball}[/b]. لا تترك للخصم ضربة واضحة.",
- "Play safe: hit the [b]{ball}[/b]. It leaves them only a hard pot.": "العب بأمان: اضرب الكرة [b]{ball}[/b]. لا تترك للخصم إلا ضربة صعبة.",
- "Potting the [b]{ball}[/b] works about 1 time in {n}: the safe shot leaves you in a better position.": "إدخال الكرة [b]{ball}[/b] ينجح تقريبًا مرة واحدة من كل {n}: الضربة الآمنة تتركك في وضع أفضل.",
+ "Play safe: hit the [b]{ball}[/b]. It leaves them little to pot.": "العب بأمان: اضرب الكرة [b]{ball}[/b]. لا تترك للخصم إلا القليل ليدخله.",
  "Go for the [b]{ball}[/b]: a safe shot here would still leave them a pot.": "اذهب إلى الكرة [b]{ball}[/b]: الضربة الآمنة هنا ستترك للخصم ضربة على أي حال."
 }

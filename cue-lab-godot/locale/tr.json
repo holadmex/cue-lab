@@ -1052,7 +1052,6 @@
  "Hit the [b]{ball}[/b]. Every shot here leaves them a chance; this one leaves the least.": "[b]{ball}[/b] topuna vur. Buradaki her vuruş rakibe bir şans bırakır; bu en azını bırakır.",
  "Play safe: hit the [b]{ball}[/b] and {tip}.": "Güvenli oyna: [b]{ball}[/b] topuna vur ve {tip}.",
  "Play safe: hit the [b]{ball}[/b]. It leaves them no clear pot.": "Güvenli oyna: [b]{ball}[/b] topuna vur. Rakibe net bir vuruş bırakmaz.",
- "Play safe: hit the [b]{ball}[/b]. It leaves them only a hard pot.": "Güvenli oyna: [b]{ball}[/b] topuna vur. Rakibe yalnızca zor bir vuruş bırakır.",
- "Potting the [b]{ball}[/b] works about 1 time in {n}: the safe shot leaves you in a better position.": "[b]{ball}[/b] topunu sokmak yaklaşık {n} denemede 1 kez olur: güvenli vuruş seni daha iyi bir pozisyonda bırakır.",
+ "Play safe: hit the [b]{ball}[/b]. It leaves them little to pot.": "Güvenli oyna: [b]{ball}[/b] topuna vur. Rakibe sokacak pek bir şey bırakmaz.",
  "Go for the [b]{ball}[/b]: a safe shot here would still leave them a pot.": "[b]{ball}[/b] topunu dene: burada güvenli vuruş bile rakibe bir vuruş bırakır."
 }

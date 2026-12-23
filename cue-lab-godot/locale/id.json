@@ -1052,7 +1052,6 @@
  "Hit the [b]{ball}[/b]. Every shot here leaves them a chance; this one leaves the least.": "Kenai bola [b]{ball}[/b]. Setiap pukulan di sini memberi lawan peluang; yang ini memberi paling sedikit.",
  "Play safe: hit the [b]{ball}[/b] and {tip}.": "Main aman: kenai bola [b]{ball}[/b] dan {tip}.",
  "Play safe: hit the [b]{ball}[/b]. It leaves them no clear pot.": "Main aman: kenai bola [b]{ball}[/b]. Lawan tidak dapat pukulan yang jelas.",
- "Play safe: hit the [b]{ball}[/b]. It leaves them only a hard pot.": "Main aman: kenai bola [b]{ball}[/b]. Lawan hanya dapat pukulan sulit.",
- "Potting the [b]{ball}[/b] works about 1 time in {n}: the safe shot leaves you in a better position.": "Memasukkan bola [b]{ball}[/b] berhasil sekitar 1 dari {n} kali: pukulan aman membuat posisimu lebih baik.",
+ "Play safe: hit the [b]{ball}[/b]. It leaves them little to pot.": "Main aman: kenai bola [b]{ball}[/b]. Lawan hanya punya sedikit peluang memasukkan bola.",
  "Go for the [b]{ball}[/b]: a safe shot here would still leave them a pot.": "Coba bola [b]{ball}[/b]: pukulan aman di sini tetap memberi lawan peluang memasukkan bola."
 }

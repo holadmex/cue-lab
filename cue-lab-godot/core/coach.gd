@@ -1182,6 +1182,8 @@ func _breakouts(pots: Array) -> Array:
 ## same stroke on any phone and in CI, about 110 simulations (second review F51-1). The quick and fine plans of one
 ## table share it (_pro_cache).
 var pro_safety := true          # tests compare COACH's safeties with and without it on the same tables
+var real_hard := true           # the last-resort pot keeps to the Professional's realism limits (tests compare without)
+var green_room := true          # the gold line is moved into the full simulation's potting window (tests compare without)
 ## A snooker safety that scatters the reds leaves the next player chances a slightly different stroke opens (owner
 ## 2026-12-23: a 32-power safety into the pack "which will definitely open up the red"; 8 reds moved, rated safe by
 ## the exact stroke alone): each ball moved more than SPREAD_MOVE, past the one hit and one more, adds SPREAD_W to
@@ -1898,21 +1900,31 @@ func plan(state: Dictionary, match_in, polish := true) -> Dictionary:
 		return await _pot_plan(best, top3, tried, skipped)
 	# No real safety (the opponent still gets 50% or more): our best pot, even a hard one or a thin cut, gives more.
 	if safe != null and float(safe.opp) >= .5 and lesson == null and ask == null:
-		var hard = best if best != null and float(best.rate) > .1 else null
-		if thin.size():
+		# only a pot a real player would take on (owner 2026-12-23: "hope definition of hard is not playing
+		# unimaginable shot"): the Professional's realism limits, no middle pocket entered 40 deg or more off square
+		# and no cut of 72 deg or more
+		var real_ok := func(c) -> bool:
+			return c != null and (not real_hard or str(c.get("mode", "direct")) != "direct" or Planner.unreal({"cue": cue, "objects": S.objects}, {"ball": int(c.pot), "pocket": int(c.pocket)}) <= 0.0)
+		var hard = best if best != null and float(best.rate) > .1 and real_ok.call(best) else null
+		var thin_real := thin.filter(func(c): return real_ok.call(c))
+		if thin_real.size():
 			var tw := []
-			for c in _sort_asc(thin, func(x): return x.cut).slice(0, 3):
+			for c in _sort_asc(thin_real, func(x): return x.cut).slice(0, 3):
 				var w = await _window_of(c, 8, .1, 40)
 				if w != null:
 					tw.append(w)
 			if tw.size():
 				var XT := await _develop(tw, [[30, 0], [45, 0], [60, 0], [45, 0, .6], [45, 0, -.6], [60, 0, .6], [60, 0, -.6]])
 				for t in XT.top:
-					if hard == null or float(t.rate) > float(hard.rate):
+					if real_ok.call(t) and (hard == null or float(t.rate) > float(hard.rate)):
 						hard = t
 				tried.append_array(XT.tried)
 		if hard != null and float(hard.rate) >= .2:
-			return (await _pot_plan(hard, [hard] + top3.filter(func(x): return x != hard), tried, skipped)).merged({"hard": true, "opp_if_safe": safe.opp}, true)
+			# the plan made of it keeps to the same limits (its other pots, preferred ball or pocket switch could
+			# bring back a pot the Professional would not play: first review R56-1); if it does not, the safety stands
+			var hp: Dictionary = await _pot_plan(hard, [hard] + top3.filter(func(x): return x != hard and real_ok.call(x)), tried, skipped)
+			if real_ok.call(hp):
+				return hp.merged({"hard": true, "opp_if_safe": safe.opp}, true)
 	if safe != null:
 		return safe.merged({"bestPot": {"id": best.id, "pot": best.get("pot", best.id), "pocket": best.pocket, "rate": best.rate} if best != null else null, "skipped": skipped, "sims": sims}, true)
 	# 6. Snookered: find the ball off one or two cushions (mirror the ball across the cushions, then check with real physics).
@@ -2115,6 +2127,51 @@ func _robust(t: Dictionary) -> void:
 		t.freed = scaled
 		t.free_rate = float(frees) / n
 
+## The gold line must be able to go green: the player's green needs the pot to drop at the line and a hair either
+## side of it (coach_ai aim_margin: AIM_MARGIN, or a quarter of a narrow window), judged with the full simulation. The
+## quick check that finds the window could leave the line a hair from one edge, or rate the window wider than the full
+## simulation pots (a gap in it): lined up exactly it stayed gold, a touch off it went green (owner 2026-12-23: "the
+## gold aim line never checks green with the gold when aligned, and it shows green when it was off"; 8 of 99 pot
+## plans). This measures the full simulation's potting window around the line (0.02 degree steps, up to 0.12 either
+## side: past that the margin is AIM_MARGIN whatever the rest), and gives the aim, moved up to 0.2 degrees inside it
+## when can_move, with the window's real width for the plan; {} if the line, or both sides of it, do not pot. Banks,
+## kisses and combos too (a snooker bank sat at its window's edge). The caller rebuilds whatever depends on the aim.
+const GREEN_ROOM := 0.05   # = coach_ai.AIM_MARGIN
+const GREEN_STEP := .02
+const GREEN_REACH := .12
+func _pots_at(t: Dictionary, sh: Dictionary, a: float) -> bool:
+	return _judge(await _full(sh.merged({"angle": a})), t) != null
+
+func _green_window(t: Dictionary, sh: Dictionary, a_line: float, can_move: bool) -> Dictionary:
+	if not green_room or t.get("hit") == null:
+		return {}
+	var a0 = null
+	for d in ([0.0, .02, -.02, .04, -.04, .06, -.06, .09, -.09, .12, -.12, .16, -.16, .2, -.2] if can_move else [0.0]):
+		if await _pots_at(t, sh, a_line + d):
+			a0 = a_line + d
+			break
+	if a0 == null:
+		return {}
+	var lo: float = a0
+	var hi: float = a0
+	while lo > a_line - GREEN_REACH and await _pots_at(t, sh, lo - GREEN_STEP):
+		lo -= GREEN_STEP
+	while hi < a_line + GREEN_REACH and await _pots_at(t, sh, hi + GREEN_STEP):
+		hi += GREEN_STEP
+	var wd := maxf(hi - lo, GREEN_STEP)   # both ends pot; a shot just past them may not
+	var m := minf(GREEN_ROOM, wd / 4.0)
+	# the green check tries exactly these three; the line moves only when they do not all pot where it is
+	var a := a_line
+	if not (a0 == a_line and await _pots_at(t, sh, a - m) and await _pots_at(t, sh, a + m)):
+		if not can_move:
+			return {}
+		a = clampf(a, lo + m, hi - m) if lo + m <= hi - m else (lo + hi) / 2.0
+		if not await _pots_at(t, sh, a) or not await _pots_at(t, sh, a - m) or not await _pots_at(t, sh, a + m):
+			return {}
+	if absf(a - a_line) > 1e-6:
+		prof["green_room"] = int(prof.get("green_room", 0)) + 1
+	return {"aim": a, "width": wd}
+
 # The aim is the middle of the pocket window FOR THE PACE AND SPIN THAT WILL BE PLAYED (throw, swerve and pace move
 # the window): found with a plain hit first, it could sit on the edge after the spin was chosen (user saw it miss).
 func _recentre(t: Dictionary) -> Dictionary:
@@ -2138,8 +2195,15 @@ func _recentre(t: Dictionary) -> Dictionary:
 			break
 		hi += st
 	var aim := (lo + hi) / 2
-	if absf(aim - t.aim) < .005:
-		return t.merged({"width": maxf(t.get("width", 0.0), hi - lo + st)}, true)
+	var w_aim := hi - lo + st   # the plan's width, for the green check's margin; qwidth keeps the quick window for the
+	# lessons' aim tolerance (tol), which the full simulation's narrower measure made strict (second review F56-1)
+	# the line where the full simulation leaves the green check room (see _green_window)
+	var gw := await _green_window(t, sh, t.aim if absf(aim - t.aim) < .005 else aim, true)
+	if not gw.is_empty():
+		aim = gw.aim
+		w_aim = gw.width
+	if absf(aim - t.aim) < .005 and (gw.is_empty() or absf(float(gw.aim) - float(t.aim)) < 1e-6):
+		return t.merged({"width": w_aim if not gw.is_empty() else maxf(t.get("width", 0.0), w_aim), "qwidth": hi - lo + st}, true)
 	var r := await _full(sh.merged({"angle": aim}))
 	var j = _judge(r, t)
 	if j == null:
@@ -2179,7 +2243,7 @@ func _recentre(t: Dictionary) -> Dictionary:
 				var b = _ball_at(int(t.pot))
 				obj_path = [{"x": b.x, "y": b.y}, {"x": e.get("bx", e.x), "y": e.get("by", e.y)}, _pt(int(t.pocket))]
 				break
-	var updated := t.merged({"aim": aim, "width": hi - lo + st, "finish": {"x": cf.x, "y": cf.y}, "next": nx.info, "ease": nx.e, "win": j.win, "objPath": obj_path, "kiss_ball": kiss_ball, "mode": mode_now, "rate": null}, true)
+	var updated := t.merged({"aim": aim, "width": w_aim, "qwidth": hi - lo + st, "finish": {"x": cf.x, "y": cf.y}, "next": nx.info, "ease": nx.e, "win": j.win, "objPath": obj_path, "kiss_ball": kiss_ball, "mode": mode_now, "rate": null}, true)
 	await _rate_of(updated)
 	return updated
 
@@ -2232,6 +2296,12 @@ func _kiss_path(events: Array, t: Dictionary):
 
 func _mk(best0: Dictionary, skipped) -> Dictionary:
 	var best: Dictionary = best0 if best0.get("recentred", false) else await _recentre(best0)
+	if best0.get("recentred", false) and best.get("aim") != null:
+		# a stroke checked as it stands (a route's own aim): its line stays, its width becomes the full simulation's so
+		# the green check's margin fits it
+		var gw := await _green_window(best, {"power": best.power, "top": best.top, "side": best.get("side", 0.0)}, float(best.aim), false)
+		if not gw.is_empty():
+			best = best.merged({"width": gw.width}, true)
 	# Show the pot and the next clear option from its simulated finish; replan after the actual shot.
 	var route := [best.pot]
 	# the "2" is only a simulated next shot (second review R2-1); free-table practice has no referee to check it
@@ -2259,7 +2329,7 @@ func _mk(best0: Dictionary, skipped) -> Dictionary:
 			if g != null:
 				cut = float(g.cut)   # practice: every ball numbered in COACH's clearance order
 	return {"frees": float(best.get("freed", 0.0)) > 0, "kind": "pot", "mode": best.mode, "pot": best.pot, "objPath": best.get("objPath"), "kiss_ball": best.get("kiss_ball"), "id": best.id, "pocket": best.pocket, "aim": best.aim,
-		"power": best.power, "top": best.top, "side": best.get("side", 0.0), "tol": clampf(best.get("width", 0.0) / 3.0, .12, .45), "width": best.get("width"), "finish": best.finish, "cut": cut,
+		"power": best.power, "top": best.top, "side": best.get("side", 0.0), "tol": clampf(float(best.get("qwidth", best.get("width", 0.0))) / 3.0, .12, .45), "width": best.get("width"), "finish": best.finish, "cut": cut,
 		"rate": best.rate, "next": best.get("next"), "next_checked": best.get("next_checked", false), "route_checked": route_checked if route_checked > 2 else (2 if best.get("next_checked", false) and route.size() > 1 and best.get("next") != null and int(route[1]) == int(best.next.id) else 1), "route_strokes": route_strokes if route_checked > 2 else [], "route_clears": route_clears, "next_stroke": best.get("next_stroke") if best.get("next_checked", false) else null, "route": route, "win": best.get("win", false), "ease": best.get("ease"), "zone": best.get("zone"),
 		"nn_leave": best.get("nn_leave", best.get("ease", 0.0)), "nn_tip": best.get("nn_tip", ""), "prefer_why": best.get("prefer_why"), "white_clean": white_clean, "from": S.cue.duplicate(),
 		"spread": best.get("spread"), "skipped": skipped if skipped != null and skipped.rate < best.rate else null, "sims": sims}

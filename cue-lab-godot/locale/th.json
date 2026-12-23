@@ -1052,7 +1052,6 @@
  "Hit the [b]{ball}[/b]. Every shot here leaves them a chance; this one leaves the least.": "ชนลูก[b]{ball}[/b] ทุกช็อตตรงนี้เปิดโอกาสให้คู่แข่ง ช็อตนี้เปิดน้อยที่สุด",
  "Play safe: hit the [b]{ball}[/b] and {tip}.": "เล่นเซฟ: ชนลูก[b]{ball}[/b] และ{tip}",
  "Play safe: hit the [b]{ball}[/b]. It leaves them no clear pot.": "เล่นเซฟ: ชนลูก[b]{ball}[/b] คู่แข่งจะไม่มีลูกลงชัด ๆ",
- "Play safe: hit the [b]{ball}[/b]. It leaves them only a hard pot.": "เล่นเซฟ: ชนลูก[b]{ball}[/b] คู่แข่งจะเหลือแค่ลูกยาก",
- "Potting the [b]{ball}[/b] works about 1 time in {n}: the safe shot leaves you in a better position.": "แทงลูก[b]{ball}[/b] ลงประมาณ 1 ใน {n} ครั้ง: ช็อตเซฟทำให้คุณได้ตำแหน่งที่ดีกว่า",
+ "Play safe: hit the [b]{ball}[/b]. It leaves them little to pot.": "เล่นเซฟ: ชนลูก[b]{ball}[/b] คู่แข่งจะเหลือโอกาสลงลูกน้อย",
  "Go for the [b]{ball}[/b]: a safe shot here would still leave them a pot.": "ไปลุ้นลูก[b]{ball}[/b]: เล่นเซฟตรงนี้ก็ยังเหลือลูกลงให้คู่แข่ง"
 }

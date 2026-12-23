@@ -722,12 +722,7 @@ func show() -> void:
 			elif opp_s < .25:
 				bb += _t("Play safe: hit the [b]{ball}[/b]. It leaves them no clear pot.", ball)
 			else:
-				bb += _t("Play safe: hit the [b]{ball}[/b]. It leaves them only a hard pot.", ball)
-			# the pot COACH weighed and passed on is named with its odds (owner: "coach shouldn't always depend on
-			# easy shot"; the black at about 1 in 5 behind a safety that leaves them nothing)
-			var bp = plan.get("bestPot")
-			if opp_s < .5 and bp is Dictionary and bp.get("id") != null and float(bp.get("rate", 0.0)) >= .15 and float(bp.rate) < .3:   # .1: only the dead-centre aim of COACH's 10 tries went in (review R55-2)
-				bb += "\n[color=#b9c7bd]" + cap_first(_t("Potting the [b]{ball}[/b] works about 1 time in {n}: the safe shot leaves you in a better position.", {"ball": _ball(int(bp.get("pot", bp.id))), "n": clampi(roundi(1.0 / float(bp.rate)), 2, 10)})) + "[/color]"   # Turkish starts it with the ball (review F55-2)
+				bb += _t("Play safe: hit the [b]{ball}[/b]. It leaves them little to pot.", ball)
 			tip = ""
 		elif plan.get("hard", false) and plan.kind == "pot":
 			# no safety would help (the opponent still gets an easy chance): say the pot is hard, then go for it

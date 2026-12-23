@@ -1052,7 +1052,6 @@
  "Hit the [b]{ball}[/b]. Every shot here leaves them a chance; this one leaves the least.": "Tamaan ang [b]{ball}[/b]. Bawat tira dito ay nag-iiwan ng tsansa sa kalaban; ito ang may pinakakaunti.",
  "Play safe: hit the [b]{ball}[/b] and {tip}.": "Mag-safety: tamaan ang [b]{ball}[/b] at {tip}.",
  "Play safe: hit the [b]{ball}[/b]. It leaves them no clear pot.": "Mag-safety: tamaan ang [b]{ball}[/b]. Walang malinaw na pasok na maiiwan sa kalaban.",
- "Play safe: hit the [b]{ball}[/b]. It leaves them only a hard pot.": "Mag-safety: tamaan ang [b]{ball}[/b]. Mahirap na pasok lang ang maiiwan sa kalaban.",
- "Potting the [b]{ball}[/b] works about 1 time in {n}: the safe shot leaves you in a better position.": "Pumapasok ang [b]{ball}[/b] mga 1 sa bawat {n} tira: mas magandang posisyon ang iiwan sa iyo ng safety.",
+ "Play safe: hit the [b]{ball}[/b]. It leaves them little to pot.": "Mag-safety: tamaan ang [b]{ball}[/b]. Kaunti lang ang maipapasok ng kalaban.",
  "Go for the [b]{ball}[/b]: a safe shot here would still leave them a pot.": "Subukan ang [b]{ball}[/b]: kahit mag-safety dito, may pasok pa ring maiiwan sa kalaban."
 }
