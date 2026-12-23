@@ -365,6 +365,8 @@ func new_game(g: String, play_mode := "", level := "", breaker := "") -> void:
 	else:
 		hud.hide_tray()
 	shots = 0
+	if ai != null:
+		ai._shown_route = []   # a new rack: no "2" kept from the last one (second review R50-4)
 	power = 0
 	top = 0
 	side = 0
@@ -901,7 +903,7 @@ func _aim_move(pos: Vector2) -> void:
 		if d_hit > 65.0:
 			rate *= clampf(1.0 - (d_hit - 65.0) / 260.0, 0.55, 1.0)
 	# Gentle micro-slowdown when passing right across COACH's suggested aim on a fine drag (100% manual aim, no auto-snap).
-	if moved < 5.0 and ai != null and ai.on and ai.plan != null and ai.plan.has("aim"):
+	if moved < 5.0 and ai != null and ai.on and ai.plan != null and ai.plan.has("aim") and ai.plan.get("place") == null:
 		var diff_c := absf(Guide.wrap_angle(angle - float(ai.plan.aim)))
 		var slow_band := 0.9 if (hit_now.get("hit") != null and Vector2(float(hit_now.hit.x) - float(cue.x), float(hit_now.hit.y) - float(cue.y)).length() < 30.0) else 0.45
 		if diff_c < slow_band:

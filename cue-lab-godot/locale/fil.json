@@ -1050,5 +1050,7 @@
  "Draw: {hit} {power} to bring it back for the {ball}.": "Draw: {hit} {power} para bumalik ito, handa sa {ball}.",
  "Follow: {hit} {power} to roll it on for the {ball}.": "Follow: {hit} {power} para tumuloy ito, handa sa {ball}.",
  "{hit} {power} so it stops for the {ball}.": "{hit} {power} para huminto ito, handa sa {ball}.",
- "Pot the [b]{ball}[/b] off the [b]{other}[/b] (a kiss: follow the line).": "Ipasok ang [b]{ball}[/b] nang dumadaplis sa [b]{other}[/b] (kiss: sundan ang linya)."
+ "Pot the [b]{ball}[/b] off the [b]{other}[/b] (a kiss: follow the line).": "Ipasok ang [b]{ball}[/b] nang dumadaplis sa [b]{other}[/b] (kiss: sundan ang linya).",
+ "PLACE WHITE HERE": "ILAGAY ANG PUTI DITO",
+ "Ball in hand: put the white on the ring first.": "Bola sa kamay: ilagay muna ang puti sa bilog."
 }

@@ -1058,5 +1058,7 @@
  "Draw: {hit} {power} to bring it back for the {ball}.": "السحب: {hit} {power} لتعود من أجل الكرة {ball}.",
  "Follow: {hit} {power} to roll it on for the {ball}.": "المتابعة: {hit} {power} لتتقدم من أجل الكرة {ball}.",
  "{hit} {power} so it stops for the {ball}.": "{hit} {power} لتتوقف من أجل الكرة {ball}.",
- "Pot the [b]{ball}[/b] off the [b]{other}[/b] (a kiss: follow the line).": "أدخل [b]{ball}[/b] بملامسة [b]{other}[/b] (تقبيل: اتبع الخط)."
+ "Pot the [b]{ball}[/b] off the [b]{other}[/b] (a kiss: follow the line).": "أدخل [b]{ball}[/b] بملامسة [b]{other}[/b] (تقبيل: اتبع الخط).",
+ "PLACE WHITE HERE": "ضع الكرة البيضاء هنا",
+ "Ball in hand: put the white on the ring first.": "الكرة في اليد: ضع الكرة البيضاء على الحلقة أولاً."
 }

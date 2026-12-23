@@ -1050,5 +1050,7 @@
  "Draw: {hit} {power} to bring it back for the {ball}.": "Kéo lùi: {hit} {power} để nó lùi về, sẵn sàng cho bóng {ball}.",
  "Follow: {hit} {power} to roll it on for the {ball}.": "Theo: {hit} {power} để nó lăn tiếp, sẵn sàng cho bóng {ball}.",
  "{hit} {power} so it stops for the {ball}.": "{hit} {power} để nó dừng lại, sẵn sàng cho bóng {ball}.",
- "Pot the [b]{ball}[/b] off the [b]{other}[/b] (a kiss: follow the line).": "Đưa [b]{ball}[/b] vào lỗ bằng cách chạm nhẹ [b]{other}[/b] (bi hôn: đi theo đường kẻ)."
+ "Pot the [b]{ball}[/b] off the [b]{other}[/b] (a kiss: follow the line).": "Đưa [b]{ball}[/b] vào lỗ bằng cách chạm nhẹ [b]{other}[/b] (bi hôn: đi theo đường kẻ).",
+ "PLACE WHITE HERE": "ĐẶT BI TRẮNG Ở ĐÂY",
+ "Ball in hand: put the white on the ring first.": "Bóng trong tay: đặt bi trắng vào vòng trước."
 }

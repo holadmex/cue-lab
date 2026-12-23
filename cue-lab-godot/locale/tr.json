@@ -1050,5 +1050,7 @@
  "Draw: {hit} {power} to bring it back for the {ball}.": "Geri çekme: {power} {hit}, beyaz top {ball} topu için geri gelsin.",
  "Follow: {hit} {power} to roll it on for the {ball}.": "Takip: {power} {hit}, beyaz top {ball} topu için ileri gitsin.",
  "{hit} {power} so it stops for the {ball}.": "{power} {hit}, beyaz top {ball} topu için orada dursun.",
- "Pot the [b]{ball}[/b] off the [b]{other}[/b] (a kiss: follow the line).": "[b]{ball}[/b] topunu [b]{other}[/b] topuna sürterek sok (öpücük: çizgiyi takip et)."
+ "Pot the [b]{ball}[/b] off the [b]{other}[/b] (a kiss: follow the line).": "[b]{ball}[/b] topunu [b]{other}[/b] topuna sürterek sok (öpücük: çizgiyi takip et).",
+ "PLACE WHITE HERE": "BEYAZI BURAYA KOY",
+ "Ball in hand: put the white on the ring first.": "Top elde: önce beyazı halkanın üzerine koy."
 }

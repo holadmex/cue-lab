@@ -257,7 +257,10 @@ func set_on(v: bool) -> void:
 		plan = null
 		plan_for = ""
 		stale = false
-		_shown_route = []
+		_place = null
+		# the route shown stays for the rest of the visit: COACH switched off and on again (or a shot played without
+		# it) still keeps to the "2" it showed (owner 2026-12-23: after the COACH uses it recommended a different
+		# plan); it is dropped when the turn passes (sync) or the game is left
 		G.hud.hide_coach_card()
 		G.hud.coach_marks([])
 		G.hud.set_coach_targets(-1, false, null)
@@ -270,6 +273,8 @@ func set_on(v: bool) -> void:
 func leave() -> void:
 	_stop()
 	job += 1
+	_shown_route = []
+	_hand_from.seq = -1
 	on = false
 	armed = false
 	busy = false
@@ -288,7 +293,10 @@ func _stop() -> void:
 ## Re-plan when the table changes on the player's own turn (after each pot, or the white moved by hand); end the
 ## visit when the turn passes (miss, foul) or the frame is over. Called every frame from game._process.
 func sync(now: float) -> void:
+	_note_hand()
 	if not on:
+		if not my_turn():
+			_shown_route = []   # the turn passed while COACH was off: the next visit plans afresh
 		if armed and (G.match_state.get("winner") != null or not allowed()):
 			armed = false   # the frame is over, or COACH is no longer allowed (online, taken back): nothing to come back for
 		# armed during the opponent's turn: starts by itself when the table is yours (app coachAutoStart), once no
@@ -308,11 +316,14 @@ func sync(now: float) -> void:
 		# it stayed off until pressed again)
 		# (not during a walkthrough demo: its own table and turns, second review R35)
 		var back: bool = allowed() and G._duel() and not G.demo and G.match_state.get("winner") == null and (unlimited() or credits > 0)
+		_shown_route = []   # a new visit plans afresh
 		set_on(false)
 		armed = back
 		return
 	if G.playing or G.thinking:
 		return
+	if G.drag is String and G.drag == "cue":
+		return   # the white is being placed: the ring stays up until it is put down (first review R50-1)
 	if key() != plan_for:
 		if _sync_at == 0.0:
 			_sync_at = now + 0.25
@@ -320,10 +331,44 @@ func sync(now: float) -> void:
 			_sync_at = 0.0
 			request()
 
+## Ball in hand (owner 2026-12-23: "guide with the ball in hand advantage"): while the white still sits where the
+## turn began, COACH picks where to put it (core/coach_place.gd) and plans the shot from there; the table shows a
+## PLACE WHITE HERE ring. Once the player moves the white (to that ring or anywhere they choose) COACH plans from
+## where it is, as for any shot.
+var _place = null           # {x, y}: the spot the plan being made is played from
+var _hand_from := {"seq": -1, "x": 0.0, "y": 0.0}
+## Where the white sat when this ball in hand began (every frame, COACH on or off; first review R50-3: it was taken
+## at the first COACH request and keyed by the shot count alone, which a new frame starts again).
+func _note_hand() -> void:
+	if G.playing:
+		return   # the white is still being put back after the foul
+	if not G.match_state.get("ballInHand", false) or not my_turn() or not G._human_to_play():
+		_hand_from.seq = -1
+	elif _hand_from.seq != G.shots:
+		_hand_from = {"seq": G.shots, "x": float(G.cue.x), "y": float(G.cue.y)}
+
+func _place_for(m) -> Variant:
+	if m == null or not G.match_state.get("ballInHand", false) or not G._duel() or not G._human_to_play() or G.lessons.active() or G.demo:
+		return null
+	_note_hand()
+	if Vector2(float(G.cue.x) - _hand_from.x, float(G.cue.y) - _hand_from.y).length() > 0.5:
+		return null   # the player has placed the white themselves
+	_place_more = []
+	for sp in preload("res://core/coach_place.gd").spots(G.objects, m, PLACE_TRIES):
+		if Vector2(float(sp.x) - float(G.cue.x), float(sp.y) - float(G.cue.y)).length() < 1.5 * Phys.R:
+			return null   # already there
+		_place_more.append({"x": float(sp.x), "y": float(sp.y)})
+	return _place_more.pop_front() if not _place_more.is_empty() else null
+
+const PLACE_TRIES := 3
+var _place_more: Array = []   # the next spots to try when COACH finds no pot from the first (second review R50-1)
+
 func _state() -> Dictionary:
 	var st := {"game": G.game, "cue": G.cue.duplicate(), "objects": G.objects.duplicate(true), "free_table": G.free_table}
+	if _place != null:
+		st.cue = {"id": 0, "x": _place.x, "y": _place.y, "active": true}
 	# the last plan's "2" once its "1" went in: COACH keeps to it when it is about as good (core/coach.gd prefer)
-	if _shown_route.size() > 1 and G.shots == _shown_seq and not G.match_state.get("ballInHand", false) and not G._active().any(func(b): return int(b.id) == int(_shown_route[0])) and G._active().any(func(b): return int(b.id) == int(_shown_route[1])):
+	if _shown_route.size() > 1 and G.shots >= _shown_seq and G.shots - _shown_seq <= 1 and not G.match_state.get("ballInHand", false) and not G._active().any(func(b): return int(b.id) == int(_shown_route[0])) and G._active().any(func(b): return int(b.id) == int(_shown_route[1])):
 		st.prefer = int(_shown_route[1])
 	var ls = G.lessons.coach_state() if G.lessons != null else null
 	if ls != null:
@@ -345,6 +390,7 @@ func request() -> void:
 	plan = null
 	busy = true
 	fine_state = ""
+	_place = _place_for(_match())
 	show()
 	var st := _state()
 	var m = _match()
@@ -357,6 +403,16 @@ func request() -> void:
 		print("CUELAB_COACH quick %d ms kind=%s pot=%s rate=%s hard=%s sims=%d" % [Time.get_ticks_msec() - t_ask, quick.get("kind"), quick.get("pot"), quick.get("rate"), quick.get("hard", false), eng.sims])
 	if eng.stop or my != job or not on or key() != plan_for:
 		return
+	# ball in hand: the ring is only for a pot. No pot from that spot: the next spot, and at last the white where it is
+	while _place != null and quick.get("kind") != "pot":
+		_place = _place_more.pop_front() if not _place_more.is_empty() else null
+		st = _state()
+		_engine = Coach.new()
+		_engine.slice_ms = 12
+		eng = _engine
+		quick = await eng.plan(st, m, false)
+		if eng.stop or my != job or not on or key() != plan_for:
+			return
 	_engine = null
 	# The fine pass usually changes the shot a little. Showing the quick plan and then swapping it moved the guide
 	# in front of the player (user 2026-12-15), so the card keeps thinking until the fine plan is in (fine_wait_over:
@@ -396,6 +452,8 @@ func request() -> void:
 			# where the white stopped against the finish shown: off it, that is the reason; on it, COACH just sees
 			# the next ball better now
 			plan.changed_white = _shown_finish != null and Vector2(G.cue.x - _shown_finish.x, G.cue.y - _shown_finish.y).length() > Phys.R * 2.0
+	if _place != null and plan.has("aim"):
+		plan.place = _place.duplicate()
 	_cache = {"k": ""}
 	stale = false
 	if G.lessons.active():
@@ -437,15 +495,19 @@ func _polished(a: Dictionary, b: Dictionary) -> Dictionary:
 func shot_taken() -> void:
 	assistance.reset()
 	pending_review = null
-	if on and plan != null and plan.has("aim") and key() == plan_for and not G.lessons.active():
+	# a plan made for the PLACE WHITE HERE ring is not this shot unless the white was put there (first review R50-2)
+	var placed_ok: bool = plan == null or plan.get("place") == null or Vector2(float(G.cue.x) - float(plan.place.x), float(G.cue.y) - float(plan.place.y)).length() <= 0.5
+	if on and plan != null and plan.has("aim") and key() == plan_for and not G.lessons.active() and plan.get("place") == null:
 		pending_review = {"sequence": G.shots, "plan": plan.duplicate(true), "angle": G.angle, "power": G.power, "top": G.top, "side": G.side}
-	_shown_route = plan.get("route", []).duplicate() if on and plan != null and plan.get("kind") == "pot" else []
-	_shown_finish = plan.get("finish") if on and plan != null and plan.get("kind") == "pot" and plan.get("finish") is Dictionary else null
-	_shown_seq = G.shots
+	if on:
+		_shown_route = plan.get("route", []).duplicate() if plan != null and plan.get("kind") == "pot" and placed_ok else []
+		_shown_finish = plan.get("finish") if plan != null and plan.get("kind") == "pot" and placed_ok and plan.get("finish") is Dictionary else null
+		_shown_seq = G.shots
+	# COACH off: the route shown last stays for one more shot of this visit (first review R50-4)
 	G.hud.coach_marks([])
 	G.hud.set_coach_targets(-1, false, null)
 	G.hud.hide_coach_card()
-	var coached: bool = on and plan != null and plan.has("aim")
+	var coached: bool = on and plan != null and plan.has("aim") and placed_ok
 	# The plan belonged to the table before this shot. Kept, it stayed live after the balls stopped (aimed from the
 	# white's new spot) until the replan: a stale guide that could send the white into a pocket (user 2026-12-15).
 	_stop()
@@ -464,7 +526,7 @@ var _spin_hint_on := false
 
 ## Light refresh on every aim / spin / pull change: the ticks and the card's edge, not the whole card.
 func ticks() -> void:
-	if G.playing or not on or plan == null or not plan.has("aim"):
+	if G.playing or not on or plan == null or not plan.has("aim") or plan.get("place") != null:
 		return
 	var s = status()
 	var needs_spin: bool = spin_hint(plan, s)
@@ -666,6 +728,9 @@ func show() -> void:
 		# topunu sok." began lower case: phone 2026-12-19)
 		var head := "[color=#ffd76a]✦[/color] "
 		bb = head + cap_first(bb.substr(head.length()))
+		if plan.get("place") != null:
+			# ball in hand: where the white goes first, then the shot from there
+			bb = head + _t("Ball in hand: put the white on the ring first.") + "\n" + bb.substr(head.length())
 		if plan.has("changed_from"):
 			bb = _join(bb, _t("The {ball} is harder from where the white stopped." if plan.get("changed_white", false) else "The {ball} is harder than it looked from here.",
 				{"ball": _ball(int(plan.changed_from))}))
@@ -1067,6 +1132,9 @@ func status():
 				if gap < 25.0:
 					tol = maxf(tol, clampf(2.0 * rad_to_deg(atan2(Phys.R, maxf(gap, 0.5))), 10.0, 22.0))
 				break
+	if p.get("place") != null:
+		# the shot is from the ring, not from here: no green, and no spin or power prompts yet (first review R50-5)
+		return {"pots": false, "aim": false, "spin": true, "power": true}
 	var pots: bool = absf(_adiff(G.angle, p.aim)) <= tol and verified(p)
 	return {"pots": pots, "aim": pots, "spin": Coach.spin_axis_ok(G.top, float(p.top)) and Coach.spin_axis_ok(G.side, float(p.get("side", 0.0))), "power": G.charging and absf(G.power - p.power) <= 3.0}
 
@@ -1077,6 +1145,46 @@ var _draw_why := ""   # test builds: last reason the guide was / was not drawn (
 var drawn := 0        # times the guide was drawn (tests)
 var last_ghost = null  # where the last AIM HERE ring was drawn (tests)
 var _no_line_logged := ""   # test builds: the table a missing gold line was last logged for
+var last_place = null   # where the last PLACE WHITE HERE ring was drawn (tests)
+
+## Ball in hand: the ring where the white goes, a line from it to where it strikes the ball, and the ball's way in.
+func _draw_place(g, p: Dictionary) -> bool:
+	var R: float = Phys.R
+	var at := [float(p.place.x), float(p.place.y)]
+	last_place = at
+	g.ring(at, R, 1.6 * g.px * 1.6, GOLD, 40)
+	g.ring(at, R * 1.45, 1.0 * g.px * 1.6, Color(GOLD, .55), 40)
+	var target = null
+	for b in G._active():
+		if int(b.id) == int(p.id):
+			target = b
+	var marks := []
+	var sp: Vector2 = G.cam.unproject_position(Vector3(at[0], R, at[1]))
+	var rp: float = (G.cam.unproject_position(Vector3(at[0] + R * 1.45, R, at[1])) - sp).length()
+	marks.append(["PLACE WHITE HERE", sp + Vector2(0, -rp - 16), GOLD])
+	if target != null:
+		var a := deg_to_rad(float(p.aim))
+		var u := Vector2(cos(a), sin(a))
+		var rel := Vector2(float(target.x) - at[0], float(target.y) - at[1])
+		var t := rel.dot(u)
+		var dd := rel.length_squared() - t * t
+		if t > 0 and dd <= 4 * R * R:
+			var k := maxf(0.0, t - sqrt(maxf(0.0, 4 * R * R - dd)))
+			g.line([[at[0] + u.x * R * 1.5, at[1] + u.y * R * 1.5], [at[0] + u.x * k, at[1] + u.y * k]], Color(GOLD, .85), 2.2, true, 0.09)
+		g.ring([target.x, target.y], R * 1.45, 1.4 * g.px * 1.6, GOLD, 40)
+		# the ball that goes in, on its own path (a combination, bank or kiss: objPath), else straight to the pocket
+		if p.get("objPath") != null:
+			g.line(p.objPath.map(func(q): return [q.x, q.y]), Color(GOLD, .6), 2.0, true, 0.09)
+		elif p.get("pocket") != null and p.get("pot") != null:
+			var pb = null
+			for b in G._active():
+				if int(b.id) == int(p.pot):
+					pb = b
+			if pb != null:
+				g.line([[pb.x, pb.y], Guide._pocket(int(p.pocket))], Color(GOLD, .6), 2.0, true, 0.09)
+	G.hud.coach_marks(marks)
+	return true
+
 func draw(g, guide_on: bool) -> bool:
 	var p = plan
 	if not on or p == null or not p.has("aim") or G.playing:
@@ -1088,6 +1196,8 @@ func draw(g, guide_on: bool) -> bool:
 		G.hud.coach_marks([])
 		return false
 	drawn += 1
+	if p.get("place") != null:
+		return _draw_place(g, p)
 	if App.LOCAL_BUILD and _draw_why != "drawn":
 		_draw_why = "drawn"
 		print("CUELAB_COACH drawn: kind=%s id=%s pot=%s pocket=%s guide=%s" % [p.get("kind"), p.get("id"), p.get("pot"), p.get("pocket"), guide_on])
