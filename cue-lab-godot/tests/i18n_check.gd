@@ -72,14 +72,24 @@ func _coach_plans(snooker: bool) -> Array:
 		# white at 112,40): the stroke line says the spin and what it is for (handoff D, round 37)
 		aim.merged({"kind": "pot", "id": 3, "pot": 3, "cut": 10.0, "route": [3, 15], "next_checked": true, "next": {"id": 15}, "white_clean": true, "nn_tip": "Good angle",
 			"aim": -90.0, "finish": {"x": 112.0, "y": 60.0}}, true),   # the 15: the longest ball name in the narrowest lane
-		aim.merged({"kind": "safety", "id": 11 if not snooker else 1, "opp": 0.1, "nn_tip": "Hides white", "top": 0.0, "side": 0.0, "power": 20.0}, true),
+		# the safety lines say what the shot leaves, never "no easy pot", and name the pot passed on with its odds
+		# (owner 2026-12-23)
+		aim.merged({"kind": "safety", "id": 11 if not snooker else 1, "opp": 0.1, "nn_tip": "Hides white", "top": 0.0, "side": 0.0, "power": 20.0, "bestPot": {"id": 8, "pocket": 5, "rate": 0.2}}, true),
+		aim.merged({"kind": "safety", "id": 4, "opp": 0.1, "top": 0.0, "side": 0.0, "power": 20.0, "bestPot": {"id": 8, "pocket": 5, "rate": 0.1}}, true),   # .1: no odds line
+		aim.merged({"kind": "safety", "id": 4, "opp": 0.35, "top": 0.0, "side": 0.0, "power": 20.0, "bestPot": {"id": 1, "pot": 8, "pocket": 5, "rate": 0.16}}, true),
+		aim.merged({"kind": "safety", "id": 4, "opp": 0.6, "top": 0.0, "side": 0.0, "power": 20.0, "bestPot": {"id": 8, "pocket": 5, "rate": 0.2}}, true),
+		aim.merged({"kind": "pot", "hard": true, "id": 8, "pot": 8, "cut": 50.0, "top": 0.0, "side": 0.0, "power": 40.0}, true),
 		aim.merged({"kind": "kick", "id": 2, "rails": 2, "top": 0.0, "side": 0.0, "power": 40.0}, true),
 		aim.merged({"kind": "pot", "mode": "combo", "id": 1, "pot": 9 if not snooker else 2, "cut": 40.0, "power": 80.0}, true),
 		aim.merged({"kind": "pot", "mode": "bank", "id": 6, "pot": 6, "cut": 50.0, "top": 0.4, "side": -0.3, "power": 30.0}, true),
 	]
 const COACH_CARD_EN := [
 	"[color=#ffd76a]✦[/color] Pot the [b]red 3[/b].\n[color=#e8efe9]Draw: hit the white low and right firmly to bring it back for the maroon stripe 15.[/color]\n[color=#b9c7bd]The white stops with a good angle on the next ball.[/color]\n[color=#ffd76a]▸ Tap the blinking SPIN and set it.[/color]",
-	"[color=#ffd76a]✦[/color] No easy pot. Play safe: just hit the [b]red stripe 11[/b] and hide the white behind a ball.\n[color=#e8efe9]Hit the white in the middle softly.[/color]",
+	"[color=#ffd76a]✦[/color] Play safe: hit the [b]red stripe 11[/b] and hide the white behind a ball.\n[color=#b9c7bd]Potting the [b]black 8[/b] works about 1 time in 5: the safe shot leaves you in a better position.[/color]\n[color=#e8efe9]Hit the white in the middle softly.[/color]",
+	"[color=#ffd76a]✦[/color] Play safe: hit the [b]purple 4[/b]. It leaves them no clear pot.\n[color=#e8efe9]Hit the white in the middle softly.[/color]",
+	"[color=#ffd76a]✦[/color] Play safe: hit the [b]purple 4[/b]. It leaves them only a hard pot.\n[color=#b9c7bd]Potting the [b]black 8[/b] works about 1 time in 6: the safe shot leaves you in a better position.[/color]\n[color=#e8efe9]Hit the white in the middle softly.[/color]",
+	"[color=#ffd76a]✦[/color] Hit the [b]purple 4[/b]. Every shot here leaves them a chance; this one leaves the least.\n[color=#e8efe9]Hit the white in the middle softly.[/color]",
+	"[color=#ffd76a]✦[/color] Go for the [b]black 8[/b]: a safe shot here would still leave them a pot.\n[color=#e8efe9]Hit the white in the middle with medium power.[/color]",
 	"[color=#ffd76a]✦[/color] Bounce the white off 2 cushions to hit the [b]blue 2[/b].\n[color=#e8efe9]Hit the white in the middle with medium power.[/color]",
 	"[color=#ffd76a]✦[/color] Hit the [b]yellow 1[/b] so it knocks the [b]yellow stripe 9[/b] in.\n[color=#e8efe9]Hit the white low and right hard.[/color]\n[color=#ffd76a]▸ Tap the blinking SPIN and set it.[/color]",
 	"[color=#ffd76a]✦[/color] Pot the [b]green 6[/b] off the cushion.\n[color=#e8efe9]Hit the white high and left with medium power.[/color]\n[color=#ffd76a]▸ Tap the blinking SPIN and set it.[/color]",
@@ -430,9 +440,14 @@ func _ready() -> void:
 			var cr: Rect2 = g8.hud.coach_card.get_global_rect()
 			if cr.position.x < lane_w.x or cr.end.x > lane_w.y:
 				wide.append("%s %.0f-%.0f" % [plan.kind, cr.position.x, cr.end.x])
-		check(wide.is_empty(), "%s: the COACH card fits between the power bar and the buttons %s" % [lang, wide])
+			if cr.size.y > get_tree().root.size.y * .4:   # the odds line made safety cards ~100 px taller (review F55-1)
+				wide.append("%s %.0f px tall" % [plan.kind, cr.size.y])
+		check(wide.is_empty(), "%s: the COACH card fits between the power bar and the buttons, under 40%% of the screen high %s" % [lang, wide])
 		g8.objects = kept[0]
 		g8.cue = kept[1]
+		if lang == "tr":   # every line of the card starts with a capital (the odds line starts with the ball's name)
+			check(card_txt.all(func(t): return Array(plain.sub(t, "", true).split("\n")).all(func(l): return l == "" or l.substr(0, 1) == l.substr(0, 1).to_upper())),
+				"tr: every COACH card line starts with a capital %s" % [card_txt.slice(1, 2)])
 		if lang in ["zh", "zh_Hant"]:
 			check(card_txt.all(func(t): return not plain.sub(t, "", true).contains(".") and not t.contains("。 ")),
 				"%s: the COACH card ends its sentences with the Chinese full stop, no space after it %s" % [lang, card_txt.slice(0, 1)])

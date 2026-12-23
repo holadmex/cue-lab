@@ -1889,7 +1889,7 @@ func plan(state: Dictionary, match_in, polish := true) -> Dictionary:
 			safe = null
 	if stop:
 		if safe != null:
-			return safe.merged({"checked": false, "bestPot": {"id": best.id, "pocket": best.pocket, "rate": best.rate} if best != null else null, "skipped": skipped, "sims": sims}, true)
+			return safe.merged({"checked": false, "bestPot": {"id": best.id, "pot": best.get("pot", best.id), "pocket": best.pocket, "rate": best.rate} if best != null else null, "skipped": skipped, "sims": sims}, true)
 		return {"kind": "none", "id": null, "skipped": skipped, "sims": sims}
 	# Never play a loose safety that leaves the opponent an open pot when we have a makeable pot ourselves.
 	var safe_tight: bool = safe != null and safe.opp < .25 and float(safe.get("raw_opp", safe.opp)) < .22
@@ -1914,7 +1914,7 @@ func plan(state: Dictionary, match_in, polish := true) -> Dictionary:
 		if hard != null and float(hard.rate) >= .2:
 			return (await _pot_plan(hard, [hard] + top3.filter(func(x): return x != hard), tried, skipped)).merged({"hard": true, "opp_if_safe": safe.opp}, true)
 	if safe != null:
-		return safe.merged({"bestPot": {"id": best.id, "pocket": best.pocket, "rate": best.rate} if best != null else null, "skipped": skipped, "sims": sims}, true)
+		return safe.merged({"bestPot": {"id": best.id, "pot": best.get("pot", best.id), "pocket": best.pocket, "rate": best.rate} if best != null else null, "skipped": skipped, "sims": sims}, true)
 	# 6. Snookered: find the ball off one or two cushions (mirror the ball across the cushions, then check with real physics).
 	var kick = kick_pre if kick_done else await _find_kick()
 	if kick != null:

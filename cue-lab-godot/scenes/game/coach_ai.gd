@@ -250,6 +250,8 @@ func set_on(v: bool) -> void:
 		return
 	on = v
 	G.hud.coach_button.set_pressed_no_signal(v)
+	if v:
+		G.hud.reopen_coach_card()   # COACH turned on asks for its card
 	if not v:
 		_stop()
 		job += 1
@@ -495,6 +497,8 @@ func _polished(a: Dictionary, b: Dictionary) -> Dictionary:
 
 ## A shot was played with COACH's plan up: it uses one of this match's COACH shots (Pro: none).
 func shot_taken() -> void:
+	G.hud.reopen_coach_card()   # a card closed with its x was for that shot: the next plan shows again (not a white put
+	                            # down or a ball dragged in Practice, review R55X-3)
 	assistance.reset()
 	pending_review = null
 	# a plan made for the PLACE WHITE HERE ring is not this shot unless the white was put there (first review R50-2)
@@ -708,16 +712,26 @@ func show() -> void:
 		if plan.kind == "kick":
 			bb += _t("Bounce the white off 1 cushion to hit the [b]{ball}[/b]." if plan.rails == 1 else "Bounce the white off {n} cushions to hit the [b]{ball}[/b].", {"ball": ball.ball, "n": plan.rails})
 		elif plan.kind == "safety":
-			if float(plan.get("opp", 0.0)) >= .5:   # every safety here still leaves them a pot: say so
-				bb += _t("No easy pot and no fully safe shot. Best try: hit the [b]{ball}[/b].", ball)
+			# Plain words about what the shot does, not what the table lacks (owner 2026-12-23: take out "no easy
+			# shot", say what it "leaves better position for")
+			var opp_s := float(plan.get("opp", 0.0))
+			if opp_s >= .5:   # every safety here still leaves them a pot: say so
+				bb += _t("Hit the [b]{ball}[/b]. Every shot here leaves them a chance; this one leaves the least.", ball)
 			elif tip != "":
-				bb += _t("No easy pot. Play safe: just hit the [b]{ball}[/b] and {tip}.", {"ball": ball.ball, "tip": _t(tip)})
+				bb += _t("Play safe: hit the [b]{ball}[/b] and {tip}.", {"ball": ball.ball, "tip": _t(tip)})
+			elif opp_s < .25:
+				bb += _t("Play safe: hit the [b]{ball}[/b]. It leaves them no clear pot.", ball)
 			else:
-				bb += _t("No easy pot. Play safe: just hit the [b]{ball}[/b].", ball)
+				bb += _t("Play safe: hit the [b]{ball}[/b]. It leaves them only a hard pot.", ball)
+			# the pot COACH weighed and passed on is named with its odds (owner: "coach shouldn't always depend on
+			# easy shot"; the black at about 1 in 5 behind a safety that leaves them nothing)
+			var bp = plan.get("bestPot")
+			if opp_s < .5 and bp is Dictionary and bp.get("id") != null and float(bp.get("rate", 0.0)) >= .15 and float(bp.rate) < .3:   # .1: only the dead-centre aim of COACH's 10 tries went in (review R55-2)
+				bb += "\n[color=#b9c7bd]" + cap_first(_t("Potting the [b]{ball}[/b] works about 1 time in {n}: the safe shot leaves you in a better position.", {"ball": _ball(int(bp.get("pot", bp.id))), "n": clampi(roundi(1.0 / float(bp.rate)), 2, 10)})) + "[/color]"   # Turkish starts it with the ball (review F55-2)
 			tip = ""
 		elif plan.get("hard", false) and plan.kind == "pot":
 			# no safety would help (the opponent still gets an easy chance): say the pot is hard, then go for it
-			bb += _t("Hard pot, but playing safe won't help. Go for the [b]{ball}[/b].", {"ball": _ball(int(plan.get("pot", plan.id)))})
+			bb += _t("Go for the [b]{ball}[/b]: a safe shot here would still leave them a pot.", {"ball": _ball(int(plan.get("pot", plan.id)))})
 		elif plan.get("mode") == "bank":
 			bb += _t("Pot the [b]{ball}[/b] off the cushion.", ball)
 		elif plan.get("mode") == "combo":
@@ -877,26 +891,26 @@ func _dock_point() -> Vector2:
 		var rail_y: float = -10.0 if y == 0.0 else H + 10.0
 		var card_box: Rect2 = G.hud.card_box_at(G.cam.unproject_position(Vector3(x, 0, rail_y)), card_size)
 		if spin_open and spin_rect.intersects(card_box):
-			d -= 20.0 + spin_rect.intersection(card_box).get_area() / 1000.0
+			d -= 200.0 + spin_rect.intersection(card_box).get_area() / 1000.0
 		var hits_key := false
 		var hits_other_pk := false
 		for pk_i in 6:
-			var pr := Rect2(pockets[pk_i] - Vector2(28, 28), Vector2(56, 56))
+			var pr := Rect2(pockets[pk_i] - Vector2(20, 20), Vector2(40, 40))   # the pocket's mouth (56 px ruled out every spot on a crowded snooker table)
 			if card_box.intersects(pr):
-				d -= 12.0 if pk_i == target_pk else 3.5
+				d -= 60.0 if pk_i == target_pk else 3.5
 				if pk_i == target_pk:
 					hits_key = true
 				else:
 					hits_other_pk = true
 		for pt in key_pts:
 			if card_box.grow(14.0).has_point(pt):
-				d -= 10.0
+				d -= 50.0   # more than a whole snooker pack of other balls (-1.2 each): the pot stays in view first
 				hits_key = true
 		for pt in other_pts:
 			if card_box.grow(8.0).has_point(pt):
 				d -= 1.2
 		if y == 0.0 and not hits_key and not hits_other_pk and (not spin_open or not spin_rect.intersects(card_box)):
-			d += 1.5   # Prefer top rail when clear, while deferring to cue butt (-2.0), pockets (-3.5), key balls (-10.0), and spin panel (-20.0)
+			d += 1.5   # Prefer top rail when clear, while deferring to cue butt (-2.0), pockets (-3.5), key balls (-50.0), and spin panel (-200.0)
 		if i == _dock_last:
 			d += 0.4
 		if d > bd:

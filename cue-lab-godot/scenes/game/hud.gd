@@ -1519,7 +1519,7 @@ func _build_coach_card() -> void:
 	sb.border_color = Color("#e7c77d")
 	sb.set_border_width_all(2)
 	sb.content_margin_left = 18
-	sb.content_margin_right = 14
+	sb.content_margin_right = 6   # the x at the right edge brings its own room
 	sb.content_margin_top = 6
 	sb.content_margin_bottom = 6
 	coach_card.add_theme_stylebox_override("panel", sb)
@@ -1544,6 +1544,26 @@ func _build_coach_card() -> void:
 	coach_balls_box.add_theme_constant_override("separation", 6)
 	coach_balls_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(coach_balls_box)
+	# The player can close the card for this shot (owner 2026-12-23: "cancel, minimize is not necessary"): the guide
+	# stays on the table and the card comes back with the next shot's plan. Only this button takes the touch, the rest
+	# of the card still lets an aim start under it as before.
+	coach_close_btn = Button.new()
+	coach_close_btn.text = "×"
+	coach_close_btn.flat = true
+	coach_close_btn.focus_mode = Control.FOCUS_NONE
+	coach_close_btn.mouse_filter = Control.MOUSE_FILTER_STOP
+	coach_close_btn.custom_minimum_size = Vector2(34, 44)   # narrow: a wider card found no clear rail spot on crowded tables
+	for st in ["normal", "hover", "pressed", "focus"]:
+		var e := StyleBoxEmpty.new()
+		coach_close_btn.add_theme_stylebox_override(st, e)
+	coach_close_btn.size_flags_vertical = Control.SIZE_FILL   # the whole height of the card takes the tap (review R55X-1)
+	coach_close_btn.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	coach_close_btn.add_theme_font_size_override("font_size", 32)
+	coach_close_btn.add_theme_font_override("font", UI.bold())
+	for st in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
+		coach_close_btn.add_theme_color_override(st, Color("#e7c77d"))
+	coach_close_btn.pressed.connect(close_coach_card)
+	h.add_child(coach_close_btn)
 	coach_card.visible = false
 	add_child(coach_card)
 	coach_card.resized.connect(_reclamp_coach_card)
@@ -1589,7 +1609,7 @@ func show_coach_card(bb: String, at: Vector2, ok := false, ball_ids: Array = [],
 	var sb: StyleBoxFlat = coach_card.get_theme_stylebox("panel")
 	sb.border_color = Color("#7be08f") if ok else Color("#e7c77d")
 	coach_card_on = true
-	coach_card.visible = not coach_card_held
+	coach_card.visible = not coach_card_held and not coach_card_closed
 	# one line per sentence; a sentence longer than the lane between the power bar and the buttons wraps
 	# (Indonesian safety advice ran under the power bar)
 	var vp := get_viewport_rect().size
@@ -1602,7 +1622,7 @@ func show_coach_card(bb: String, at: Vector2, ok := false, ball_ids: Array = [],
 	var lane := minf(640.0, vp.x - left_m - right_m)
 	if coach_card.size.x > lane:
 		var balls_w := coach_balls_box.get_combined_minimum_size().x if coach_balls_box.visible else 0.0
-		var overhead := (balls_w + 52.0) if coach_balls_box.visible else 40.0
+		var overhead := ((balls_w + 52.0) if coach_balls_box.visible else 40.0) + coach_close_btn.get_combined_minimum_size().x + 10.0
 		coach_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		coach_text.custom_minimum_size.x = maxf(220.0, lane - overhead)
 		coach_card.reset_size()
@@ -1631,6 +1651,15 @@ func set_coach_ok(ok: bool) -> void:
 		var sb: StyleBoxFlat = coach_card.get_theme_stylebox("panel")
 		sb.border_color = Color("#7be08f") if ok else Color("#e7c77d")
 
+var coach_close_btn: Button
+var coach_card_closed := false   # closed by the player for this shot; COACH opens it again with the next shot's plan
+func close_coach_card() -> void:
+	coach_card_closed = true
+	if coach_card != null:
+		coach_card.visible = false
+func reopen_coach_card() -> void:
+	coach_card_closed = false
+
 func hide_coach_card() -> void:
 	coach_card_on = false
 	if coach_card != null:
@@ -1643,7 +1672,7 @@ var coach_card_held := false   # ... and a lesson card is open over the table
 func hold_coach_card(held: bool) -> void:
 	coach_card_held = held
 	if coach_card != null:
-		coach_card.visible = coach_card_on and not held
+		coach_card.visible = coach_card_on and not held and not coach_card_closed
 		if coach_card.visible:
 			_reclamp_coach_card()
 			_reclamp_coach_card.call_deferred()

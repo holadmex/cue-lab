@@ -15,7 +15,7 @@ const BANK := ["BANK shows shots off a cushion: the ball bounces off a rail into
 const COACH := ["Stuck? Tap COACH for your best shot. Watch: it pots the first ball with draw (low spin), so the white comes back for the next one.", "coach", "next", "coach"]
 ## user 2026-12-17: "tell them to minimize stuff or cancel some panel so they can take their shot". It points at no
 ## button: the COACH demo before it leaves COACH off, and a tap on COACH then would spend a free COACH shot.
-const PANELS := ["Panel in the way of your shot? Close the SPIN panel with ×. With COACH on, tap COACH to turn it off: its card and lines go. Tap it again to bring them back.", "none", "next"]
+const PANELS := ["Panel in the way of your shot? Close the SPIN panel or the COACH card with ×: the card comes back with your next shot. With COACH on, tap COACH to turn it off: its card and lines go. Tap it again to bring them back.", "none", "next"]
 const CLOTH := ["Tap the gear button to change the table: colour (green, blue, red or snow) and size (full or medium).", "settings", "next", "cloth"]
 const CLOTH_SN := ["Tap the gear button to change the table colour: green, blue, red or snow. Snooker is always the full-size table.", "settings", "next", "cloth"]
 const CHARACTER := ["Your face-off character: tap the gear, then Profile, then Edit profile. Your next match shows the new one.", "settings", "next", "character"]
