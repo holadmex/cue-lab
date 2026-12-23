@@ -2390,6 +2390,8 @@ func _cpu_ready(job: int, plan: Dictionary) -> void:
 	cpu_shot = plan
 	if plan.get("planMiss", false):
 		match_state.cpuMisses = int(match_state.get("cpuMisses", 0)) + 1
+	if plan.get("planHook", false):
+		match_state.cpuHooks = int(match_state.get("cpuHooks", 0)) + 1   # a self-snooker keeps the table: no chance spent
 	if plan.get("cpuScratch", false):
 		match_state.cpuScratched = true
 	if plan.get("cue") != null:

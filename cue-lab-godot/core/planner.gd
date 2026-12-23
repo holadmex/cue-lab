@@ -612,13 +612,22 @@ func choose_shot(state: Dictionary, m: Dictionary) -> Dictionary:
 	var give_chance: bool = budgeted and spare > 0 and plain_pot and snk_lead_ok and not chosen.get("wins", false) and not chosen.get("secures", false) and rng.call() < minf(.25, float(spare) / maxf(8.0, pots_left(state, m)))
 	var bank: bool = chosen.has("rail") and not chosen.has("contact")
 	var accuracy := (.5 if pro else (.35 if medium else .2)) if bank else (.85 if pro else (.65 if medium else .35))
-	var left := maxi(0, budget - used) if m.game == "snooker" else spare
+	# a self-snooker frame counts the tables it really lost too (its self-snookers spend no misses: second review F52-1)
+	var used_s: int = maxi(used, int(m.get("cpuLost", 0))) if str(m.get("proFlaw", "")) == "hook" else used
+	var left := maxi(0, budget - used_s) if m.game == "snooker" else spare
 	var d: float = chosen.get("diff", 0.0)
 	var natural: bool = budgeted and not give_chance and plain_pot and not chosen.get("wins", false) and not chosen.get("secures", false) and left > 0 and (m.game != "snooker" or d > 0.45) and rng.call() < .55 * pow(d, 1.6)
 	var clean: bool = decides != "" or (not (give_chance or natural) if budgeted else rng.call() < accuracy * (1 - (.55 if pro else (.6 if medium else .7)) * pow(d, 1.4)))
 	var shot: Dictionary = chosen.merged({"checked": checked}, true)
 	if clean or not chosen.get("pots", false):
 		return shot
+	# a frame where the chance comes as a positional error: the ball still goes in, the white stops snookered or
+	# hidden from its next ball. It keeps the table, so it spends no chance (one is counted when the table really
+	# passes: cpuLost); at most HOOK_MAX a frame, then the frame's chances come as misses (review R52-1)
+	if give_chance and m.game == "snooker" and str(m.get("proFlaw", "")) == "hook" and decides == "" and int(m.get("cpuHooks", 0)) < HOOK_MAX:
+		var hook = await _self_hook(state, m, chosen, ranked)
+		if hook != null:
+			return hook.merged({"checked": checked, "planHook": true}, true)
 	# Occasional realistic AI scratch (~1 in 10 eligible matches when an in-off exists, capped at 1 per match).
 	var scratch_chance: float = 0.22 if pro else (0.28 if medium else 0.32)
 	if not m.get("watch", false) and not m.get("breaking", false) and not m.get("cpuScratched", false) and not chosen.get("wins", false) and not chosen.get("secures", false) and decides == "" and chosen.get("ball") != null and rng.call() < scratch_chance:
@@ -767,6 +776,82 @@ func _keep_decider(state: Dictionary, m: Dictionary, chosen: Dictionary, ranked:
 		var k := _decides(state, m, chosen)
 		return chosen.merged({"wins": k == "wins", "secures": k == "secures"}, true)
 	return chosen
+
+## Snooker Professional's positional error: a stroke that pots the chosen ball (or, failing that, another pot it
+## had ranked) legally, keeps the table and leaves the white snookered on every ball it may play next, or else with
+## no pot on any of them, or else hidden from the ball it meant to play next (the easiest pot its planned stroke
+## leaves: it has to take another ball or play safe). Strokes are tried closest to the one it meant to play first;
+## a real snooker wins over a no-pot leave, which wins over hiding from the next ball. null when none is found in
+## HOOK_TRIES sims.
+const HOOK_TRIES := 30
+const HOOK_MAX := 2
+const HOOK_PACE := 25.0   # a misjudged pace, not a different shot
+func _self_hook(state: Dictionary, m: Dictionary, chosen: Dictionary, ranked: Array):
+	var me: String = "human" if m.turn == "human" else "cpu"
+	var tries := []
+	var pw0 := float(chosen.get("power", 30.0))
+	var tp0 := float(chosen.get("top", 0.0))
+	for pw in [pw0, 15.0, 22.0, 30.0, 40.0, 52.0, 68.0]:
+		for tp in [tp0, -.8, 0.0, .8]:
+			if absf(pw - pw0) <= HOOK_PACE:
+				tries.append(chosen.merged({"power": pw, "top": tp, "side": 0.0}, true))
+	# a small misjudgement of pace or spin first, not a smash (review R52-3)
+	tries.sort_custom(func(a, b): return absf(float(a.power) - pw0) / 10.0 + absf(float(a.top) - tp0) < absf(float(b.power) - pw0) / 10.0 + absf(float(b.top) - tp0))
+	for c in ranked:
+		if c.get("aimed", false) and c.get("pots", false) and not c.get("foul", false) and not c.get("wins", false) and not c.get("secures", false) and c.get("ball") != chosen.get("ball") and absf(float(c.power) - pw0) <= HOOK_PACE:
+			tries.append(c)
+	var seen := {}
+	var n := 0
+	var no_pot = null
+	var hidden = null
+	var next_id := -1   # the ball the planned stroke leaves easiest
+	var planned := _simulate(state, chosen)
+	checked += 1
+	if planned.end[0].get("active", true) != false:
+		var po: Dictionary = Rules.resolve_shot(m, state.objects, planned)
+		var pobjs: Array = planned.end.slice(1)
+		if po.get("respot", []).size() > 0:
+			Rules.respot_colours(pobjs, po.respot, planned.end[0])
+		pobjs = pobjs.filter(func(b): return b.get("active", true) != false)
+		var pafter := {"cue": planned.end[0], "objects": pobjs}
+		var easiest := INF
+		for c in shot_seeds(pafter, Rules.legal_targets(po, pobjs), false):
+			var dd := _shot_difficulty(pafter, c) + float(c.distance) / (Phys.W * 4.0)
+			if dd < easiest:
+				easiest = dd
+				next_id = int(c.ball)
+	for t in tries:
+		var key := "%s|%.2f|%.0f|%.1f|%.1f" % [t.get("ball"), float(t.angle), float(t.power), float(t.get("top", 0.0)), float(t.get("side", 0.0))]
+		if seen.has(key):
+			continue
+		seen[key] = true
+		n += 1
+		if n > HOOK_TRIES:
+			break
+		await _maybe_yield()
+		var res := _simulate(state, t)
+		checked += 1
+		if res.end[0].get("active", true) == false or not res.events.any(func(e): return e.type == "pot" and int(e.ball) == int(t.get("ball", -1))):
+			continue
+		var o: Dictionary = Rules.resolve_shot(m, state.objects, res)
+		if o.get("foul") != null or o.get("winner") != null or o.get("turn") != me:
+			continue
+		var objs: Array = res.end.slice(1)
+		if o.get("respot", []).size() > 0:
+			Rules.respot_colours(objs, o.respot, res.end[0])   # a potted colour comes back to its spot first
+		objs = objs.filter(func(b): return b.get("active", true) != false)
+		var ids: Array = Rules.legal_targets(o, objs)
+		if ids.is_empty():
+			continue
+		if Rules.snookered(res.end[0], objs, ids):
+			return t.merged({"hookKind": "snookered"}, true)
+		if no_pot != null:
+			continue
+		if shot_seeds({"cue": res.end[0], "objects": objs}, ids, false).is_empty():
+			no_pot = t.merged({"hookKind": "no_pot"}, true)
+		elif hidden == null and next_id in ids and Rules.snookered(res.end[0], objs, [next_id]):
+			hidden = t.merged({"hookKind": "hidden", "hiddenFrom": next_id}, true)
+	return no_pot if no_pot != null else hidden
 
 ## A legal miss of the chosen pot that leaves the table to the opponent: under-hit (short) or a clearer miss of the
 ## pocket (wide). null when no such shot is found (the caller falls back to the jaw near-miss).

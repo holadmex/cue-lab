@@ -171,6 +171,10 @@ func create_match(difficulty := "medium", game := "eight", breaker := "human") -
 		# how many chances Professional gives this frame, drawn per frame so there is no pattern to read
 		# (user 2026-12-11): pool none or one, snooker one or two
 		m.proChances = (1 + (1 if randf() < .6 else 0)) if game == "snooker" else (1 if randf() < .65 else 0)
+		if game == "snooker":
+			# how those chances come, drawn per frame (owner 2026-12-23: "a near miss, snookering himself against next
+			# ball ... interchangeable in different matches"): a narrow miss, or a pot that leaves itself snookered
+			m.proFlaw = "hook" if randf() < .5 else "miss"
 	return m
 
 static func _live(objects: Array) -> Array:
