@@ -1182,6 +1182,27 @@ func _breakouts(pots: Array) -> Array:
 ## same stroke on any phone and in CI, about 110 simulations (second review F51-1). The quick and fine plans of one
 ## table share it (_pro_cache).
 var pro_safety := true          # tests compare COACH's safeties with and without it on the same tables
+## A snooker safety that scatters the reds leaves the next player chances a slightly different stroke opens (owner
+## 2026-12-23: a 32-power safety into the pack "which will definitely open up the red"; 8 reds moved, rated safe by
+## the exact stroke alone): each ball moved more than SPREAD_MOVE, past the one hit and one more, adds SPREAD_W to
+## what the safety leaves. The Professional's pick on that table moved none.
+const SPREAD_FREE := 2
+const SPREAD_W := .04
+const SPREAD_MOVE := .3   # of a ball's radius (1 cm in snooker): a pack split softly moves most reds 1-8 cm, only one past a ball's width
+func _spread_pen(end: Array) -> float:
+	if not snooker:
+		return 0.0
+	var n := 0
+	for o in end:
+		if int(o.id) == 0:
+			continue
+		for o0 in S.objects:
+			if int(o0.id) == int(o.id) and _on(o0):
+				if not _on(o) or _hyp(float(o.x) - float(o0.x), float(o.y) - float(o0.y)) > SPREAD_MOVE * R:
+					n += 1
+				break
+	return SPREAD_W * maxi(0, n - SPREAD_FREE)
+
 const PRO_SAFETY_GATE := 0.15   # COACH's own safety leaving the opponent this little or less needs no second opinion
 const PRO_SIM_MS := 40.0        # its 2600-4500 ms budgets end after about 65-112 simulations
 static var _pro_cache := {}     # table + whose turn -> the Professional's stroke
@@ -1216,6 +1237,33 @@ func _pro_safety(legal: Array):
 	var first = _first_cue(r.events)
 	if first == null or not (_other(first) in legal) or not _on(r.end[0]):
 		return null
+	# The Professional plays a hair-thin contact a person on a phone cannot (owner's table, 23 Dec: a 0.4 cm touch on
+	# the pack's bottom red; 0.2 deg either way missed it). The same stroke a little fuller, the first that still
+	# hits a legal ball with no foul at 0.2 deg either way, is the one shown.
+	# (either way: its safeties often come off a cushion first, so "towards the ball" is no direction of aim)
+	var found := false
+	for step in [0.0, .25, -.25, .5, -.5, .8, -.8, 1.2, -1.2]:
+		var cc: Dictionary = c.merged({"angle": c.angle + step}, true)
+		var rc: Dictionary = r if step == 0.0 else await _full(cc)
+		var fc = _first_cue(rc.events)
+		var oc: Dictionary = Rules.resolve_shot(M, S.objects, rc)
+		if fc == null or not (_other(fc) in legal) or not _on(rc.end[0]) or oc.get("foul") or oc.get("winner") or oc.turn == me:
+			continue   # (review R54-2: a stroke that pots or ends the frame is no safety; try the next)
+		var firm := true
+		for da in [-.2, .2]:
+			var q := await _full(cc.merged({"angle": cc.angle + da}, true))
+			var f2 = _first_cue(q.events)
+			if f2 == null or not (_other(f2) in legal) or not _on(q.end[0]) or Rules.resolve_shot(M, S.objects, q).get("foul"):
+				firm = false
+				break
+		if firm:
+			c = cc
+			r = rc
+			first = fc
+			found = true
+			break
+	if not found:
+		return null
 	var out: Dictionary = Rules.resolve_shot(M, S.objects, r)
 	if out.get("foul") or out.get("winner") or out.turn == me:
 		return null
@@ -1226,7 +1274,8 @@ func _pro_safety(legal: Array):
 	var nn_s := _nn_eval(r.end[0], end_s, legal, theirs)
 	if not nn_s.is_empty():
 		opp = maxf(raw_opp, 1.0 - float(nn_s.get("safety", 1.0 - raw_opp)))
-	return {"id": _other(first), "aim": c.angle, "power": c.power, "top": c.top, "side": c.side, "end": r.end, "theirs": theirs, "reply": out, "opp": opp, "raw_opp": raw_opp, "nn": nn_s, "pro": true}
+	var spread := _spread_pen(r.end)
+	return {"spread_pen": spread, "id": _other(first), "aim": c.angle, "power": c.power, "top": c.top, "side": c.side, "end": r.end, "theirs": theirs, "reply": out, "opp": opp + spread, "raw_opp": raw_opp, "nn": nn_s, "pro": true}
 
 ## Plays a pot out in full at a small aim error either way and a little firmer: each white lost counts against it.
 const PREFER_BONUS := 0.2   # the ball the last card promised is kept unless another is clearly better (route chain: 0.1 flipped near-ties)
@@ -1708,7 +1757,16 @@ func plan(state: Dictionary, match_in, polish := true) -> Dictionary:
 	var safe_cands := []
 	var near_first := _sort_asc(live.filter(func(b): return int(b.id) in legal), func(b): return _dist(cue, b))
 	var shapes_s := [[14, 0], [24, -.6], [32, -.6], [44, -.3], [54, 0]] if snooker else [[14, 0], [24, -.6], [32, -.6], [44, -.3]]
-	for b in near_first.slice(0, 5 if snooker else 6):   # pool: up to 6 legal balls (nearest first), not only the nearest 3
+	var safe_balls: Array = near_first.slice(0, 5 if snooker else 6)   # pool: up to 6 legal balls (nearest first), not only the nearest 3
+	if snooker:
+		# a loose red away from the pack is where a real player plays safe (it moves nothing else): the five nearest
+		# can all be pack reds (owner 2026-12-23: COACH split the pack; the Professional clipped the loose red)
+		for b in near_first.slice(5):
+			if safe_balls.size() >= 8:
+				break
+			if not live.any(func(o): return int(o.id) != int(b.id) and _dist(o, b) < 2.6 * R):
+				safe_balls.append(b)
+	for b in safe_balls:
 		var d := _dist(cue, b)
 		if d < 2 * R:
 			continue
@@ -1743,7 +1801,8 @@ func plan(state: Dictionary, match_in, polish := true) -> Dictionary:
 				var nn_s := _nn_eval(r.end[0], end_s, legal, theirs)
 				if not nn_s.is_empty():
 					opp = maxf(raw_opp, 1.0 - float(nn_s.get("safety", 1.0 - raw_opp)))
-				safe_cands.append({"id": _other(first), "aim": angle, "power": power, "top": top, "end": r.end, "theirs": theirs, "reply": reply_state, "opp": opp, "raw_opp": raw_opp, "nn": nn_s})
+				var spread := _spread_pen(r.end)
+				safe_cands.append({"id": _other(first), "aim": angle, "power": power, "top": top, "end": r.end, "theirs": theirs, "reply": reply_state, "opp": opp + spread, "spread_pen": spread, "raw_opp": raw_opp, "nn": nn_s})
 		_progress()
 	# The geometric estimate misses pots the opponent really has (thin cuts, near-blocked lines): user 2026-12-15
 	# "safety still leaves an open shot". The best few are checked with real physics against every pot the opponent
@@ -1785,12 +1844,13 @@ func plan(state: Dictionary, match_in, polish := true) -> Dictionary:
 			if not firm:
 				continue
 			checked += 1
-			var opp: float = c.opp
+			var sp := float(c.get("spread_pen", 0.0))
+			var opp: float = c.opp - sp   # the reply checks below are on the table this stroke leaves; the spread goes on top
 			var partial := false
 			var global_cut := false
 			if M != null:
 				var cand_cap := mini(110, maxi(0, REPLY_BUDGET - _reply_sims))
-				var abort_at := float(safe.opp) if safe != null else 0.55
+				var abort_at := (float(safe.opp) - sp) if safe != null else 0.55   # beyond it, spread added, this cannot win
 				var reply := await _verified_leave_run(c.end[0], _objects_of(c.end), c.reply, 12, cand_cap, true, abort_at)
 				opp = maxf(opp, reply.e)
 				global_cut = _reply_sims >= REPLY_BUDGET or stop
@@ -1801,15 +1861,21 @@ func plan(state: Dictionary, match_in, polish := true) -> Dictionary:
 					partial = _reply_truncated or global_cut
 				if partial:
 					opp = maxf(opp, 0.55)   # never treat an incomplete check as safe
+			opp += sp
 			# second review R2-7: a check cut short by the global budget stops searching; keep any fully checked safety
 			if global_cut and safe != null:
 				cut_short = true
 				break
 			if safe == null or opp < safe.opp:
-				safe = {"kind": "safety", "id": c.id, "aim": c.aim, "power": c.power, "top": c.top, "side": float(c.get("side", 0.0)), "pro": c.get("pro", false), "tol": .5, "finish": {"x": c.end[0].x, "y": c.end[0].y}, "opp": opp, "raw_opp": c.raw_opp, "nn_tip": _nn_tip_for(c.nn, true), "checked": M != null and not partial}
+				safe = {"kind": "safety", "id": c.id, "aim": c.aim, "power": c.power, "top": c.top, "side": float(c.get("side", 0.0)), "pro": c.get("pro", false), "tol": .5, "finish": {"x": c.end[0].x, "y": c.end[0].y}, "opp": opp, "spread_pen": sp, "raw_opp": c.raw_opp, "nn_tip": _nn_tip_for(c.nn, true), "checked": M != null and not partial}
 			if global_cut:
 				cut_short = true
 				break
+	# The spread only ranks the safeties (review R54-1): what the chosen one leaves, weighed below against a kick, a
+	# hard pot and the card's wording, is the checked chance alone.
+	# ("spread_pen", not "spread": a pot plan's "spread" is where the white may finish, review F54-3)
+	if safe != null and float(safe.get("spread_pen", 0.0)) > 0.0:
+		safe.opp = float(safe.opp) - float(safe.spread_pen)
 	# with no safety of COACH's own the pick would be a kick, which is never weighed against a safety: the
 	# Professional's safety replaces it only when it leaves the opponent next to nothing (A/B, 9-ball: kicks that
 	# left the opponent snookered lost to Professional safeties COACH itself rated 0.20-0.85)

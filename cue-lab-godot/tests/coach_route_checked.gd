@@ -321,7 +321,7 @@ func _in_game(mode: String) -> void:
 		var est: Array = g.hud._coach_marks.filter(func(l): return l.visible and (l as Label).get_theme_color("font_color") == g.ai.ESTIMATED).map(func(l): return l.text)
 		var golds: Array = g.hud._coach_marks.filter(func(l): return l.visible and l.text.left(1).is_valid_int() and (l as Label).get_theme_color("font_color") == g.ai.GOLD).map(func(l): return l.text)
 		print(mode + ", in game, repeated balls: %s (estimated %s, gold %s)" % [str(texts), str(est), str(golds)])
-		ok("2·4" in texts and "3" in texts and "5" in texts and "6" in texts and est.has("5") and est.has("6") and not est.has("2·4") and not est.has("3"),
+		ok("2 & 4" in texts and "3" in texts and "5" in texts and "6" in texts and est.has("5") and est.has("6") and not est.has("2 & 4") and not est.has("3"),
 			"in game (" + mode + "): a repeated ball carries its numbers in one label, checked and estimated apart")
 		ok(golds == ["1"], "in game (" + mode + "): only the 1 is gold, a later visit to the same ball is not (%s)" % str(golds))
 		# the ball potted now comes back within the checked part (a snooker colour): its 3 is white, apart from the gold 1

@@ -1340,7 +1340,7 @@ func draw(g, guide_on: bool) -> bool:
 ## COACH's plan on the table (user 2026-12-15): a gold "1" beside the ball to pot now, then "2" (and in practice
 ## pool every ball, in COACH's clearance order) in white, so the player can follow and check the plan.
 ## Every mode and snooker too (user 2026-12-17). A ball the order comes back to (a snooker colour, back on its spot)
-## carries all its numbers in one label ("2·4"); checked numbers and estimated ones never share a label.
+## carries all its numbers in one label ("2 & 4"); checked numbers and estimated ones never share a label.
 func _route_marks(marks: Array, ghost = null) -> void:
 	var route: Array = plan.get("route", [])
 	var R: float = Phys.R
@@ -1376,11 +1376,13 @@ func _route_marks(marks: Array, ghost = null) -> void:
 			if push.length() > .1:
 				away = push.normalized()
 		# first free spot (above, below, left, right) that does not touch a word already on the table (AIM HERE...)
-		var label := "·".join(grp[2].map(func(v): return str(v)))
+		# the same ball twice in the route ("2 & 4": the black after two reds); a middle dot read as a decimal on the
+		# phone ("2.4", owner 2026-12-23)
+		var label := " & ".join(grp[2].map(func(v): return str(v)))
 		var at := sp + away * (rp + 20)
 		for dir in [away, Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
 			var c: Vector2 = sp + dir * (rp + 20)
-			# both labels' half widths (a "2·4" is wider than a "2": review R24-F2)
+			# both labels' half widths (a "2 & 4" is wider than a "2": review R24-F2)
 			if not marks.any(func(m): return absf(m[1].x - c.x) < 3.5 * (str(m[0]).length() + label.length()) + 16.0 and absf(m[1].y - c.y) < 26.0):
 				at = c
 				break

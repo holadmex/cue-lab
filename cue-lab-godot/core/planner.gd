@@ -21,6 +21,7 @@ const REAL_SIDE_TO := 62.0
 const REAL_CUT_FROM := 72.0
 const REAL_CUT_TO := 84.0
 const REAL_PEN := 1300.0
+const REAL_EXTRA := 120.0   # snooker: each ball potted besides the one aimed at, on top of taking its points back
 
 var sim: RefCounted = ClassDB.instantiate("CueSim") if ClassDB.class_exists("CueSim") else null
 var rng: Callable          # () -> float in [0, 1)
@@ -453,6 +454,10 @@ func choose_shot(state: Dictionary, m: Dictionary) -> Dictionary:
 		var my1: float = outcome.get("scores", {}).get(me, 0) if outcome.get("scores") is Dictionary else 0.0
 		if m.game == "snooker":
 			score += (900.0 + (my1 - my0) * 180.0) if aimed else (150.0 + (my1 - my0) * 60.0)
+			# a real player pots the red it aims at; a second red going in with it is luck, not a shot to choose (owner
+			# 2026-12-23: "computer has an habit of putting multiple red at once"): no points' worth for the extras
+			if real and aimed and potted.size() > 1:
+				score -= (potted.size() - 1) * (180.0 + REAL_EXTRA)
 		else:
 			score += (1000 if aimed else (150 if potted.size() else 0)) - maxi(0, potted.size() - 1) * 120
 		# no intentional fouls (user 2026-12-11): a foul ranks below any legal shot in every game, not only snooker
