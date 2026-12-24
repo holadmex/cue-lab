@@ -2184,6 +2184,7 @@ static func near_rail(objects: Array, id: int) -> bool:
 	return false
 const GREEN_STEP := .02
 const GREEN_REACH := .12
+const CENTRE_REACH := .6   # how far each side the full simulation's window is measured to find its middle
 func _pots_at(t: Dictionary, sh: Dictionary, a: float) -> bool:
 	return _judge(await _full(sh.merged({"angle": a})), t) != null
 
@@ -2199,20 +2200,37 @@ func _green_window(t: Dictionary, sh: Dictionary, a_line: float, can_move: bool)
 		return {}
 	var lo: float = a0
 	var hi: float = a0
-	while lo > a_line - GREEN_REACH and await _pots_at(t, sh, lo - GREEN_STEP):
-		lo -= GREEN_STEP
-	while hi < a_line + GREEN_REACH and await _pots_at(t, sh, hi + GREEN_STEP):
-		hi += GREEN_STEP
+	if can_move:
+		# the whole window in the full simulation (the real stroke), out to CENTRE_REACH each side:
+		# the quick pass's middle could sit 0.02 degrees from the jaw of a 0.5 degree window (owner 2026-12-24: the gold
+		# line pointed "to the thick side of the pocket when it suppose to point to the thin side", green, and the ball
+		# wiggled in the jaws)
+		# step by step: a window can have a strip that rattles inside it (table 118: drops, 0.04 degrees of jaw, drops),
+		# and a coarser step jumps it
+		while lo > a0 - CENTRE_REACH and await _pots_at(t, sh, lo - GREEN_STEP):
+			lo -= GREEN_STEP
+		while hi < a0 + CENTRE_REACH and await _pots_at(t, sh, hi + GREEN_STEP):
+			hi += GREEN_STEP
+	else:
+		while lo > a_line - GREEN_REACH and await _pots_at(t, sh, lo - GREEN_STEP):
+			lo -= GREEN_STEP
+		while hi < a_line + GREEN_REACH and await _pots_at(t, sh, hi + GREEN_STEP):
+			hi += GREEN_STEP
 	var wd := maxf(hi - lo, GREEN_STEP)   # both ends pot; a shot just past them may not
 	var m := minf(GREEN_ROOM, wd / 4.0)
-	# the green check tries exactly these three; the line moves only when they do not all pot where it is
+	# the green check tries exactly these three. A line that may move goes to the window's middle, as far from both
+	# jaws as the real stroke allows; one that may not stays where it is if they all pot there
 	var a := a_line
-	if not (a0 == a_line and await _pots_at(t, sh, a - m) and await _pots_at(t, sh, a + m)):
-		if not can_move:
-			return {}
-		a = clampf(a, lo + m, hi - m) if lo + m <= hi - m else (lo + hi) / 2.0
-		if not await _pots_at(t, sh, a) or not await _pots_at(t, sh, a - m) or not await _pots_at(t, sh, a + m):
-			return {}
+	if can_move:
+		a = (lo + hi) / 2.0
+		if not (await _pots_at(t, sh, a) and await _pots_at(t, sh, a - m) and await _pots_at(t, sh, a + m)):
+			a = a_line   # the middle of a broken window misses: the old rule, the nearest spot with room
+			if not (a0 == a_line and await _pots_at(t, sh, a - m) and await _pots_at(t, sh, a + m)):
+				a = clampf(a, lo + m, hi - m) if lo + m <= hi - m else (lo + hi) / 2.0
+				if not await _pots_at(t, sh, a) or not await _pots_at(t, sh, a - m) or not await _pots_at(t, sh, a + m):
+					return {}
+	elif not (a0 == a_line and await _pots_at(t, sh, a - m) and await _pots_at(t, sh, a + m)):
+		return {}
 	if absf(a - a_line) > 1e-6:
 		prof["green_room"] = int(prof.get("green_room", 0)) + 1
 	var out := {"aim": a, "width": wd, "power": float(sh.power)}

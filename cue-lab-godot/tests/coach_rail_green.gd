@@ -7,7 +7,8 @@ extends Node
 ##  - COACH picks a pace that has that room when there is one near its own
 ##  - every green COACH's plan shows here drops in the real stroke at every half point within 2 of that pace (a
 ##    rail pot can drop at 28 and 30 and rattle at 29: second review F57-2)
-##  - its check (up to 7 sims) is paced while the aim moves, in pool as in snooker; never while pulling (R58-1)
+##  - its check (up to 7 sims) is paced while the aim moves, in pool as in snooker; never while pulling (R58-1), in
+##    snooker too
 ##   godot --headless --path cue-lab-godot res://tests/coach_rail_green.tscn
 var fails := 0
 var g: Node3D
@@ -124,6 +125,26 @@ func _ready() -> void:
 				off.append(dp)
 		check(_drops(old, pw0) and off.size() > 0, "%s: the old line drops at COACH's pace %.0f, not at %s" % [c.name, pw0, off])
 		check(not _green(old, pw0), "%s: before the pull that line is no longer green" % c.name)
+		# pulling a rail pot is never paced, snooker included (2026-12-24 probe: held pull greens on a red against the
+		# cushion covered paces the stroke misses): right after a check, a pace 0.7 on is checked afresh
+		_green(old, pw0, true)
+		g.drag = null
+		g.ai._verify_ms = Time.get_ticks_msec()
+		var n3: int = g.ai.verify_sims
+		g.power = pw0 + 0.7
+		var g3: bool = g.ai.verified(old)
+		check(g.ai.verify_sims > n3 and not g.ai.stale and (not g3 or _drops(old, g.power)),
+			"%s: pulling the old line, a pace 0.7 on is checked afresh, not held (%d new sims, green %s)" % [c.name, g.ai.verify_sims - n3, g3])
+		# and with the aim drag left set (a pop-up swallowed the finger lift: first review R59-2)
+		g.drag = "aim"
+		g.ai._verify_ms = Time.get_ticks_msec()
+		var n4: int = g.ai.verify_sims
+		g.power = pw0 - 0.7
+		var g4: bool = g.ai.verified(old)
+		check(g.ai.verify_sims > n4 and not g.ai.stale and (not g4 or _drops(old, g.power)),
+			"%s: pulling the old line with the aim drag left set, a pace 0.7 off is checked afresh too (%d new sims, green %s)" % [c.name, g.ai.verify_sims - n4, g4])
+		g.drag = null
+		g.charging = false
 		var now: Dictionary = await co._recentre(old)
 		var pn := float(now.power)
 		if _green(now.merged({"kind": "pot"}, true), pn):

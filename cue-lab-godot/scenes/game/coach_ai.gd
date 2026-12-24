@@ -63,13 +63,15 @@ const HELD_POWER := 1.0      # a paced pull holds its green this far: the tries 
 ## A pull is paced the same way (first review R49-1: a green check costs up to 5 sims and the power moves every frame).
 func _paced() -> bool:
 	var aiming: bool = G.drag is String and G.drag == "aim"
-	return ((G.game == "snooker" and (aiming or G.charging)) or (aiming and not G.charging and _rail_pot())) and _cache.k != "" and Time.get_ticks_msec() - _verify_ms < VERIFY_PACE_MS
+	var rail := _rail_pot()
+	return ((G.game == "snooker" and (aiming or G.charging)) or (aiming and rail)) and not (G.charging and rail) and _cache.k != "" and Time.get_ticks_msec() - _verify_ms < VERIFY_PACE_MS
 
 ## A pot of a ball against the cushion: before the pull its green check runs up to 7 sims (the pace tries, round 57),
 ## so in every game it is paced like snooker's while the aim moves (2026-12-24: up to twice an open pot's check). Not
 ## while pulling: there it costs what any pot's does, and a held green could cover a pace between the checked ones
 ## where the ball rattles, the very pace the stroke is played at (first review R58-1), even with the aim drag left set
-## by a finger lift a pop-up swallowed (second review F58-1)
+## by a finger lift a pop-up swallowed (second review F58-1). In snooker too (2026-12-24 probe: 65 of 4820 held pull
+## greens on a red against the cushion were paces the stroke misses, 5 of 18 pots had one; a fresh check, none)
 func _rail_pot() -> bool:
 	return plan != null and plan.get("kind") == "pot" and plan.get("pot") != null and Coach.near_rail(G.objects, int(plan.pot))
 
@@ -830,8 +832,8 @@ func _redock_after_wrap(my_job: int) -> void:
 
 var _dock_last := -1   # the rail slot the card sat on last
 
-## The plan sits along the top or bottom rail in the slot that avoids ALL 6 pockets, ALL active balls,
-## the cue stick butt, the AIM HERE ring, and the SPIN panel.
+## The plan sits along the top or bottom rail in the slot that avoids ALL 6 pockets, ALL active balls (the plan's own
+## first, then every other ball the player is on), the cue stick butt, the AIM HERE ring, and the SPIN panel.
 func _dock_point() -> Vector2:
 	var W: float = Phys.W
 	var H: float = Phys.H
@@ -855,8 +857,12 @@ func _dock_point() -> Vector2:
 		pockets.append(G.cam.unproject_position(Vector3(pk_p[0], 0, pk_p[1])))
 	var target_pk := int(plan.get("pocket", -1)) if plan != null and plan.get("pocket") != null else -1
 	var key_pts: Array[Vector2] = []
+	var own_pts: Array[Vector2] = []   # the player's other balls on: the card covered the 1 beside the safety on the 6 (owner 2026-12-24)
 	var other_pts: Array[Vector2] = []
 	var key_ids := []
+	var own_ids: Array = []
+	if G.match_state is Dictionary and not G.free_table:
+		own_ids = Rules.legal_targets(G.match_state, G.objects, "human").map(func(i): return int(i))   # ids may come as floats (F59-4)
 	if plan != null:
 		key_ids = [plan.get("id"), plan.get("pot")]
 		if plan.get("next") is Dictionary:
@@ -867,14 +873,19 @@ func _dock_point() -> Vector2:
 		var bp: Vector2 = G.cam.unproject_position(Vector3(b.x, 0, b.y))
 		if key_ids.any(func(i): return i != null and int(i) == int(b.id)):
 			key_pts.append(bp)
+		elif own_ids.has(int(b.id)):
+			own_pts.append(bp)
 		else:
 			other_pts.append(bp)
 	key_pts.append(G.cam.unproject_position(Vector3(cue.x, 0, cue.y)))
 	if plan != null and plan.get("kind") == "kick" and plan.get("path") is Array and plan.path.size() > 2:
 		key_pts.append(G.cam.unproject_position(Vector3(plan.path[1].x, 0, plan.path[1].y)))
 	elif plan != null and plan.has("aim") and plan.get("id") != null:
+		var straight := false
+		var tgt = null
 		for b in G.objects:
 			if int(b.id) == int(plan.id) and b.get("active", true) != false:
+				tgt = b
 				var R: float = Phys.R
 				var dv := Vector2.from_angle(deg_to_rad(float(plan.aim)))
 				var rel := Vector2(b.x - cue.x, b.y - cue.y)
@@ -884,6 +895,13 @@ func _dock_point() -> Vector2:
 					var k := maxf(0.0, t - sqrt(maxf(0.0, 4 * R * R - dd)))
 					var gh := Vector2(cue.x, cue.y) + dv * k
 					key_pts.append(G.cam.unproject_position(Vector3(gh.x, 0, gh.y)))
+					straight = true
+		if not straight and (plan.get("kind") == "pot" or (plan.get("kind") == "safety" and not plan.get("away", false))):
+			# off a cushion: the HIT CUSHION HERE ring and the AIM HERE ring stay in view (second review F59-1)
+			var fb := _fallback(plan, float(plan.aim), cue, tgt)
+			for fp in [fb.get("rail"), fb.get("ghost")]:
+				if fp is Array:
+					key_pts.append(G.cam.unproject_position(Vector3(float(fp[0]), 0, float(fp[1]))))
 	if plan != null and plan.get("finish") is Dictionary:
 		other_pts.append(G.cam.unproject_position(Vector3(float(plan.finish.x), 0, float(plan.finish.y))))
 	for i in segs.size():
@@ -915,6 +933,15 @@ func _dock_point() -> Vector2:
 			if card_box.grow(14.0).has_point(pt):
 				d -= 50.0   # more than a whole snooker pack of other balls (-1.2 each): the pot stays in view first
 				hits_key = true
+		var own_n := 0
+		for pt in own_pts:
+			if card_box.grow(8.0).has_point(pt):
+				own_n += 1
+		if own_n > 0:
+			# more than a pocket (-3.5) or a pack of the opponent's balls: the player sees every ball they are on. Capped
+			# under the plan's own balls (-50): in snooker every red is one, and the pack must not outweigh the pot
+			d -= minf(8.0 * own_n, 20.0)
+			hits_key = true
 		for pt in other_pts:
 			if card_box.grow(8.0).has_point(pt):
 				d -= 1.2
@@ -1222,6 +1249,44 @@ func _draw_place(g, p: Dictionary) -> bool:
 	G.hud.coach_marks(marks)
 	return true
 
+# the white's own path to the first ball it meets when no ball is straight ahead, off any cushion, with the cushion
+# it meets first. Cached per plan and aim. draw() shows it; _dock_point keeps the card off its HIT CUSHION HERE ring
+# (second review F59-1: the card covered the new ring at 2340x1080, docked before draw() had filled the cache)
+func _fallback(p: Dictionary, aim: float, cue: Dictionary, target) -> Dictionary:
+	var R: float = Phys.R
+	var fb_key := "%s|%.4f|%.2f|%.2f" % [plan_for, aim, float(p.get("top", 0.0)), float(p.get("side", 0.0))]
+	if _fb_cache.k != fb_key:
+		var fb_pts: Array = []
+		var fb_ghost = null
+		var fb_rail = null
+		var r_fb := Phys.simulate({"game": G.game, "cue": cue, "objects": G.objects, "angle": aim, "power": float(p.get("power", 40.0)), "top": float(p.get("top", 0.0)), "side": float(p.get("side", 0.0)), "track": true, "record": false})
+		var fc_fb = Coach._first_cue(r_fb.events)
+		if fc_fb != null and r_fb.get("tracks") is Array and r_fb.tracks.size() > 0:
+			var t_fb := float(fc_fb.get("t", 0.0))
+			var tr0: PackedFloat64Array = r_fb.tracks[0]
+			var j := 0
+			while j + 2 < tr0.size():
+				if tr0[j] > t_fb + 0.001:
+					break
+				var p0 := [tr0[j + 1], tr0[j + 2]]
+				if fb_pts.is_empty() or Vector2(p0[0] - fb_pts[-1][0], p0[1] - fb_pts[-1][1]).length() > 0.35:
+					fb_pts.append(p0)
+				j += 3
+			if fb_pts.size() > 1:
+				fb_ghost = fb_pts[-1]
+			for e in r_fb.events:
+				if str(e.get("type", "")) == "rail" and int(e.get("ball", -1)) == 0 and float(e.get("t", 0.0)) < t_fb and not e.get("jaw", false):
+					fb_rail = [float(e.bx), float(e.by)]
+					break
+		elif target != null:
+			var rel_fb := Vector2(float(target.x) - float(cue.x), float(target.y) - float(cue.y))
+			var dir_fb := rel_fb.normalized()
+			if dir_fb.length() > 0.1:
+				var k_fb := maxf(0.0, rel_fb.length() - 2.0 * R)
+				fb_ghost = [float(cue.x) + dir_fb.x * k_fb, float(cue.y) + dir_fb.y * k_fb]
+		_fb_cache = {"k": fb_key, "path": fb_pts, "ghost": fb_ghost, "rail": fb_rail}
+	return _fb_cache
+
 func draw(g, guide_on: bool) -> bool:
 	var p = plan
 	if not on or p == null or not p.has("aim") or G.playing:
@@ -1261,36 +1326,15 @@ func draw(g, guide_on: bool) -> bool:
 			var k := maxf(0.0, t - sqrt(maxf(0.0, r2 - dd)))
 			ghost = [cue.x + dx * k, cue.y + dy * k]
 	var cue_path: Array = []
-	if ghost == null and p.kind == "pot" and p.has("aim") and guide_on:
-		var fb_aim := float(G.angle) if s.aim else float(p.aim)
-		var fb_key := "%s|%.4f|%.2f|%.2f" % [plan_for, fb_aim, float(p.get("top", 0.0)), float(p.get("side", 0.0))]
-		if _fb_cache.k != fb_key:
-			var fb_pts: Array = []
-			var fb_ghost = null
-			var r_fb := Phys.simulate({"game": G.game, "cue": cue, "objects": G.objects, "angle": fb_aim, "power": float(p.get("power", 40.0)), "top": float(p.get("top", 0.0)), "side": float(p.get("side", 0.0)), "track": true, "record": false})
-			var fc_fb = Coach._first_cue(r_fb.events)
-			if fc_fb != null and r_fb.get("tracks") is Array and r_fb.tracks.size() > 0:
-				var t_fb := float(fc_fb.get("t", 0.0))
-				var tr0: PackedFloat64Array = r_fb.tracks[0]
-				var j := 0
-				while j + 2 < tr0.size():
-					if tr0[j] > t_fb + 0.001:
-						break
-					var p0 := [tr0[j + 1], tr0[j + 2]]
-					if fb_pts.is_empty() or Vector2(p0[0] - fb_pts[-1][0], p0[1] - fb_pts[-1][1]).length() > 0.35:
-						fb_pts.append(p0)
-					j += 3
-				if fb_pts.size() > 1:
-					fb_ghost = fb_pts[-1]
-			elif target != null:
-				var rel_fb := Vector2(float(target.x) - float(cue.x), float(target.y) - float(cue.y))
-				var dir_fb := rel_fb.normalized()
-				if dir_fb.length() > 0.1:
-					var k_fb := maxf(0.0, rel_fb.length() - 2.0 * R)
-					fb_ghost = [float(cue.x) + dir_fb.x * k_fb, float(cue.y) + dir_fb.y * k_fb]
-			_fb_cache = {"k": fb_key, "path": fb_pts, "ghost": fb_ghost}
+	var rail_at = null   # where the white meets the first cushion on its way to the first ball
+	# no ball straight ahead: the white's own path to the first ball it meets, off any cushion. Safeties too: COACH
+	# plays the Professional's safeties, some off a cushion when the white is snookered, and they showed no line at all
+	# (owner 2026-12-24, UK 8-ball: "why did you take out the guide line to find a ball with the rail")
+	if ghost == null and (p.kind == "pot" or (p.kind == "safety" and not p.get("away", false))) and p.has("aim") and guide_on:
+		_fallback(p, float(G.angle) if s.aim else float(p.aim), cue, target)
 		cue_path = _fb_cache.path
 		ghost = _fb_cache.ghost
+		rail_at = _fb_cache.get("rail")
 	last_ghost = ghost
 	if App.LOCAL_BUILD and guide_on and ghost == null and target != null and p.kind == "pot" and _no_line_logged != plan_for:
 		# test builds: COACH's gold line could not be drawn for a pot (phone 2026-12-18, snooker: card and ring, no
@@ -1383,6 +1427,8 @@ func draw(g, guide_on: bool) -> bool:
 			tring.call(target, col)
 	if ghost != null and guide_on:
 		ring.call(ghost, R, s.aim, "AIM HERE", [target.x, target.y] if target != null else null)
+		if rail_at != null:
+			ring.call(rail_at, R * .9, s.aim, "HIT CUSHION HERE", [2 * rail_at[0] - Phys.W / 2, 2 * rail_at[1] - Phys.H / 2])
 	elif ghost != null and target != null and G.lessons.active():
 		# Contact point lesson (GUIDE off): the gold dot on the ball, where the white must strike it
 		g.disc([(ghost[0] + target.x) / 2, (ghost[1] + target.y) / 2], R * .3, col, 18, R * 2 + .1)
@@ -1396,6 +1442,18 @@ func draw(g, guide_on: bool) -> bool:
 ## pool every ball, in COACH's clearance order) in white, so the player can follow and check the plan.
 ## Every mode and snooker too (user 2026-12-17). A ball the order comes back to (a snooker colour, back on its spot)
 ## carries all its numbers in one label ("2 & 4"); checked numbers and estimated ones never share a label.
+func _off_spot(id: int) -> bool:
+	var sp: Dictionary = Rules.snooker_spots()
+	if not sp.has(id):
+		return false
+	var off := false
+	for b in G._active():
+		var gap := Vector2(float(b.x) - float(sp[id].x), float(b.y) - float(sp[id].y)).length()
+		if int(b.id) == id:
+			off = gap > Phys.R
+		elif gap < 2.0 * Phys.R:
+			return false   # another ball covers the spot: the colour goes elsewhere, keep its numbers by it (F59-3)
+	return off
 func _route_marks(marks: Array, ghost = null) -> void:
 	var route: Array = plan.get("route", [])
 	var R: float = Phys.R
@@ -1403,12 +1461,17 @@ func _route_marks(marks: Array, ghost = null) -> void:
 	var groups := []   # [first k, ball id, numbers, checked]
 	var at_key := {}
 	for k in route.size():
-		var key := "%d:%s:%s" % [int(route[k]), k < checked, k == 0]   # the gold 1 stands alone (review R24-F2)
+		# a snooker colour potted earlier in the route is back on its spot by then: its number goes there, not beside the
+		# ball where it lies now (owner 2026-12-24: "3 & 10" sat on the cushion by the pink at the pocket)
+		# (a colour already on its spot keeps one "2 & 4" label: first review R59-1)
+		var respot: bool = G.game == "snooker" and int(route[k]) >= 16 and route.slice(0, k).has(route[k]) and _off_spot(int(route[k]))
+		var key := "%d:%s:%s:%s" % [int(route[k]), k < checked, k == 0, respot]   # the gold 1 stands alone (review R24-F2)
 		if at_key.has(key):
 			groups[at_key[key]][2].append(k + 1)
 			continue
 		at_key[key] = groups.size()
-		groups.append([k, int(route[k]), [k + 1], k < checked])
+		groups.append([k, int(route[k]), [k + 1], k < checked, respot])
+	var spots: Dictionary = Rules.snooker_spots() if G.game == "snooker" else {}
 	for grp in groups:
 		var k: int = grp[0]
 		var ball = null
@@ -1417,6 +1480,8 @@ func _route_marks(marks: Array, ghost = null) -> void:
 				ball = b
 		if ball == null:
 			continue
+		if grp[4] and spots.has(int(grp[1])):
+			ball = spots[int(grp[1])]
 		var sp: Vector2 = G.cam.unproject_position(Vector3(ball.x, R, ball.y))
 		var rp: float = (G.cam.unproject_position(Vector3(ball.x + R, R, ball.y)) - sp).length()
 		var away := Vector2.UP
