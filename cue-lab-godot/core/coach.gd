@@ -2415,11 +2415,125 @@ func _mk(best0: Dictionary, skipped) -> Dictionary:
 			var g = _geom(S.cue, pb, int(best.pocket), S.objects)
 			if g != null:
 				cut = float(g.cut)   # practice: every ball numbered in COACH's clearance order
-	return {"frees": float(best.get("freed", 0.0)) > 0, "kind": "pot", "mode": best.mode, "pot": best.pot, "objPath": best.get("objPath"), "kiss_ball": best.get("kiss_ball"), "id": best.id, "pocket": best.pocket, "aim": best.aim,
+	var band := await _pace_band(best)
+	return {"pw_band": band, "frees": float(best.get("freed", 0.0)) > 0, "kind": "pot", "mode": best.mode, "pot": best.pot, "objPath": best.get("objPath"), "kiss_ball": best.get("kiss_ball"), "id": best.id, "pocket": best.pocket, "aim": best.aim,
 		"power": best.power, "top": best.top, "side": best.get("side", 0.0), "tol": clampf(float(best.get("qwidth", best.get("width", 0.0))) / 3.0, .12, .45), "width": best.get("width"), "finish": best.finish, "cut": cut,
 		"rate": best.rate, "next": best.get("next"), "next_checked": best.get("next_checked", false), "route_checked": route_checked if route_checked > 2 else (2 if best.get("next_checked", false) and route.size() > 1 and best.get("next") != null and int(route[1]) == int(best.next.id) else 1), "route_strokes": route_strokes if route_checked > 2 else [], "route_clears": route_clears, "next_stroke": best.get("next_stroke") if best.get("next_checked", false) else null, "route": route, "win": best.get("win", false), "ease": best.get("ease"), "zone": best.get("zone"),
 		"nn_leave": best.get("nn_leave", best.get("ease", 0.0)), "nn_tip": best.get("nn_tip", ""), "prefer_why": best.get("prefer_why"), "white_clean": white_clean, "from": S.cue.duplicate(),
 		"spread": best.get("spread"), "skipped": skipped if skipped != null and skipped.rate < best.rate else null, "sims": sims}
+
+## The pull's frame (owner 2026-12-24: "the pull and release should have a frame or benchmark like the spin, so even
+## if a player pull below or a little above the coach pull %, the cue ball will still be in a perfect postion"): the
+## paces around COACH's own (PACE_BAND_STEPS: 0.2, then half a point apart out to 10, on the pull's 0.1 grid; the 0.1
+## pulls inside the last step are checked too) at which the real
+## stroke still pots this ball without a foul AND still leaves the next ball easy (_band_need: at most PACE_BAND_DROP
+## less ease than COACH's pace leaves, and never under half of it; not snookered on it). COACH's pace sits on a peak
+## of the leave, so "80% of the peak" left most frames a quarter point wide (8-ball table: 0.82 at 33%, 0.73 at
+## 32.75%); 0.2 of ease is about 14 degrees more cut on the next ball, still a comfortable pot. Each end is also played with the spin a green SPIN mark still
+## allows (PACE_BAND_SPIN either way, those COACH's own pace survives) and pulled in until it holds there too. Nothing in the frame is unchecked: a
+## frame of [pw, pw] says any mis-pull loses the leave (first review R60-1: padded and half-point paces missed the
+## pot; R60-4: the ends failed at the spin still shown green). When COACH's own pace leaves its next ball poor
+## (PACE_BAND_POOR), any ball on counts; poor too, there is no frame ([]) and the pull keeps the old +-3 (R60-2: the
+## frame opened to +-10 just where the position was worst). The power bar draws the frame and the pull goes green
+## anywhere in it; a fixed +-3 went green on a pace that spoiled the leave on 82% of pots (probe, 324 8-ball pots).
+const PACE_BAND_STEPS := [.2, .5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0, 5.5, 6.0, 6.5, 7.0, 7.5, 8.0, 8.5, 9.0, 9.5, 10.0]
+const PACE_BAND_DROP := .2
+const PACE_BAND_POOR := .1
+const PACE_BAND_SPIN := .25
+const PACE_BAND_CAP := 60   # simulations for one frame (second review F60-8: up to 90 seen, 215 possible)
+func _pace_band(t: Dictionary) -> Array:
+	var pw := float(t.power)
+	var nid := -1
+	if t.get("next") is Dictionary and t.next.get("id") != null:
+		nid = int(t.next.id)
+	var s0 := sims
+	var r0 := await _full(_band_stroke(t, pw, 0.0, 0.0))
+	var base = _band_leave(r0, t, nid)
+	if base != null and float(base) >= 0 and float(base) < PACE_BAND_POOR and nid >= 0:
+		nid = -1
+		base = _band_leave(r0, t, nid)
+	if base == null or (float(base) >= 0 and float(base) < PACE_BAND_POOR):
+		return []
+	var need := _band_need(base)
+	# the spin errors COACH's own pace survives: an end must survive the same ones (one COACH's pace does not is the
+	# spin's fault, not the pull's: side -0.75 for -0.5 misses the pot at any pace)
+	var spins := []
+	var all_spins := [[PACE_BAND_SPIN, 0.0], [-PACE_BAND_SPIN, 0.0]]
+	if float(t.get("side", 0.0)) != 0.0:
+		all_spins.append_array([[0.0, PACE_BAND_SPIN], [0.0, -PACE_BAND_SPIN]])
+	for sp in all_spins:
+		if await _band_ok(t, pw, sp[0], sp[1], nid, need):
+			spins.append(sp)
+	var ends := []
+	for sgn in [-1.0, 1.0]:
+		var k := -1   # the last step that holds (-1: COACH's own pace)
+		for i in PACE_BAND_STEPS.size():
+			var p2: float = pw + sgn * float(PACE_BAND_STEPS[i])
+			if sims - s0 > PACE_BAND_CAP or p2 < 2.0 or p2 > 100.0 or not await _band_ok(t, p2, 0.0, 0.0, nid, need):
+				break   # past the cap the frame proven so far stands (second review F60-8)
+			k = i
+		while k >= 0:
+			var p3: float = pw + sgn * float(PACE_BAND_STEPS[k])
+			var held := true
+			for sp in spins:
+				if not await _band_ok(t, p3, sp[0], sp[1], nid, need):
+					held = false
+					break
+			if held:
+				break
+			k -= 1
+		# every pull the game can make (0.1 apart) between the last two steps holds too: a hole there was green
+		# (second review F60-4)
+		var end_off: float = float(PACE_BAND_STEPS[k]) if k >= 0 else 0.0
+		var prev_off: float = float(PACE_BAND_STEPS[k - 1]) if k >= 1 else 0.0
+		var g_off := snappedf(prev_off + .1, .1)
+		while g_off < end_off - 1e-6 and sims - s0 <= PACE_BAND_CAP:
+			if not await _band_ok(t, pw + sgn * g_off, 0.0, 0.0, nid, need):
+				end_off = snappedf(g_off - .1, .1) if g_off - .1 > prev_off + 1e-6 else prev_off
+				break
+			g_off = snappedf(g_off + .1, .1)
+		# an end the 0.1 check pulled in holds at the spin errors too (back along the grid until it does)
+		while end_off > 1e-6 and k >= 0 and absf(end_off - float(PACE_BAND_STEPS[k])) > 1e-6:
+			var held2 := true
+			for sp in spins:
+				if not await _band_ok(t, pw + sgn * end_off, sp[0], sp[1], nid, need):
+					held2 = false
+					break
+			if held2:
+				break
+			end_off = maxf(0.0, snappedf(end_off - .1, .1))
+		ends.append(pw + sgn * end_off)
+	prof["band_sims"] = int(prof.get("band_sims", 0)) + sims - s0
+	return ends
+
+static func _band_need(base) -> float:
+	return maxf(float(base) - PACE_BAND_DROP, float(base) * .5) if base != null and float(base) >= 0 else -1.0
+
+func _band_stroke(t: Dictionary, pw: float, dtop: float, dside: float) -> Dictionary:
+	# the tip as the physics plays it (it stops at 2 cm), as _robust plays a person's spin error
+	var tip := Vector2(float(t.get("side", 0.0)) + dside, float(t.top) + dtop).limit_length(2.0)
+	return {"angle": float(t.aim), "power": pw, "top": tip.y, "side": tip.x}
+
+func _band_ok(t: Dictionary, pw: float, dtop: float, dside: float, nid: int, need: float) -> bool:
+	var e = _band_leave(await _full(_band_stroke(t, pw, dtop, dside)), t, nid)
+	return e != null and float(e) >= need
+
+## The leave a stroke's result gives for the pull's frame: null if the ball does not drop (or a foul), 1.0 for a
+## frame-winning pot, -1.0 when nothing is on next (any pace that pots will do), else the ease of the next ball
+## (COACH's planned one when it has one, else any it is on), 0 when snookered on it.
+func _band_leave(r: Dictionary, t: Dictionary, nid: int):
+	var j = _judge(r, t)
+	if j == null:
+		return null
+	if j.win:
+		return 1.0
+	var ids: Array = [nid] if nid >= 0 and j.next.map(func(v): return int(v)).has(nid) else j.next
+	if ids.is_empty():
+		return -1.0
+	var eo := _objects_of(r.end)
+	if Rules.snookered(r.end[0], eo, ids):
+		return 0.0
+	return float(_ease(r.end[0], ids, eo, snooker, ONLY).e)
 
 ## Practice (user 2026-12-15): the order COACH would clear the table in, after this pot and its planned next ball.
 ## The first balls are a CHECKED route (handoff F2, 2026-12-16): real simulated shots from the layout each pot

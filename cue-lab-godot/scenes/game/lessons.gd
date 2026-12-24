@@ -1104,7 +1104,8 @@ func _pair_pin() -> void:
 	var t = _find(r.end, int(p.pot))
 	if t == null or not _off(t) or _off(r.end[0]) or (p.get("pocket") != null and t.get("pocket") != null and int(t.pocket) != int(p.pocket)):
 		return
-	_set_plan(p.merged({"aim": m[3], "finish": {"x": r.end[0].x, "y": r.end[0].y}}, true))
+	# the frame was measured at the old aim: the pull keeps the plain +-3 (first review R60-5)
+	_set_plan(p.merged({"aim": m[3], "finish": {"x": r.end[0].x, "y": r.end[0].y}, "pw_band": null}, true))
 
 ## "In a game" steps: each choice with its own aim, and what it leaves on the next ball.
 func _why() -> void:
@@ -1293,7 +1294,7 @@ func _compensate() -> bool:
 	var centre := rad_to_deg(atan2(b.y - G.cue.y, b.x - G.cue.x))
 	var diff := absf(_adiff(aim_s, aim0))
 	var thin := absf(_adiff(aim_s, centre)) > absf(_adiff(aim0, centre))
-	_set_plan(p.merged({"aim": aim_s, "finish": fin, "compDone": true, "comp": {"diff": diff, "thin": thin}}, true))
+	_set_plan(p.merged({"aim": aim_s, "finish": fin, "compDone": true, "comp": {"diff": diff, "thin": thin}, "pw_band": null}, true))
 	var what := (T("To use the pocket’s left side") if comp < 0 else T("To use the pocket’s right side")) if comp != 0 else T("Hitting the white {spin}", {"spin": T(spin_words(p.top, p.get("side", 0.0)))})
 	if throw and not await pots.call(aim0):   # (English only: THROW_DEMO is off, so this note is never shown)
 		_note("With no spin this goes in. [b]1.[/b] Set SPIN to %s: the spin pushes the ball off its line, so [color=%s][b]it misses[/b][/color]. [b]2.[/b] Turn the cue [b]%.1f°[/b] to hit [b]%s of the ball[/b] until the marks turn [color=%s][b]green[/b][/color], then shoot." % [spin_words(p.top, p.get("side", 0.0)), BADC, diff, "less" if thin else "more", OKC])

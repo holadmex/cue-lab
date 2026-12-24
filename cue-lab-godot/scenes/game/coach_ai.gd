@@ -553,7 +553,7 @@ func ticks() -> void:
 	if needs_spin != _spin_hint_on:
 		show()
 		return
-	G.hud.set_coach_targets(plan.power, s != null and s.power, [plan.top, plan.get("side", 0.0)])
+	G.hud.set_coach_targets(plan.power, s != null and s.power, [plan.top, plan.get("side", 0.0)], plan.get("pw_band"))
 	G.hud.set_coach_ok(s != null and s.aim and s.spin and s.power)
 
 ## The card's "Tap the blinking SPIN" line: whenever SPIN blinks (the player's spin is off COACH's, even a "middle"
@@ -805,7 +805,7 @@ func show() -> void:
 			# the line above already says where to hit the white: the prompt no longer repeats it (owner 2026-12-19, F7)
 			bb += "\n[color=#ffd76a]▸ %s[/color]" % _t("Tap the blinking SPIN and set it.")
 		ok = s != null and s.aim and s.spin and s.power
-		G.hud.set_coach_targets(plan.power, s != null and s.power, [plan.top, plan.get("side", 0.0)])
+		G.hud.set_coach_targets(plan.power, s != null and s.power, [plan.top, plan.get("side", 0.0)], plan.get("pw_band"))
 	var ball_ids: Array = []
 	if not busy and plan != null and plan.has("id") and plan.kind in ["pot", "kick", "safety"]:
 		ball_ids.append(int(plan.id))
@@ -1183,6 +1183,22 @@ func _track(r: Dictionary, p: Dictionary):
 				break
 	return pts if pts.size() > 1 else null
 
+## The pull matches COACH's: inside the plan's frame (core/coach.gd _pace_band: the paces whose leave still holds),
+## +-3 for plans without one (safeties, kicks, breaks, a pace whose own leave is poor)
+static func pull_in_band(p: Dictionary, pw: float) -> bool:
+	var b = p.get("pw_band")
+	if b is Array and b.size() == 2:
+		return pw >= float(b[0]) - 1e-3 and pw <= float(b[1]) + 1e-3   # float slack only: .05 let an unchecked pull go green (second review F60-3)
+	return absf(pw - float(p.power)) <= 3.0
+
+## The after-shot words: outside COACH's frame (a green pull 5 points off was told it used the wrong power: first
+## review R60-6), 4 points off for plans without one
+static func _pull_off(p: Dictionary, pw: float) -> bool:
+	var b = p.get("pw_band")
+	if b is Array and b.size() == 2:
+		return not pull_in_band(p, pw)
+	return absf(pw - float(p.power)) > 4
+
 func status():
 	var p = plan
 	if not on or p == null or not p.has("aim"):
@@ -1200,7 +1216,7 @@ func status():
 		# the shot is from the ring, not from here: no green, and no spin or power prompts yet (first review R50-5)
 		return {"pots": false, "aim": false, "spin": true, "power": true}
 	var pots: bool = absf(_adiff(G.angle, p.aim)) <= tol and verified(p)
-	return {"pots": pots, "aim": pots, "spin": Coach.spin_axis_ok(G.top, float(p.top)) and Coach.spin_axis_ok(G.side, float(p.get("side", 0.0))), "power": G.charging and absf(G.power - p.power) <= 3.0}
+	return {"pots": pots, "aim": pots, "spin": Coach.spin_axis_ok(G.top, float(p.top)) and Coach.spin_axis_ok(G.side, float(p.get("side", 0.0))), "power": G.charging and pull_in_band(p, G.power)}
 
 # ---------------------------------------------------------------- marks on the table
 ## Gold (or green when matched) marks: the ghost ball where the white must strike, the ball's path, and where the
@@ -1530,14 +1546,14 @@ static func review_line(saved: Dictionary, result: Dictionary, verdict: Dictiona
 	var target = Coach._find(result.end, int(p.get("pot", p.id)))
 	var potted: bool = target != null and not Coach._on(target)
 	if p.kind == "pot" and not potted:
-		if absf(saved.power - p.power) > 4:
+		if _pull_off(p, float(saved.power)):
 			return "Missed. You used %d%% power; COACH said %d%%." % [roundi(saved.power), roundi(p.power)]
 		if absf(saved.top - p.top) > .3 or absf(saved.side - p.get("side", 0.0)) > .3:
 			return "Missed. Your spin was different. Match the spin mark, then aim again."
 		var aim_error := absf(_adiff(saved.get("angle", p.get("aim", 0.0)), p.get("aim", 0.0)))
 		if aim_error > .1: return "Missed. Your aim was %.1f° off COACH's line." % aim_error
 		return "Missed, though you played it as shown. That pot was very tight."
-	if absf(saved.power - p.power) > 4:
+	if _pull_off(p, float(saved.power)):
 		return "%s You used %d%% power; COACH said %d%% for the next shot." % ["Potted." if potted else "Good hit.", roundi(saved.power), roundi(p.power)]
 	if absf(saved.top - p.top) > .3 or absf(saved.side - p.get("side", 0.0)) > .3:
 		return "Potted, but with different spin, so the white went somewhere else." if potted else "Your spin was different, so the white took another path."

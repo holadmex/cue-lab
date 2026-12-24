@@ -106,6 +106,7 @@ var coach_badge: Label   # app #coach data-credits: ×3 / PRO
 var coach_card: PanelContainer
 var coach_text: RichTextLabel
 var coach_power := -1.0        # plan power (0..100), -1 when COACH shows none
+var coach_band = null           # [lo, hi]: the pulls whose leave still holds (COACH's frame), null when none
 var coach_power_ok := false
 var coach_spin = null          # [top, side] of the plan, or null
 var _coach_marks: Array = []   # label pool for words on the table (AIM HERE, WHITE STOPS HERE...)
@@ -457,6 +458,20 @@ func _draw_power() -> void:
 		power_bar.draw_rect(Rect2(inner.position.x + 2, y0, inner.size.x - 4, maxf(9.0, y1 - y0)), Color(122 / 255.0, 241 / 255.0, 173 / 255.0, 0.3))
 		power_bar.draw_line(Vector2(inner.position.x + 2, y0), Vector2(inner.end.x - 2, y0), Color("#7af1ad"), 2)
 		power_bar.draw_line(Vector2(inner.position.x + 2, maxf(y1, y0 + 9)), Vector2(inner.end.x - 2, maxf(y1, y0 + 9)), Color("#7af1ad"), 2)
+	if coach_power >= 0 and coach_band != null:
+		# COACH's frame round its pace, like the spin's target ring: any pull inside it leaves the white where COACH
+		# wants it (owner 2026-12-24). Gold until the pull is in it, then green
+		var blo: float = pow(Phys.power_to_speed(maxf(0, float(coach_band[0]))) / Phys.power_to_speed(100), 1 / 1.35)
+		var bhi: float = pow(Phys.power_to_speed(maxf(0, float(coach_band[1]))) / Phys.power_to_speed(100), 1 / 1.35)
+		var by0 := inner.position.y + blo * travel
+		var by1 := inner.position.y + bhi * travel
+		if by1 - by0 < 8.0:   # a narrow frame is drawn 8 px tall round its own middle, not past its top end (F60-5)
+			var bm := (by0 + by1) / 2.0
+			by0 = bm - 4.0
+			by1 = bm + 4.0
+		var bc := Color("#7be08f") if coach_power_ok else Color("#ffd76a")
+		power_bar.draw_rect(Rect2(r.position.x + 2, by0, r.size.x - 4, by1 - by0), Color(bc, .16))
+		power_bar.draw_rect(Rect2(r.position.x + 2, by0, r.size.x - 4, by1 - by0), Color(bc, .85), false, 2.0)
 	if coach_power >= 0:
 		# COACH's pace: a notch across the slot at that pull, gold until the pull matches, then green
 		var share: float = pow(Phys.power_to_speed(maxf(0, coach_power)) / Phys.power_to_speed(100), 1 / 1.35)
@@ -1706,8 +1721,9 @@ func coach_marks(list: Array) -> void:
 		l.reset_size()
 		l.position = list[i][1] - l.size / 2
 
-func set_coach_targets(pw: float, pw_ok: bool, spin) -> void:
+func set_coach_targets(pw: float, pw_ok: bool, spin, band = null) -> void:
 	coach_power = pw
+	coach_band = band if pw >= 0 and band is Array and band.size() == 2 else null
 	coach_power_ok = pw_ok
 	coach_spin = spin
 	power_bar.queue_redraw()
