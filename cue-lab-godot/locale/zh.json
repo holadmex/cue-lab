@@ -1053,5 +1053,6 @@
  "Play safe: hit the [b]{ball}[/b] and {tip}.": "打安全球：碰[b]{ball}[/b]，并{tip}。",
  "Play safe: hit the [b]{ball}[/b]. It leaves them no clear pot.": "打安全球：碰[b]{ball}[/b]。对手没有明显的进球机会。",
  "Play safe: hit the [b]{ball}[/b]. It leaves them little to pot.": "打安全球：碰[b]{ball}[/b]。对手只剩很少的进球机会。",
+ "Play safe: roll the white away from the [b]{ball}[/b] it is touching. That counts as hitting it.": "打安全球：把白球推离贴着它的[b]{ball}[/b]。这算作击中了它。",
  "Go for the [b]{ball}[/b]: a safe shot here would still leave them a pot.": "去打[b]{ball}[/b]：这里打安全球也还会给对手留下进球机会。"
 }

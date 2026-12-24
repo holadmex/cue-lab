@@ -1,7 +1,8 @@
 extends Node
 ## The player closes the COACH card with its x (owner 2026-12-23: "cancel, minimize is not necessary"). A real tap
 ## on the x hides the card and does not move the aim; the guide on the table stays; a new look at the same table
-## (green / gold, the fine plan) keeps it closed; the next shot's plan opens it again.
+## (green / gold, the fine plan) keeps it closed; the next shot's plan opens it again. The x is in the card's top right
+## corner like a dialog's, and the "COACH is thinking" card has none (owner 2026-12-24).
 ##   godot --headless --path cue-lab-godot res://tests/coach_card_close.tscn
 var fails := 0
 func check(cond: bool, msg: String) -> void:
@@ -52,7 +53,10 @@ func _ready() -> void:
 		"the card shows the plan with an x")
 	var b: Rect2 = hud.coach_close_btn.get_global_rect()
 	check(hud.coach_card.get_global_rect().encloses(b), "the x sits inside the card")
-	check(b.size.y >= hud.coach_card.size.y - 14.0, "the x takes the card's whole height (%.0f of %.0f px)" % [b.size.y, hud.coach_card.size.y])
+	var cr: Rect2 = hud.coach_card.get_global_rect()
+	check(b.position.y - cr.position.y <= 12.0 and cr.end.x - b.end.x <= 12.0 and b.get_center().y < cr.get_center().y - 4.0,
+		"the x sits in the card's top right corner (x %s in card %s; owner 2026-12-24)" % [b, cr])
+	check(b.size.x >= 36.0 and b.size.y >= 36.0, "the x is a finger's size (%s)" % b.size)
 	var mm := InputEventMouseMotion.new()
 	mm.position = b.get_center()
 	mm.global_position = b.get_center()
@@ -98,5 +102,22 @@ func _ready() -> void:
 	g.ai.show()
 	await get_tree().process_frame
 	check(not hud.coach_card_closed and hud.coach_card.visible and "5" in hud.coach_text.text, "the next shot's plan opens the card again (%s)" % hud.coach_text.text.substr(0, 60))
+	# while COACH is still thinking there is nothing to close (owner 2026-12-24: "take out the x in coach is thinking")
+	g.ai.shot_taken()
+	g.ai.busy = true
+	g.ai.plan = null
+	g.ai.show()
+	await get_tree().process_frame
+	check(hud.coach_card.visible and "thinking" in hud.coach_text.text and not hud.coach_close_btn.is_visible_in_tree(), "the thinking card has no x (%s)" % hud.coach_text.text.substr(0, 40))
+	await get_tree().process_frame
+	var tr: Rect2 = hud.coach_text.get_global_rect()
+	var tc: Rect2 = hud.coach_card.get_global_rect()
+	check(tc.end.x - tr.end.x >= 16.0 and absf((tr.position.x - tc.position.x) - (tc.end.x - tr.end.x)) <= 4.0,
+		"without the x the thinking card's text keeps the card's margin on both sides (left %.0f, right %.0f; second review F57-3)" % [tr.position.x - tc.position.x, tc.end.x - tr.end.x])
+	g.ai.busy = false
+	g.ai.plan = plan
+	g.ai.show()
+	await get_tree().process_frame
+	check(hud.coach_close_btn.is_visible_in_tree(), "the plan's card has its x again")
 	print("COACH_CARD_CLOSE OK" if fails == 0 else "COACH_CARD_CLOSE FAIL %d" % fails)
 	get_tree().quit(1 if fails else 0)

@@ -53,6 +53,8 @@ var stale := false   # the colour on screen is the last check's, not this aim's:
 ## or pace stayed green and then missed on the release (owner 2026-12-23: "green on shots that won't enter").
 const AIM_MARGIN := 0.05     # degrees either side of the aim
 const POWER_MARGIN := 1.5    # power points either side while pulling
+const RAIL_PACE := 2.0       # power points either side a ball against the cushion must drop at before the pull
+const RAIL_PACES := [-1.0, 1.0, -2.0, 2.0]
 const HELD_POWER := 1.0      # a paced pull holds its green this far: the tries sit on a half-point grid, at least 1.0 away
 
 ## Snooker while dragging: one check per VERIFY_PACE_MS, the last answer in between. When the finger then stays
@@ -75,6 +77,7 @@ func _count_verify() -> void:
 	stale = false
 var _sync_at := 0.0
 var _fb_cache := {"k": "", "path": [], "ghost": null}
+var _away_cache := {"k": "", "path": []}   # the play-away's white path (snooker touching ball), per plan and aim
 var assistance: RefCounted
 var pending_review = null
 
@@ -715,7 +718,9 @@ func show() -> void:
 			# Plain words about what the shot does, not what the table lacks (owner 2026-12-23: take out "no easy
 			# shot", say what it "leaves better position for")
 			var opp_s := float(plan.get("opp", 0.0))
-			if opp_s >= .5:   # every safety here still leaves them a pot: say so
+			if plan.get("away", false):   # snooker touching ball: played away from, it counts as hit (owner 2026-12-24)
+				bb += _t("Play safe: roll the white away from the [b]{ball}[/b] it is touching. That counts as hitting it.", ball)
+			elif opp_s >= .5:   # every safety here still leaves them a pot: say so
 				bb += _t("Hit the [b]{ball}[/b]. Every shot here leaves them a chance; this one leaves the least.", ball)
 			elif tip != "":
 				bb += _t("Play safe: hit the [b]{ball}[/b] and {tip}.", {"ball": ball.ball, "tip": _t(tip)})
@@ -803,7 +808,7 @@ func show() -> void:
 			ball_ids.append(int(r2[1]))
 		elif plan.get("mode") == "combo" and plan.has("pot"):
 			ball_ids.append(int(plan.pot))
-	G.hud.show_coach_card(bb, _dock_point(), ok, ball_ids, G.game)
+	G.hud.show_coach_card(bb, _dock_point(), ok, ball_ids, G.game, not (busy or plan == null))
 	G.hud.place_coach_card(_dock_point())   # again with the card's real size for this text (a new line can be wider)
 	_redock_after_wrap.call_deferred(job)
 	if G.lessons.active():
@@ -1017,6 +1022,13 @@ func verified(p: Dictionary) -> bool:
 		if G.charging:
 			tries.append([a0, maxf(2.0, snappedf(pw - POWER_MARGIN, 0.5))])
 			tries.append([a0, minf(100.0, snappedf(pw + POWER_MARGIN, 0.5))])
+		elif Coach.near_rail(G.objects, int(p.pot)):
+			# a ball against the cushion rattles in the jaws when the pull is a little off COACH's pace (owner
+			# 2026-12-24: green on a rail ball "always end up giggling the pocket and never enters"; probe: 5 of 52
+			# 8-ball ones missed 1-2 points either side, none of 100 off the rail): before the pull, its green needs that room too
+			# every point out to RAIL_PACE: a rail pot can drop at 28 and 30 and rattle at 29 (second review F57-2)
+			for dp in RAIL_PACES:
+				tries.append([a0, clampf(pw + dp, 2.0, 100.0)])
 		if _margin_memo.get("_for", "") != plan_for:
 			_margin_memo = {"_for": plan_for}
 		for t in tries:
@@ -1311,6 +1323,31 @@ func draw(g, guide_on: bool) -> bool:
 			tring.call(target, col)
 		if pts.size() > 2:
 			ring.call(pts[1], R * .9, s.aim, "HIT CUSHION HERE", [2 * pts[1][0] - Phys.W / 2, 2 * pts[1][1] - Phys.H / 2])
+		G.hud.coach_marks(marks)
+		return true
+	# Snooker touching ball, played away from it: there is no ball ahead to aim at, so the line shows the white's
+	# own path, off any cushion, to where it stops (second review F57-1: the card said "roll the white away" and the
+	# table showed no direction at all; a straight line as long as the roll ran through the cushion, 2026-12-24)
+	if p.kind == "safety" and p.get("away", false) and guide_on:
+		var aw_aim := float(G.angle) if s.aim else float(p.aim)
+		var aw_key := "%s|%.4f|%.2f" % [plan_for, aw_aim, float(p.get("power", 26.0))]
+		if _away_cache.k != aw_key:
+			var aw_pts: Array = [[cue.x, cue.y]]
+			var r_aw := Phys.simulate({"game": G.game, "cue": cue, "objects": G.objects, "angle": aw_aim, "power": float(p.get("power", 26.0)), "top": float(p.get("top", 0.0)), "side": float(p.get("side", 0.0)), "track": true, "record": false})
+			if r_aw.get("tracks") is Array and r_aw.tracks.size() > 0:
+				var tr_aw: PackedFloat64Array = r_aw.tracks[0]
+				var j := 0
+				while j + 2 < tr_aw.size():
+					var q := [tr_aw[j + 1], tr_aw[j + 2]]
+					if Vector2(q[0] - aw_pts[-1][0], q[1] - aw_pts[-1][1]).length() > 0.35:
+						aw_pts.append(q)
+					j += 3
+			if aw_pts.size() < 2:
+				aw_pts.append([cue.x + dx * 4.0 * R, cue.y + dy * 4.0 * R])
+			_away_cache = {"k": aw_key, "path": aw_pts}
+		g.line(_away_cache.path, Color(col, .85), 2.2, true, 0.09)
+		if target != null:
+			tring.call(target, col)
 		G.hud.coach_marks(marks)
 		return true
 	# Steady gold guide (never flashes jarring orange/red); smoothly turns green when aim matches.

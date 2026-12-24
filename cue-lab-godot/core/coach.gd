@@ -1205,6 +1205,18 @@ func _spread_pen(end: Array) -> float:
 				break
 	return SPREAD_W * maxi(0, n - SPREAD_FREE)
 
+## The ball the referee counts as hit first: in snooker a ball on that touches the white, played away from, else the
+## first ball the white runs into; -1 for none.
+func _hit_id(r: Dictionary, angle: float, legal: Array) -> int:
+	if snooker:
+		var t = Rules.touching_on(legal, S.objects, S.cue, angle)
+		if t != null:
+			return int(t.id)
+	var f = _first_cue(r.events)
+	return _other(f) if f != null else -1
+
+const PLAY_AWAY_DIRS := [0.0, 20.0, -20.0, 40.0, -40.0, 60.0, -60.0, 80.0, -80.0]   # degrees off straight away
+const PLAY_AWAY_POWERS := [8.0, 12.0, 18.0, 26.0]
 const PRO_SAFETY_GATE := 0.15   # COACH's own safety leaving the opponent this little or less needs no second opinion
 const PRO_SIM_MS := 40.0        # its 2600-4500 ms budgets end after about 65-112 simulations
 static var _pro_cache := {}     # table + whose turn -> the Professional's stroke
@@ -1236,8 +1248,7 @@ func _pro_safety(legal: Array):
 		return null
 	var c := {"angle": float(ch.angle), "power": float(ch.get("power", 30.0)), "top": float(ch.get("top", 0.0)), "side": float(ch.get("side", 0.0))}
 	var r := await _full(c)
-	var first = _first_cue(r.events)
-	if first == null or not (_other(first) in legal) or not _on(r.end[0]):
+	if not (_hit_id(r, c.angle, legal) in legal) or not _on(r.end[0]):
 		return null
 	# The Professional plays a hair-thin contact a person on a phone cannot (owner's table, 23 Dec: a 0.4 cm touch on
 	# the pack's bottom red; 0.2 deg either way missed it). The same stroke a little fuller, the first that still
@@ -1247,21 +1258,18 @@ func _pro_safety(legal: Array):
 	for step in [0.0, .25, -.25, .5, -.5, .8, -.8, 1.2, -1.2]:
 		var cc: Dictionary = c.merged({"angle": c.angle + step}, true)
 		var rc: Dictionary = r if step == 0.0 else await _full(cc)
-		var fc = _first_cue(rc.events)
 		var oc: Dictionary = Rules.resolve_shot(M, S.objects, rc)
-		if fc == null or not (_other(fc) in legal) or not _on(rc.end[0]) or oc.get("foul") or oc.get("winner") or oc.turn == me:
+		if not (_hit_id(rc, cc.angle, legal) in legal) or not _on(rc.end[0]) or oc.get("foul") or oc.get("winner") or oc.turn == me:
 			continue   # (review R54-2: a stroke that pots or ends the frame is no safety; try the next)
 		var firm := true
 		for da in [-.2, .2]:
 			var q := await _full(cc.merged({"angle": cc.angle + da}, true))
-			var f2 = _first_cue(q.events)
-			if f2 == null or not (_other(f2) in legal) or not _on(q.end[0]) or Rules.resolve_shot(M, S.objects, q).get("foul"):
+			if not (_hit_id(q, cc.angle + da, legal) in legal) or not _on(q.end[0]) or Rules.resolve_shot(M, S.objects, q).get("foul"):
 				firm = false
 				break
 		if firm:
 			c = cc
 			r = rc
-			first = fc
 			found = true
 			break
 	if not found:
@@ -1277,7 +1285,8 @@ func _pro_safety(legal: Array):
 	if not nn_s.is_empty():
 		opp = maxf(raw_opp, 1.0 - float(nn_s.get("safety", 1.0 - raw_opp)))
 	var spread := _spread_pen(r.end)
-	return {"spread_pen": spread, "id": _other(first), "aim": c.angle, "power": c.power, "top": c.top, "side": c.side, "end": r.end, "theirs": theirs, "reply": out, "opp": opp + spread, "raw_opp": raw_opp, "nn": nn_s, "pro": true}
+	var away: bool = snooker and Rules.touching_on(legal, S.objects, S.cue, c.angle) != null
+	return {"away": away, "spread_pen": spread, "id": _hit_id(r, c.angle, legal), "aim": c.angle, "power": c.power, "top": c.top, "side": c.side, "end": r.end, "theirs": theirs, "reply": out, "opp": opp + spread, "raw_opp": raw_opp, "nn": nn_s, "pro": true}
 
 ## Plays a pot out in full at a small aim error either way and a little firmer: each white lost counts against it.
 const PREFER_BONUS := 0.2   # the ball the last card promised is kept unless another is clearly better (route chain: 0.1 flipped near-ties)
@@ -1806,6 +1815,32 @@ func plan(state: Dictionary, match_in, polish := true) -> Dictionary:
 				var spread := _spread_pen(r.end)
 				safe_cands.append({"id": _other(first), "aim": angle, "power": power, "top": top, "end": r.end, "theirs": theirs, "reply": reply_state, "opp": opp + spread, "spread_pen": spread, "raw_opp": raw_opp, "nn": nn_s})
 		_progress()
+	# Snooker, the white touching a ball on: the stroke is played away from it and the referee counts that ball as
+	# hit (Rules of Snooker, touching ball). Into it is a push stroke, so every stroke above at it fails and COACH used
+	# to bounce the white off a cushion back into the pack at medium pace (owner 2026-12-24 phone shot: "leave the
+	# cluster of balls opens at such shot power"). A soft roll away, straight or across, leaves the pack as it is.
+	if snooker and M != null:
+		for tb in live.filter(func(b): return int(b.id) in legal and absf(_dist(cue, b) - 2 * R) < 0.025):
+			var away := atan2(cue.y - tb.y, cue.x - tb.x) / RAD
+			for da in PLAY_AWAY_DIRS:
+				for pw in PLAY_AWAY_POWERS:
+					var angle: float = away + da
+					var r := await _full({"angle": angle, "power": pw, "top": 0.0, "side": 0.0})
+					if _hit_id(r, angle, legal) != int(tb.id) or not _on(r.end[0]):
+						continue
+					var out: Dictionary = Rules.resolve_shot(M, S.objects, r)
+					if out.get("foul") or out.get("winner") or out.turn == me:
+						continue
+					var theirs: Array = Rules.legal_targets(out, _objects_of(r.end))
+					var end_s := _objects_of(r.end)
+					var raw_opp: float = _ease(r.end[0], theirs, end_s, snooker, null, true).e
+					var opp: float = raw_opp
+					var nn_s := _nn_eval(r.end[0], end_s, legal, theirs)
+					if not nn_s.is_empty():
+						opp = maxf(raw_opp, 1.0 - float(nn_s.get("safety", 1.0 - raw_opp)))
+					var spread := _spread_pen(r.end)
+					safe_cands.append({"id": int(tb.id), "aim": angle, "power": float(pw), "top": 0.0, "end": r.end, "theirs": theirs, "reply": out, "opp": opp + spread, "spread_pen": spread, "raw_opp": raw_opp, "nn": nn_s, "away": true})
+			_progress()
 	# The geometric estimate misses pots the opponent really has (thin cuts, near-blocked lines): user 2026-12-15
 	# "safety still leaves an open shot". The best few are checked with real physics against every pot the opponent
 	# could try, on their own budget (the pot planning may have used the follow-up budget already).
@@ -1839,8 +1874,7 @@ func plan(state: Dictionary, match_in, polish := true) -> Dictionary:
 			var firm := true
 			for da in [-.2, .2]:
 				var q := await _full({"angle": c.aim + da, "power": c.power, "top": c.top, "side": float(c.get("side", 0.0))})
-				var f2 = _first_cue(q.events)
-				if f2 == null or not (_other(f2) in legal) or not _on(q.end[0]) or (M != null and Rules.resolve_shot(M, S.objects, q).get("foul")):
+				if not (_hit_id(q, c.aim + da, legal) in legal) or not _on(q.end[0]) or (M != null and Rules.resolve_shot(M, S.objects, q).get("foul")):
 					firm = false
 					break
 			if not firm:
@@ -1869,7 +1903,7 @@ func plan(state: Dictionary, match_in, polish := true) -> Dictionary:
 				cut_short = true
 				break
 			if safe == null or opp < safe.opp:
-				safe = {"kind": "safety", "id": c.id, "aim": c.aim, "power": c.power, "top": c.top, "side": float(c.get("side", 0.0)), "pro": c.get("pro", false), "tol": .5, "finish": {"x": c.end[0].x, "y": c.end[0].y}, "opp": opp, "spread_pen": sp, "raw_opp": c.raw_opp, "nn_tip": _nn_tip_for(c.nn, true), "checked": M != null and not partial}
+				safe = {"kind": "safety", "id": c.id, "aim": c.aim, "power": c.power, "top": c.top, "side": float(c.get("side", 0.0)), "pro": c.get("pro", false), "away": c.get("away", false), "tol": .5, "finish": {"x": c.end[0].x, "y": c.end[0].y}, "opp": opp, "spread_pen": sp, "raw_opp": c.raw_opp, "nn_tip": _nn_tip_for(c.nn, true), "checked": M != null and not partial}
 			if global_cut:
 				cut_short = true
 				break
@@ -2137,6 +2171,17 @@ func _robust(t: Dictionary) -> void:
 ## when can_move, with the window's real width for the plan; {} if the line, or both sides of it, do not pot. Banks,
 ## kisses and combos too (a snooker bank sat at its window's edge). The caller rebuilds whatever depends on the aim.
 const GREEN_ROOM := 0.05   # = coach_ai.AIM_MARGIN
+const GREEN_PACE := 2.0    # = coach_ai.RAIL_PACE: a ball against the cushion must also drop this much softer and firmer
+const RAIL_GAP := 0.3      # of a ball's radius between the ball and the cushion: "against the rail"
+const PACE_TRIES := [3.0, -3.0, 6.0, -6.0, 10.0, -10.0]
+## A ball within RAIL_GAP of a cushion line (its centre within R + RAIL_GAP*R of the table's edge).
+static func near_rail(objects: Array, id: int) -> bool:
+	var R: float = Phys.R
+	for b in objects:
+		if int(b.id) == id and b.get("active", true) != false:
+			var gap := minf(minf(float(b.x), Phys.W - float(b.x)), minf(float(b.y), Phys.H - float(b.y))) - R
+			return gap <= RAIL_GAP * R
+	return false
 const GREEN_STEP := .02
 const GREEN_REACH := .12
 func _pots_at(t: Dictionary, sh: Dictionary, a: float) -> bool:
@@ -2170,7 +2215,27 @@ func _green_window(t: Dictionary, sh: Dictionary, a_line: float, can_move: bool)
 			return {}
 	if absf(a - a_line) > 1e-6:
 		prof["green_room"] = int(prof.get("green_room", 0)) + 1
-	return {"aim": a, "width": wd}
+	var out := {"aim": a, "width": wd, "power": float(sh.power)}
+	# a ball against the cushion: the pace needs room too (coach_ai's green asks for it before the pull). If COACH's
+	# pace has none, a nearby pace that drops it with room either side, and at the line's hair either side, is shown.
+	if near_rail(S.objects, int(t.pot)) and not await _pace_room(t, sh, a, float(sh.power)):
+		if not can_move:
+			return out   # the line and width stand; its green waits for the pull
+		for dp in PACE_TRIES:
+			var p2 := clampf(float(sh.power) + dp, 8.0, 92.0)
+			var sh2: Dictionary = sh.merged({"power": p2}, true)
+			if await _pots_at(t, sh2, a) and await _pots_at(t, sh2, a - m) and await _pots_at(t, sh2, a + m) and await _pace_room(t, sh, a, p2):
+				prof["green_pace"] = int(prof.get("green_pace", 0)) + 1
+				out.power = p2
+				break
+	return out
+
+func _pace_room(t: Dictionary, sh: Dictionary, a: float, pw: float) -> bool:
+	for dp in [-.5, .5, -1.0, 1.0, -1.5, 1.5, -GREEN_PACE, GREEN_PACE]:   # half a point apart: rail pots are not steady in pace (F57-2)
+		var p2 := clampf(pw + dp, 2.0, 100.0)
+		if not await _pots_at(t, sh.merged({"power": p2}, true), a):
+			return false
+	return true
 
 # The aim is the middle of the pocket window FOR THE PACE AND SPIN THAT WILL BE PLAYED (throw, swerve and pace move
 # the window): found with a plain hit first, it could sit on the edge after the spin was chosen (user saw it miss).
@@ -2199,10 +2264,14 @@ func _recentre(t: Dictionary) -> Dictionary:
 	# lessons' aim tolerance (tol), which the full simulation's narrower measure made strict (second review F56-1)
 	# the line where the full simulation leaves the green check room (see _green_window)
 	var gw := await _green_window(t, sh, t.aim if absf(aim - t.aim) < .005 else aim, true)
+	var repaced := false
 	if not gw.is_empty():
 		aim = gw.aim
 		w_aim = gw.width
-	if absf(aim - t.aim) < .005 and (gw.is_empty() or absf(float(gw.aim) - float(t.aim)) < 1e-6):
+		if absf(float(gw.power) - float(t.power)) > 1e-6:   # a rail ball's pace with room: rebuilt below at it
+			repaced = true
+			sh.power = float(gw.power)
+	if not repaced and absf(aim - t.aim) < .005 and (gw.is_empty() or absf(float(gw.aim) - float(t.aim)) < 1e-6):
 		return t.merged({"width": w_aim if not gw.is_empty() else maxf(t.get("width", 0.0), w_aim), "qwidth": hi - lo + st}, true)
 	var r := await _full(sh.merged({"angle": aim}))
 	var j = _judge(r, t)
@@ -2217,7 +2286,7 @@ func _recentre(t: Dictionary) -> Dictionary:
 	if not j.win:
 		var game: String = S.get("game", "eight")
 		if _kiss_keep(r.events, int(t.pot), n_ids, game, float(t.get("cluster", 0.0)), S.objects, r.end) < 1.0:
-			var r0 := await _full(sh.merged({"angle": t.aim}))
+			var r0 := await _full(sh.merged({"angle": t.aim, "power": float(t.power)}, true))   # the stroke returned: its own pace (review R57-3)
 			var j0 = _judge(r0, t)
 			if j0 != null and _kiss_keep(r0.events, int(t.pot), _next_ids(j0), game, float(t.get("cluster", 0.0)), S.objects, r0.end) >= 1.0:
 				return t
@@ -2243,7 +2312,7 @@ func _recentre(t: Dictionary) -> Dictionary:
 				var b = _ball_at(int(t.pot))
 				obj_path = [{"x": b.x, "y": b.y}, {"x": e.get("bx", e.x), "y": e.get("by", e.y)}, _pt(int(t.pocket))]
 				break
-	var updated := t.merged({"aim": aim, "width": w_aim, "qwidth": hi - lo + st, "finish": {"x": cf.x, "y": cf.y}, "next": nx.info, "ease": nx.e, "win": j.win, "objPath": obj_path, "kiss_ball": kiss_ball, "mode": mode_now, "rate": null}, true)
+	var updated := t.merged({"aim": aim, "power": sh.power, "width": w_aim, "qwidth": hi - lo + st, "finish": {"x": cf.x, "y": cf.y}, "next": nx.info, "ease": nx.e, "win": j.win, "objPath": obj_path, "kiss_ball": kiss_ball, "mode": mode_now, "rate": null}, true)
 	await _rate_of(updated)
 	return updated
 
@@ -3152,6 +3221,11 @@ func _first_hit(angle: float, power := 55.0) -> bool:
 
 # Snookered: sweep every direction with the real physics (cushions are not perfect mirrors), keep the windows of aim
 # that reach a legal ball first, and pick the widest one that leaves the opponent the least.
+const KICK_POWERS := [42.0, 55.0, 66.0]
+# snooker: soft ones first, an escape that reaches is enough there (pool needs a cushion after contact, which a soft
+# kick pulled a little short can miss: first review R57-2)
+const KICK_POWERS_SNOOKER := [26.0, 34.0, 42.0, 55.0, 66.0]
+const KICK_SPREAD := 2.0   # x _spread_pen: eleven reds moved cost a kick more than its whole pace bonus and width
 func _find_kick():
 	var hits := []
 	for a in range(0, 360, 2):
@@ -3180,7 +3254,7 @@ func _find_kick():
 	wins = _sort_desc(wins, "width")
 	var best = null
 	for f in wins.slice(0, 4):
-		for power in [42.0, 55.0, 66.0]:
+		for power in (KICK_POWERS_SNOOKER if snooker else KICK_POWERS):
 			var r := await _full({"angle": f.aim, "power": power, "top": 0.0, "side": 0.0})
 			if not _on(r.end[0]):
 				continue
@@ -3215,7 +3289,10 @@ func _find_kick():
 					pw += 1
 			var rails := path.size() - 1
 			var opp: float = 0.0 if stay else _ease(r.end[0], theirs, _objects_of(r.end), false, null, true).e
-			var score: float = minf(1, f.width / 2) * .55 + (1 - opp) * .35 - (.15 if rails > 2 else 0.0) + (.05 if power < 60 else 0.0) + pw * .15
+			# snooker: every ball the kick knocks about counts against it, as for a safety (owner 2026-12-24: a
+			# 42-power kick into the pack "leave the cluster of balls opens"); the Professional escapes soft
+			var spread := _spread_pen(r.end) * KICK_SPREAD
+			var score: float = minf(1, f.width / 2) * .55 + (1 - opp) * .35 - (.15 if rails > 2 else 0.0) + (.05 if power < 60 else 0.0) + pw * .15 - spread
 			var tb = _find(S.objects, hit_id)
 			var wpos = first.get("pos", {}).get(0)
 			path.append({"x": wpos[0] if wpos != null else tb.x, "y": wpos[1] if wpos != null else tb.y})

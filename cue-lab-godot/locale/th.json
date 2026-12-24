@@ -1053,5 +1053,6 @@
  "Play safe: hit the [b]{ball}[/b] and {tip}.": "เล่นเซฟ: ชนลูก[b]{ball}[/b] และ{tip}",
  "Play safe: hit the [b]{ball}[/b]. It leaves them no clear pot.": "เล่นเซฟ: ชนลูก[b]{ball}[/b] คู่แข่งจะไม่มีลูกลงชัด ๆ",
  "Play safe: hit the [b]{ball}[/b]. It leaves them little to pot.": "เล่นเซฟ: ชนลูก[b]{ball}[/b] คู่แข่งจะเหลือโอกาสลงลูกน้อย",
+ "Play safe: roll the white away from the [b]{ball}[/b] it is touching. That counts as hitting it.": "เล่นเซฟ: กลิ้งลูกขาวออกจากลูก[b]{ball}[/b] ที่ชิดอยู่ ถือว่าชนลูกนั้นแล้ว",
  "Go for the [b]{ball}[/b]: a safe shot here would still leave them a pot.": "ไปลุ้นลูก[b]{ball}[/b]: เล่นเซฟตรงนี้ก็ยังเหลือลูกลงให้คู่แข่ง"
 }

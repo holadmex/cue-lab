@@ -1547,16 +1547,18 @@ func _build_coach_card() -> void:
 	# The player can close the card for this shot (owner 2026-12-23: "cancel, minimize is not necessary"): the guide
 	# stays on the table and the card comes back with the next shot's plan. Only this button takes the touch, the rest
 	# of the card still lets an aim start under it as before.
+	# In the card's top right corner, where every dialog has its close (owner 2026-12-24: "the x should be at the top
+	# right not middle as you have it on the card").
 	coach_close_btn = Button.new()
 	coach_close_btn.text = "×"
 	coach_close_btn.flat = true
 	coach_close_btn.focus_mode = Control.FOCUS_NONE
 	coach_close_btn.mouse_filter = Control.MOUSE_FILTER_STOP
-	coach_close_btn.custom_minimum_size = Vector2(34, 44)   # narrow: a wider card found no clear rail spot on crowded tables
+	coach_close_btn.custom_minimum_size = Vector2(COACH_X, COACH_X)   # narrow: a wider card found no clear rail spot on crowded tables
 	for st in ["normal", "hover", "pressed", "focus"]:
 		var e := StyleBoxEmpty.new()
 		coach_close_btn.add_theme_stylebox_override(st, e)
-	coach_close_btn.size_flags_vertical = Control.SIZE_FILL   # the whole height of the card takes the tap (review R55X-1)
+	coach_close_btn.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	coach_close_btn.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	coach_close_btn.add_theme_font_size_override("font_size", 32)
 	coach_close_btn.add_theme_font_override("font", UI.bold())
@@ -1591,9 +1593,14 @@ func _reclamp_coach_card() -> void:
 	_reclamping_coach_card = false
 
 ## The plan card: bbcode text, optional target/next ball icons, centred on a rail point (screen px).
-func show_coach_card(bb: String, at: Vector2, ok := false, ball_ids: Array = [], game_id := "eight") -> void:
+## closable: the × in the top right corner that closes the card for this shot (not while COACH is still thinking: owner 2026-12-24,
+## "take out the x in coach is thinking, its not needed there").
+func show_coach_card(bb: String, at: Vector2, ok := false, ball_ids: Array = [], game_id := "eight", closable := true) -> void:
 	if coach_card == null:
 		_build_coach_card()
+	coach_close_btn.visible = closable
+	var csb: StyleBoxFlat = coach_card.get_theme_stylebox("panel")
+	csb.content_margin_right = 6 if closable else 18   # the x brings its own room; without it the text is centred (F57-3)
 	_coach_card_at = at
 	coach_text.text = bb
 	for c in coach_balls_box.get_children():
@@ -1622,7 +1629,7 @@ func show_coach_card(bb: String, at: Vector2, ok := false, ball_ids: Array = [],
 	var lane := minf(640.0, vp.x - left_m - right_m)
 	if coach_card.size.x > lane:
 		var balls_w := coach_balls_box.get_combined_minimum_size().x if coach_balls_box.visible else 0.0
-		var overhead := ((balls_w + 52.0) if coach_balls_box.visible else 40.0) + coach_close_btn.get_combined_minimum_size().x + 10.0
+		var overhead := ((balls_w + 52.0) if coach_balls_box.visible else 40.0) + (coach_close_btn.get_combined_minimum_size().x + 10.0 if coach_close_btn.visible else 0.0)
 		coach_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		coach_text.custom_minimum_size.x = maxf(220.0, lane - overhead)
 		coach_card.reset_size()
@@ -1652,6 +1659,7 @@ func set_coach_ok(ok: bool) -> void:
 		sb.border_color = Color("#7be08f") if ok else Color("#e7c77d")
 
 var coach_close_btn: Button
+const COACH_X := 38.0   # the close button's box on the COACH card (its top right corner)
 var coach_card_closed := false   # closed by the player for this shot; COACH opens it again with the next shot's plan
 func close_coach_card() -> void:
 	coach_card_closed = true

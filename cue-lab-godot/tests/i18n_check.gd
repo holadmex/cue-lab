@@ -78,6 +78,8 @@ func _coach_plans(snooker: bool) -> Array:
 		aim.merged({"kind": "safety", "id": 4, "opp": 0.1, "top": 0.0, "side": 0.0, "power": 20.0, "bestPot": {"id": 8, "pocket": 5, "rate": 0.1}}, true),
 		aim.merged({"kind": "safety", "id": 4, "opp": 0.35, "top": 0.0, "side": 0.0, "power": 20.0, "bestPot": {"id": 1, "pot": 8, "pocket": 5, "rate": 0.16}}, true),
 		aim.merged({"kind": "safety", "id": 4, "opp": 0.6, "top": 0.0, "side": 0.0, "power": 20.0, "bestPot": {"id": 8, "pocket": 5, "rate": 0.2}}, true),
+		# snooker touching ball: the white rolled away from it (owner 2026-12-24)
+		aim.merged({"kind": "safety", "id": 4, "opp": 0.1, "away": true, "top": 0.0, "side": 0.0, "power": 26.0}, true),   # at any pace: no "gently" over "medium power" (review R57-1)
 		aim.merged({"kind": "pot", "hard": true, "id": 8, "pot": 8, "cut": 50.0, "top": 0.0, "side": 0.0, "power": 40.0}, true),
 		aim.merged({"kind": "kick", "id": 2, "rails": 2, "top": 0.0, "side": 0.0, "power": 40.0}, true),
 		aim.merged({"kind": "pot", "mode": "combo", "id": 1, "pot": 9 if not snooker else 2, "cut": 40.0, "power": 80.0}, true),
@@ -89,6 +91,7 @@ const COACH_CARD_EN := [
 	"[color=#ffd76a]✦[/color] Play safe: hit the [b]purple 4[/b]. It leaves them no clear pot.\n[color=#e8efe9]Hit the white in the middle softly.[/color]",
 	"[color=#ffd76a]✦[/color] Play safe: hit the [b]purple 4[/b]. It leaves them little to pot.\n[color=#e8efe9]Hit the white in the middle softly.[/color]",
 	"[color=#ffd76a]✦[/color] Hit the [b]purple 4[/b]. Every shot here leaves them a chance; this one leaves the least.\n[color=#e8efe9]Hit the white in the middle softly.[/color]",
+	"[color=#ffd76a]✦[/color] Play safe: roll the white away from the [b]purple 4[/b] it is touching. That counts as hitting it.\n[color=#e8efe9]Hit the white in the middle with medium power.[/color]",
 	"[color=#ffd76a]✦[/color] Go for the [b]black 8[/b]: a safe shot here would still leave them a pot.\n[color=#e8efe9]Hit the white in the middle with medium power.[/color]",
 	"[color=#ffd76a]✦[/color] Bounce the white off 2 cushions to hit the [b]blue 2[/b].\n[color=#e8efe9]Hit the white in the middle with medium power.[/color]",
 	"[color=#ffd76a]✦[/color] Hit the [b]yellow 1[/b] so it knocks the [b]yellow stripe 9[/b] in.\n[color=#e8efe9]Hit the white low and right hard.[/color]\n[color=#ffd76a]▸ Tap the blinking SPIN and set it.[/color]",
