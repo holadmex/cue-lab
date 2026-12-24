@@ -2389,6 +2389,10 @@ func _mk(best0: Dictionary, skipped) -> Dictionary:
 		var gw := await _green_window(best, {"power": best.power, "top": best.top, "side": best.get("side", 0.0)}, float(best.aim), false)
 		if not gw.is_empty():
 			best = best.merged({"width": gw.width}, true)
+	# the pull's frame, and COACH's pace moved to its middle where that gives the player room both sides
+	var cb := await _centre_pace(best)
+	best = cb.best
+	var band: Array = cb.band
 	# Show the pot and the next clear option from its simulated finish; replan after the actual shot.
 	var route := [best.pot]
 	# the "2" is only a simulated next shot (second review R2-1); free-table practice has no referee to check it
@@ -2415,7 +2419,6 @@ func _mk(best0: Dictionary, skipped) -> Dictionary:
 			var g = _geom(S.cue, pb, int(best.pocket), S.objects)
 			if g != null:
 				cut = float(g.cut)   # practice: every ball numbered in COACH's clearance order
-	var band := await _pace_band(best)
 	return {"pw_band": band, "frees": float(best.get("freed", 0.0)) > 0, "kind": "pot", "mode": best.mode, "pot": best.pot, "objPath": best.get("objPath"), "kiss_ball": best.get("kiss_ball"), "id": best.id, "pocket": best.pocket, "aim": best.aim,
 		"power": best.power, "top": best.top, "side": best.get("side", 0.0), "tol": clampf(float(best.get("qwidth", best.get("width", 0.0))) / 3.0, .12, .45), "width": best.get("width"), "finish": best.finish, "cut": cut,
 		"rate": best.rate, "next": best.get("next"), "next_checked": best.get("next_checked", false), "route_checked": route_checked if route_checked > 2 else (2 if best.get("next_checked", false) and route.size() > 1 and best.get("next") != null and int(route[1]) == int(best.next.id) else 1), "route_strokes": route_strokes if route_checked > 2 else [], "route_clears": route_clears, "next_stroke": best.get("next_stroke") if best.get("next_checked", false) else null, "route": route, "win": best.get("win", false), "ease": best.get("ease"), "zone": best.get("zone"),
@@ -2441,6 +2444,9 @@ const PACE_BAND_DROP := .2
 const PACE_BAND_POOR := .1
 const PACE_BAND_SPIN := .25
 const PACE_BAND_CAP := 60   # simulations for one frame (second review F60-8: up to 90 seen, 215 possible)
+const PACE_CENTRE_GAIN := .5   # room gained on the tight side before COACH's pace moves to the frame's middle
+const PACE_CENTRE_KEEP := .05  # the middle's next shot may leave at most this much less than COACH's pace did
+const PACE_CENTRE_LEAVE := 40  # next-shot strokes tried from the middle's leave (the plan's own search, capped)
 func _pace_band(t: Dictionary) -> Array:
 	var pw := float(t.power)
 	var nid := -1
@@ -2505,6 +2511,98 @@ func _pace_band(t: Dictionary) -> Array:
 		ends.append(pw + sgn * end_off)
 	prof["band_sims"] = int(prof.get("band_sims", 0)) + sims - s0
 	return ends
+
+## COACH's pace on the edge of its frame leaves the player no room on one side (owner 2026-12-24, shown NOW and
+## PROPOSED: "proposed is fine"; both reviews R60-3 / F60-1: 18% of pots). The pace moves to the frame's middle (on
+## the 0.1 grid) when, cheapest check first:
+##  - that gains PACE_CENTRE_GAIN on the tight side and the middle's leave is no worse than PACE_CENTRE_KEEP;
+##  - COACH's own line still goes green there (the line a hair either side pots: second review F61-1);
+##  - a small miss-hit loses the white no more often than at COACH's pace (_err_scratch: first review R61-2);
+##  - the frame measured round the middle is roomier on its tight side AND no narrower in all (R61-1: a better leave
+##    raised the bar and 10 points of green became 1);
+##  - with a checked next shot, COACH plans that shot again from where the white stops at the middle, with the same
+##    search that found it (_verified_leave_run, within what is left of the follow-up budget: R61-4), and keeps the
+##    move only when one checks out and leaves at least as much less PACE_CENTRE_KEEP (before the winning ball any pot
+##    of it scores 1.0, so there the middle's own leave check above is the guard: R61-6). Re-aiming the old next
+##    stroke kept it potting but lost its position, and the route after it broke (coach_route_checked).
+## A new next ball drops the card's tip, which spoke of the old one (R61-3). {best, band}.
+func _centre_pace(best: Dictionary) -> Dictionary:
+	var band := await _pace_band(best)
+	# not moved: the stroke that sets up the winning ball (proven at its exact stroke: second review F61-6), and a
+	# stroke that splits a cluster or frees a stuck ball (where they go depends on the pace: F61-3)
+	if band.size() != 2 or lesson != null or ask != null or best.get("win", false) or best.get("final_position", false) \
+			or float(best.get("cluster", 0.0)) > 0 or float(best.get("freed", 0.0)) > 0:
+		return {"best": best, "band": band}
+	var pw := float(best.power)
+	var lo: float = band[0]
+	var hi: float = band[1]
+	var mid := snappedf((lo + hi) / 2.0, .1)
+	var room0 := minf(pw - lo, hi - pw)
+	if minf(mid - lo, hi - mid) < room0 + PACE_CENTRE_GAIN:
+		return {"best": best, "band": band}
+	var checked: bool = best.get("next_checked", false)
+	if checked and M == null:
+		return {"best": best, "band": band}   # a free table's checked next comes from its route: not re-planned here
+	var nid := -1
+	if best.get("next") is Dictionary and best.next.get("id") != null:
+		nid = int(best.next.id)
+	var base = _band_leave(await _full(_band_stroke(best, pw, 0.0, 0.0)), best, nid)
+	var rm := await _full(_band_stroke(best, mid, 0.0, 0.0))
+	var em = _band_leave(rm, best, nid)
+	if base == null or em == null or float(em) < float(base) - PACE_CENTRE_KEEP:
+		return {"best": best, "band": band}
+	var moved := best.merged({"power": mid, "finish": {"x": rm.end[0].x, "y": rm.end[0].y}}, true)
+	# COACH's own line still goes green at the middle: the game checks it a hair either side (coach_ai aim_margin), and
+	# a narrow window shifts with the pace (second review F61-1: 9-ball, 36 -> 33.8, one side missed)
+	var gm := minf(GREEN_ROOM, float(best.width) / 4.0) if best.get("width") != null and float(best.width) > 0 else GREEN_ROOM
+	var sh_mid := {"power": mid, "top": float(best.top), "side": float(best.get("side", 0.0))}
+	if not (await _pots_at(best, sh_mid, float(best.aim) - gm) and await _pots_at(best, sh_mid, float(best.aim) + gm)):
+		return {"best": best, "band": band}
+	await _err_scratch(best)
+	await _err_scratch(moved)
+	if int(moved.get("err_scratch", 0)) > int(best.get("err_scratch", 0)):
+		return {"best": best, "band": band}
+	var band2 := await _pace_band(moved)
+	if not _roomier(band, pw, band2, mid):
+		return {"best": best, "band": band}
+	if checked:
+		var verdict: Dictionary = Rules.resolve_shot(M, S.objects, rm)
+		if verdict.get("foul") or verdict.get("winner") != null or verdict.get("turn") != me:
+			return {"best": best, "band": band}
+		var remaining := _objects_of(rm.end)
+		if snooker and verdict.get("respot", []).size() > 0:
+			Rules.respot_colours(remaining, verdict.respot, rm.end[0])
+		var allow := mini(PACE_CENTRE_LEAVE, leave_budget + recheck_sims() - _leave_sims)
+		if allow < 6:
+			return {"best": best, "band": band}   # no follow-up budget left to prove a next shot from the middle
+		var v := await _verified_leave_run(rm.end[0], remaining, verdict, -1, allow)
+		var on_ids: Array = Rules.legal_targets(verdict, remaining)
+		if v.get("info") == null or (on_ids.size() and Rules.snookered(rm.end[0], remaining, on_ids)) \
+				or float(v.e) < float(best.get("ease", 0.0)) - PACE_CENTRE_KEEP:
+			return {"best": best, "band": band}   # no next shot as good from the middle: COACH keeps its pace
+		moved.next = v.info
+		moved.ease = v.e
+		moved.next_stroke = v.stroke
+		moved.next_ids = on_ids
+		if int(v.info.id) != nid:
+			moved.nn_tip = ""   # the tip spoke of the old next ball
+			moved.erase("nn_leave")
+			band2 = await _pace_band(moved)   # the frame keeps this new next ball easy
+			if not _roomier(band, pw, band2, mid):
+				return {"best": best, "band": band}
+	moved.rate = null   # the pot's odds at the new pace (second review F61-2)
+	await _rate_of(moved)
+	prof["pace_centred"] = int(prof.get("pace_centred", 0)) + 1
+	return {"best": moved, "band": band2}
+
+## The frame round the moved pace gives the player more room: PACE_CENTRE_GAIN more on its tight side, and no
+## narrower in all (first review R61-1).
+static func _roomier(band: Array, pw: float, band2: Array, mid: float) -> bool:
+	if band2.size() != 2:
+		return false
+	var room0 := minf(pw - float(band[0]), float(band[1]) - pw)
+	var room2 := minf(mid - float(band2[0]), float(band2[1]) - mid)
+	return room2 >= room0 + PACE_CENTRE_GAIN - 1e-6 and float(band2[1]) - float(band2[0]) >= float(band[1]) - float(band[0]) - 1e-6
 
 static func _band_need(base) -> float:
 	return maxf(float(base) - PACE_BAND_DROP, float(base) * .5) if base != null and float(base) >= 0 else -1.0
