@@ -62,7 +62,16 @@ const HELD_POWER := 1.0      # a paced pull holds its green this far: the tries 
 ## the one for the aim held; lifting the finger is never paced. Other games: every frame.
 ## A pull is paced the same way (first review R49-1: a green check costs up to 5 sims and the power moves every frame).
 func _paced() -> bool:
-	return G.game == "snooker" and ((G.drag is String and G.drag == "aim") or G.charging) and _cache.k != "" and Time.get_ticks_msec() - _verify_ms < VERIFY_PACE_MS
+	var aiming: bool = G.drag is String and G.drag == "aim"
+	return ((G.game == "snooker" and (aiming or G.charging)) or (aiming and not G.charging and _rail_pot())) and _cache.k != "" and Time.get_ticks_msec() - _verify_ms < VERIFY_PACE_MS
+
+## A pot of a ball against the cushion: before the pull its green check runs up to 7 sims (the pace tries, round 57),
+## so in every game it is paced like snooker's while the aim moves (2026-12-24: up to twice an open pot's check). Not
+## while pulling: there it costs what any pot's does, and a held green could cover a pace between the checked ones
+## where the ball rattles, the very pace the stroke is played at (first review R58-1), even with the aim drag left set
+## by a finger lift a pop-up swallowed (second review F58-1)
+func _rail_pot() -> bool:
+	return plan != null and plan.get("kind") == "pot" and plan.get("pot") != null and Coach.near_rail(G.objects, int(plan.pot))
 
 ## True once when a paced answer is due again: the flag is consumed, so the guide is redrawn once, not every frame
 ## (second review R49-2: a cache hit or a new table left it set and the guide redrew every frame).

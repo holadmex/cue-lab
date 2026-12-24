@@ -7,6 +7,7 @@ extends Node
 ##  - COACH picks a pace that has that room when there is one near its own
 ##  - every green COACH's plan shows here drops in the real stroke at every half point within 2 of that pace (a
 ##    rail pot can drop at 28 and 30 and rattle at 29: second review F57-2)
+##  - its check (up to 7 sims) is paced while the aim moves, in pool as in snooker; never while pulling (R58-1)
 ##   godot --headless --path cue-lab-godot res://tests/coach_rail_green.tscn
 var fails := 0
 var g: Node3D
@@ -77,6 +78,40 @@ func _ready() -> void:
 				if not _drops(shown, float(shown.power) + k * 0.5):
 					miss.append(k * 0.5)
 			check(miss.is_empty(), "%s: COACH's own line here is green before the pull and drops at every half point within 2 of its pace %.0f (pot %s; misses at %s)" % [c.name, float(shown.power), shown.pot, miss])
+			if c.game != "snooker":
+				# its check costs up to 7 sims, so in pool too it is paced while the aim moves: right after a check, an
+				# aim 3 degrees off is gold without a new check, one inside the checked hair keeps its green
+				g.drag = "aim"
+				g.ai._verify_ms = Time.get_ticks_msec()
+				var n0: int = g.ai.verify_sims
+				g.angle = float(shown.aim) + 3.0
+				var off3: bool = g.ai.verified(shown)
+				var stale3: bool = g.ai.stale
+				g.angle = float(shown.aim) + 0.005
+				var near: bool = g.ai.verified(shown)
+				check(not off3 and stale3 and near and g.ai.verify_sims == n0,
+					"%s: dragging the aim, the rail pot's check is paced (3 degrees off gold %s, a hair off green %s, %d new sims)" % [c.name, not off3, near, g.ai.verify_sims - n0])
+				g.drag = null
+				# pulling, every frame is a fresh check: a held green could cover a pace between the checked ones where
+				# the ball rattles, the pace the stroke is then played at (first review R58-1)
+				_green(shown, float(shown.power), true)
+				g.ai._verify_ms = Time.get_ticks_msec()
+				var n1: int = g.ai.verify_sims
+				g.power = float(shown.power) + 0.7
+				var pulled: bool = g.ai.verified(shown)
+				check(g.ai.verify_sims > n1 and not g.ai.stale and (not pulled or _drops(shown, g.power)),
+					"%s: pulling, a pace 0.7 on is checked afresh, not held (%d new sims, green %s)" % [c.name, g.ai.verify_sims - n1, pulled])
+				# the same with the aim drag still set: a finger lift swallowed by the "Leave this match?" pop-up leaves it
+				# (second review F58-1)
+				g.drag = "aim"
+				g.ai._verify_ms = Time.get_ticks_msec()
+				var n2: int = g.ai.verify_sims
+				g.power = float(shown.power) - 0.7
+				var pulled2: bool = g.ai.verified(shown)
+				check(g.ai.verify_sims > n2 and not g.ai.stale and (not pulled2 or _drops(shown, g.power)),
+					"%s: pulling with the aim drag left set, a pace 0.7 off is checked afresh too (%d new sims, green %s)" % [c.name, g.ai.verify_sims - n2, pulled2])
+				g.drag = null
+				g.charging = false
 		else:
 			print("INFO %s: COACH's plan here: %s pot %s, not green before the pull" % [c.name, shown.get("kind"), shown.get("pot")])
 		if not c.has("plan"):
