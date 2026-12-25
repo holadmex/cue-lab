@@ -1,0 +1,7 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/coach_runout.gd" id="1"]
+
+[node name="Root" type="Node"]
+script = ExtResource("1")
+metadata/args = ["racks=2", "modes=clear", "max_false=0"]

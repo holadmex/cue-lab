@@ -39,19 +39,25 @@ const ENTRIES := [
 	[["carbon", "cue reward"], "You can buy Carbon. Carbon you win lasts 24 h per reward, at most 48 h ahead, from when you claim it with an ad."],
 	[["streak", "streaks", "daily"], "Finish a match each day to keep your streak. Win 5 in a row on Medium, Professional or online to earn Carbon for 24 h."],
 	[["tournament", "trophy", "cup"], "Win the quarter-final, semi-final and final to take the cup. Winning it on Medium or Professional also earns Carbon for 24 h."],
-	[["restore", "purchase missing"], "Tap Restore purchases in the Store. Your items come back once the store confirms them."],
+	[["restore", "purchase missing", "purchases", "lose my purchases", "my pro", "lost my pro"], "Tap Restore purchases in the Store. Your items come back once the store confirms them."],
 	[["unlock", "pro", "coach cost", "coach uses", "rewarded ad"], "Pro gives unlimited COACH. Without it you get free shots each day, and an ad gives 3 more."],
 	[["online", "friend", "remote"], "Friends Hangout plays online. To use COACH in a friend game, your friend has to agree."],
 	[["sound", "settings", "mute"], "Change the sound in Settings. Fouls still show on screen when sound is off."],
 	[["break", "breaking"], "Break first. COACH helps from your next shot."],
 	[["timer", "clock", "pause"], "In a match you have 45 seconds for each shot. The clock keeps running while you use COACH or ask a question."],
-	[["safety", "snookered", "escape"], "When there is no good pot, COACH shows a safe shot or a way off the cushion to hit your ball."],
+	[["safety", "snookered", "escape", "out of a snooker", "escape a snooker", "get out of a snooker"], "When there is no good pot, COACH shows a safe shot or a way off the cushion to hit your ball."],
+	# fix brief 24 Dec §9.5: "break a cluster" found the break-off, "avoid a snooker" and "the black after the last red"
+	# the snooker basics, "recover my account" nothing
+	[["cluster", "clusters", "breakout", "split the pack", "split a cluster", "open the pack"], "Split a cluster when it costs nothing: pot an easy ball and let the white roll into the cluster at medium pace. COACH shows a breakout shot when one leaves you a pot."],
+	[["avoid a snooker", "avoid snookers", "avoid getting snookered", "not get snookered"], "Leave the white with a clear line to the ball you need next. COACH checks that next ball from where the white will stop."],
+	[["last red", "after the last red", "black after the last red"], "After the last red, pot any colour you choose. Then pot the colours in order: yellow, green, brown, blue, pink, black."],
+	[["recover my account", "recover account", "account recovery", "lost my account", "lost account", "get my account back", "reinstall", "reinstalled", "reinstalling", "lost my progress"], "Reinstall Cue Lab on the same phone and your account comes back by itself: same name, friends and records, no password. Another phone cannot take it over."],
 ]
 ## A question typed in the app's language: its words for each topic, added as the English keyword the answers
 ## are found by ("efeito lateral" -> "side spin"). Latin-script and Arabic words match whole; Chinese and Thai ones
 ## anywhere (they are written without spaces between words).
 const NATIVE := {
-	"pt": {"efeito para trás": "backspin", "puxada": "backspin", "efeito para frente": "follow", "efeito lateral": "side spin",
+	"pt": {"grupo de bolas": "cluster", "bolas juntas": "cluster", "recuperar conta": "recover account", "recuperar minha conta": "recover account", "efeito para trás": "backspin", "puxada": "backspin", "efeito para frente": "follow", "efeito lateral": "side spin",
 		"tacada seca": "stun", "parar a branca": "stun", "tabela": "bank", "força": "power", "branca caiu": "scratch", "encaçapar a branca": "scratch",
 		"bola na mão": "ball in hand", "falta": "foul", "regras": "rules", "regra": "rules", "bola 8": "8 ball", "bola 9": "9 ball",
 		"pontos": "snooker points", "bola livre": "free ball", "posição": "position play", "posicionamento": "position play", "sequência": "streak",
@@ -59,7 +65,7 @@ const NATIVE := {
 		"sem internet": "offline", "som": "sound", "configurações": "settings", "relógio": "timer", "segurança": "safety",
 		"sinucado": "snookered", "dificuldade": "difficulty", "sair": "leave", "perfil": "profile", "cor da mesa": "table colour",
 		"saída": "break", "mirar": "aiming", "mira": "aiming", "ponto de contato": "contact point", "faltas": "foul", "aulas": "lesson", "amigos": "friend", "cronômetro": "timer", "tempo da tacada": "timer", "tocar a tabela": "cushion", "toca a tabela": "cushion", "toca na tabela": "cushion", "pontos de falta": "foul points", "seguidas": "streak", "vitórias seguidas": "streak", "tacada seguida": "follow", "sequências": "streak", "tacos": "cue shop", "inglesas": "uk rules", "regras inglesas": "uk rules", "online": "online", "jogo online": "online"},
-	"es": {"retroceso": "backspin", "efecto atrás": "backspin", "seguimiento": "follow", "efecto arriba": "follow", "efecto lateral": "side spin",
+	"es": {"grupo de bolas": "cluster", "bolas juntas": "cluster", "recuperar cuenta": "recover account", "recuperar mi cuenta": "recover account", "retroceso": "backspin", "efecto atrás": "backspin", "seguimiento": "follow", "efecto arriba": "follow", "efecto lateral": "side spin",
 		"golpe seco": "stun", "banda": "bank", "fuerza": "power", "meter la blanca": "scratch", "blanca entró": "scratch", "bola en mano": "ball in hand",
 		"falta": "foul", "reglas": "rules", "regla": "rules", "bola 8": "8 ball", "bola 9": "9 ball", "puntos": "snooker points",
 		"bola libre": "free ball", "posición": "position play", "racha": "streak", "torneo": "tournament", "amigo": "friend", "restaurar": "restore",
@@ -74,20 +80,20 @@ const NATIVE := {
 		"بدون إنترنت": "offline", "الصوت": "sound", "الإعدادات": "settings", "المؤقت": "timer", "ضربة آمنة": "safety",
 		"الصعوبة": "difficulty", "مغادرة": "leave", "الملف": "profile", "لون الطاولة": "table colour", "الافتتاح": "break", "التصويب": "aiming",
 		"نقطة التماس": "contact point", "الخطأ": "foul", "أخطاء": "foul", "ضربة سحب": "backspin", "الدوران الأمامي": "follow", "ضربة متابعة": "follow", "وقت الضربة": "timer", "الحافة": "cushion", "نقاط الخطأ": "foul points", "البريطانية": "uk rules", "بريطانية": "uk rules", "دفع للخارج": "push out", "السلاسل": "streak", "سلاسل": "streak", "عبر الإنترنت": "online", "أونلاين": "online", "العصي": "cue shop", "بطولات": "tournament"},
-	"tr": {"geri falso*": "backspin", "geri çekme*": "backspin", "takip*": "follow", "üst falso*": "follow", "yan falso*": "side spin", "stop vuruşu*": "stun",
+	"tr": {"küme*": "cluster", "hesabımı kurtar*": "recover account", "hesap kurtar*": "recover account", "geri falso*": "backspin", "geri çekme*": "backspin", "takip*": "follow", "üst falso*": "follow", "yan falso*": "side spin", "stop vuruşu*": "stun",
 		"banda*": "bank", "bant*": "bank", "güç*": "power", "beyaz top girdi*": "scratch", "elde top*": "ball in hand", "faul": "foul", "faulu": "foul", "fauller": "foul", "faullar": "foul", "faulde": "foul", "faulun": "foul", "kural*": "rules",
 		"8 top*": "8 ball", "9 top*": "9 ball", "puan*": "snooker points", "serbest top*": "free ball", "pozisyon*": "position play",
 		"turnuva*": "tournament", "arkadaş*": "friend", "geri yükle*": "restore", "mağaza*": "cue shop", "ders*": "lesson",
 		"çevrimdışı*": "offline", "ayarlar*": "settings", "güvenli*": "safety", "savunma*": "safety",
 		"zorluk*": "difficulty", "çık*": "leave", "profil*": "profile", "masa rengi*": "table colour", "açış*": "break", "nişan*": "aiming",
 		"temas noktası*": "contact point", "ses": "sound", "sesi": "sound", "sesini": "sound", "galibiyet seri*": "streak", "seri": "streak", "serisi": "streak", "süre": "timer", "süresi": "timer", "zamanlayıcı*": "timer", "banda değ*": "cushion", "banta değ*": "cushion", "faul puanı*": "foul points", "seriler": "streak", "ingiliz*": "uk rules", "çevrimiçi*": "online", "ıstakalar": "cue shop", "sesler": "sound", "sessiz": "sound"},
-	"id": {"tarik": "backspin", "dorong": "follow", "spin samping": "side spin", "pantul": "bank", "tenaga": "power", "bola putih masuk": "scratch",
+	"id": {"gerombolan": "cluster", "pulihkan akun": "recover account", "akun hilang": "lost account", "tarik": "backspin", "dorong": "follow", "spin samping": "side spin", "pantul": "bank", "tenaga": "power", "bola putih masuk": "scratch",
 		"bola di tangan": "ball in hand", "pelanggaran": "foul", "aturan": "rules", "bola 8": "8 ball", "bola 9": "9 ball", "poin": "snooker points",
 		"bola bebas": "free ball", "posisi": "position play", "rentetan": "streak", "turnamen": "tournament", "teman": "friend",
 		"pulihkan": "restore", "toko": "cue shop", "pelajaran": "lesson", "tanpa internet": "offline", "suara": "sound",
 		"pengaturan": "settings", "main aman": "safety", "kesulitan": "difficulty", "profil": "profile",
 		"warna meja": "table colour", "bidik": "aiming", "titik kontak": "contact point", "bantalan": "cushion", "poin pelanggaran": "foul points", "batas waktu": "timer", "pengatur waktu": "timer", "keluar dari": "leave", "cara keluar": "leave", "keluar permainan": "leave", "keluar game": "leave", "daring": "online", "main online": "online"},
-	"it": {"effetto indietro": "backspin", "retrò": "backspin", "effetto laterale": "side spin", "colpo fermo": "stun",
+	"it": {"grappolo": "cluster", "recuperare account": "recover account", "recuperare il mio account": "recover account", "effetto indietro": "backspin", "retrò": "backspin", "effetto laterale": "side spin", "colpo fermo": "stun",
 		"sponda": "bank", "forza": "power", "bianca in buca": "scratch", "palla in mano": "ball in hand", "fallo": "foul", "falli": "foul",
 		"regole": "rules", "regola": "rules", "palla 8": "8 ball", "palla 9": "9 ball", "punti": "snooker points", "palla libera": "free ball",
 		"posizione": "position play", "torneo": "tournament", "amico": "friend", "amici": "friend", "ripristina": "restore",
@@ -95,21 +101,21 @@ const NATIVE := {
 		"audio": "sound", "impostazioni": "settings", "difesa": "safety", "sicurezza": "safety", "difficoltà": "difficulty",
 		"esci": "leave", "uscire": "leave", "profilo": "profile", "colore del tavolo": "table colour", "spaccata": "break", "mirare": "aiming",
 		"mira": "aiming", "punto di contatto": "contact point", "serie di vittorie": "streak", "timer": "timer", "tempo di tiro": "timer", "tocca la sponda": "cushion", "toccare la sponda": "cushion", "punti di fallo": "foul points", "colpo a seguire": "follow", "effetto in avanti": "follow", "serie": "streak", "inglesi": "uk rules", "regole inglesi": "uk rules", "online": "online", "stecche": "cue shop"},
-	"zh": {"缩杆": "backspin", "低杆": "backspin", "跟杆": "follow", "高杆": "follow", "侧旋": "side spin", "加塞": "side spin", "定杆": "stun",
+	"zh": {"球堆": "cluster", "找回账号": "recover account", "恢复账号": "recover account", "缩杆": "backspin", "低杆": "backspin", "跟杆": "follow", "高杆": "follow", "侧旋": "side spin", "加塞": "side spin", "定杆": "stun",
 		"翻袋": "bank", "力度": "power", "力量": "power", "母球落袋": "scratch", "自由摆放": "ball in hand", "犯规": "foul", "规则": "rules",
 		"八球": "8 ball", "九球": "9 ball", "斯诺克": "snooker", "英式": "uk 8 ball", "分值": "snooker points", "计分": "snooker points",
 		"自由球": "free ball", "走位": "position play", "连胜": "streak", "锦标赛": "tournament", "好友": "friend",
 		"恢复购买": "restore", "商店": "cue shop", "课程": "lesson", "离线": "offline", "没网": "offline", "声音": "sound",
 		"设置": "settings", "计时": "timer", "防守": "safety", "安全球": "safety", "难度": "difficulty", "离开": "leave",
 		"退出": "leave", "资料": "profile", "头像": "profile", "球台颜色": "table colour", "开球": "break", "瞄准": "aiming", "接触点": "contact point", "连胜纪录": "streak", "倒计时": "timer", "库边": "cushion", "碰库": "cushion", "犯规分值": "foul points", "犯规扣分": "foul points", "罚分": "foul points", "推出": "push out", "在线": "online", "线上": "online", "8球": "8 ball", "9球": "9 ball", "黑八": "8 ball", "设定": "settings"},
-	"zh_Hant": {"縮桿": "backspin", "低桿": "backspin", "跟桿": "follow", "高桿": "follow", "側旋": "side spin", "加塞": "side spin", "定桿": "stun",
+	"zh_Hant": {"球堆": "cluster", "找回帳號": "recover account", "恢復帳號": "recover account", "縮桿": "backspin", "低桿": "backspin", "跟桿": "follow", "高桿": "follow", "側旋": "side spin", "加塞": "side spin", "定桿": "stun",
 		"翻袋": "bank", "力度": "power", "力量": "power", "母球落袋": "scratch", "自由擺放": "ball in hand", "犯規": "foul", "規則": "rules",
 		"八球": "8 ball", "九球": "9 ball", "司諾克": "snooker", "斯諾克": "snooker", "英式": "uk 8 ball", "分值": "snooker points",
 		"計分": "snooker points", "自由球": "free ball", "走位": "position play", "連勝": "streak", "錦標賽": "tournament",
 		"好友": "friend", "恢復購買": "restore", "商店": "cue shop", "課程": "lesson", "離線": "offline", "聲音": "sound",
 		"設定": "settings", "計時": "timer", "防守": "safety", "安全球": "safety", "難度": "difficulty", "離開": "leave",
 		"退出": "leave", "個人資料": "profile", "頭像": "profile", "球台顏色": "table colour", "開球": "break", "瞄準": "aiming", "接觸點": "contact point", "連勝紀錄": "streak", "倒數計時": "timer", "庫邊": "cushion", "碰庫": "cushion", "犯規分值": "foul points", "犯規扣分": "foul points", "罰分": "foul points", "推出": "push out", "線上": "online", "在線": "online", "8球": "8 ball", "9球": "9 ball", "黑八": "8 ball", "設置": "settings", "資料": "profile"},
-	"vi": {"kéo lùi": "backspin", "xoáy lùi": "backspin", "bi lùi": "backspin", "xoáy theo": "follow", "xoáy lên": "follow",
+	"vi": {"cụm bi": "cluster", "khôi phục tài khoản": "recover account", "kéo lùi": "backspin", "xoáy lùi": "backspin", "bi lùi": "backspin", "xoáy theo": "follow", "xoáy lên": "follow",
 		"xoáy ngang": "side spin", "xoáy trái": "side spin", "xoáy phải": "side spin", "cú dừng": "stun", "đánh dừng": "stun", "đánh băng": "bank",
 		"chạm băng": "cushion", "dội băng": "cushion", "lực đánh": "power", "thanh lực": "power", "bi trắng vào lỗ": "scratch",
 		"bóng trắng vào lỗ": "scratch", "bi cái vào lỗ": "scratch", "bóng trong tay": "ball in hand", "bi trong tay": "ball in hand",
@@ -124,7 +130,7 @@ const NATIVE := {
 		"luật anh": "uk rules", "trực tuyến": "online", "đẩy bóng": "push out",
 		"8 bóng": "8 ball", "9 bóng": "9 ball", "8 bi": "8 ball", "9 bi": "9 ball",
 		"lỗi là gì": "foul", "lỗi gì": "foul", "các lỗi": "foul"},
-	"th": {"ลูกดึง": "backspin", "ดึงกลับ": "backspin", "ลูกตาม": "follow", "ไหลตาม": "follow", "สปินข้าง": "side spin", "ลูกหยุด": "stun",
+	"th": {"กลุ่มลูก": "cluster", "กู้บัญชี": "recover account", "ลูกดึง": "backspin", "ดึงกลับ": "backspin", "ลูกตาม": "follow", "ไหลตาม": "follow", "สปินข้าง": "side spin", "ลูกหยุด": "stun",
 		"สตัน": "stun", "แทงชิ่ง": "bank", "ชิ่ง": "bank", "ชนขอบ": "cushion", "ขอบโต๊ะ": "cushion", "พลัง": "power", "แรงแค่ไหน": "power",
 		"ลูกขาวลง": "scratch", "วางลูกขาว": "ball in hand", "ฟาวล์": "foul", "กติกา": "rules", "8 บอล": "8 ball", "แปดบอล": "8 ball",
 		"9 บอล": "9 ball", "เก้าบอล": "9 ball", "สนุกเกอร์": "snooker", "แต้ม": "snooker points", "ลูกฟรี": "free ball",
@@ -138,7 +144,7 @@ const NATIVE := {
 		"ไซด์": "side spin", "สกรู": "backspin", "ชนชิ่ง": "cushion", "โดนชิ่ง": "cushion", "ถึงชิ่ง": "cushion",
 		"ไม่โดนชิ่ง": "cushion", "ไม่ถึงชิ่ง": "cushion", "หยุดนิ่ง": "",   # ชิ่ง alone is the BANK button; หยุดนิ่ง (balls at rest) holds ลูกหยุด (stun)
 		"ตามลำดับ": ""},   # "in order" holds ลูกตาม (follow): it is used up and stands for nothing
-	"fil": {"pabalikin": "backspin", "pabalik ang puti": "backspin", "tirang pabalik": "backspin", "patuluyin": "follow", "spin sa gilid": "side spin", "kaliwa o kanan": "side spin",
+	"fil": {"kumpol": "cluster", "bawiin ang account": "recover account", "pabalikin": "backspin", "pabalik ang puti": "backspin", "tirang pabalik": "backspin", "patuluyin": "follow", "spin sa gilid": "side spin", "kaliwa o kanan": "side spin",
 		"banda": "bank", "tumama sa banda": "cushion", "umabot sa banda": "cushion", "patalbog": "bank", "lakas": "power", "gaano kalakas": "power", "pumasok ang puti": "scratch",
 		"nahulog ang puti": "scratch", "bola sa kamay": "ball in hand", "patakaran": "rules", "tuntunin": "rules", "puntos": "snooker points",
 		"sunod na panalo": "streak", "torneo": "tournament", "paligsahan": "tournament", "kaibigan": "friend", "tindahan": "cue shop",
@@ -306,13 +312,21 @@ static func answer(question: String, game := "eight", lang := "") -> String:
 		return overrides.unlock
 	if q.is_empty(): return "Ask about spin, rules, position, unlocks or settings."
 	if "rail" in q or "cushion" in q:
-		if "foul" in q or "must" in q or "no ball" in q:
+		# "do I have to / need to hit a rail", "is a cushion required", "the rail rule": the after-contact rule (§9.5)
+		if "foul" in q or "must" in q or "no ball" in q or "required" in q or "require a" in q or "rail rule" in q or "cushion rule" in q or "after contact" in q \
+				or ["have to", "need to"].any(func(w): return (w + " hit") in q or (w + " reach") in q or (w + " touch") in q):
 			return "In snooker no ball has to reach a cushion (no after-contact rule). Just hit the right ball first." if game == "snooker" or "snooker" in q else "After you hit your ball, you must pot a ball or send a ball to a cushion, otherwise it is a foul."
 	if q in ["rules", "foul", "fouls", "what are the rules", "what is a foul"]:
 		return {"eight":"Hit your own group first, then pot a ball or reach a cushion. Pot all your balls before the 8.", "uk":"Hit your red or yellow first, then pot a ball or reach a cushion. Pot all yours before the black.", "nine":"Hit the lowest ball first, then pot a ball or reach a cushion. Pot the 9 legally to win.", "snooker":"Pot a red, then a colour. Hitting the wrong ball first or potting the white is a foul. No cushion is needed."}.get(game, "Choose a game to ask about its rules.")
 	var best := 0.0
 	var text := "I don't have a reliable offline answer for that. Try asking about spin, rules, position, unlocks or settings."
+	# "restore purchases after I reinstall", "my Pro is gone after reinstalling": the store's answer (R63-3, F63-6)
+	var about_purchases := "restore" in q or "purchase" in q or " pro " in " " + q + " " or "bought" in q or "paid" in q
 	for entry in ENTRIES:
+		if about_purchases and entry[0][0] == "recover my account":
+			continue
+		if entry[0][0] == "last red" and game != "snooker" and not "snooker" in q:
+			continue   # UK 8-ball has reds too: its last red is not snooker's (F63-6)
 		for keyword in entry[0]:
 			var k: String = keyword
 			var score := 0.0

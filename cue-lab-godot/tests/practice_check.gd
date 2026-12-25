@@ -1,5 +1,6 @@
 extends Node
 ## Clear table + drag-a-ball check: -- out=DIR
+const Cap = preload("res://tests/capture.gd")
 func _ready() -> void:
 	var out := "user://"
 	for a in OS.get_cmdline_user_args():
@@ -25,7 +26,7 @@ func _ready() -> void:
 	g._unhandled_input(ev)
 	print("ball 3 now at ", snappedf(b3.x, .1), ",", snappedf(b3.y, .1), " target ", snappedf(Phys.W * 0.6, .1), ",", snappedf(Phys.H * 0.5, .1))
 	await get_tree().create_timer(0.5).timeout
-	get_viewport().get_texture().get_image().save_png(out + "/practice.png")
+	if not await Cap.shot(self, out + "/practice.png"): return
 	# normal practice rack: drag works there too
 	g.new_game("eight", "practice")
 	await get_tree().create_timer(0.3).timeout

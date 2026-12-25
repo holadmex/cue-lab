@@ -479,7 +479,7 @@ func _draw_power() -> void:
 		var cc := Color("#7be08f") if coach_power_ok else Color("#ffd76a")
 		power_bar.draw_line(Vector2(r.position.x + 4, y), Vector2(r.end.x - 4, y), cc, 4)
 		var f := ThemeDB.fallback_font
-		var pct_str := "%d%%" % roundi(coach_power)
+		var pct_str := power_text(coach_power, coach_band)
 		var sw := f.get_string_size(pct_str, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
 		var txt_x := (r.position.x - 6.0 - sw) if App.power_side == "right" else (r.end.x + 6.0)
 		power_bar.draw_string(f, Vector2(txt_x, y + 7), pct_str, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 20, cc)
@@ -595,7 +595,7 @@ func set_power_text(p: float) -> void:
 		power_pct.add_theme_color_override("font_color", Color("#ff746d"))
 		return
 	power_pct.add_theme_color_override("font_color", GOLD)
-	power_pct.text = "%d%%" % roundi(p)
+	power_pct.text = power_text(p, coach_band if coach_power >= 0 and p > 0 else null)
 
 func _build_right_column() -> void:
 	# Opaque page-colour backing behind the tool-rail column so the 3D cue stick slides cleanly underneath.
@@ -1303,9 +1303,9 @@ func set_coach_badge(t: String) -> void:
 	coach_badge.text = t
 	coach_badge.visible = t != ""
 
-## Where COACH helps (Quick Play, Practice) it takes the place of BANK and TCP; those show only in friend games
-## played without AI (decided 9 Dec 2026, coach build). Turning a hidden tool off first.
-## ask: online friend game before the friend allowed COACH: COACH shows (to ask) next to BANK and TCP.
+## COACH shows where it helps (or, ask: an online friend game before the friend allowed it, to ask); BANK is in the
+## column in every game and TCP never is (its contact point is in COACH Lessons, 15 Dec 2026). A pressed TCP is
+## turned off first.
 func set_coach_mode(coach_ok: bool, ask := false) -> void:
 	if tcp_button.button_pressed:
 		tcp_pressed.emit()
@@ -1721,9 +1721,35 @@ func coach_marks(list: Array) -> void:
 		l.reset_size()
 		l.position = list[i][1] - l.size / 2
 
+## Fix brief 24 Dec §5: a COACH frame narrower than FINE_BAND points shows the pull and COACH's pace in tenths, so a
+## 40.3% pull outside a 40.0–40.2 frame no longer reads "40%" while it stays gold. Wider frames keep whole numbers.
+const FINE_BAND := 3.0
+static func fine_band(band) -> bool:
+	return band is Array and band.size() == 2 and float(band[1]) - float(band[0]) < FINE_BAND
+## Near a frame end (within half a point) whole numbers would read the same green and gold (first review R63-2: a
+## frame 40..45 with COACH's pace on its end, a 39.6 pull read "40%" and stayed gold)
+const FINE_NEAR := 0.5
+static func fine_at(p: float, band) -> bool:
+	if not (band is Array and band.size() == 2):
+		return false
+	return fine_band(band) or absf(p - float(band[0])) <= FINE_NEAR + 1e-6 or absf(p - float(band[1])) <= FINE_NEAR + 1e-6   # 39.5 too (F63-3)
+## "40%" or, for a narrow frame or near its ends, "40.3%". Pulls are made 0.1 apart (game.gd pull_power), so the
+## tenth is exact.
+static func power_text(p: float, band = null) -> String:
+	return ("%.1f%%" % snappedf(p, 0.1)) if fine_at(p, band) else ("%d%%" % roundi(p))
+## The pace to show: a pull the bar can make (a 0.1 step) inside the frame, the nearest to COACH's own pace, so the
+## number shown always turns the bar green (a pace of 40.04 in a frame 40.02..40.2 shows 40.1, not 40.0).
+static func attainable(pw: float, band = null) -> float:
+	var v := snappedf(pw, 0.1)
+	if not (band is Array and band.size() == 2):
+		return v
+	var lo := ceilf(float(band[0]) * 10.0 - 1e-2) / 10.0
+	var hi := floorf(float(band[1]) * 10.0 + 1e-2) / 10.0
+	return clampf(v, lo, hi) if lo <= hi else v
+
 func set_coach_targets(pw: float, pw_ok: bool, spin, band = null) -> void:
-	coach_power = pw
 	coach_band = band if pw >= 0 and band is Array and band.size() == 2 else null
+	coach_power = attainable(pw, coach_band) if pw >= 0 else pw
 	coach_power_ok = pw_ok
 	coach_spin = spin
 	power_bar.queue_redraw()

@@ -1,6 +1,7 @@
 extends Node
 ## Windowed only: screenshots of the AI COACH chat in a match (left panel) for a visual check.
 ## godot --path . res://tests/coach_chat_shot.tscn
+const Cap = preload("res://tests/capture.gd")
 func _ready() -> void:
 	App.profile_name = "CoachTest"
 	App.launch = {"game": "snooker", "mode": "cpu", "level": "medium", "cue": "oak"}
@@ -13,7 +14,6 @@ func _ready() -> void:
 	g.ai.assistance.submit_question()
 	g.ai.assistance.panel.ask("Free ball")
 	await get_tree().create_timer(0.5).timeout
-	await RenderingServer.frame_post_draw
-	get_viewport().get_texture().get_image().save_png("res://qa/coach-help/game-help.png")
+	if not await Cap.shot(self, "res://qa/coach-help/game-help.png"): return
 	print("saved game-help.png")
 	get_tree().quit(0)

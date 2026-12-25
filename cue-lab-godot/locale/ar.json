@@ -1069,5 +1069,9 @@
  "Today's last free COACH shot. After it, a short ad gives 3 more.": "آخر ضربة COACH مجانية اليوم. بعدها يمنحك إعلان قصير 3 أخرى.",
  "Carbon is full (48 h at most). Your reward waits: claim it in %d h, when all 24 h fit.": "رصيد Carbon ممتلئ (48 ساعة كحد أقصى). مكافأتك تنتظر: اطلبها بعد %d ساعة، حين تتسع للـ 24 ساعة كاملة.",
  "Carbon full: reward waits ›": "Carbon ممتلئ: المكافأة تنتظر ›",
- "Carbon reward waits (Carbon is full)": "مكافأة Carbon تنتظر (Carbon ممتلئ)"
+ "Carbon reward waits (Carbon is full)": "مكافأة Carbon تنتظر (Carbon ممتلئ)",
+ "Split a cluster when it costs nothing: pot an easy ball and let the white roll into the cluster at medium pace. COACH shows a breakout shot when one leaves you a pot.": "افصل مجموعة الكرات حين لا يكلّفك ذلك شيئًا: أدخل كرة سهلة ودع الكرة البيضاء تتدحرج نحو المجموعة بقوة متوسطة. يعرض COACH ضربة للفصل حين تترك لك كرة.",
+ "Leave the white with a clear line to the ball you need next. COACH checks that next ball from where the white will stop.": "اترك الكرة البيضاء بخط مفتوح نحو الكرة التي تحتاجها بعد ذلك. يتحقق COACH من تلك الكرة التالية من حيث ستتوقف البيضاء.",
+ "After the last red, pot any colour you choose. Then pot the colours in order: yellow, green, brown, blue, pink, black.": "بعد آخر كرة حمراء، أدخل أي لون تختاره. ثم أدخل الألوان بالترتيب: الأصفر، الأخضر، البني، الأزرق، الوردي، الأسود.",
+ "Reinstall Cue Lab on the same phone and your account comes back by itself: same name, friends and records, no password. Another phone cannot take it over.": "أعد تثبيت Cue Lab على الهاتف نفسه وسيعود حسابك تلقائيًا: الاسم نفسه والأصدقاء والأرقام القياسية، بلا كلمة مرور. لا يمكن لهاتف آخر الاستيلاء عليه."
 }

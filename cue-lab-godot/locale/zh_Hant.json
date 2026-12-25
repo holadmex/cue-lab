@@ -1061,5 +1061,9 @@
  "Today's last free COACH shot. After it, a short ad gives 3 more.": "今天最後一次免費 COACH。之後看一段短廣告可再得 3 次。",
  "Carbon is full (48 h at most). Your reward waits: claim it in %d h, when all 24 h fit.": "Carbon 已滿（最多 48 小時）。你的獎勵會保留：%d 小時後、24 小時能全部放下時再領取。",
  "Carbon full: reward waits ›": "Carbon 已滿：獎勵等待中 ›",
- "Carbon reward waits (Carbon is full)": "Carbon 獎勵等待中（Carbon 已滿）"
+ "Carbon reward waits (Carbon is full)": "Carbon 獎勵等待中（Carbon 已滿）",
+ "Split a cluster when it costs nothing: pot an easy ball and let the white roll into the cluster at medium pace. COACH shows a breakout shot when one leaves you a pot.": "在不吃虧時拆開球堆：打進一顆容易的球，讓白球以中等力度滾進球堆。若有拆球後還能留下進球機會的打法，COACH 會顯示出來。",
+ "Leave the white with a clear line to the ball you need next. COACH checks that next ball from where the white will stop.": "讓白球停在能直接看到下一顆所需球的位置。COACH 會從白球停下的位置檢查那顆下一球。",
+ "After the last red, pot any colour you choose. Then pot the colours in order: yellow, green, brown, blue, pink, black.": "最後一顆紅球之後，可任選一顆彩球打進。然後按順序打彩球：黃、綠、棕、藍、粉、黑。",
+ "Reinstall Cue Lab on the same phone and your account comes back by itself: same name, friends and records, no password. Another phone cannot take it over.": "在同一支手機上重新安裝 Cue Lab，你的帳號會自動回來：名字、好友和紀錄都一樣，不需要密碼。其他手機無法接管它。"
 }

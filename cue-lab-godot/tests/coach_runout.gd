@@ -2,8 +2,57 @@ extends Node
 ## Can COACH clear the table from the first ball to the last? Random spreads (some balls touching, as real tables
 ## have clusters); COACH plays every shot until it misses, fouls or the table is clear.
 ##   -- racks=N balls=K modes=clear,eight min_clear=PCT max_false=N out=FILE
+## The promise kept: the proving stroke, played from where the white really stopped, pots the promised ball. In a
+## match it also has no foul and keeps the turn (or wins); in free practice (m == null) there is no turn to keep, so
+## the white must just stay on the table (fix brief 24 Dec §6: practice promises were never replayed and all counted
+## as false, seed 31 modes=clear racks=2 showed two).
+static func _kept(state: Dictionary, m, promised, stroke) -> bool:
+	if stroke == null:
+		return false
+	var rp: Dictionary = Phys.simulate(state.merged(stroke, true).merged({"record": false}, true))
+	var potted: bool = rp.events.any(func(ev): return ev.type == "pot" and int(ev.ball) == int(promised))
+	if m == null:
+		return potted and rp.end[0].get("active", true)
+	var vp: Dictionary = Rules.resolve_shot(m, state.objects, rp)
+	return potted and not vp.get("foul") and (vp.get("winner") == m.turn or (vp.get("winner") == null and vp.turn == m.turn))
+
+## The check itself is checked: a kept practice promise passes, a broken one (aimed off, the wrong ball, the white
+## in) does not. Returns the number of controls that went the wrong way.
+func _controls() -> int:
+	Phys.set_table_profile("eight")
+	var R: float = Phys.R
+	var pk := Vector2(Phys.W, Phys.H)   # the bottom right corner pocket
+	var ball := pk - Vector2(30, 15).normalized() * 30.0
+	var cue := ball - (pk - ball).normalized() * 40.0
+	var st := {"game": "eight", "cue": {"id": 0, "x": cue.x, "y": cue.y, "active": true}, "objects": [{"id": 3, "x": ball.x, "y": ball.y, "active": true}, {"id": 5, "x": 60.0, "y": 30.0, "active": true}], "free_table": true}
+	var ang := rad_to_deg((ball - cue).angle())
+	var good := {"angle": ang, "power": 25.0, "top": -0.6, "side": 0.0}
+	var bad := 0
+	var cases := [[good, 3, true, "a kept practice promise"], [good.merged({"angle": ang + 25.0}, true), 3, false, "the stroke aimed off"],
+		[good, 5, false, "the wrong ball promised"]]
+	for c in cases:
+		var got := _kept(st, null, c[1], c[0])
+		print("CONTROL %s: kept %s (want %s)" % [c[3], got, c[2]])
+		if got != c[2]: bad += 1
+	# a scratch: the white close behind the ball, followed through hard, goes in after it; the promise is not kept
+	# even though the promised ball drops (first review R63-7: the control has to really scratch to count)
+	var st2 := st.duplicate(true)
+	st2.cue.x = ball.x - (pk - ball).normalized().x * 8.0
+	st2.cue.y = ball.y - (pk - ball).normalized().y * 8.0
+	var scr := {"angle": ang, "power": 70.0, "top": 1.0, "side": 0.0}
+	var rs: Dictionary = Phys.simulate(st2.merged(scr, true).merged({"record": false}, true))
+	var dropped: bool = rs.events.any(func(ev): return ev.type == "pot" and int(ev.ball) == 3)
+	var scratched: bool = not rs.end[0].get("active", true)
+	var kept2 := _kept(st2, null, 3, scr)
+	print("CONTROL a straight follow into the pocket: ball %s, white %s, kept %s" % ["in" if dropped else "out", "in" if scratched else "on", kept2])
+	if not (dropped and scratched) or kept2: bad += 1
+	return bad
+
 func _ready() -> void:
 	App.OFFLINE = true
+	var control_bad := _controls()
+	if control_bad > 0:
+		print("FAIL the promise check's own controls went the wrong way %d time(s)" % control_bad)
 	var racks := 10
 	var nballs := 7
 	var modes := ["clear", "eight", "break"]
@@ -89,11 +138,7 @@ func _ready() -> void:
 					promises += 1
 					# review R3 (2026-12-16): the promise is the ball, not "some pot": the stroke that proved it, played from
 					# where the white really stopped, must pot that ball with no foul and keep the turn (or win)
-					var kept := false
-					if promised_stroke != null and m != null:
-						var rp: Dictionary = Phys.simulate(state.merged(promised_stroke, true).merged({"record": false}, true))
-						var vp: Dictionary = Rules.resolve_shot(m, state.objects, rp)
-						kept = rp.events.any(func(ev): return ev.type == "pot" and int(ev.ball) == int(promised)) and not vp.get("foul") and (vp.get("winner") == m.turn or (vp.get("winner") == null and vp.turn == m.turn))
+					var kept := _kept(state, m, promised, promised_stroke)
 					if not kept:
 						false_promises += 1
 						print("FALSE PROMISE %s #%d shot %d: the last plan promised the %s; its proving stroke %s does not pot it from the real leave (COACH now: %s)" % [mode, i, k, promised, promised_stroke, plan.get("kind")])
@@ -154,7 +199,7 @@ func _ready() -> void:
 	print("coach_runout cleared=%d/%d (%.0f%%) potted=%d/%d promised next shots %d, false %d" % [total_clear, total_racks, pct, total_potted, total_balls, promises, false_promises])
 	print("coach_runout lost turns on COACH's own pots: %d" % lost_turns)
 	# with max_false set (CI), a pot plan that loses the turn also fails: the plan said it pots
-	get_tree().quit(1 if pct < min_clear or (max_false >= 0 and (false_promises > max_false or lost_turns > 0)) else 0)
+	get_tree().quit(1 if control_bad > 0 or pct < min_clear or (max_false >= 0 and (false_promises > max_false or lost_turns > 0)) else 0)
 
 ## K of my balls (clear: any; eight: solids + the 8 + a few stripes in the way), some in small clusters.
 func _spread(rng: RandomNumberGenerator, k: int, mode: String) -> Array:

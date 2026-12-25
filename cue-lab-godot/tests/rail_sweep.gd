@@ -1,6 +1,7 @@
 extends Node
 ## Near-rail aim sweep: object ball on the top rail, cue ball across the table; renders the guide at
 ## small angle steps so the line can be checked for whipping. -- out=DIR
+const Cap = preload("res://tests/capture.gd")
 var g: Node3D
 func _ready() -> void:
 	var out := "user://"
@@ -23,8 +24,8 @@ func _ready() -> void:
 		g.angle = base + d
 		g.dirty = true
 		g._redraw_guide()
-		await RenderingServer.frame_post_draw
-		await RenderingServer.frame_post_draw
-		get_viewport().get_texture().get_image().save_png("%s/sweep%d.png" % [out, i])
+		if Cap.can_capture():
+			await RenderingServer.frame_post_draw   # the guide is redrawn a frame later
+		if not await Cap.shot(self, "%s/sweep%d.png" % [out, i]): return
 		i += 1
 	get_tree().quit()

@@ -1,6 +1,7 @@
 extends Node
 ## COACH on the real game screen: plan arrives, marks gold → green as aim/spin/pull match, then the shot pots.
 ## godot --path . res://tests/coach_game_check.tscn -- out=DIR   (windowed: it takes screenshots)
+const Cap = preload("res://tests/capture.gd")
 var out := "user://"
 var fails := 0
 
@@ -12,7 +13,7 @@ func check(ok: bool, what: String) -> void:
 func shot(g: Node, name: String) -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
-	get_viewport().get_texture().get_image().save_png(out + "/" + name + ".png")
+	if not await Cap.shot(self, out + "/" + name + ".png"): return
 
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():

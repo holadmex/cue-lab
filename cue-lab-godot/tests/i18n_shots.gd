@@ -1,6 +1,7 @@
 extends Node
 ## Manual visual check (not CI): the home menu, Settings, the stage 2b screens and the COACH card in each language, saved as PNGs.
 ##   godot --path . --resolution 1920x864 res://tests/i18n_shots.tscn -- langs=zh,ar,pt out=DIR
+const Cap = preload("res://tests/capture.gd")
 func _ready() -> void:
 	App.OFFLINE = true
 	var langs := ["zh", "ar", "pt"]
@@ -16,17 +17,17 @@ func _ready() -> void:
 		await get_tree().create_timer(1.5).timeout
 		if menu.has_method("_close"): menu._close()
 		await get_tree().create_timer(.3).timeout
-		get_viewport().get_texture().get_image().save_png("%s/menu_%s.png" % [out, lang])
+		if not await Cap.shot(self, "%s/menu_%s.png" % [out, lang]): return
 		if menu.has_method("_open"):
 			menu._open("settings")
 			await get_tree().create_timer(.6).timeout
-			get_viewport().get_texture().get_image().save_png("%s/settings_%s.png" % [out, lang])
+			if not await Cap.shot(self, "%s/settings_%s.png" % [out, lang]): return
 			menu._close()
 			await get_tree().create_timer(.3).timeout
 			for what in ["streaks", "store", "shop", "guide", "friends", "coach"]:   # stage 2b screens
 				menu._open(what)
 				await get_tree().create_timer(.6).timeout
-				get_viewport().get_texture().get_image().save_png("%s/%s_%s.png" % [out, what, lang])
+				if not await Cap.shot(self, "%s/%s_%s.png" % [out, what, lang]): return
 				menu._close()
 				await get_tree().create_timer(.3).timeout
 			# the AI COACH chat with a question typed in the language (stage 3)
@@ -36,7 +37,7 @@ func _ready() -> void:
 			if asks.size() > 0:
 				asks[0].ask({"pt": "como faço efeito para trás?", "zh": "怎么打缩杆", "ar": "ما هي القواعد؟", "es": "¿cómo hago retroceso?"}.get(lang, "how do I backspin"))
 			await get_tree().create_timer(.6).timeout
-			get_viewport().get_texture().get_image().save_png("%s/chatask_%s.png" % [out, lang])
+			if not await Cap.shot(self, "%s/chatask_%s.png" % [out, lang]): return
 			menu._close()
 			await get_tree().create_timer(.3).timeout
 		# a new player's first screen
@@ -45,7 +46,7 @@ func _ready() -> void:
 		menu.add_child(host)
 		preload("res://scenes/ui/profile.gd").open(host, func(): pass, func(_e): pass, false, true)
 		await get_tree().create_timer(.6).timeout
-		get_viewport().get_texture().get_image().save_png("%s/profile_%s.png" % [out, lang])
+		if not await Cap.shot(self, "%s/profile_%s.png" % [out, lang]): return
 		menu.queue_free()
 		await get_tree().create_timer(.3).timeout
 		if App.character == "": App.character = "alex"   # no first-run character picker over the table
@@ -53,9 +54,9 @@ func _ready() -> void:
 		var g: Node = load("res://scenes/game/game.tscn").instantiate()
 		add_child(g)
 		await get_tree().create_timer(1.2).timeout
-		get_viewport().get_texture().get_image().save_png("%s/faceoff_%s.png" % [out, lang])   # the face-off intro
+		if not await Cap.shot(self, "%s/faceoff_%s.png" % [out, lang]): return   # the face-off intro
 		await get_tree().create_timer(1.3).timeout
-		get_viewport().get_texture().get_image().save_png("%s/game_%s.png" % [out, lang])
+		if not await Cap.shot(self, "%s/game_%s.png" % [out, lang]): return
 		# the AI COACH card with a sample plan (stage 2b), the face-off intro skipped
 		if g.faceoff_view != null and g.faceoff_view.has_method("finish"): g.faceoff_view.finish()
 		await get_tree().create_timer(.8).timeout
@@ -66,7 +67,7 @@ func _ready() -> void:
 		g.ai.show()
 		await get_tree().process_frame   # before COACH plans the real table again
 		await get_tree().process_frame
-		get_viewport().get_texture().get_image().save_png("%s/coachcard_%s.png" % [out, lang])
+		if not await Cap.shot(self, "%s/coachcard_%s.png" % [out, lang]): return
 		g.queue_free()
 		await get_tree().create_timer(.3).timeout
 	App.I18n.apply("en")

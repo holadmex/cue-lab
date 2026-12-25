@@ -1061,5 +1061,9 @@
  "Today's last free COACH shot. After it, a short ad gives 3 more.": "Bugünün son ücretsiz COACH vuruşu. Sonrasında kısa bir reklam 3 tane daha verir.",
  "Carbon is full (48 h at most). Your reward waits: claim it in %d h, when all 24 h fit.": "Carbon dolu (en fazla 48 saat). Ödülün bekliyor: 24 saatin tamamı sığdığında, %d saat sonra al.",
  "Carbon full: reward waits ›": "Carbon dolu: ödül bekliyor ›",
- "Carbon reward waits (Carbon is full)": "Carbon ödülü bekliyor (Carbon dolu)"
+ "Carbon reward waits (Carbon is full)": "Carbon ödülü bekliyor (Carbon dolu)",
+ "Split a cluster when it costs nothing: pot an easy ball and let the white roll into the cluster at medium pace. COACH shows a breakout shot when one leaves you a pot.": "Küme hiçbir şeye mal olmuyorsa dağıt: kolay bir topu sok ve beyazı orta güçle kümeye yuvarla. COACH sana bir top bırakan bir dağıtma vuruşu olduğunda gösterir.",
+ "Leave the white with a clear line to the ball you need next. COACH checks that next ball from where the white will stop.": "Beyazı, sıradaki topa açık bir hatla bırak. COACH bu sıradaki topu beyazın duracağı yerden kontrol eder.",
+ "After the last red, pot any colour you choose. Then pot the colours in order: yellow, green, brown, blue, pink, black.": "Son kırmızıdan sonra istediğin bir rengi sok. Sonra renkleri sırayla sok: sarı, yeşil, kahverengi, mavi, pembe, siyah.",
+ "Reinstall Cue Lab on the same phone and your account comes back by itself: same name, friends and records, no password. Another phone cannot take it over.": "Cue Lab'i aynı telefona yeniden yükle, hesabın kendiliğinden geri gelir: aynı ad, arkadaşlar ve rekorlar, şifre yok. Başka bir telefon onu devralamaz."
 }

@@ -1061,5 +1061,9 @@
  "Today's last free COACH shot. After it, a short ad gives 3 more.": "ช็อต COACH ฟรีช็อตสุดท้ายของวันนี้ หลังจากนั้นโฆษณาสั้นจะให้อีก 3 ช็อต",
  "Carbon is full (48 h at most). Your reward waits: claim it in %d h, when all 24 h fit.": "Carbon เต็มแล้ว (สูงสุด 48 ชม.) รางวัลของคุณยังรออยู่: รับได้ในอีก %d ชม. เมื่อใส่ได้ครบ 24 ชม.",
  "Carbon full: reward waits ›": "Carbon เต็มแล้ว: รางวัลรออยู่ ›",
- "Carbon reward waits (Carbon is full)": "รางวัล Carbon รออยู่ (Carbon เต็มแล้ว)"
+ "Carbon reward waits (Carbon is full)": "รางวัล Carbon รออยู่ (Carbon เต็มแล้ว)",
+ "Split a cluster when it costs nothing: pot an easy ball and let the white roll into the cluster at medium pace. COACH shows a breakout shot when one leaves you a pot.": "แยกกลุ่มลูกเมื่อไม่เสียอะไร: แทงลูกง่ายลงหลุมแล้วให้ลูกขาววิ่งเข้ากลุ่มด้วยแรงปานกลาง COACH จะแสดงช็อตแยกกลุ่มเมื่อช็อตนั้นเหลือลูกให้คุณแทงต่อ",
+ "Leave the white with a clear line to the ball you need next. COACH checks that next ball from where the white will stop.": "ให้ลูกขาวเหลือทางโล่งไปยังลูกที่คุณต้องแทงต่อ COACH จะตรวจลูกถัดไปนั้นจากจุดที่ลูกขาวจะหยุด",
+ "After the last red, pot any colour you choose. Then pot the colours in order: yellow, green, brown, blue, pink, black.": "หลังลูกแดงลูกสุดท้าย แทงลูกสีใดก็ได้ที่คุณเลือก จากนั้นแทงลูกสีตามลำดับ: เหลือง เขียว น้ำตาล น้ำเงิน ชมพู ดำ",
+ "Reinstall Cue Lab on the same phone and your account comes back by itself: same name, friends and records, no password. Another phone cannot take it over.": "ติดตั้ง Cue Lab ใหม่บนโทรศัพท์เครื่องเดิม แล้วบัญชีของคุณจะกลับมาเอง: ชื่อ เพื่อน และสถิติเดิม ไม่ต้องใช้รหัสผ่าน โทรศัพท์เครื่องอื่นเอาไปใช้แทนไม่ได้"
 }

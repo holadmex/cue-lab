@@ -1,11 +1,11 @@
 extends Node
 ## Renders the same Quick Play table from four camera options for the user to compare. -- out=DIR
+const Cap = preload("res://tests/capture.gd")
 var out := "user://"
 
 func shot(name: String) -> void:
 	await get_tree().create_timer(0.4).timeout
-	await RenderingServer.frame_post_draw
-	get_viewport().get_texture().get_image().save_png(out + "/" + name + ".png")
+	if not await Cap.shot(self, out + "/" + name + ".png"): return
 
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():

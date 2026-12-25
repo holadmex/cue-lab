@@ -1,5 +1,6 @@
 extends Node
 ## Opens the spin panel with some spin set and saves a screenshot. -- out=DIR
+const Cap = preload("res://tests/capture.gd")
 func _ready() -> void:
 	var out := "user://"
 	for a in OS.get_cmdline_user_args():
@@ -12,5 +13,5 @@ func _ready() -> void:
 	g.hud._set_spin(1.0, -0.6)
 	print("game top/side=", g.top, "/", g.side, " sliders=", g.hud.top_slider.value, "/", g.hud.side_slider.value)
 	await get_tree().create_timer(0.4).timeout
-	get_viewport().get_texture().get_image().save_png(out + "/spin.png")
+	if not await Cap.shot(self, out + "/spin.png"): return
 	get_tree().quit()

@@ -2,7 +2,7 @@ extends Node
 ## COACH's pull frame (owner 2026-12-24: "the pull and release should have a frame or benchmark like the spin, so even
 ## if a player pull below or a little above the coach pull %, the cue ball will still be in a perfect postion").
 ## On random 8-ball and snooker tables (seeded) COACH's pot plans carry pw_band [lo, hi]:
-##  - every pace it claims (a quarter point, then every half point), played as the real stroke, pots the ball and
+##  - every pull it turns green (every 0.1 step, both ends), played as the real stroke, pots the ball and
 ##    leaves the next ball nearly as easy as COACH's own pace (core/coach.gd _band_leave, _band_need); its ends
 ##    hold with the spin a quarter off (still a green SPIN) wherever COACH's own pace does; the step past an end does not hold
 ##  - no frame only where COACH's own pace leaves nothing good on (then the plain +-3)
@@ -41,6 +41,7 @@ func _ready() -> void:
 	for t in ["eight", "snooker", "coach", "uk"]:
 		preload("res://scenes/game/tour.gd").set_state(t, "done")
 	var narrow_seen := 0
+	var sel_steps := 0
 	var poor_seen := 0
 	var replanned := 0
 	for game in ["eight", "snooker"]:
@@ -113,22 +114,18 @@ func _ready() -> void:
 				continue
 			var lo := float(b[0]); var hi := float(b[1])
 			var need: float = co._band_need(base)
-			# every pace the frame claims, as the real stroke: a quarter point and every half point (first review R60-1)
+			# every pull the game can make (0.1 apart, game.gd pull_power) that the frame turns green, as the real stroke,
+			# both ends included (fix brief 24 Dec §5: the old list sampled quarter and half points only)
 			var bad := []
-			var pts := [pw, lo, hi]
-			for d in co.PACE_BAND_STEPS:
-				for sg in [-1.0, 1.0]:
-					var x: float = pw + sg * float(d)
-					if x >= lo - 1e-6 and x <= hi + 1e-6:
-						pts.append(x)
-			# and every pull the game can make (0.1 apart) in the last half point before each end (second review F60-4)
-			for sg in [-1.0, 1.0]:
-				var e_end: float = lo if sg < 0 else hi
-				var gx: float = snappedf(e_end - sg * .5, .1)
-				while (gx - e_end) * sg < -1e-6:
-					if (gx - pw) * sg > 1e-6:
-						pts.append(gx)
-					gx = snappedf(gx + sg * .1, .1)
+			var pts := [pw]
+			var gx0: float = ceilf(lo * 10.0 - 1e-2) / 10.0
+			while gx0 <= hi + 1e-3:
+				pts.append(gx0)
+				gx0 = snappedf(gx0 + .1, .1)
+			sel_steps += pts.size() - 1
+			check(pts.size() > 1, "%s table %d: the frame %.2f..%.2f holds a pull the bar can make" % [game, n, lo, hi])
+			if pts.size() == 1:
+				continue
 			for x in pts:
 				var e = co._band_leave(_real(p, x), pt, nid)
 				if e == null or float(e) < need:
@@ -194,6 +191,19 @@ func _ready() -> void:
 				g.power = o
 				out_ok = out_ok and not g.ai.status().power
 			check(in_ok and out_ok, "%s table %d: the pull is green inside %.2f..%.2f and not 0.6 outside" % [game, n, lo, hi])
+			# each selectable step: green exactly inside the frame, the first step out on each side not (brief §5)
+			var step_bad := []
+			for x in pts.slice(1) + [snappedf(pts[1] - .1, .1), snappedf(pts[pts.size() - 1] + .1, .1)]:
+				g.power = x
+				var want: bool = x >= lo - 1e-3 and x <= hi + 1e-3
+				if bool(g.ai.status().power) != want:
+					step_bad.append(x)
+			# and the numbers say so: the first step out never reads like the end step in (first review R63-7)
+			var HudS = load("res://scenes/game/hud.gd")
+			var lo_in: float = pts[1]
+			var hi_in: float = pts[pts.size() - 1]
+			check(HudS.power_text(snappedf(lo_in - .1, .1), b) != HudS.power_text(lo_in, b) and HudS.power_text(snappedf(hi_in + .1, .1), b) != HudS.power_text(hi_in, b), "%s table %d: the bar's number tells the end step from the step out (%s / %s, %s / %s)" % [game, n, HudS.power_text(snappedf(lo_in - .1, .1), b), HudS.power_text(lo_in, b), HudS.power_text(hi_in, b), HudS.power_text(snappedf(hi_in + .1, .1), b)])
+			check(step_bad.is_empty() and not (snappedf(pts[1] - .1, .1) >= lo - 1e-3), "%s table %d: every 0.1 pull %.1f..%.1f is green, the steps either side are not (%s)" % [game, n, pts[1], pts[pts.size() - 1], step_bad])
 			# the frame reaches the bar the way the game sends it (second review F60-6), with the pull inside it
 			g.charging = true
 			g.power = snappedf((lo + hi) / 2.0, .1)
@@ -286,6 +296,7 @@ func _ready() -> void:
 	var np := bp.duplicate(); np.erase("pw_band")
 	var said_np: String = CA.review_line({"plan": np, "power": 45.0, "top": 0.0, "side": 0.0}, res, {})
 	check(said_in.find("power; COACH said") < 0 and said_out.find("power; COACH said") >= 0 and said_np.find("power; COACH said") >= 0, "after the shot: a pull inside the frame is not called wrong, one outside is, no frame keeps 4 points (%s | %s | %s)" % [said_in, said_out, said_np])
+	check(sel_steps > 0, "every selectable pull in the frames was played (%d)" % sel_steps)
 	check(narrow_seen > 0, "some frame edge sits inside the old +-3, where +-3 would have gone green (%d)" % narrow_seen)
 	print("COACH_PULL_BAND OK" if fails == 0 else "COACH_PULL_BAND FAIL %d" % fails)
 	get_tree().quit(1 if fails else 0)

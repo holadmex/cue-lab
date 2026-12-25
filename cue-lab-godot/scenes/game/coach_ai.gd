@@ -1196,6 +1196,15 @@ static func pull_in_band(p: Dictionary, pw: float) -> bool:
 		return pw >= float(b[0]) - 1e-3 and pw <= float(b[1]) + 1e-3   # float slack only: .05 let an unchecked pull go green (second review F60-3)
 	return absf(pw - float(p.power)) <= 3.0
 
+## "40.3%" and "40.1%" for a narrow frame, whole numbers otherwise (brief §5): the words match the bar
+static func _pull_words(p: Dictionary, pw: float) -> Array:
+	var b = p.get("pw_band")
+	var HudS = load("res://scenes/game/hud.gd")
+	var said: float = HudS.attainable(float(p.power), b)
+	if HudS.fine_at(pw, b) or HudS.fine_at(said, b):   # both numbers alike: "40.3%" beside "40.0%", never beside "40%"
+		return ["%.1f%%" % snappedf(pw, .1), "%.1f%%" % snappedf(said, .1)]
+	return [HudS.power_text(pw, b), HudS.power_text(said, b)]
+
 ## The after-shot words: outside COACH's frame (a green pull 5 points off was told it used the wrong power: first
 ## review R60-6), 4 points off for plans without one
 static func _pull_off(p: Dictionary, pw: float) -> bool:
@@ -1552,14 +1561,14 @@ static func review_line(saved: Dictionary, result: Dictionary, verdict: Dictiona
 	var potted: bool = target != null and not Coach._on(target)
 	if p.kind == "pot" and not potted:
 		if _pull_off(p, float(saved.power)):
-			return "Missed. You used %d%% power; COACH said %d%%." % [roundi(saved.power), roundi(p.power)]
+			return "Missed. You used %s power; COACH said %s." % _pull_words(p, float(saved.power))
 		if absf(saved.top - p.top) > .3 or absf(saved.side - p.get("side", 0.0)) > .3:
 			return "Missed. Your spin was different. Match the spin mark, then aim again."
 		var aim_error := absf(_adiff(saved.get("angle", p.get("aim", 0.0)), p.get("aim", 0.0)))
 		if aim_error > .1: return "Missed. Your aim was %.1f° off COACH's line." % aim_error
 		return "Missed, though you played it as shown. That pot was very tight."
 	if _pull_off(p, float(saved.power)):
-		return "%s You used %d%% power; COACH said %d%% for the next shot." % ["Potted." if potted else "Good hit.", roundi(saved.power), roundi(p.power)]
+		return "%s You used %s power; COACH said %s for the next shot." % (["Potted." if potted else "Good hit."] + _pull_words(p, float(saved.power)))
 	if absf(saved.top - p.top) > .3 or absf(saved.side - p.get("side", 0.0)) > .3:
 		return "Potted, but with different spin, so the white went somewhere else." if potted else "Your spin was different, so the white took another path."
 	if p.get("finish") != null:

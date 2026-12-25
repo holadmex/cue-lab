@@ -1300,10 +1300,24 @@ var err_final := true           # (tests: the final position check)
 var err_min := 2                # how many of the ERR_SCRATCH samples must lose the white before it counts: one alone cost
                                 # clearances on exact play (40 racks: 27 cleared, 31 without the check; at two: 30, and a
                                 # miss-hit still loses the white less often, 8-ball 17 -> 11 of 168)
+static func _stroke_key(c: Dictionary) -> String:
+	return "%.3f|%.2f|%.2f|%.2f" % [float(c.aim), float(c.power), float(c.get("top", 0.0)), float(c.get("side", 0.0))]
+
 func _err_scratch(c: Dictionary) -> void:
 	if not err_check or lesson != null or c.get("aim") == null or c.get("power") == null:
 		return
-	var key := "%.3f|%.2f|%.2f|%.2f" % [float(c.aim), float(c.power), float(c.get("top", 0.0)), float(c.get("side", 0.0))]
+	var key := _stroke_key(c)
+	if int(c.get("human_lost", 0)) > 0 and c.get("human_key") != key:
+		# _robust counted its lost whites before the aim was centred or the pace moved: counted again for this stroke
+		# (a UK pot's 0.44 degree move took both lost whites away)
+		var lost := 0
+		for q in human_errors(c):
+			var tip := Vector2(float(c.get("side", 0.0)) + q[2], float(c.top) + q[1]).limit_length(2.0)
+			var rh := await _full({"angle": float(c.aim), "power": float(c.power) * q[0], "top": tip.y, "side": tip.x})
+			if not _on(rh.end[0]):
+				lost += 1
+		c.human_lost = lost if lost >= err_min else 0
+		c.human_key = key
 	if c.get("err_key") == key:
 		return   # measured for this very stroke (a recentred or re-paced copy is measured again)
 	var n := 0
@@ -2118,6 +2132,7 @@ func _robust(t: Dictionary) -> void:
 	var sp := 0.0
 	var frees := 0   # replays that still pot and free the stuck ball (a breakout's spread of balls is chaotic)
 	var hooked_replays := 0
+	var lost := 0   # replays whose white goes in: the pick counts them like _err_scratch's miss-hits (human_lost)
 	var next_ids_t: Array = t.get("next_ids", [])
 	var money_next := _is_money_only(next_ids_t) or (next_ids_t.is_empty() and t.get("next") is Dictionary and _is_money_only([int(t.next.id)]))
 	# the stroke as a person plays it (human_errors): a soft stroke is repeatable, a full screw at pace is not, so
@@ -2127,6 +2142,8 @@ func _robust(t: Dictionary) -> void:
 		# that land on its own stroke are not simulated again (Fable review R19-4)
 		var tip := Vector2(float(t.get("side", 0.0)) + q[2], float(t.top) + q[1]).limit_length(2.0)
 		var r := await _full({"angle": t.aim, "power": t.power * q[0], "top": tip.y, "side": tip.x})
+		if not _on(r.end[0]):
+			lost += 1
 		var j = _judge(r, t)
 		n += 1
 		if j == null:
@@ -2152,6 +2169,10 @@ func _robust(t: Dictionary) -> void:
 			sum += .8
 	t.zone = sum / n
 	t.spread = sp / n
+	# a pace or spin a little off that drops the white (seed 1217 table 18: a stun-screw at pace 26 lost it on 3 of the 8
+	# replays, about a quarter of a person's strokes; the aim checks of _err_scratch keep the planned spin and missed it)
+	t.human_lost = lost if err_check and lost >= err_min else 0
+	t.human_key = _stroke_key(t)
 	t.score = t.score * .45 + t.zone * .55 - (float(hooked_replays) / maxf(1.0, float(n))) * (0.45 if money_next else 0.25)
 	if float(t.get("freed", 0.0)) > 0:
 		# worth only as often as a person's stroke really frees it (the exact stroke may be the lucky one). The score
@@ -3238,7 +3259,7 @@ func _pot_plan(best: Dictionary, top3: Array, tried: Array, skipped) -> Dictiona
 		var qual := func(c: Dictionary, e: float) -> float:
 			var rw := .55 if snooker else .45
 			var lw := .45 if snooker else .55
-			var q: float = float(c.rate) * rw + e * float(c.get("kiss", 1.0)) * lw + _pick_bonus(c, e) - float(c.get("scratch_pen", 0.0)) - float(c.get("err_pen", 0.0))
+			var q: float = float(c.rate) * rw + e * float(c.get("kiss", 1.0)) * lw + _pick_bonus(c, e) - float(c.get("scratch_pen", 0.0)) - float(c.get("err_pen", 0.0)) - err_pen_w * float(c.get("human_lost", 0))
 			if c.get("hooked", false):
 				q -= 0.50 if _is_money_only(c.get("next_ids", [])) else 0.30
 			var cut_deg := clampf(float(c.get("cut", 0.0)), 0.0, 89.0)
@@ -3290,7 +3311,7 @@ func _pot_plan(best: Dictionary, top3: Array, tried: Array, skipped) -> Dictiona
 				# The few paces tried so far can all leave a hook while other strokes of the same pot do not (saved UK
 				# hooked leave, 2026-12-16: 3 compared, all hooked; 41 of 94 solid strokes were not). Try a real grid.
 				var base: Dictionary = target.duplicate()
-				for k in ["rate", "leave_ctx", "next_stroke", "next_checked", "quality", "recentred", "ease", "next", "kiss", "breakout", "freed", "free_rate"]:
+				for k in ["rate", "leave_ctx", "next_stroke", "next_checked", "quality", "recentred", "ease", "next", "kiss", "breakout", "freed", "free_rate", "human_lost"]:
 					base.erase(k)   # a widened stroke must not inherit another stroke's leave (round 5 review F5-1) or a breakout's freeing
 				var grid: Array = (await _develop([base], WIDEN_GRID)).tried
 				same.append_array(grid)

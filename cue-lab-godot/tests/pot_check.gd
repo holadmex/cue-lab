@@ -2,6 +2,7 @@ extends Node
 ## Pots one ball into the bottom-right corner (or a side pocket with side=1) and saves pocket close-ups
 ## at fixed ages after the pot, printing the drop positions for comparison with app.mjs ballDraw.
 ## godot --path . --rendering-method mobile --resolution 1920x864 res://tests/pot_check.tscn -- out=DIR [game=eight] [side=1]
+const Cap = preload("res://tests/capture.gd")
 var g: Node3D
 var args := {}
 const AGES := [-0.02, 0.03, 0.07, 0.15, 0.25, 0.38, 0.45, 0.52, 0.58]
@@ -43,8 +44,9 @@ func _ready() -> void:
 		g.shot_t = pot_t + age
 		g._animate(0.0)
 		# also print the interpolated (pre-drop) ball state the drop starts from
-		await RenderingServer.frame_post_draw
-		var img := get_viewport().get_texture().get_image()
+		var img: Image = await Cap.image(self)
+		if img == null:
+			return
 		var box := Rect2i(int(centre.x) - 90, int(centre.y) - 90, 180, 180).intersection(Rect2i(Vector2i.ZERO, img.get_size()))
 		var crop := img.get_region(box)
 		crop.resize(crop.get_width() * 2, crop.get_height() * 2, Image.INTERPOLATE_NEAREST)

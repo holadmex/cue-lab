@@ -1,6 +1,7 @@
 extends Node
 ## Checks the ported in-game pieces end to end and saves screenshots. -- out=DIR
 ## Quick Play bar + shot clock, timeout foul, Settings (cloth + size), Leave confirm, rule choice, nominate, TCP.
+const Cap = preload("res://tests/capture.gd")
 var out := "user://"
 var fails := 0
 
@@ -11,8 +12,7 @@ func ok(cond: bool, what: String) -> void:
 
 func shot(g: Node, name: String) -> void:
 	await get_tree().create_timer(0.35).timeout
-	await RenderingServer.frame_post_draw
-	get_viewport().get_texture().get_image().save_png(out + "/" + name + ".png")
+	if not await Cap.shot(self, out + "/" + name + ".png"): return
 
 func game(launch: Dictionary) -> Node3D:
 	for c in get_children():
@@ -34,11 +34,21 @@ func _ready() -> void:
 	App.board_size = "full"
 	App.cloth = "baize"
 	# 1. Quick Play bar and clock
+	# who breaks: a fresh Quick Play tosses a coin, then the break alternates (game.gd new_game); the chip follows
+	# the breaker. The rest of this check plays from the player's break, so it asks for it.
+	var gc := await game({"game": "eight", "mode": "cpu", "level": "medium", "cue": "oak"})
+	gc.new_game("eight", "cpu", "medium", "cpu")
+	await get_tree().create_timer(0.3).timeout
+	ok(gc.hud.cpu_chip.active and not gc.hud.human_chip.active and gc.match_state.turn == "cpu", "the computer's chip lit on its break")
 	var g := await game({"game": "eight", "mode": "cpu", "level": "medium", "cue": "oak"})
+	g.new_game("eight", "cpu", "medium", "human")
+	await get_tree().create_timer(0.3).timeout
 	ok(g.hud.match_box.visible and not g.hud.potted.visible, "match bar shown, practice counts hidden")
 	ok(g.clock_left > 0 and g.clock_left < 45.0, "shot clock running (%.2f s left)" % g.clock_left)
 	ok(g.hud.human_chip.active and not g.hud.cpu_chip.active, "your chip lit on your break")
-	ok(g.hud.react_button.visible and g.hud.coach_button.visible and not g.hud.tcp_button.visible and not g.hud.bank_button.visible, "REACT + COACH in the column, BANK / TCP only in no-AI friend games")
+	# since 15 Dec BANK sits beside COACH in every game (an unlockable tool, taught by the walkthrough) and TCP is
+	# gone from the column (contact points are in COACH Lessons); the old check expected the 9 Dec layout
+	ok(g.hud.react_button.visible and g.hud.coach_button.visible and g.hud.bank_button.visible and not g.hud.tcp_button.visible, "REACT, COACH and BANK in the column, no TCP")
 	await shot(g, "hud-match")
 	# 2. Settings: cloth + medium size
 	g._open_settings()
@@ -178,6 +188,8 @@ func _ready() -> void:
 	App.profile_name = "Ayo"
 	App.profile_avatar = "p5"
 	g = await game({"game": "eight", "mode": "cpu", "level": "hard", "cue": "oak"})
+	g.new_game("eight", "cpu", "hard", "human")   # the bank band below needs the player's turn (BANK is off on the computer's)
+	await get_tree().create_timer(0.3).timeout
 	g.bg_paused = false
 	ok(g.hud.human_chip.who == "Ayo" and g.hud.human_chip.avatar == "p5", "your chip shows your profile (%s, %s)" % [g.hud.human_chip.who, g.hud.human_chip.avatar])
 	ok(g.hud.cpu_chip.who == str(g.opponent.name) and g.hud.cpu_chip.who != "Ayo", "opponent chip named: " + g.hud.cpu_chip.who)
@@ -200,7 +212,7 @@ func _ready() -> void:
 		if g.bank_res != null:
 			break
 		await get_tree().create_timer(0.05).timeout
-	ok(g.bank_res != null, "bank window computed: " + str(g.bank_res))
+	ok(g.bank_res != null, "bank window computed: %s (aimed at %s, playing %s, computer's table %s, busy %s, turn %s)" % [g.bank_res, g._aim_hit().get("hit", {}).get("id") if g._aim_hit().get("hit") != null else null, g.playing, g._cpu_has_table(), g.bank_busy != "", g.match_state.get("turn") if g.match_state != null else "practice"])
 	await shot(g, "hud-bank")
 	g.bank_on = false
 	# result card (loss then win)
@@ -238,4 +250,4 @@ func _ready() -> void:
 	App.progress.winStreak = streak0
 	App.save()
 	print("HUD_CHECK fails=%d" % fails)
-	get_tree().quit()
+	get_tree().quit(1 if fails else 0)

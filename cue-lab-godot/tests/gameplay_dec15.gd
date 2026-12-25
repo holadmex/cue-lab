@@ -1,7 +1,10 @@
 extends Node
 ## Full frames, Coach (human side) against Professional. Hooked leaves = the player kept the table and left
-## themselves snookered; each one is split Coach / CPU and saved (state before, match, shot) for replay.
+## themselves with no legal next pot (the planner's next stroke, played through the referee, fails); each one is split
+## Coach / CPU and saved (state before, match, shot) for replay. A leave with a ball in the way of part of a target
+## but a next pot that still goes in is counted apart as "partly blocked", not as a hook.
 ## Plan time per call is logged so dense snooker latency is visible. -- out=DIR (default user://)
+const LeaveCheck = preload("res://tests/leave_check.gd")
 var errors := 0
 func _ready() -> void:
 	App.OFFLINE = true
@@ -20,7 +23,8 @@ func _ready() -> void:
 		var coaches := 0
 		# by = who planned: coach (human side, Coach aim), human (human side, planner: breaks, ball in hand,
 		# Coach had no aim), cpu (Professional)
-		var hooks := {"coach": 0, "human": 0, "cpu": 0}
+		var hooks := {"coach": 0, "human": 0, "cpu": 0}   # no legal next pot from the leave (replayed)
+		var partial := {"coach": 0, "human": 0, "cpu": 0}   # part of a target blocked, but the next pot still goes in
 		var plan_ms := {"coach": [], "human": [], "cpu": []}
 		while m.get("winner") == null and count < 100:
 			var planner := Planner.new()
@@ -53,7 +57,12 @@ func _ready() -> void:
 			state.objects = result.end.slice(1)
 			Rules.respot_after(next, state.objects, state.cue)   # the game's own placement (review 25 Dec §2: a 9-ball respot went to the snooker colour routine)
 			if next.get("winner") == null and next.turn == mover and not next.get("foul"):
-				if Rules.blocked(state.cue,state.objects,Rules.legal_targets(next,state.objects)):
+				# a ball in the way of part of a target is a warning; a hook is a leave with no legal next pot
+				# (review 25 Dec §5: after the 3 and the 5 the leave was flagged, yet the 4 potted on replay)
+				var lk: String = await LeaveCheck.kind(planner, game, state.cue, state.objects, next)
+				if lk == "partial":
+					partial[by] += 1
+				elif lk == "hook":
 					hooks[by] += 1
 					repros.append({"game": game, "shot_no": count, "by": by, "mover": mover, "before": before,
 						"shot": shot, "after": {"cue": state.cue, "objects": state.objects, "turn": next.turn}})
@@ -69,6 +78,7 @@ func _ready() -> void:
 			return "median %d ms, max %d ms" % [b[b.size() / 2], b[-1]]
 		print("GAMEPLAY RESULT ",game," shots=",count," winner=",m.get("winner")," coached=",coaches," fouls=",fouls,
 			" hooks coach=",hooks.coach," human-planner=",hooks.human," cpu=",hooks.cpu,
+			" partly blocked (next pot still made) coach=",partial.coach," human-planner=",partial.human," cpu=",partial.cpu,
 			" | plan coach ",stat.call(plan_ms.coach)," | plan human ",stat.call(plan_ms.human)," | plan cpu ",stat.call(plan_ms.cpu))
 	var f := FileAccess.open(out.path_join("hooked_leaves.json"), FileAccess.WRITE)
 	if f != null and f.store_string(JSON.stringify(repros, " ", true, true)):

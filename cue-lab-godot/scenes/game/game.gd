@@ -3209,33 +3209,71 @@ func _dock_panel(panel: Control) -> void:
 		for b in _active():
 			if ai.plan.get("pot") != null and int(b.id) == int(ai.plan.pot):
 				pts.append([b, 6.0])
+	# the white, where it meets the ball, that ball and the finish must stay in view (review 25 Dec §4: at 1200 x 540
+	# on the break every spot covered the front of the rack): when no spot clears them at full size, the same panel
+	# is shown smaller (80 %, then 65 %, still a thumb-sized spin ball) before settling for the least covered spot
+	var must := [cue, end] + ([end.hit] if end.get("hit") != null else []) + ([last_full.end[0]] if last_full != null and last_full.end[0].get("active", true) != false else [])
+	if ai != null and ai.on and ai.plan != null and ai.plan.get("kind") == "pot":
+		# COACH's pocket and ball are as much a must-see as the white (phone check 2026-12-16; coach_guide_draw)
+		if ai.plan.get("pocket") != null:
+			var mpk: Array = Guide._pocket(int(ai.plan.pocket))
+			must.append({"x": mpk[0], "y": mpk[1]})
+		for mb in _active():
+			if ai.plan.get("pot") != null and int(mb.id) == int(ai.plan.pot):
+				must.append(mb)
+	if panel == hud.tcp_panel and _coach_ball() != null:
+		must.append(_coach_ball())
 	var best = null
+	for sc in DOCK_SCALES:
+		var b = _dock_spot(panel.size * sc, vp, pts, must)
+		if b.clear:
+			best = b.merged({"scale": sc}, true)
+			break
+		# none clear: smaller only when it covers strictly less (second review F63-5: not just a little further off)
+		if best == null or b.cost < best.cost:
+			best = b.merged({"scale": sc}, true)
+	panel.pivot_offset = Vector2.ZERO
+	panel.scale = Vector2.ONE * float(best.scale)
+	panel.position = best.pos
+	if ai != null and ai.on:
+		ai.show()
+
+const DOCK_SCALES := [1.0, 0.8, 0.65]
+
+## The best of the six docking spots for a panel of this size: least weight covered, then furthest from it all.
+## clear: none of the must-see points (the white, the impact, the ball hit, the finish) is under it.
+func _dock_spot(size: Vector2, vp: Vector2, pts: Array, must: Array) -> Dictionary:
+	var R: float = Phys.R
+	var best = null
+	var best_clear = null   # the cheapest spot that keeps every must-see point in view (first review R63-5)
 	var right_p := App.power_side == "right"
 	var left_in := 192.0 if right_p else 232.0
 	var right_in := 232.0 if right_p else 192.0
 	for side_name in ["right", "left", "centre"]:
 		for at_top in [true, false]:
-			var x: float = (vp.x - panel.size.x) / 2 if side_name == "centre" else (left_in if side_name == "left" else vp.x - right_in - panel.size.x)
-			var y: float = 117.0 if at_top else vp.y - 90 - panel.size.y
+			var x: float = (vp.x - size.x) / 2 if side_name == "centre" else (left_in if side_name == "left" else vp.x - right_in - size.x)
+			var y: float = 117.0 if at_top else vp.y - 90 - size.y
 			var a := _table_point(Vector2(x, y))
-			var b := _table_point(Vector2(x + panel.size.x, y + panel.size.y))
+			var b := _table_point(Vector2(x + size.x, y + size.y))
 			var x0 := minf(a[0], b[0])
 			var x1 := maxf(a[0], b[0])
 			var y0 := minf(a[1], b[1])
 			var y1 := maxf(a[1], b[1])
+			var inside := func(p: Dictionary) -> bool: return p.x > x0 - R and p.x < x1 + R and p.y > y0 - R and p.y < y1 + R
 			var cost := 0.0
-			var clear := INF
+			var clear_d := INF
 			for pw in pts:
 				var p: Dictionary = pw[0]
-				if p.x > x0 - R and p.x < x1 + R and p.y > y0 - R and p.y < y1 + R:
+				if inside.call(p):
 					cost += pw[1]
-				clear = minf(clear, Vector2(p.x - (x0 + x1) / 2, p.y - (y0 + y1) / 2).length())
-			var score := cost * 1000 - clear
+				clear_d = minf(clear_d, Vector2(p.x - (x0 + x1) / 2, p.y - (y0 + y1) / 2).length())
+			var score := cost * 1000 - clear_d
+			var spot := {"pos": Vector2(x, y), "score": score, "cost": cost, "clear": not must.any(func(p): return inside.call(p))}
 			if best == null or score < best.score:
-				best = {"pos": Vector2(x, y), "score": score}
-	panel.position = best.pos
-	if ai != null and ai.on:
-		ai.show()
+				best = spot
+			if spot.clear and (best_clear == null or score < best_clear.score):
+				best_clear = spot
+	return best_clear if best_clear != null else best
 
 ## Practice mode pop-up (app #setups): pick a rack to play from the break, or Clear table.
 const SETUPS := [["eight", "8-ball", "Full rack · 15 balls"], ["uk", "Red & Yellow", "UK 8-ball · 7 reds, 7 yellows, black"],
