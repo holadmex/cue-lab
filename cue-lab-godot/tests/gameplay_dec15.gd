@@ -51,12 +51,9 @@ func _ready() -> void:
 			fouls += 1 if next.get("foul") else 0
 			state.cue = result.end[0]
 			state.objects = result.end.slice(1)
-			if next.get("respot",[]).size(): Rules.respot_colours(state.objects,next.respot,state.cue)
-			if next.get("respotEight",false):
-				for b in state.objects:
-					if int(b.id) == 8: b.merge({"active":true, "x":Phys.W*.68, "y":Phys.H/2},true)
+			Rules.respot_after(next, state.objects, state.cue)   # the game's own placement (review 25 Dec §2: a 9-ball respot went to the snooker colour routine)
 			if next.get("winner") == null and next.turn == mover and not next.get("foul"):
-				if Rules.snookered(state.cue,state.objects,Rules.legal_targets(next,state.objects)):
+				if Rules.blocked(state.cue,state.objects,Rules.legal_targets(next,state.objects)):
 					hooks[by] += 1
 					repros.append({"game": game, "shot_no": count, "by": by, "mover": mover, "before": before,
 						"shot": shot, "after": {"cue": state.cue, "objects": state.objects, "turn": next.turn}})

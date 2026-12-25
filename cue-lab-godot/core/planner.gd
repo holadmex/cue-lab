@@ -895,13 +895,13 @@ func _self_hook(state: Dictionary, m: Dictionary, chosen: Dictionary, ranked: Ar
 		var ids: Array = Rules.legal_targets(o, objs)
 		if ids.is_empty():
 			continue
-		if Rules.snookered(res.end[0], objs, ids):
+		if Rules.blocked(res.end[0], objs, ids):
 			return t.merged({"hookKind": "snookered"}, true)
 		if no_pot != null:
 			continue
 		if shot_seeds({"cue": res.end[0], "objects": objs}, ids, false).is_empty():
 			no_pot = t.merged({"hookKind": "no_pot"}, true)
-		elif hidden == null and next_id in ids and Rules.snookered(res.end[0], objs, [next_id]):
+		elif hidden == null and next_id in ids and Rules.blocked(res.end[0], objs, [next_id]):
 			hidden = t.merged({"hookKind": "hidden", "hiddenFrom": next_id}, true)
 	return no_pot if no_pot != null else hidden
 

@@ -261,7 +261,8 @@ func _banner() -> void:
 	t.position = Vector2(0, 10)
 	t.size = Vector2(480, 40)
 	p.add_child(t)
-	var s := UI.label("Claim your Carbon ›" if ready else "Earn Carbon for 24 h", 22, UI.TEXT, true, HORIZONTAL_ALIGNMENT_LEFT)
+	var fits := Progress.carbon_claimable(App.progress) > 0   # 48 h at most: a reward that does not fit waits
+	var s := UI.label(("Claim your Carbon ›" if fits else "Carbon full: reward waits ›") if ready else "Earn Carbon for 24 h", 22, UI.TEXT, true, HORIZONTAL_ALIGNMENT_LEFT)
 	s.position = Vector2(34, 54)
 	p.add_child(s)
 	var bars := Bars.new()
@@ -503,7 +504,7 @@ func _guide() -> void:
 	_popup.box.add_theme_constant_override("separation", 12)
 	var tips := [
 		["What Cue Lab Offers", "Cue Lab is a 3D pool and snooker app featuring 8-Ball, 9-Ball, UK 8-Ball (Red & Yellow), and Snooker with realistic cue physics, live multiplayer, tournaments, and an offline-capable AI COACH."],
-		["Quick Play & Tournament", "Play single frames against Easy, Medium, or Professional computer players, or enter an 8-player Tournament cup. Win a cup on Medium or Pro—or win 5 matches in a row—to earn the Carbon cue for 24 hours."],
+		["Quick Play & Tournament", "Play single frames against Easy, Medium, or Professional computer players, or enter an 8-player Tournament cup. Win a cup on Medium or Pro—or win 5 in a row on Medium, Pro or online—to earn the Carbon cue for 24 hours."],
 		["Friends Hangout", "Create a username to get your Tag ID. Search for friends by username or Tag ID, see who is online, and challenge them to live matches across any of the 4 games."],
 		["Practice & Clear Table", "Open Practice to drill any game rack freely and drag balls anywhere on the table. Choose Clear Table to place only the balls you want and explore position play with AI COACH."],
 		["AI COACH & Lessons", "In live matches and Practice, AI COACH plans shots, shows the aim line, target spin, and power guide, and explains why a shot works. Open COACH Lessons in Practice for 9 guided drills (Banks, Draw, Follow, Side spin & Position)."],
@@ -984,7 +985,7 @@ func _cue_try_ad(id: String) -> void:
 		_cue_shop(App.CUES[id].name + " ready for one match or practice session."),
 		func(m: String):
 			_close()
-			_cue_shop(m))
+			_cue_shop(m), Callable(), "cue")
 
 func _cue_shop(note := "") -> void:
 	Shop.preload_rewarded()
@@ -1481,8 +1482,9 @@ func _tournament(pick_game := "", pick_level := "") -> void:
 			if int(t.round) == 2:
 				t.finalAdHandled = true
 				App.save_progress()
-			if due and Shop.enabled and Shop.wallet.matchesPlayed >= Shop.AD_POLICY.firstFreeMatches and Shop._now() - int(Shop.wallet.lastAdAt) >= Shop.AD_POLICY.minGapMs and Shop.run_ad("interstitial", func(_r): App.start_round()):
-				Shop.ad_shown()
+			# finalAdHandled (above) is the navigation decision: this final never offers its ad again. Pacing moves
+			# only when the ad really shows (Shop._count_display), and the final starts exactly once either way.
+			if due and Shop.enabled and Shop.wallet.matchesPlayed >= Shop.AD_POLICY.firstFreeMatches and Shop._now() - int(Shop.wallet.lastAdAt) >= Shop.AD_POLICY.minGapMs and Shop.interstitial(App.start_round, "final"):
 				return
 			App.start_round())
 		row.append(go)

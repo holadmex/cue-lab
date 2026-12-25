@@ -715,7 +715,7 @@ func _verified_leave(c: Dictionary, balls: Array, m: Dictionary) -> Dictionary:
 	# Hooked (no straight line to any ball on): a lucky cushion pot from there is no position, so it stays below the
 	# .3 that makes _pot_plan look at other paces (hooked-leave replays 2026-12-15).
 	var on_ids: Array = Rules.legal_targets(m, balls)
-	if on_ids.size() and Rules.snookered(c, balls, on_ids):
+	if on_ids.size() and Rules.blocked(c, balls, on_ids):
 		best.e = minf(float(best.e), .25)
 		best.hooked = true
 	if not stop:
@@ -982,7 +982,7 @@ func _develop(list: Array, shapes: Array) -> Dictionary:
 			var n_ids := _next_ids(j)
 			var nx: Dictionary = {"e": 1.0, "info": null} if j.win else (_ease(cf, n_ids, end_objs, snooker, ONLY) if n_ids.size() else {"e": .8, "info": null})
 			await _yield()
-			var hooked_leave: bool = not j.win and n_ids.size() > 0 and Rules.snookered(cf, end_objs, n_ids)
+			var hooked_leave: bool = not j.win and n_ids.size() > 0 and Rules.blocked(cf, end_objs, n_ids)
 			var nn: Dictionary = {} if (j.win or hooked_leave) else (_nn_eval(cf, end_objs, n_ids) if n_ids.size() else {})
 			await _yield()
 			var leave_e: float = 0.0 if hooked_leave else (nx.e if (j.win or nn.is_empty()) else (nx.e * 0.50 + float(nn.get("leave", nx.e)) * 0.50))
@@ -2138,7 +2138,7 @@ func _robust(t: Dictionary) -> void:
 			sum += 1.0
 		elif j.next.size():
 			var eo := _objects_of(r.end)
-			if Rules.snookered(r.end[0], eo, j.next):
+			if Rules.blocked(r.end[0], eo, j.next):
 				hooked_replays += 1
 				if _is_money_only(j.next):
 					money_next = true
@@ -2577,7 +2577,7 @@ func _centre_pace(best: Dictionary) -> Dictionary:
 			return {"best": best, "band": band}   # no follow-up budget left to prove a next shot from the middle
 		var v := await _verified_leave_run(rm.end[0], remaining, verdict, -1, allow)
 		var on_ids: Array = Rules.legal_targets(verdict, remaining)
-		if v.get("info") == null or (on_ids.size() and Rules.snookered(rm.end[0], remaining, on_ids)) \
+		if v.get("info") == null or (on_ids.size() and Rules.blocked(rm.end[0], remaining, on_ids)) \
 				or float(v.e) < float(best.get("ease", 0.0)) - PACE_CENTRE_KEEP:
 			return {"best": best, "band": band}   # no next shot as good from the middle: COACH keeps its pace
 		moved.next = v.info
@@ -2629,7 +2629,7 @@ func _band_leave(r: Dictionary, t: Dictionary, nid: int):
 	if ids.is_empty():
 		return -1.0
 	var eo := _objects_of(r.end)
-	if Rules.snookered(r.end[0], eo, ids):
+	if Rules.blocked(r.end[0], eo, ids):
 		return 0.0
 	return float(_ease(r.end[0], ids, eo, snooker, ONLY).e)
 
@@ -3028,7 +3028,7 @@ func _final_position(sel: Dictionary):
 				if step.kiss:
 					continue   # the white knocks the last ball: luck, not position
 				var live_objs: Array = step.objects.filter(func(b): return _on(b) and int(b.id) != 0)
-				if Rules.snookered(step.cue, live_objs, step.next):
+				if Rules.blocked(step.cue, live_objs, step.next):
 					continue
 				var e := _ease(step.cue, step.next, live_objs, snooker)
 				if e.info != null:
@@ -3394,7 +3394,7 @@ func _pot_plan(best: Dictionary, top3: Array, tried: Array, skipped) -> Dictiona
 					runs = 3   # the allowance ran out before a stroke potted: no proof either way, decided as out of checks
 					continue
 				var on_ids: Array = Rules.legal_targets(lc[2], lc[1])
-				var lead_hooked: bool = on_ids.size() > 0 and Rules.snookered(lc[0], lc[1], on_ids)
+				var lead_hooked: bool = on_ids.size() > 0 and Rules.blocked(lc[0], lc[1], on_ids)
 				if lead_hooked:
 					v.e = minf(float(v.e), .25)
 				lead.erase("leave_ctx")

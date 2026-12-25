@@ -44,6 +44,8 @@ jobs:
           set -euo pipefail
           javac -d /tmp/adage cue-lab-godot/android-plugin/src/main/java/com/cuelab/store/AdAge.java cue-lab-godot/android-plugin/src/test/java/com/cuelab/store/AdAgeCheck.java
           java -cp /tmp/adage com.cuelab.store.AdAgeCheck
+          javac -d /tmp/adattempt cue-lab-godot/android-plugin/src/main/java/com/cuelab/store/AdAttempt.java cue-lab-godot/android-plugin/src/test/java/com/cuelab/store/AdAttemptCheck.java
+          java -cp /tmp/adattempt com.cuelab.store.AdAttemptCheck
 
       - name: Game server checks (Node, AWS stood in for)
         run: |
@@ -63,7 +65,7 @@ jobs:
         run: |
           set -uo pipefail
           failed=""
-          for t in net_parity audit_unit_checks coach_help_review coach_menu_review coach_revision lesson_grading position_review flow_check lesson_review coach_live_review regression_dec15 shop_layout store_one_time username_friends online_protocol hook_replay coach_scratch coach_live_play update_prompt coach_chat_layout mem_budget rating_prompt cloth_keeps_balls faceoff_scope coach_clearance coach_breakout coach_hard_pot coach_guide_draw coach_plan_follow coach_uk_last_red coach_next_checked coach_pocket_choice snooker_scoring pro_endgame_decider cpu_place_glide cpu_no_miss_tag coach_route_checked tour_flow tour_more tour_races walkthrough_panels gameplay_feel i18n_check lessons_i18n i18n_quit coach_replan_matrix leave_anytime tour_rules_i18n coach_purpose coach_card_clear coach_careful coach_nine_combo phone_fixes balls_shown coach_green_black_card ads_retry_resume username_i18n friends_sync_exact coach_no_ad version_label account_recover keychain_recover friend_cancel emoji_font aim_honest bracket_faces profile_face coach_hand coach_err_safety pro_self_hook coach_route_chain coach_next_icon pro_real_pots coach_held_eight coach_snooker_safety coach_card_close coach_hard_real coach_green_line coach_touch_away coach_rail_green coach_table_marks coach_aim_middle coach_card_own_balls coach_pull_band; do
+          for t in net_parity audit_unit_checks coach_help_review coach_menu_review coach_revision lesson_grading position_review flow_check lesson_review coach_live_review regression_dec15 shop_layout store_one_time username_friends online_protocol hook_replay coach_scratch coach_live_play update_prompt coach_chat_layout mem_budget rating_prompt cloth_keeps_balls faceoff_scope coach_clearance coach_breakout coach_hard_pot coach_guide_draw coach_plan_follow coach_uk_last_red coach_next_checked coach_pocket_choice snooker_scoring pro_endgame_decider cpu_place_glide cpu_no_miss_tag coach_route_checked tour_flow tour_more tour_races walkthrough_panels gameplay_feel i18n_check lessons_i18n i18n_quit coach_replan_matrix leave_anytime tour_rules_i18n coach_purpose coach_card_clear coach_careful coach_nine_combo phone_fixes balls_shown coach_green_black_card ads_retry_resume username_i18n friends_sync_exact coach_no_ad version_label account_recover keychain_recover friend_cancel emoji_font aim_honest bracket_faces profile_face coach_hand coach_err_safety pro_self_hook coach_route_chain coach_next_icon pro_real_pots coach_held_eight coach_snooker_safety coach_card_close coach_hard_real coach_green_line coach_touch_away coach_rail_green coach_table_marks coach_aim_middle coach_card_own_balls coach_pull_band ad_flight snooker_free_ball rules_match nine_respot carbon_cap; do
             echo "=== Running $t ==="
             # i18n_check walks every screen in all 12 languages (~120 s on a desktop since round 33)
             # coach_replan_matrix plays ~30 real shots and computer visits (~10 min here); leave_anytime opens ~85 games (~13 min here);
@@ -77,6 +79,9 @@ jobs:
             # FAIL lines, and the step fails at the end
             rc=0; timeout "$limit" "$GODOT" --headless --path cue-lab-godot "res://tests/$t.tscn" > "/tmp/$t.log" 2>&1 || rc=$?
             cat "/tmp/$t.log"
+            # a script error is a failure even when the test still quits with 0 (review 25 Dec: gameplay_dec15 raised
+            # one in rules.gd and passed)
+            if [ "$rc" = 0 ] && grep -qE 'SCRIPT ERROR|Parse Error' "/tmp/$t.log"; then rc="script error"; fi
             if [ "$rc" != 0 ]; then
               failed="$failed $t"
               why=$( { grep -E '^FAIL|SCRIPT ERROR|Parse Error' "/tmp/$t.log" | head -n 6; tail -n 3 "/tmp/$t.log"; } | tr '\n' ' ' | cut -c1-900)
@@ -90,7 +95,10 @@ jobs:
       - name: COACH safety sample (12 turns a board)
         run: |
           set -euo pipefail
-          timeout 300 "$GODOT" --headless --path cue-lab-godot "res://tests/coach_safety.tscn" -- plans=12
+          rc=0; timeout 300 "$GODOT" --headless --path cue-lab-godot "res://tests/coach_safety.tscn" -- plans=12 > /tmp/coach_safety.log 2>&1 || rc=$?
+          cat /tmp/coach_safety.log
+          [ "$rc" = 0 ]
+          if grep -qE 'SCRIPT ERROR|Parse Error' /tmp/coach_safety.log; then echo "::error title=coach_safety::script error"; exit 1; fi   # fails even with exit 0
 
       # COACH's simulation budgets (round 28): the bench on fixed snooker and 8-ball positions (~50 s on a desktop) and
       # the budget, cache, cancel and safety-then-pot checks (~100 s): their own step and time limit
@@ -98,5 +106,9 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           set -euo pipefail
-          timeout 400 "$GODOT" --headless --path cue-lab-godot "res://tests/coach_bench.tscn"
-          timeout 400 "$GODOT" --headless --path cue-lab-godot "res://tests/coach_budget.tscn"
+          for t in coach_bench coach_budget; do
+            rc=0; timeout 400 "$GODOT" --headless --path cue-lab-godot "res://tests/$t.tscn" > "/tmp/$t.log" 2>&1 || rc=$?
+            cat "/tmp/$t.log"
+            [ "$rc" = 0 ]
+            if grep -qE 'SCRIPT ERROR|Parse Error' "/tmp/$t.log"; then echo "::error title=$t::script error"; exit 1; fi   # fails even with exit 0
+          done

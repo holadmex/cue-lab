@@ -28,7 +28,7 @@ static func open(parent: Node, on_close: Callable, reopen: Callable) -> Dictiona
 	var right := VBoxContainer.new()
 	right.add_theme_constant_override("separation", 8)
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right.add_child(UI.label("Today's matches: %d/5" % Progress.daily_matches(p), 22, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT))
+	right.add_child(UI.label("Today's matches: %d · 1 keeps your streak" % Progress.daily_matches(p), 22, UI.GOLD, true, HORIZONTAL_ALIGNMENT_LEFT))
 	var pending := Progress.carbon_pending(p)
 	var status := ""
 	if Progress.carbon_active(p):
@@ -37,7 +37,7 @@ static func open(parent: Node, on_close: Callable, reopen: Callable) -> Dictiona
 	elif pending > 0:
 		status = "You won Carbon for %d h · claim it below" % (24 * pending)
 	else:
-		status = "Play 1 match a day to keep your streak. Win 5 in a row to unlock Carbon for 24 h."
+		status = "Play 1 match a day to keep your streak. Win 5 in a row on Medium, Professional or online to unlock Carbon for 24 h."
 	var st := UI.label(status, 22, UI.TEXT, false, HORIZONTAL_ALIGNMENT_LEFT)
 	st.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	st.custom_minimum_size.x = 560
@@ -91,17 +91,25 @@ static func open(parent: Node, on_close: Callable, reopen: Callable) -> Dictiona
 	box.add_child(UI.row(badges, 14))
 	var buttons := []
 	var note := UI.label("", 21, UI.GOLD, false)
-	if pending > 0:
-		# app claimCarbon: a rewarded ad unlocks it (none needed when Carbon is already yours or no ads exist)
+	var claimable := Progress.carbon_claimable(p)
+	if pending > 0 and claimable == 0:
+		# 48 h is the most Carbon at once: this reward waits until all of its 24 h fit (no ad for hours that are lost)
+		var hours := ceili((Progress.carbon_claim_at(p) - Time.get_unix_time_from_system()) / 3600.0)
+		note.text = "Carbon is full (48 h at most). Your reward waits: claim it in %d h, when all 24 h fit." % maxi(1, hours)
+	if claimable > 0:
+		# app claimCarbon: a rewarded ad unlocks it (none needed when Carbon is already yours or no ads exist); the
+		# button says the hours really added
 		var needs_ad := not Shop.owns_cue("carbon") and Shop.ads_available()
-		var claim := UI.button(("▶ Watch ad · unlock Carbon %d h" if needs_ad else "Claim Carbon · %d h") % (24 * pending), "gold", 30)
+		if needs_ad:
+			Shop.preload_rewarded()   # a cold start has none loaded yet (review R62-6)
+		var claim := UI.button(("▶ Watch ad · unlock Carbon %d h" if needs_ad else "Claim Carbon · %d h") % (24 * claimable), "gold", 30)
 		var grant := func():
 			App.claim_carbon()
 			App.set_cue("carbon")
 			reopen.call()
 		claim.pressed.connect(func():
 			if needs_ad:
-				Shop.rewarded_ad(grant, func(m: String): note.text = m)
+				Shop.rewarded_ad(grant, func(m: String): note.text = m, Callable(), "carbon")
 			else:
 				grant.call())
 		buttons.append(claim)

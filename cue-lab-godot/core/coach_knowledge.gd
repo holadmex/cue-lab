@@ -36,9 +36,9 @@ const ENTRIES := [
 	[["snooker points", "colour points", "color points"], "Snooker points: red 1, yellow 2, green 3, brown 4, blue 5, pink 6, black 7."],
 	[["uk 8 ball", "uk 8", "red and yellow", "reds and yellows", "uk rules"], "Pot all your balls (red or yellow), then pot the black to win."],
 	[["8 ball", "eight ball", "stripes", "solids"], "Pot all your balls (solids or stripes), then pot the 8 to win. Always hit your own ball first."],
-	[["carbon", "cue reward"], "You can buy Carbon. Carbon you win is activated with an ad and lasts for a while."],
-	[["streak", "streaks", "daily"], "Finish a match each day to keep your streak. Win 5 in a row to earn the Carbon cue."],
-	[["tournament", "trophy", "cup"], "Win the quarter-final, semi-final and final to take the cup. Winning on Professional also earns Carbon."],
+	[["carbon", "cue reward"], "You can buy Carbon. Carbon you win lasts 24 h per reward, at most 48 h ahead, from when you claim it with an ad."],
+	[["streak", "streaks", "daily"], "Finish a match each day to keep your streak. Win 5 in a row on Medium, Professional or online to earn Carbon for 24 h."],
+	[["tournament", "trophy", "cup"], "Win the quarter-final, semi-final and final to take the cup. Winning it on Medium or Professional also earns Carbon for 24 h."],
 	[["restore", "purchase missing"], "Tap Restore purchases in the Store. Your items come back once the store confirms them."],
 	[["unlock", "pro", "coach cost", "coach uses", "rewarded ad"], "Pro gives unlimited COACH. Without it you get free shots each day, and an ad gives 3 more."],
 	[["online", "friend", "remote"], "Friends Hangout plays online. To use COACH in a friend game, your friend has to agree."],
@@ -267,7 +267,7 @@ const FREE_BUILD := {
 }
 ## Ads-only builds (iOS v1.0): optional rewarded ads unlock trials/passes/replays; no in-app purchases yet.
 const ADS_ONLY_BUILD := {
-	"carbon": "Try Carbon for one session by watching an ad in Cue Shop, or win it for 24 hours from streaks and Professional tournaments.",
+	"carbon": "Try Carbon for one session by watching an ad in Cue Shop, or win it for 24 hours from streaks and Medium or Professional tournaments.",
 	"cue shop": "In Cue Shop you pick your cue, or watch an ad to try Carbon or Diamond for one session.",
 	"restore": "There is nothing to buy in this version, so nothing to restore.",
 	"unlock": "You get free COACH shots each day. Watch an ad for more COACH shots, BANK, cue trials or lesson replays.",

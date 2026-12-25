@@ -1335,6 +1335,8 @@ func _on_message(m: Dictionary) -> void:
 					last_remote = int(saved.get("last", -1))
 					push_rule = bool(saved.get("push", false))   # agreed before the drop: still agreed
 					coach_allowed = bool(saved.get("coach", false))
+					var sp = saved.get("passes", {})
+					frame_passes = sp.duplicate() if sp is Dictionary and str(saved.get("code", "")) == str(m.get("code", saved.get("code", ""))) else {}
 					_start_game(m.game, m.role, m.opponent, maxi(0, int(saved.get("frame", 0))), true)
 					toast("Back in your game with %s." % m.opponent)
 					return
@@ -1382,6 +1384,7 @@ func _start_game(g: String, role: String, them: String, fr: int, resumed: bool) 
 		last_remote = -1
 		push_rule = false
 		coach_allowed = false
+		frame_passes = {}
 	frame = fr
 	opponent = them
 	duel_live = true
@@ -1400,6 +1403,9 @@ func send_move(d: Dictionary) -> void:
 
 ## Both phones call snooker push strokes (each said "rules:push"): kept with the room so a reconnect keeps it.
 var push_rule := false
+## BANK / TCP passes this phone spent on the current frame of this room ({"bank": true}): kept with the room, so
+## the same frame restored after a drop never takes a second pass (review 25 Dec §1). A new room or frame clears it.
+var frame_passes := {}
 
 ## Live-only messages (aim, net): not numbered, never held by the server.
 func send_live(d: Dictionary) -> void:
@@ -1411,7 +1417,8 @@ func _save() -> void:
 		return
 	var c := ConfigFile.new()
 	var vals := {"code": room.code, "role": room.role, "game": hosting.get("game", App.launch.get("game", "eight")), "opponent": opponent, "tag": opponent_tag,
-			"frame": frame, "seq": seq, "last": last_remote, "push": push_rule, "coach": coach_allowed, "at": Time.get_unix_time_from_system()}
+			"frame": frame, "seq": seq, "last": last_remote, "push": push_rule, "coach": coach_allowed, "passes": frame_passes,
+			"at": Time.get_unix_time_from_system()}
 	for k in vals:
 		c.set_value("online", k, vals[k])
 	c.save(ONLINE_FILE)

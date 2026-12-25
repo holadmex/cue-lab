@@ -206,7 +206,8 @@ func press(v: bool) -> void:
 		credits += 1
 		badge()
 		_go()
-		G.hud.toast("Free COACH shot. %d free left today." % left_today())
+		# the last free one says what comes next, so no ad starts before the player knows what it gives (brief §3)
+		G.hud.toast("Free COACH shot. %d free left today." % left_today() if left_today() > 0 else "Today's last free COACH shot. After it, a short ad gives 3 more.")
 		return
 	Shop.rewarded_ad(func():
 		if not is_instance_valid(G) or G._leaving:
@@ -215,14 +216,14 @@ func press(v: bool) -> void:
 		badge()
 		if G.match_state.get("winner") == null:
 			_go(), func(note: String): G.hud.toast(note if note != "" else ("No free COACH shots left today. Watch an ad or get Pro." if Shop.iap_enabled else "No free COACH shots left today. Watch an ad for 3 more.")),
-		_no_ad_shot)
+		_no_ad_shot, "coach")
 
 ## No ad could be shown: one COACH shot on us while the day's allowance lasts, else the usual note.
 func _no_ad_shot() -> void:
 	if not is_instance_valid(G) or G._leaving or G.match_state.get("winner") != null:
 		return   # the frame is over (or the game left): nothing to coach, no free shot spent (first review R4)
 	if no_ad_left_today() <= 0:
-		G.hud.toast("No ad is ready yet. Try again in a moment.")
+		G.hud.toast(Shop.AD_FAILED_NOTE if Shop.last_outcome == "failed" else "No ad is ready yet. Try again in a moment.")
 		return
 	use_no_ad()
 	credits += 1
@@ -540,7 +541,11 @@ func shot_taken() -> void:
 		badge()
 		if credits <= 0:
 			set_on(false)
-			G.hud.toast("That was your last COACH shot. Tap COACH for more.")
+			if left_today() > 0:
+				G.hud.toast("That was your last COACH shot. Tap COACH for more.")
+			else:
+				Shop.preload_rewarded()   # the next COACH tap asks for an ad: have one ready (none loaded before it is needed)
+				G.hud.toast("That was your last COACH shot. Tap COACH to watch a short ad for 3 more.")
 
 var _spin_hint_on := false
 

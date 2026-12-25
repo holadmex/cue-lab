@@ -56,7 +56,20 @@ var features := {"bank": {"owned": false, "passes": 0}, "tcp": {"owned": false, 
 var session_kind := ""           # CueSession: one rewarded ad = one match or practice session with a cue
 var session_active := {}
 var native = null                # the CueLabStore Android plugin, when present
-var _ad_done := Callable()
+## The one ad in flight, of either kind (fix brief 24 Dec §1): {kind, place, done, seq, at, shown, earned, cid}, or {}
+## when none. A second request while it is up is turned away and never replaces it, so its reward still reaches the
+## right placement. Native events name the attempt (seq) when the plugin can; one settled without its close report
+## waits in _ad_lost, so a late "earned" from it is still paid, once.
+var _ad_req := {}
+var _ad_lost: Array = []
+var _ad_cid := 0                 # ephemeral attempt numbers for the local log (reset on every start, never sent)
+## Local diagnostics only (the system log; a test build's own log file): counts per event, never uploaded.
+var ad_stats := {}
+const AD_GRACE_MS := 1500        # the plugin shows nothing, but its close report may still be on the way
+const AD_FAIL_BACKOFF_MS := 60000   # a full-screen ad that failed to show: none tried again for a minute (no ad loop)
+var _inter_fail_at := -AD_FAIL_BACKOFF_MS * 2
+var last_outcome := ""           # how the last ad ended (a no-ad fallback says "couldn't play" after "failed")
+var _busy_check := 0.0
 ## The time our own ads are up: a match's shot clock gives it back (game.gd _process), so the reward ad for COACH no
 ## longer eats the player's shot (phone 2026-12-19, F5: 30 s -> 19 s over the ad). An ad that never reports closing
 ## stops holding the clock after AD_HOLD_MAX_MS.
@@ -65,7 +78,7 @@ var ad_open_at := 0              # ms when an ad of ours opened; 0 when none is 
 var ad_ms := 0                   # all the time our ads have been up so far (ms)
 
 func ad_up() -> bool:
-	return ad_open_at > 0 and Time.get_ticks_msec() - ad_open_at < AD_HOLD_MAX_MS
+	return not _ad_req.is_empty() and ad_open_at > 0 and Time.get_ticks_msec() - ad_open_at < AD_HOLD_MAX_MS
 
 func _ad_closed() -> void:
 	if ad_open_at > 0:
@@ -231,12 +244,11 @@ func _on_native(kind: String, json: String) -> void:
 					restore_done.emit("ok", "Purchases restored." if not purchases.is_empty() else "No purchases found on this %s." % ACCOUNT_NAME)
 				else:
 					restore_done.emit("error", "Couldn't reach %s. Try again." % STORE_NAME)
-		"ad_finished":
-			_ad_closed()
-			var f := _ad_done
-			_ad_done = Callable()
-			if f.is_valid():
-				f.call(d == true)
+		"ad_shown", "ad_earned", "ad_finished":
+			_on_ad_event(kind, d)
+		"ad_load":
+			if d is Dictionary:
+				_ad_note("load_" + str(d.get("result", "")), str(d.get("kind", "")))
 		"refresh":
 			changed.emit()
 
@@ -300,11 +312,13 @@ func interstitial_eligible_next(kind := "match") -> bool:
 ## Just-in-time preload: only request an interstitial when this session can actually show one.
 func preload_interstitial_if_eligible(kind := "match") -> void:
 	if native != null and native.has_method("preloadAd") and interstitial_eligible_next(kind):
+		_ad_note("preload", "interstitial")
 		native.preloadAd("interstitial")
 
 ## Just-in-time preload: request a rewarded ad only when entering a screen offering rewarded unlocks.
 func preload_rewarded() -> void:
 	if enabled and not has_all_pro() and native != null and native.has_method("preloadAd"):
+		_ad_note("preload", "rewarded")
 		native.preloadAd("rewarded")
 
 func ad_shown() -> void:
@@ -327,50 +341,197 @@ func finish_watch() -> void:
 func ads_available() -> bool:
 	return enabled and (native != null or App.LOCAL_BUILD)
 
-## Shows an ad; on_done(rewarded: bool) runs when it closes. False when none can show (on_done is not called).
-func run_ad(kind: String, on_done: Callable) -> bool:
-	if not enabled:
+## Shows an ad; on_done(outcome) runs once when it is over: "earned" (a rewarded ad watched to the end), "closed"
+## (shown, then closed: an unearned rewarded ad or any full-screen one), "failed" (it could not be shown) or "lost"
+## (nothing came back from the plugin although it shows nothing any more). False when none could start (on_done is
+## not called): no ad ready, or another ad is still in flight, which keeps its own callback.
+func run_ad(kind: String, on_done: Callable, place := "") -> bool:
+	if not enabled or ad_busy():
 		return false
+	last_outcome = ""   # this tap's own outcome only: an older failure never words a later "no ad ready" (F62-2)
+	if native == null and not App.LOCAL_BUILD:
+		return false
+	_ad_cid += 1
+	var req := {"kind": kind, "place": place if place != "" else kind, "done": on_done, "seq": -1, "at": Time.get_ticks_msec(),
+		"shown": false, "earned": false, "cid": _ad_cid, "counted": false}
+	_ad_note("attempt", kind, req)
 	if native != null:
-		_ad_done = on_done
-		var shown := bool(native.showAd(kind))
-		if not shown:
-			_ad_done = Callable()
-		else:
-			ad_open_at = Time.get_ticks_msec()
-		return shown
-	if App.LOCAL_BUILD:
+		_ad_req = req   # before showAd: an answer that comes at once finds its attempt
+		if not bool(native.showAd(kind)):
+			_ad_req = {}
+			_ad_note("unavailable", kind, req)
+			return false
+		if native.has_method("adSeq"):
+			req.seq = int(native.adSeq())   # -1: a plugin that cannot number its ads
 		ad_open_at = Time.get_ticks_msec()
-		_test_ad(kind, on_done)
 		return true
+	_ad_req = req
+	ad_open_at = Time.get_ticks_msec()
+	_test_ad(kind, req)
+	return true
+
+## True while an ad of ours is in flight. The plugin is asked whether it still shows one; when it shows nothing but
+## the close report never came (lost), the attempt is settled as "lost" here, with no reward and no free fallback,
+## so the next tap works. A plugin that cannot be asked gets AD_HOLD_MAX_MS.
+func ad_busy() -> bool:
+	if _ad_req.is_empty():
+		return false
+	var age := Time.get_ticks_msec() - int(_ad_req.at)
+	if native != null and native.has_method("adBusy") and int(_ad_req.seq) >= 0:   # a plugin that numbers its ads
+		if bool(native.adBusy()) or age < AD_GRACE_MS:
+			return true
+	elif age < AD_HOLD_MAX_MS:
+		return true
+	var req := _ad_req
+	_ad_lost.push_back(req)
+	if _ad_lost.size() > 4:
+		_ad_lost.pop_front()
+	_settle(req, "lost")
 	return false
 
+## Back from the background (or the ad's own window): an ad that ended without its close report is settled, so a
+## full-screen ad between games still goes on to the next screen.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_RESUMED or what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		if not _ad_req.is_empty():
+			get_tree().create_timer(AD_GRACE_MS / 1000.0 + .5).timeout.connect(func(): ad_busy())
+
+## While an ad is in flight, its plugin is asked every second whether it still shows it: a close report lost on
+## the way (activity recreated, a full event queue) settles it, so the next screen after an interstitial still opens
+## (review R62-4). A plugin that cannot be asked waits AD_HOLD_MAX_MS.
+func _process(dt: float) -> void:
+	if _ad_req.is_empty():
+		return
+	_busy_check += dt
+	if _busy_check >= 1.0:
+		_busy_check = 0.0
+		ad_busy()
+
+func _find_req(d):
+	var seq := int(d.get("seq", -1)) if d is Dictionary else -1
+	if not _ad_req.is_empty() and (seq < 0 or int(_ad_req.seq) < 0 or int(_ad_req.seq) == seq):
+		return _ad_req
+	for r in _ad_lost:
+		if seq >= 0 and int(r.seq) == seq:
+			return r
+	return null
+
+func _on_ad_event(kind: String, d) -> void:
+	var req = _find_req(d)
+	if req == null:
+		_ad_note("stray_" + kind, str(d.get("kind", "")) if d is Dictionary else "")
+		return   # nothing of ours waits for it (a duplicate, or an attempt long over)
+	var lost: bool = req != _ad_req
+	match kind:
+		"ad_shown":
+			req.shown = true
+			_ad_note("displayed", req.kind, req)
+			_count_display(req)
+		"ad_earned":
+			if not req.earned:
+				req.earned = true
+				_ad_note("earned", req.kind, req)
+			if lost:
+				_pay_lost(req)
+		"ad_finished":
+			var result := ""
+			if d is Dictionary:
+				result = str(d.get("result", ""))
+			elif d is bool:   # an older plugin: true / false only
+				result = "earned" if d else ("closed" if req.shown or Time.get_ticks_msec() - int(req.at) >= NO_SHOW_MS or req.kind != "rewarded" else "failed")
+			if result not in ["earned", "closed", "failed"]:
+				result = "closed"
+			if lost:
+				if result == "earned":
+					req.earned = true
+					_pay_lost(req)
+				return   # its attempt was already settled: only a reward still owed is paid
+			_settle(req, result)
+
+## A settled-as-lost attempt whose reward arrives late: paid now, once.
+func _pay_lost(req: Dictionary) -> void:
+	if req.get("paid", false):
+		return
+	req.paid = true
+	_ad_lost.erase(req)
+	_ad_note("granted_late", req.kind, req)
+	if req.done.is_valid():
+		req.done.call("earned")
+
+func _count_display(req: Dictionary) -> void:
+	if req.counted:
+		return
+	req.counted = true
+	if req.kind == "interstitial":
+		ad_shown()   # pacing moves only for an ad that really showed (brief §2)
+
+func _settle(req: Dictionary, result: String) -> void:
+	if req.get("settled", false):
+		return
+	req.settled = true
+	if _ad_req == req:
+		_ad_req = {}
+		_ad_closed()
+	if result == "earned" or (req.earned and result != "failed"):
+		result = "earned"
+	if result == "closed" or result == "earned":
+		_count_display(req)   # closed after it was up: it showed, even when its "shown" report was lost
+	if result == "failed" and req.kind == "interstitial":
+		_inter_fail_at = Time.get_ticks_msec()
+	if result == "earned":
+		req.paid = true
+	elif req.kind == "rewarded" and result == "closed":
+		_ad_lost.push_back(req)   # an "earned" told after the close still pays it, once (_pay_lost)
+		if _ad_lost.size() > 4:
+			_ad_lost.pop_front()
+	last_outcome = result
+	_ad_note("end_" + result, req.kind, req)
+	if req.done.is_valid():
+		req.done.call(result)
+
+## One line per ad event in the local log (no identifiers: placement, platform, build, QA flag, time since the tap).
+func _ad_note(ev: String, kind: String, req = null) -> void:
+	var key := "%s:%s" % [ev, kind]
+	ad_stats[key] = int(ad_stats.get(key, 0)) + 1
+	var line := "CUELAB_AD %s kind=%s" % [ev, kind]
+	if req is Dictionary:
+		line += " place=%s id=%d ms=%d" % [req.place, int(req.cid), Time.get_ticks_msec() - int(req.at)]
+	line += " os=%s build=%s qa=%s" % [OS.get_name(), App.VERSION.replace(" ", "_"), "1" if App.LOCAL_BUILD else "0"]
+	App.log_line(line)
+
 ## A rewarded ad the player asked for: on_reward only after watching to the end. Returns a note to show, or "".
-## on_no_ad: called instead of the "No ad is ready" note when no ad could be shown (COACH gives a capped free shot).
-## An ad that closes unearned within NO_SHOW_MS of opening never really showed (failed to show, no activity): that is
-## "no ad" too (first review R2), not "watch to the end".
+## on_no_ad: called instead of a note when no ad could be shown (COACH gives a capped free shot): none ready, or
+## the plugin reports it could not show one. A request while another ad is in flight does nothing at all (no note,
+## no fallback): that ad keeps its reward.
+## An older plugin reports only true / false: an unearned close within NO_SHOW_MS of opening, with no "shown"
+## report, is taken as a failure to show (first review R2).
 const NO_SHOW_MS := 1500
-## A second tap this soon after an ad opened is that ad's (it covers the game within a moment). Later, the ad's close
-## report was lost: the tap goes on as usual instead of doing nothing for minutes (second review F4).
-const SECOND_TAP_MS := 5000
-func rewarded_ad(on_reward: Callable, on_note: Callable, on_no_ad := Callable()) -> void:
+const AD_FAILED_NOTE := "The ad couldn't play. Please try again."
+const AD_UNEARNED_NOTE := "Watch the ad to the end to get the reward."
+func rewarded_ad(on_reward: Callable, on_note: Callable, on_no_ad := Callable(), place := "") -> void:
 	if App.OFFLINE or not enabled:   # Godot local, and iPhone while it has no ads: the reward without an ad
 		on_reward.call()
 		return
-	if _ad_done.is_valid() and ad_open_at > 0 and Time.get_ticks_msec() - ad_open_at < SECOND_TAP_MS:
-		return   # a second tap while the first ad opens: that ad keeps its reward, and nothing is given twice (first review R3)
-	var opened := [0]
-	var ok := run_ad("rewarded", func(earned: bool):
-		if earned:
-			wallet.lastAdAt = _now()   # counts as an ad, so a full-screen one never follows straight after
-			_save()
-			on_reward.call()
-		elif on_no_ad.is_valid() and opened[0] > 0 and Time.get_ticks_msec() - opened[0] < NO_SHOW_MS:
-			on_no_ad.call()
-		else:
-			on_note.call("Watch the ad to the end to get the reward."))
-	if ok:
-		opened[0] = maxi(1, ad_open_at)
+	if ad_busy():
+		_ad_note("busy", "rewarded")
+		return   # a tap while our ad is up or opening: that ad keeps its reward, and nothing is given twice (R3)
+	var done := func(outcome: String):
+		match outcome:
+			"earned":
+				wallet.lastAdAt = _now()   # counts as an ad, so a full-screen one never follows straight after
+				_save()
+				_ad_note("granted", "rewarded")
+				on_reward.call()
+			"failed":
+				if on_no_ad.is_valid():
+					on_no_ad.call()
+				else:
+					on_note.call(AD_FAILED_NOTE)
+			"closed":
+				on_note.call(AD_UNEARNED_NOTE)
+			_:
+				pass   # lost: nothing came back; nothing given and no free shot
+	var ok := run_ad("rewarded", done, place)
 	if not ok and enabled:
 		if native != null:
 			preload_rewarded()
@@ -379,12 +540,18 @@ func rewarded_ad(on_reward: Callable, on_note: Callable, on_no_ad := Callable())
 				return
 		on_note.call("No ad is ready yet. Try again in a moment." if native != null else "Ads with rewards are in the Cue Lab app on %s." % STORE_NAME)
 
-## Between games: shows a due interstitial, then runs next (straight away when none is due).
+## Between games: shows a due interstitial, then runs next once (straight away when none is due or none shows).
 func between_games(kind: String, next: Callable) -> void:
-	if interstitial_due(kind) and run_ad("interstitial", func(_r): next.call()):
-		ad_shown()
+	if interstitial_due(kind) and interstitial(next):
 		return
 	next.call()
+
+## A full-screen ad, then next exactly once whatever happens to it. False when it did not start (call next yourself).
+## Pacing moves when it really shows; a failure keeps the player's place in the count but waits a minute.
+func interstitial(next: Callable, place := "interstitial") -> bool:
+	if Time.get_ticks_msec() - _inter_fail_at < AD_FAIL_BACKOFF_MS:
+		return false
+	return run_ad("interstitial", func(_o): next.call(), place)
 
 func privacy_required() -> bool:
 	return native != null and bool(native.privacyOptionsRequired())
@@ -394,7 +561,7 @@ func show_privacy_options() -> void:
 		native.showPrivacyOptions()
 
 ## Test builds without the plugin: a clearly labelled test ad (app showTestAd), closable after 5 s.
-func _test_ad(kind: String, on_done: Callable) -> void:
+func _test_ad(kind: String, req: Dictionary) -> void:
 	var layer := CanvasLayer.new()
 	layer.layer = 120
 	var bg := ColorRect.new()
@@ -429,8 +596,8 @@ func _test_ad(kind: String, on_done: Callable) -> void:
 	t.start()
 	btn.pressed.connect(func():
 		layer.queue_free()
-		_ad_closed()
-		on_done.call(true))
+		_settle(req, "earned" if kind == "rewarded" else "closed"))
+	_on_ad_event("ad_shown", {})
 
 # ---------------------------------------------------------------- cue passes (CueSession)
 func rent_cue(id: String) -> void:
@@ -445,12 +612,17 @@ func owns_cue(id: String) -> bool:
 func pass_available(id: String) -> bool:
 	return session_active.has(id) or int(wallet.rentals.get(id, 0)) > 0
 
-## A match or practice session starts: a cue on a pass uses it up (one pass = one session).
+## A match or practice session starts: a cue on a pass uses it up (one pass = one session). Watching a game is no
+## session of the player's: it takes no pass (fix brief 24 Dec §9.2: Watch used the rental and the next match had
+## Oak). A new rack within the same practice keeps the pass; App.to_menu ends the session, so the next practice
+## from the menu is a new one.
 func begin_session(kind: String) -> void:
 	if kind == "practice" and session_kind == "practice":
 		return
 	end_session()
 	session_kind = kind
+	if kind == "watch":
+		return
 	var id: String = App.launch.get("cue", "oak")
 	if not owns_cue(id) and not App.timed_cue(id) and not (App.LOCAL_BUILD and App.unlock_all):
 		if not session_active.has(id) and int(wallet.rentals.get(id, 0)) > 0:

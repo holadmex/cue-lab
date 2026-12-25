@@ -17,6 +17,10 @@
 - (void)buy:(NSString *)productId;
 - (void)restore:(NSString *)requestId;
 - (BOOL)showAd:(NSString *)kind;
+@optional
+- (NSInteger)currentAdSeq;
+- (BOOL)adBusy;
+@required
 - (void)preloadAd:(NSString *)kind;
 - (BOOL)privacyOptionsRequired;
 - (void)showPrivacyOptions;
@@ -45,6 +49,8 @@ protected:
         ClassDB::bind_method(D_METHOD("restore", "request_id"), &CueLabStorePlugin::restore);
         ClassDB::bind_method(D_METHOD("showAd", "kind"), &CueLabStorePlugin::show_ad);
         ClassDB::bind_method(D_METHOD("preloadAd", "kind"), &CueLabStorePlugin::preload_ad);
+        ClassDB::bind_method(D_METHOD("adSeq"), &CueLabStorePlugin::ad_seq);
+        ClassDB::bind_method(D_METHOD("adBusy"), &CueLabStorePlugin::ad_busy);
         ClassDB::bind_method(D_METHOD("privacyOptionsRequired"), &CueLabStorePlugin::privacy_options_required);
         ClassDB::bind_method(D_METHOD("showPrivacyOptions"), &CueLabStorePlugin::show_privacy_options);
         ADD_SIGNAL(MethodInfo("store_event", PropertyInfo(Variant::STRING, "kind"), PropertyInfo(Variant::STRING, "payload")));
@@ -98,6 +104,17 @@ public:
     bool show_ad(const String &kind) {
         id<CueLabStoreIOSBridgeProtocol> store = get_store_ios();
         return store != nil ? (bool)[store showAd:[NSString stringWithUTF8String:kind.utf8().get_data()]] : false;
+    }
+
+    // the number of the last ad showAd started, and whether one is opening or up (fix brief 24 Dec §1)
+    int64_t ad_seq() {
+        id<CueLabStoreIOSBridgeProtocol> store = get_store_ios();
+        return (store != nil && [store respondsToSelector:@selector(currentAdSeq)]) ? (int64_t)[store currentAdSeq] : -1;
+    }
+
+    bool ad_busy() {
+        id<CueLabStoreIOSBridgeProtocol> store = get_store_ios();
+        return (store != nil && [store respondsToSelector:@selector(adBusy)]) ? (bool)[store adBusy] : false;
     }
 
     void preload_ad(const String &kind) {

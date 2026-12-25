@@ -91,7 +91,7 @@ func _ready() -> void:
 							print("TIGHT %s frame %d: safety on %s (est opp %.2f) -> opponent: %s" % [game, f, plan.get("id"), float(plan.get("opp", -1)), reply.get("kind")])
 				state.cue = r.end[0]
 				state.objects = r.end.slice(1)
-				if nx.get("respot", []).size(): Rules.respot_colours(state.objects, nx.respot, state.cue)
+				Rules.respot_after(nx, state.objects, state.cue)   # the game's own placement, every game
 				if not state.cue.get("active", true):
 					state.cue = {"x": Phys.W * .2, "y": Phys.H / 2, "id": 0, "active": true}
 				nx.pushChoice = false

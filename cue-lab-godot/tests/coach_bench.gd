@@ -107,7 +107,7 @@ func _ready() -> void:
 				fouls += 1 if log[-1].foul else 0
 			state.cue = result.end[0]
 			state.objects = result.end.slice(1)
-			if next.get("respot", []).size(): Rules.respot_colours(state.objects, next.respot, state.cue)
+			Rules.respot_after(next, state.objects, state.cue)   # the game's own placement, every game
 			if not state.cue.get("active", true):
 				state.cue = {"x": Phys.W * .2, "y": Phys.H / 2, "id": 0, "active": true}
 			next.pushChoice = false

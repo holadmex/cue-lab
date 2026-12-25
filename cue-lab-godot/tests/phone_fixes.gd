@@ -1,4 +1,26 @@
 extends Node
+
+## A stand-in ad plugin: numbers its ads and reports their end the way CueLabStore does.
+class AdPlugin:
+	var seq := 0
+	var showing := false
+	func showAd(_kind: String) -> bool:
+		if showing:
+			return false
+		seq += 1
+		showing = true
+		return true
+	func preloadAd(_kind: String) -> void:
+		pass
+	func adSeq() -> int:
+		return seq
+	func adBusy() -> bool:
+		return showing
+	func finish(result: String) -> void:
+		showing = false
+		if result != "failed":
+			Shop._on_native("ad_shown", JSON.stringify({"kind": "rewarded", "seq": seq, "result": "shown"}))
+		Shop._on_native("ad_finished", JSON.stringify({"kind": "rewarded", "seq": seq, "result": result}))
 ## Round 39: the phone pass of 19 Dec 2026 (APK 371148e on the Samsung test phone). Each block is one finding; each
 ## check failed on that build.
 ##   F1  a walkthrough demo's "+5" / "Foul: …" stayed in the header on the player's restored table
@@ -244,32 +266,46 @@ func f5_ad_clock() -> void:
 	await frames(5)
 	var c0: float = g.clock_left
 	ok(c0 > 40.0, "F5 setup: Quick Play clock running (%.1f s)" % c0)
-	# the reward ad is up (on the phone the app is paused behind it; here frames still run)
-	Shop.ad_open_at = Time.get_ticks_msec()
+	# the reward ad is up (on the phone the app is paused behind it; here frames still run), shown through the real
+	# Shop.rewarded_ad with a stand-in plugin, so the clock follows the ad request itself (fix brief 24 Dec §1)
+	var keep_native = Shop.native
+	var keep_enabled: bool = Shop.enabled
+	var keep_offline: bool = App.OFFLINE
+	var ads := AdPlugin.new()
+	Shop.native = ads
+	Shop.enabled = true
+	App.OFFLINE = false
+	Shop.rewarded_ad(func(): pass, func(_m): pass)
+	ok(ads.seq == 1 and Shop.ad_up(), "F5: COACH's reward ad opens (ad %d, up %s)" % [ads.seq, Shop.ad_up()])
 	await get_tree().create_timer(1.0).timeout
 	ok(absf(g.clock_left - c0) < 0.1, "F5: no clock while our ad is up (%.2f -> %.2f)" % [c0, g.clock_left])
 	# the ad closes after 8 s, then the resume frame arrives with all of that time in it
 	Shop.ad_open_at = Time.get_ticks_msec() - 8000
-	Shop._on_native("ad_finished", "true")
+	ads.finish("earned")
 	var c1: float = g.clock_left
 	g._process(8.0)
 	ok(c1 - g.clock_left < 0.3, "F5: the resume frame's 8 s away on the ad do not come off the clock (%.2f -> %.2f)" % [c1, g.clock_left])
 	# the resume frame first, then the close report
+	Shop.rewarded_ad(func(): pass, func(_m): pass)
 	Shop.ad_open_at = Time.get_ticks_msec() - 6000
 	var c2: float = g.clock_left
 	g._process(6.0)
-	Shop._on_native("ad_finished", "true")
+	ads.finish("closed")
 	await frames(2)
 	ok(c2 - g.clock_left < 0.3, "F5: the same when the close report comes after that frame (%.2f -> %.2f)" % [c2, g.clock_left])
 	# time away without an ad still counts, and an ad that never reports closing stops holding the clock
 	var c3: float = g.clock_left
 	g._process(3.0)
 	ok(c3 - g.clock_left > 2.9, "F5: time away without an ad still counts (%.2f -> %.2f)" % [c3, g.clock_left])
+	Shop.rewarded_ad(func(): pass, func(_m): pass)
 	Shop.ad_open_at = Time.get_ticks_msec() - Shop.AD_HOLD_MAX_MS - 1000
 	var c4: float = g.clock_left
 	await get_tree().create_timer(0.5).timeout
 	ok(c4 - g.clock_left > 0.3, "F5: an ad that never closes stops holding the clock after %d s" % (Shop.AD_HOLD_MAX_MS / 1000))
-	Shop.ad_open_at = 0
+	ads.finish("closed")
+	Shop.native = keep_native
+	Shop.enabled = keep_enabled
+	App.OFFLINE = keep_offline
 	# a new rack: ads before it (the menu's) are no credit for its clock
 	Shop.ad_ms += 50000
 	g.new_game("eight", "cpu")

@@ -93,6 +93,57 @@ func make_rack(game: String, random: Callable = Callable()) -> Dictionary:
 				i += 1
 	return {"cue": cue, "objects": objects}
 
+## The balls the referee respots after a shot (m.respot / m.respotEight), put back the one way the game, both online
+## phones and the test harnesses share (review 25 Dec §2): snooker colours on their spots (respot_colours); a
+## 9-ball 9 and an 8-ball 8 on the foot spot, or the first clear place when a ball, the white included, is in the
+## way. The white stays where it is.
+func respot_after(m: Dictionary, objects: Array, cue) -> void:
+	if m.get("game", "") == "snooker":
+		respot_colours(objects, m.get("respot", []), cue)
+		return
+	var ids := []
+	if 9 in m.get("respot", []):
+		ids.append(9)
+	if m.get("respotEight", false):
+		ids.append(8)
+	for id in ids:
+		for b in objects:
+			if int(b.id) == id:
+				b.merge(safe_spot(objects, cue, Phys.W * .68, Phys.H / 2), true)
+				b.active = true
+
+## (x, y) when no live ball, the white included, is within a ball's width of it; else, as the WPA rules spot a ball,
+## the nearest clear point on the long string behind it (towards the foot rail), then in front of it (towards the
+## head); else the first clear point of an 8 cm grid, else beside the head spot. Online, the shooter's phone places
+## it and sends its table, so both phones keep the same place.
+static func safe_spot(objects: Array, cue, x: float, y: float) -> Dictionary:
+	var live := objects.filter(func(b): return b.get("active", true) != false)
+	if cue is Dictionary and cue.get("active", true) != false:
+		live.append(cue)
+	var clear := func(px, py): return live.all(func(b): return Vector2(b.x - px, b.y - py).length() > 2 * Phys.R + 1)
+	if clear.call(x, y):
+		return {"x": x, "y": y}
+	var edge := Phys.R + 1.0
+	var sx := x + .25
+	while sx <= Phys.W - edge:
+		if clear.call(sx, y):
+			return {"x": sx, "y": y}
+		sx += .25
+	sx = x - .25
+	while sx >= Phys.W / 2:
+		if clear.call(sx, y):
+			return {"x": sx, "y": y}
+		sx -= .25
+	var yy := 12.0
+	while yy < Phys.H - 8:
+		var xx := 12.0
+		while xx < Phys.W - 8:
+			if clear.call(xx, yy):
+				return {"x": xx, "y": yy}
+			xx += 8
+		yy += 8
+	return {"x": 55.0, "y": Phys.H / 2}
+
 func respot_colours(objects: Array, ids_in: Array, cue) -> void:
 	var ids := ids_in.duplicate() # JS reassigns its own copy; the caller's list is not changed
 	var spots := snooker_spots()
@@ -370,7 +421,17 @@ func _clear_segment(a: Dictionary, b: Dictionary, balls: Array, excluded: Array)
 			return false
 	return true
 
+## The referee's snooker (free ball, "snookered behind the free ball"): only balls NOT on obstruct.
 func snookered(cue: Dictionary, objects: Array, ids: Array) -> bool:
+	return _hidden(cue, objects, ids, ids)
+
+## COACH's and the computer's hook test, unchanged by the referee fix (fix brief 24 Dec §4 "do not globally change
+## collision checks"): any other ball, one on included, in the way of a ball's edge hides that ball. Their safety
+## and position scores were tuned on it (coach_safety: switching it changed the snooker safeties played).
+func blocked(cue: Dictionary, objects: Array, ids: Array) -> bool:
+	return _hidden(cue, objects, ids, [])
+
+func _hidden(cue: Dictionary, objects: Array, ids: Array, not_obstructing: Array) -> bool:
 	var R := Phys.R
 	for b in objects:
 		if b.get("active", true) == false or not ids.has(b.id):
@@ -385,7 +446,9 @@ func snookered(cue: Dictionary, objects: Array, ids: Array) -> bool:
 		var length := sqrt(d * d - 4 * R * R)
 		var both := true
 		for sgn in [-1, 1]:
-			if not _clear_segment(cue, {"x": cue.x + length * cos(a + sgn * offset), "y": cue.y + length * sin(a + sgn * offset)}, objects, [b.id]):
+			# only a ball NOT on obstructs (WPBSA Rules, Section 2, Rule 17 "snookered"): another ball on in the way of
+			# this one's edge is no snooker, the striker may hit that one (fix brief 24 Dec §4)
+			if not _clear_segment(cue, {"x": cue.x + length * cos(a + sgn * offset), "y": cue.y + length * sin(a + sgn * offset)}, objects, [b.id] + not_obstructing):
 				both = false
 				break
 		if both:

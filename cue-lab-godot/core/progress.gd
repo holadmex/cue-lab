@@ -283,15 +283,31 @@ static func carbon_pending(p: Dictionary) -> int:
 static func _add_carbon_reward(p: Dictionary) -> void:
 	p.carbonPending = mini(2, int(p.get("carbonPending", 0)) + 1)
 
-## 24 h of Carbon per waiting reward, never more than 48 h ahead.
+## How many waiting rewards fit now: whole 24 h ones only, never more than 48 h of Carbon ahead (fix brief 24 Dec
+## §9.3: with 36 h left, a claimed 24 h gave 12 and the rest was lost). A reward that does not fit stays waiting.
+static func carbon_claimable(p: Dictionary, now := -1) -> int:
+	if now < 0:
+		now = int(Time.get_unix_time_from_system())
+	var room := now + MAX_CARBON_STACK_S - maxi(now, int(p.get("carbonUntil", 0)))
+	return clampi(room / 86400, 0, int(p.get("carbonPending", 0)))
+
+## When the next waiting reward will fit (unix seconds), or 0 when one fits now or none waits.
+static func carbon_claim_at(p: Dictionary, now := -1) -> int:
+	if now < 0:
+		now = int(Time.get_unix_time_from_system())
+	if int(p.get("carbonPending", 0)) == 0 or carbon_claimable(p, now) > 0:
+		return 0
+	return int(p.get("carbonUntil", 0)) + 86400 - MAX_CARBON_STACK_S
+
+## 24 h of Carbon per waiting reward that fits (carbon_claimable), never more than 48 h ahead. False when none fits.
 static func unlock_carbon(p: Dictionary, now := -1) -> bool:
 	if now < 0:
 		now = int(Time.get_unix_time_from_system())
-	var n := int(p.get("carbonPending", 0))
-	if n == 0:
+	var k := carbon_claimable(p, now)
+	if k == 0:
 		return false
-	p.carbonUntil = mini(now + MAX_CARBON_STACK_S, maxi(now, int(p.get("carbonUntil", 0))) + n * 86400)
-	p.carbonPending = 0
+	p.carbonUntil = maxi(now, int(p.get("carbonUntil", 0))) + k * 86400
+	p.carbonPending = int(p.get("carbonPending", 0)) - k
 	return true
 
 static func carbon_active(p: Dictionary) -> bool:

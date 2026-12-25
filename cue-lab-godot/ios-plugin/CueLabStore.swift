@@ -40,6 +40,9 @@ public final class CueLabStoreIOS: NSObject {
     private var adShowing = false
     private var pendingAdKind = ""
     private var rewardEarned = false
+    // the number of the last ad showAd started, and whether that attempt has ended (one end per attempt)
+    private var adSeq = 0
+    private var adEnded = true
 
     #if canImport(GoogleMobileAds)
     private var interstitialAd: InterstitialAd?
@@ -231,14 +234,13 @@ public final class CueLabStoreIOS: NSObject {
             interstitialAd = nil
             pendingAdKind = "interstitial"
             rewardEarned = false
+            adSeq &+= 1
+            adEnded = false
+            let seq = adSeq
             adLock.unlock()
             DispatchQueue.main.async { [weak self] in
                 guard let self, let vc = self.topViewController() else {
-                    self?.adLock.lock()
-                    self?.adShowing = false
-                    self?.pendingAdKind = ""
-                    self?.adLock.unlock()
-                    self?.send("ad_finished", "false")
+                    self?.endAd(seq, failed: true)
                     return
                 }
                 ad.fullScreenContentDelegate = self
@@ -270,22 +272,26 @@ public final class CueLabStoreIOS: NSObject {
             rewardedAd = nil
             pendingAdKind = "rewarded"
             rewardEarned = false
+            adSeq &+= 1
+            adEnded = false
+            let seq = adSeq
             adLock.unlock()
             DispatchQueue.main.async { [weak self] in
                 guard let self, let vc = self.topViewController() else {
-                    self?.adLock.lock()
-                    self?.adShowing = false
-                    self?.pendingAdKind = ""
-                    self?.adLock.unlock()
-                    self?.send("ad_finished", "false")
+                    self?.endAd(seq, failed: true)
                     return
                 }
                 ad.fullScreenContentDelegate = self
                 ad.present(from: vc) { [weak self] in
                     guard let self else { return }
                     self.adLock.lock()
-                    self.rewardEarned = true
+                    // told when earned, apart from the close, so a lost close cannot lose the reward
+                    // told once even after the close (either order); the game pays a settled attempt's late reward once
+                    // only this attempt's flag: a late handler from an older ad never marks the next one earned (F62-1)
+                    let first = !self.rewardEarned && self.adSeq == seq
+                    if self.adSeq == seq { self.rewardEarned = true }
                     self.adLock.unlock()
+                    if first { self.send("ad_earned", self.adJSON("rewarded", seq, "earned")) }
                 }
             }
             return true
@@ -295,6 +301,44 @@ public final class CueLabStoreIOS: NSObject {
         #else
         return false
         #endif
+    }
+
+    /// The number of the last ad showAd started (the game keeps it with its request).
+    @objc public func currentAdSeq() -> Int {
+        adLock.lock()
+        defer { adLock.unlock() }
+        return adSeq
+    }
+
+    /// True while an ad of ours is opening or on screen.
+    @objc public func adBusy() -> Bool {
+        adLock.lock()
+        defer { adLock.unlock() }
+        return adShowing
+    }
+
+    private func adJSON(_ kind: String, _ seq: Int, _ result: String) -> String {
+        return "{\"kind\":\"\(kind == "rewarded" ? "rewarded" : "interstitial")\",\"seq\":\(seq),\"result\":\"\(result)\"}"
+    }
+
+    /// The one end of attempt seq: "earned" when its reward came, else "failed" or "closed"; a second end is dropped.
+    /// Returns the kind that ended ("" when it had already ended).
+    @discardableResult
+    private func endAd(_ seq: Int, failed: Bool) -> String {
+        adLock.lock()
+        guard seq == adSeq, !adEnded else {
+            adLock.unlock()
+            return ""
+        }
+        adEnded = true
+        let kind = pendingAdKind
+        let earned = kind == "rewarded" && rewardEarned
+        adShowing = false
+        pendingAdKind = ""
+        rewardEarned = false
+        adLock.unlock()
+        send("ad_finished", adJSON(kind, seq, earned ? "earned" : (failed ? "failed" : "closed")))
+        return kind
     }
 
     @objc public func privacyOptionsRequired() -> Bool {
@@ -629,50 +673,42 @@ public final class CueLabStoreIOS: NSObject {
 
 #if canImport(GoogleMobileAds)
 extension CueLabStoreIOS: FullScreenContentDelegate {
+    public func adWillPresentFullScreenContent(_ ad: FullScreenPresentingAd) {
+        adLock.lock()
+        let seq = adSeq
+        let kind = pendingAdKind
+        let live = !adEnded && kind != ""
+        adLock.unlock()
+        if live { send("ad_shown", adJSON(kind, seq, "shown")) }
+    }
+
     public func ad(_ ad: FullScreenPresentingAd, didFailToPresentFullScreenContentWithError error: Error) {
         adLock.lock()
-        let kind = pendingAdKind
-        adShowing = false
-        pendingAdKind = ""
-        rewardEarned = false
-        var shouldLoadRewarded = false
-        if kind == "rewarded" {
-            rewardedRetry = 0
-            rewardedRetryGen &+= 1
-            rewardedRetryWork?.cancel()
-            rewardedRetryWork = nil
-            if !adsReady || inBackground {
-                pendingRewardedPreload = true
-            } else {
-                shouldLoadRewarded = true
-            }
-        }
+        let seq = adSeq
         adLock.unlock()
-        send("ad_finished", "false")
-        if shouldLoadRewarded { loadRewarded() }
+        if endAd(seq, failed: true) == "rewarded" { reloadRewardedAfterAd() }
     }
 
     public func adDidDismissFullScreenContent(_ ad: FullScreenPresentingAd) {
         adLock.lock()
-        let kind = pendingAdKind
-        let earned = (kind == "rewarded") ? rewardEarned : true
-        adShowing = false
-        pendingAdKind = ""
-        rewardEarned = false
+        let seq = adSeq
+        adLock.unlock()
+        if endAd(seq, failed: false) == "rewarded" { reloadRewardedAfterAd() }
+    }
+
+    private func reloadRewardedAfterAd() {
+        adLock.lock()
         var shouldLoadRewarded = false
-        if kind == "rewarded" {
-            rewardedRetry = 0
-            rewardedRetryGen &+= 1
-            rewardedRetryWork?.cancel()
-            rewardedRetryWork = nil
-            if !adsReady || inBackground {
-                pendingRewardedPreload = true
-            } else {
-                shouldLoadRewarded = true
-            }
+        rewardedRetry = 0
+        rewardedRetryGen &+= 1
+        rewardedRetryWork?.cancel()
+        rewardedRetryWork = nil
+        if !adsReady || inBackground {
+            pendingRewardedPreload = true
+        } else {
+            shouldLoadRewarded = true
         }
         adLock.unlock()
-        send("ad_finished", earned ? "true" : "false")
         if shouldLoadRewarded { loadRewarded() }
     }
 }

@@ -182,6 +182,8 @@ func _ready() -> void:
 			and int(R.load_state().get("asks", 0)) == 0, "%s with an ad due: the ad is up, no card behind it, no ask used" % tap.capitalize())
 		if ad != null:
 			ad.queue_free()   # closes it without running the after-ad step (that would start a match or open the menu)
+			Shop._ad_req = {}   # and the test ad is no longer in flight (Shop refuses a second ad while one is up)
+			Shop._ad_closed()
 	# a new frame (Play again after the ad, an online rematch) closes a card that is up
 	R.shown_this_launch = false
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(R.SAVE))

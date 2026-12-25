@@ -89,9 +89,9 @@ func _ready() -> void:
 		objs = objs.filter(func(b): return b.get("active", true) != false)
 		var ids: Array = Rules.legal_targets(v, objs)
 		var kind := str(sh.get("hookKind", ""))
-		var left_bad: bool = (kind == "snookered" and Rules.snookered(res.end[0], objs, ids)) \
+		var left_bad: bool = (kind == "snookered" and Rules.blocked(res.end[0], objs, ids)) \
 			or (kind == "no_pot" and Planner.shot_seeds({"cue": res.end[0], "objects": objs}, ids, false).is_empty()) \
-			or (kind == "hidden" and int(sh.get("hiddenFrom", -1)) in ids and Rules.snookered(res.end[0], objs, [int(sh.hiddenFrom)]))
+			or (kind == "hidden" and int(sh.get("hiddenFrom", -1)) in ids and Rules.blocked(res.end[0], objs, [int(sh.hiddenFrom)]))
 		# a misjudged pace or spin of the planned pot, not a different shot: within 25 of its pace (review R52-3)
 		var near: bool = absf(float(sh.power) - float(planned_pw[i][0])) <= 25.0 if planned_pw.has(i) and int(planned_pw[i][1]) == int(sh.ball) else true
 		if not (int(sh.ball) in potted and v.get("foul") == null and v.get("turn") == "cpu" and res.end[0].get("active", true) != false and left_bad and not sh.get("planMiss", false) and near):

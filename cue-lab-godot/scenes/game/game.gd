@@ -1198,20 +1198,10 @@ func _settle_into(end: Array) -> void:
 func _respot_into(m: Dictionary) -> void:
 	if m.get("placement") == "head" and m.get("ballInHand", false) and cue.x > Phys.W / 4:
 		cue = _head_spot()
-	if game == "snooker":
-		if m.get("ballInHand", false):
-			cue = _safe_d()
-		Rules.respot_colours(objects, m.get("respot", []), cue)
-	elif 9 in m.get("respot", []):
-		for b in objects:
-			if int(b.id) == 9:
-				b.merge(_safe_spot(Phys.W * .68, Phys.H / 2), true)
-				b.active = true
-	if m.get("respotEight", false):
-		for b in objects:
-			if int(b.id) == 8:
-				b.merge(_safe_spot(Phys.W * .68, Phys.H / 2), true)
-				b.active = true
+	if game == "snooker" and m.get("ballInHand", false):
+		cue = _safe_d()
+	# the white counts as a ball in the way (review 25 Dec §2: a push-out's 9 came back 4.8 cm from the white)
+	Rules.respot_after(m.merged({"game": game}, true), objects, cue)
 	if mode == "online":
 		_quantize_online_table()
 
@@ -1508,7 +1498,7 @@ func _show_result() -> void:
 			parts.append("🔥 %d-day streak" % streak_days)
 		if won and difficulty != "easy":
 			if Progress.carbon_pending(App.progress) > 0:
-				parts.append("Carbon cue reward ready!")
+				parts.append("Carbon cue reward ready!" if Progress.carbon_claimable(App.progress) > 0 else "Carbon reward waits (Carbon is full)")
 			else:
 				var ws := int(App.progress.get("eligibleWins", 0)) % 5
 				if ws > 0:
@@ -1650,20 +1640,6 @@ func _safe_d() -> Dictionary:
 			y += 3
 		x += 3
 	return {"x": 55.0, "y": Phys.H / 2, "id": 0, "active": true}
-
-func _safe_spot(x: float, y: float) -> Dictionary:
-	var clear := func(px, py): return _active().all(func(b): return Vector2(b.x - px, b.y - py).length() > 2 * Phys.R + 1)
-	if clear.call(x, y):
-		return {"x": x, "y": y}
-	var yy := 12.0
-	while yy < Phys.H - 8:
-		var xx := 12.0
-		while xx < Phys.W - 8:
-			if clear.call(xx, yy):
-				return {"x": xx, "y": yy}
-			xx += 8
-		yy += 8
-	return {"x": 55.0, "y": Phys.H / 2}
 
 func _undo() -> void:
 	if undo_state == null or playing or demo:   # (a walkthrough demo puts the table back itself)
@@ -2823,10 +2799,14 @@ func _leave() -> void:
 			if not recorded:
 				recorded = true
 				Net.record(opponent.name, false)
+				# a started online frame left on purpose is a forfeit: the streaks end like a Quick Play leave, once
+				# (recorded), and the frame is not counted as finished (review 25 Dec §3)
+				if shots > 0:
+					App.break_streak()
 			Net.end_online()
 			App.to_menu()
 			return
-		if shots > 0 and int(App.progress.winStreak) > 0:
+		if shots > 0:
 			App.break_streak()
 			App.save()
 		App.to_menu())
@@ -2863,15 +2843,22 @@ func _toggle_tcp() -> void:
 func _feature_ok(k: String) -> bool:
 	if mode != "online" or not Shop.enabled or Shop.features[k].owned or (App.LOCAL_BUILD and App.unlock_all) or match_pass.get(k, false):
 		return true
+	if Net.frame_passes.get(k, false):   # the same frame, restored after a drop: its pass is still on
+		match_pass[k] = true
+		return true
 	if Shop.use_feature_pass(k):
 		match_pass[k] = true
+		Net.frame_passes[k] = true
+		Net.save_progress()
 		var n: int = Shop.features[k].passes
 		hud.toast("%s on for this match · %d game%s left" % [Shop.FEATURES[k].title, n, "" if n == 1 else "s"])
 		return true
 	_open_unlock(k)
 	return false
 
-## app #bankUnlockDialog: watch an ad for 2 games, or buy it (alone, Training Pack, or Pro).
+## app #bankUnlockDialog: watch an ad for 2 games, or buy it (alone, or Pro). No Training Pack: the store retired it
+## (its TCP is no button of its own any more), so it is never offered here at a higher price for the same BANK
+## (review 25 Dec §4); earlier buyers keep its grants and Restore purchases still returns it.
 func _open_unlock(k: String, note := "") -> void:
 	_close_modal()
 	var f: Dictionary = Shop.FEATURES[k]
@@ -2892,12 +2879,12 @@ func _open_unlock(k: String, note := "") -> void:
 				hud.bank_button.button_pressed = true
 			else:
 				_toggle_tcp(),
-			func(m: String): n.text = m))
+			func(m: String): n.text = m, Callable(), k))
 	if Shop.ads_available():
 		pop.box.add_child(UI.row([ad]))
 	if Shop.iap_enabled:
 		var buys := []
-		for id in [Shop.FEATURE_PRODUCT[k], "training_pack", Shop.pro_product()]:
+		for id in [Shop.FEATURE_PRODUCT[k], Shop.pro_product()]:
 			var b := UI.button("%s · %s" % [Shop.PRODUCTS[id].title, Shop.price_of(id)], "gold" if id == Shop.FEATURE_PRODUCT[k] else "dark", 24)
 			b.pressed.connect(func():
 				var msg := Shop.buy(id)
@@ -4423,6 +4410,7 @@ func _start_rematch() -> void:
 	_result_popup = null
 	online.frame = int(online.get("frame", 0)) + 1
 	Net.frame = online.frame
+	Net.frame_passes = {}   # a new frame: BANK / TCP take a pass again
 	new_game(game, "online", difficulty)
 	hud.toast("New frame · your break" if match_state.get("turn") == "human" else "New frame · %s breaks" % opponent.name)
 	Net.save_progress()

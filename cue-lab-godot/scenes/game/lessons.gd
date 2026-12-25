@@ -340,7 +340,7 @@ func start(key: String, note_lbl: Label = null) -> void:
 						note_lbl.text = msg
 						note_lbl.add_theme_color_override("font_color", UI.GOLD)
 					else:
-						G.hud.toast(msg))
+						G.hud.toast(msg), Callable(), "lesson")
 
 ## End the lesson (a new rack, Practice mode, leaving): COACH off, GUIDE back, panel gone.
 func stop(say := "") -> void:

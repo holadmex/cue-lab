@@ -269,10 +269,14 @@ func record_result(won: bool, id: String, reward_eligible := true) -> void:
 		wins += 1
 	save()
 
-## Leaving a started computer match breaks the win streak (app quitBreaksStreak).
+## Leaving a started match breaks the win streak (app quitBreaksStreak), and with it the run of wins towards
+## Carbon (fix brief 24 Dec §9.1: the visible streak went to 0 while eligibleWins stayed, so the next win paid
+## Carbon). No finished match is counted for it: quitting earns no daily-streak credit. Best records, titles and
+## rewards already won stay.
 func break_streak() -> void:
-	if int(progress.winStreak) > 0:
+	if int(progress.winStreak) > 0 or int(progress.get("eligibleWins", 0)) > 0:
 		progress.winStreak = 0
+		progress.eligibleWins = 0
 		save_progress()
 
 ## The waiting Carbon reward becomes 24 h of Carbon (the store app asks for a rewarded ad first).
@@ -314,6 +318,7 @@ func start_online(info: Dictionary) -> void:
 	get_tree().change_scene_to_file("res://scenes/game/game.tscn")
 
 func to_menu() -> void:
+	Shop.end_session()   # back on the menu: the match or practice session (and its cue pass) is over
 	Sfx.silence(true)
 	Sfx.silenced = false
 	get_tree().change_scene_to_file("res://scenes/menu/menu.tscn")

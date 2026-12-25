@@ -58,7 +58,7 @@ func _left(st: Dictionary, pl: Dictionary) -> Dictionary:
 	var o: Dictionary = Rules.resolve_shot(_m(st.game), st.objects, r)
 	var end: Array = r.end.slice(1)
 	var ids: Array = Rules.legal_targets(o, end, o.turn)
-	return {"snookered": Rules.snookered(r.end[0], end, ids), "seeds": Planner.shot_seeds({"cue": r.end[0], "objects": end}, ids, false).size(), "foul": o.get("foul"), "turn": o.get("turn")}
+	return {"snookered": Rules.blocked(r.end[0], end, ids), "seeds": Planner.shot_seeds({"cue": r.end[0], "objects": end}, ids, false).size(), "foul": o.get("foul"), "turn": o.get("turn")}
 
 func _ready() -> void:
 	App.OFFLINE = true

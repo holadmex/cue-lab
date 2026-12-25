@@ -48,6 +48,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Google Play Billing (one-time products) and AdMob (interstitial + rewarded, behind Google's consent form) for the
@@ -76,6 +77,7 @@ public class CueLabStore extends GodotPlugin implements PurchasesUpdatedListener
     private volatile InterstitialAd interstitial;
     private volatile RewardedAd rewarded;
     private final AtomicBoolean adShowing = new AtomicBoolean(false);
+    private final AtomicInteger adSeq = new AtomicInteger(0);   // the number of the last ad showAd started
     private final Set<String> acknowledging = Collections.synchronizedSet(new HashSet<>());
     private final List<String[]> pendingEvents = Collections.synchronizedList(new ArrayList<>());
     private static final int MAX_PENDING_EVENTS = 16;
@@ -403,12 +405,14 @@ public class CueLabStore extends GodotPlugin implements PurchasesUpdatedListener
         main.removeCallbacks(retryInterstitialTask);
         interstitialRetryWaiting = false;
         interstitialLoading = true;
+        loadEvent("interstitial", "request", -1);
         try {
         InterstitialAd.load(activity, interstitialId, new AdRequest.Builder().build(), new InterstitialAdLoadCallback() {
-            @Override public void onAdLoaded(@NonNull InterstitialAd ad) { interstitialLoading = false; interstitialAt = SystemClock.elapsedRealtime(); interstitial = ad; interstitialRetry = 0; main.removeCallbacks(retryInterstitialTask); Log.i(TAG, "Interstitial ready"); }
+            @Override public void onAdLoaded(@NonNull InterstitialAd ad) { interstitialLoading = false; interstitialAt = SystemClock.elapsedRealtime(); interstitial = ad; interstitialRetry = 0; main.removeCallbacks(retryInterstitialTask); Log.i(TAG, "Interstitial ready"); loadEvent("interstitial", "loaded", -1); }
             @Override public void onAdFailedToLoad(@NonNull LoadAdError error) {
                 interstitialLoading = false;
                 interstitial = null; Log.w(TAG, "Interstitial load: " + error.getCode());
+                loadEvent("interstitial", error.getCode() == AdRequest.ERROR_CODE_NO_FILL ? "nofill" : "error", error.getCode());
                 scheduleInterstitialRetry();
             }
         });
@@ -425,12 +429,14 @@ public class CueLabStore extends GodotPlugin implements PurchasesUpdatedListener
         main.removeCallbacks(retryRewardedTask);
         rewardedRetryWaiting = false;
         rewardedLoading = true;
+        loadEvent("rewarded", "request", -1);
         try {
         RewardedAd.load(activity, rewardedId, new AdRequest.Builder().build(), new RewardedAdLoadCallback() {
-            @Override public void onAdLoaded(@NonNull RewardedAd ad) { rewardedLoading = false; rewardedAt = SystemClock.elapsedRealtime(); rewarded = ad; rewardedRetry = 0; main.removeCallbacks(retryRewardedTask); Log.i(TAG, "Rewarded ready"); }
+            @Override public void onAdLoaded(@NonNull RewardedAd ad) { rewardedLoading = false; rewardedAt = SystemClock.elapsedRealtime(); rewarded = ad; rewardedRetry = 0; main.removeCallbacks(retryRewardedTask); Log.i(TAG, "Rewarded ready"); loadEvent("rewarded", "loaded", -1); }
             @Override public void onAdFailedToLoad(@NonNull LoadAdError error) {
                 rewardedLoading = false;
                 rewarded = null; Log.w(TAG, "Rewarded load: " + error.getCode());
+                loadEvent("rewarded", error.getCode() == AdRequest.ERROR_CODE_NO_FILL ? "nofill" : "error", error.getCode());
                 scheduleRewardedRetry();
             }
         });
@@ -494,40 +500,58 @@ public class CueLabStore extends GodotPlugin implements PurchasesUpdatedListener
         }
         if (stale(isRewarded)) { main.post(this::refreshStale); return false; }   // would not count: replaced instead
         if (!adShowing.compareAndSet(false, true)) return false;
+        // numbered before showAd returns, so the game's adSeq() names this attempt (fix brief 24 Dec §1)
+        final AdAttempt at = new AdAttempt(adSeq.incrementAndGet(), kind);
         main.post(() -> {
             Activity activity = getActivity();
-            final boolean[] earned = {false};
             FullScreenContentCallback done = new FullScreenContentCallback() {
-                @Override public void onAdDismissedFullScreenContent() { finishAd(isRewarded, earned[0]); }
-                @Override public void onAdFailedToShowFullScreenContent(@NonNull AdError error) { Log.w(TAG, "Show: " + error.getCode()); finishAd(isRewarded, false); }
+                @Override public void onAdShowedFullScreenContent() { String j = at.shown(); if (j != null) send("ad_shown", j); }
+                @Override public void onAdDismissedFullScreenContent() { finishAd(at, false); }
+                @Override public void onAdFailedToShowFullScreenContent(@NonNull AdError error) { Log.w(TAG, "Show: " + error.getCode()); finishAd(at, true); }
             };
             try {
-                if (activity == null) { finishAd(isRewarded, false); return; }
+                if (activity == null) { finishAd(at, true); return; }
                 if (isRewarded) {
                     RewardedAd ad = rewarded; rewarded = null;
-                    if (ad == null) { finishAd(true, false); return; }
+                    if (ad == null) { finishAd(at, true); return; }
                     ad.setFullScreenContentCallback(done);
-                    ad.show(activity, reward -> earned[0] = true);
+                    // the reward is told when it is earned, apart from the close, so a lost close cannot lose it
+                    ad.show(activity, reward -> { String j = at.earned(); if (j != null) send("ad_earned", j); });
                 } else {
                     InterstitialAd ad = interstitial; interstitial = null;
-                    if (ad == null) { finishAd(false, false); return; }
+                    if (ad == null) { finishAd(at, true); return; }
                     ad.setFullScreenContentCallback(done);
                     ad.show(activity);
                 }
             } catch (Exception error) {
                 Log.w(TAG, "Ad show exception", error);
-                finishAd(isRewarded, false);
+                finishAd(at, true);
             }
         });
         return true;
     }
 
-    private void finishAd(boolean wasRewarded, boolean earned) {
+    /** The number of the last ad showAd started (the game keeps it with its request). */
+    @UsedByGodot
+    public int adSeq() {
+        return adSeq.get();
+    }
+
+    /** True while an ad of ours is opening or on screen. */
+    @UsedByGodot
+    public boolean adBusy() {
+        return adShowing.get();
+    }
+
+    /** The one end of an attempt (a second report of it is dropped). A rewarded ad is replaced straight away, as
+     *  before and as on the iPhone (the next tap may come soon); interstitials preload contextually. */
+    private void finishAd(AdAttempt at, boolean failed) {
+        String j = at.finish(failed);
+        if (j == null) return;
         adShowing.set(false);
-        Log.i(TAG, (wasRewarded ? "Rewarded" : "Interstitial") + " ad finished, reward earned: " + earned);
-        send("ad_finished", earned ? "true" : "false");
-        // Rewarded ads may be tapped again soon; interstitials wait 10 games / 3 min and preload contextually.
-        if (wasRewarded) {
+        Log.i(TAG, at.kind + " ad " + at.seq + " finished: " + j);
+        send("ad_finished", j);
+        if ("rewarded".equals(at.kind)) {
             main.post(() -> {
                 if (destroyed) return;
                 rewardedRetry = 0;
@@ -536,6 +560,12 @@ public class CueLabStore extends GodotPlugin implements PurchasesUpdatedListener
                 else if (rewarded == null && !rewardedLoading) loadRewarded();
             });
         }
+    }
+
+    /** A local count of real SDK loads, apart from the game's preload calls (no identifiers). */
+    private void loadEvent(String kind, String result, int code) {
+        if (paused) return;   // never queued: the queue keeps the events that matter (purchases, ad results)
+        send("ad_load", "{\"kind\":\"" + kind + "\",\"result\":\"" + result + "\",\"code\":" + code + "}");
     }
 
     // ---------------- Shared ----------------

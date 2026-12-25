@@ -16,11 +16,29 @@ class NoAds:
 
 class AdShows:
 	var shown := 0
+	var showing := false
 	func showAd(_kind: String) -> bool:
+		if showing:
+			return false
 		shown += 1
+		showing = true
 		return true
 	func preloadAd(_kind: String) -> void:
 		pass
+	func adSeq() -> int:
+		return shown
+	func adBusy() -> bool:
+		return showing
+
+## The plugin ends the ad that is up: "earned" (watched), "closed" (shown, closed early) or "failed" (never showed).
+func _finish(shows: AdShows, result: String) -> void:
+	var seq := shows.shown
+	if result != "failed":
+		Shop._on_native("ad_shown", JSON.stringify({"kind": "rewarded", "seq": seq, "result": "shown"}))
+	if result == "earned":
+		Shop._on_native("ad_earned", JSON.stringify({"kind": "rewarded", "seq": seq, "result": "earned"}))
+	shows.showing = false
+	Shop._on_native("ad_finished", JSON.stringify({"kind": "rewarded", "seq": seq, "result": result}))
 
 func check(ok: bool, what: String) -> void:
 	print(("PASS " if ok else "FAIL ") + what)
@@ -78,62 +96,47 @@ func _ready() -> void:
 	Shop.native = shows
 	await _tap(g)
 	check(shows.shown == 1 and g.ai.credits == 0 and CoachAI.no_ad_left_today() == CoachAI.NO_AD_PER_DAY, "an ad that shows: no free shot taken while it plays")
-	if Shop._ad_done.is_valid():
-		Shop._ad_done.call(true)   # watched to the end
-		Shop._ad_done = Callable()
+	_finish(shows, "earned")   # watched to the end
 	await get_tree().process_frame
 	check(g.ai.credits == 3, "watched to the end: the ad's 3 COACH shots (credits %d)" % g.ai.credits)
-	# first review R2: the ad opens, then fails to show (closes unearned at once): that is "no ad" too
-	Shop.native = shows
+	# first review R2: the ad fails to show (the plugin says so): that is "no ad" too
 	var c3 := ConfigFile.new()
 	c3.load("user://coach.cfg")
 	c3.set_value("noad", "used", 0)
 	c3.save("user://coach.cfg")
 	await _tap(g)
-	if Shop._ad_done.is_valid():
-		var f: Callable = Shop._ad_done
-		Shop._ad_done = Callable()
-		Shop._ad_closed()
-		f.call(false)
+	_finish(shows, "failed")
 	await get_tree().process_frame
-	check(g.ai.credits == 1 and "free" in g.hud.toast_text, "an ad that fails right after opening: the free shot (credits %d, \"%s\")" % [g.ai.credits, g.hud.toast_text])
-	# ... but closed unearned after it played a while: the usual "watch to the end", no free shot
+	check(g.ai.credits == 1 and "free" in g.hud.toast_text, "an ad that fails to show: the free shot (credits %d, \"%s\")" % [g.ai.credits, g.hud.toast_text])
+	# ... but shown and closed early by the player (at any time, not a 1.5 s guess): "watch to the end", no free shot
 	await _tap(g)
-	await get_tree().create_timer(1.7).timeout
-	if Shop._ad_done.is_valid():
-		var f2: Callable = Shop._ad_done
-		Shop._ad_done = Callable()
-		Shop._ad_closed()
-		f2.call(false)
+	await get_tree().create_timer(0.3).timeout
+	_finish(shows, "closed")
 	await get_tree().process_frame
 	check(g.ai.credits == 0 and g.hud.toast_text == "Watch the ad to the end to get the reward.", "an ad closed early by the player: no free shot (credits %d, \"%s\")" % [g.ai.credits, g.hud.toast_text])
-	# first review R3: a second tap while the first ad opens takes nothing from it and gives nothing
+	# first review R3 and fix brief 24 Dec §1: a second tap while the first ad is up, even 5.2 s later, takes
+	# nothing from it and gives nothing
 	var before_left := CoachAI.no_ad_left_today()
 	await _tap(g)
-	var first_cb := Shop._ad_done
+	var opened := shows.shown
 	g.ai.press(true)   # the second tap, before the ad covers the game
+	await get_tree().create_timer(5.2).timeout
+	g.ai.press(true)   # and one 5.2 s later, the ad still up
 	await get_tree().process_frame
-	check(Shop._ad_done.is_valid() and Shop._ad_done == first_cb and g.ai.credits == 0 and CoachAI.no_ad_left_today() == before_left,
-		"a second tap while the ad opens: the first ad keeps its reward, no free shot spent (credits %d, left %d)" % [g.ai.credits, CoachAI.no_ad_left_today()])
-	if Shop._ad_done.is_valid():
-		var f3: Callable = Shop._ad_done
-		Shop._ad_done = Callable()
-		Shop._ad_closed()
-		f3.call(true)
+	check(shows.shown == opened and g.ai.credits == 0 and CoachAI.no_ad_left_today() == before_left,
+		"taps while the ad is up (at once and 5.2 s later): no second ad, no free shot spent (ads %d, credits %d, left %d)" % [shows.shown, g.ai.credits, CoachAI.no_ad_left_today()])
+	_finish(shows, "earned")
 	await get_tree().process_frame
 	check(g.ai.credits == 3, "and that ad, watched, gives its 3 shots (credits %d)" % g.ai.credits)
-	# second review F4: an ad whose close report was lost does not block the next tap for minutes
+	# second review F4: an ad whose close report was lost (the plugin shows nothing) does not block the next tap
 	await _tap(g)
 	var opened_before := shows.shown
-	Shop.ad_open_at = Time.get_ticks_msec() - 6000   # opened 6 s ago and never reported closing
+	shows.showing = false   # it ended; no report came
+	Shop._ad_req.at = Time.get_ticks_msec() - 6000
 	g.ai.press(true)
 	await get_tree().process_frame
-	check(shows.shown == opened_before + 1, "an ad that never reported closing: a tap 6 s later opens a new one (%d ads)" % shows.shown)
-	if Shop._ad_done.is_valid():
-		var f4: Callable = Shop._ad_done
-		Shop._ad_done = Callable()
-		Shop._ad_closed()
-		f4.call(true)
+	check(shows.shown == opened_before + 1 and g.ai.credits == 0, "an ad that never reported closing: the next tap opens a new one, nothing given for the lost one (%d ads, credits %d)" % [shows.shown, g.ai.credits])
+	_finish(shows, "earned")
 	await get_tree().process_frame
 	# first review R4: the frame is over: no free shot spent
 	Shop.native = NoAds.new()

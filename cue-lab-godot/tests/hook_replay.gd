@@ -37,7 +37,7 @@ func _ready() -> void:
 		var nx: Dictionary = Rules.resolve_shot(m, st.objects, res)
 		var objs: Array = res.end.slice(1)
 		var keep: bool = nx.get("winner") == null and nx.turn == m.turn and not nx.get("foul")
-		var hook: bool = keep and Rules.snookered(res.end[0], objs, Rules.legal_targets(nx, objs))
+		var hook: bool = keep and Rules.blocked(res.end[0], objs, Rules.legal_targets(nx, objs))
 		hooked += 1 if hook else 0
 		# the card must not promise position the white won't have, and a poor leave must make COACH try other paces
 		if hook and float(p.get("ease", 0.0)) >= .3:
