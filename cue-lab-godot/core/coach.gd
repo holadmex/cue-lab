@@ -42,6 +42,8 @@ var tied0 := 0
 ## Off = the old one-ball-ahead scoring, for A/B runs (tests/coach_runout runout=0).
 var runout := true
 var closed: Array = []   # pots whose straight line looks blocked by geometry (checked by simulation when the leave is poor)
+var _polish := true            # this plan is the polish pass (the quick plan the player waits for is not)
+var _swept_all := false        # this plan's step 3 swept every legal ball
 var sweep_on := true           # step 3 of plan(): try real shots when the line checks find no good pot
 const SWEEP_STEP := 1.0        # degrees between tried shots
 const SWEEP_MIN_RUN := 2       # a pot must work for 2 shots in a row (a 1 degree window): a shot a player can aim
@@ -1356,6 +1358,7 @@ func _progress() -> void:
 # ---------- the plan ----------
 func plan(state: Dictionary, match_in, polish := true) -> Dictionary:
 	_slice = Time.get_ticks_msec()
+	_polish = polish
 	_fine = false
 	sims = 0
 	_full_cache = warm_full
@@ -1711,7 +1714,9 @@ func plan(state: Dictionary, match_in, polish := true) -> Dictionary:
 	# 3. Still nothing good (often just after the break): try real shots all round the white, half a degree apart at
 	# three paces, and keep the pots that work over a window a player can aim at — kisses, plants and cushion pots
 	# the straight-line checks above cannot see. Pool only; a lesson or a question keeps to its own shots.
+	_swept_all = false
 	if sweep_on and lesson == null and ask == null and not snooker and (all.is_empty() or float(all[0].get("rate", 0.0)) < .3):
+		_swept_all = true   # every legal ball swept at all three paces: the small-ending pass need not sweep again (review F64-1)
 		for c in await _sweep(mine):
 			var X2 := await _develop([c], [[c.power, 0], [c.power, -.5], [c.power, .5], [c.power - 6, 0], [c.power + 6, 0]])
 			all.append_array(X2.top)
@@ -1988,18 +1993,17 @@ func plan(state: Dictionary, match_in, polish := true) -> Dictionary:
 ## Each: {id/hit: ball the white hits first, pot, pocket, mode direct|bank|combo, aim, power, width}.
 static var _sweep_cache := {}   # position -> sweep result: the polish pass sweeps the same table (second review R2-2)
 
-func _sweep(mine: Array) -> Array:
+func _sweep(mine: Array, powers: Array = [40.0, 25.0, 60.0]) -> Array:
 	var legal_ids: Array = mine.map(func(b): return int(b.id))
 	var free: bool = bool(S.get("free_table", false))
 	var nine: bool = S.get("game", "eight") == "nine"
-	var ck := "%s|%s|%.3f,%.3f|%s|" % [S.get("game", "eight"), free, float(S.cue.x), float(S.cue.y), legal_ids]
+	var ck := "%s|%s|%.3f,%.3f|%s|%s|" % [S.get("game", "eight"), free, float(S.cue.x), float(S.cue.y), legal_ids, powers]
 	for b in S.objects:
 		if _on(b):
 			ck += "%d:%.3f,%.3f;" % [int(b.id), float(b.x), float(b.y)]
 	if use_cache and _sweep_cache.has(ck):
 		return _sweep_cache[ck].duplicate(true)
 	# medium pace first; softer and firmer only when it finds no aimable pot (1080 -> 360 sims in most positions)
-	var powers := [40.0, 25.0, 60.0]
 	var n := int(360.0 / SWEEP_STEP)
 	var runs := {}   # "power|hit|pot|pocket|mode" -> Array of step indexes that pot it
 	for pw in powers:
@@ -2992,6 +2996,48 @@ func _aimable(n: Dictionary, id: int, pocket: int, aim: float, sh: Array, sims_c
 			# stroke on the edge of a window was claimed as checked and missed 0.15 degrees off)
 	return null
 
+## A small ending (fix brief 24 Dec section 8, phone trap 25 Dec): 3 or 4 balls to go, the 8 counted. When the pick
+## leaves no checked next shot (or a weak or hooked one), every other first ball is compared too, a bank among them
+## (a 25 Dec bench of 60 endings: comparing whole checked routes to the 8 as well changed 5 first balls and no
+## result, for 24% more planning time, so the leave check decides).
+const ENDGAME_MODES := ["direct", "bank"]   # a combination or a kiss is not a first ball to build a clearance on
+const ENDGAME_WEAK := .35   # a checked leave below this is weak (the hooked-leave widening's own line)
+func _endgame_on() -> bool:
+	if snooker or M == null or lesson != null or ask != null or M.get("breaking", false):
+		return false
+	var left := _route_left({"cue": S.cue, "objects": S.objects, "m": M})
+	return left >= 3 and left <= 4
+
+## The other first balls of a small ending, one stroke each: the best already tried, else the best of the sweep.
+func _endgame_options(scored: Array, tried: Array, was_seen: Callable) -> Array:
+	var have := {}
+	for o in scored:
+		have[int(o.get("pot", -1))] = true   # a ball compared and kept; one whose strokes all fouled or missed may try another (review R64-5)
+	var out := []
+	var bare := []
+	for b in S.objects:
+		if not _on(b) or int(b.id) == 0 or not (int(b.id) in legal) or have.has(int(b.id)):
+			continue
+		# a stroke already compared (and dropped) is no new option: the best one not yet seen (review F64-4)
+		var own: Array = _sort_desc(tried.filter(func(t): return int(t.get("pot", -1)) == int(b.id) and t.get("mode") in ENDGAME_MODES and t.get("aim") != null and not was_seen.call(t)), "score")
+		if own.size():
+			out.append(own[0])
+		elif not tried.any(func(t): return int(t.get("pot", -1)) == int(b.id)):
+			bare.append(b)   # no stroke at all from the line checks: the sweep looks for one (a bank, say)
+	# the sweep at medium pace only, and only in the polish pass: a ball with no aimable pot costs all three paces
+	# (1080 sims) and the quick plan is what the player waits for (review R64-1)
+	if bare.size() and sweep_on and _polish and not _swept_all:
+		var found := []
+		for c in await _sweep(bare, [40.0]):
+			if stop:
+				return out
+			found.append_array((await _develop([c], [[c.power, 0], [c.power, -.5], [c.power, .5], [c.power - 6, 0], [c.power + 6, 0]])).tried)
+		for b in bare:
+			var own: Array = _sort_desc(found.filter(func(t): return int(t.get("pot", -1)) == int(b.id) and t.get("mode") in ENDGAME_MODES and t.get("aim") != null), "score")
+			if own.size():
+				out.append(own[0])
+	return out
+
 ## The pot before the winning ball (user 2026-12-17: "play position for the black with draw, or draw left or right,
 ## which keeps the cue ball behind the black"; handoff F2: verify small endgames). When the plan could not check a
 ## next shot from its own leave, the same ball and pocket are tried at several paces with plain, stun, draw, draw
@@ -3281,152 +3327,177 @@ func _pot_plan(best: Dictionary, top3: Array, tried: Array, skipped) -> Dictiona
 				q += PREFER_BONUS
 			return q + _colour_value(c)
 		var i := 0
-		while true:
-			if stop:
-				return selected
-			if i >= options.size():
-				# Hooked-leave replays (2026-12-15): the pick only compared other balls, so a pot that leaves the player
-				# snookered won when the same pot at another pace would not have. When the best leave is that poor,
-				# also compare up to three other paces / spins of that pot.
-				# And a much simpler pot that lost only on its leave (2026-12-16 screenshot: the pink 3 degrees into the
-				# near corner left no black on the few strokes tried, so a 50-degree cut won; other strokes of the
-				# straight pot leave the black just as well): its own grid of strokes is compared too, once.
-				var target = null
-				var hooked := false
-				if not widened and (strongest_leave < .35 or selected.get("hooked", false)) and selected.get("pot") != null:
-					target = selected
-					hooked = true
-					widened = true
-				elif not easy_tried and not selected.get("win", false):
-					easy_tried = true
-					target = _easier_lost(scored, selected)   # null: nothing simpler lost on its leave
-				if target == null and not scratch_tried and err_check and err_widen and int(selected.get("err_scratch", 0)) > 0 and selected.get("pot") != null and not selected.get("win", false):
-					scratch_tried = true
-					target = selected   # the white goes in on a small miss-hit: other strokes of this pot may keep it up
-					prof["err_widen"] = int(prof.get("err_widen", 0)) + 1
-				if target == null:
-					break
-				widen_from = mini(widen_from, options.size())
-				var same := tried.filter(func(t): return t.get("pot") == target.get("pot") and t.get("pocket") == target.get("pocket"))
-				# The few paces tried so far can all leave a hook while other strokes of the same pot do not (saved UK
-				# hooked leave, 2026-12-16: 3 compared, all hooked; 41 of 94 solid strokes were not). Try a real grid.
-				var base: Dictionary = target.duplicate()
-				for k in ["rate", "leave_ctx", "next_stroke", "next_checked", "quality", "recentred", "ease", "next", "kiss", "breakout", "freed", "free_rate", "human_lost"]:
-					base.erase(k)   # a widened stroke must not inherit another stroke's leave (round 5 review F5-1) or a breakout's freeing
-				var grid: Array = (await _develop([base], WIDEN_GRID)).tried
-				same.append_array(grid)
-				# Other balls whose line only LOOKS blocked (saved UK hooked leave, 2026-12-16: the 7 into another corner,
-				# 27 deg cut, "blocked" by geometry, potted over 1.8 deg and left an easy next ball): simulate up to four.
-				var others := []
-				for c in (_sort_desc(closed, "geo").slice(0, 4) if hooked else []):
-					var w = await _window_full(c, 4, .2)
-					if w != null:
-						w.full_check = true
-						others.append_array((await _develop([w], CLOSED_SHAPES)).tried.slice(0, 2))
-				same.append_array(others)
-				pick_log.append(["widen" if hooked else "widen_easier", tried.size(), same.size()])
-				for t in _sort_desc(same, "score"):
-					if options.size() >= i + 4:
-						break
-					if not seen.has(skey.call(t)):   # a stroke already compared would take a slot for nothing
-						options.append(t)
+		var endgame_tried := false
+		while true:   # a second pass only for a small ending's other first balls (below)
+			while true:
+				if stop:
+					return selected
 				if i >= options.size():
-					break
-			var option: Dictionary = options[i]
-			i += 1
-			# the same stroke twice is the same answer (best is usually top3[0])
-			var sk: String = skey.call(option)
-			if seen.has(sk):
-				continue
-			seen[sk] = true
-			var candidate := await _recentre(option)
-			if candidate.get("breakout", false):
-				prof["breakout_pick"] = prof.get("breakout_pick", 0) + 1   # a breakout weighed at the final pick
-			var unrated: bool = candidate.get("rate") == null
-			if unrated:
-				await _rate_of(candidate)
-			if (unrated or i - 1 >= widen_from) and float(candidate.get("rate", 0.0)) < .5:
-				pick_log.append(["unmakeable", candidate.get("power"), candidate.get("top"), candidate.rate])
-				continue   # a different pace must still be a pot the player can make
-			var result := await _full({"angle":candidate.aim, "power":candidate.power, "top":candidate.top, "side":candidate.side})
-			var verdict: Dictionary = Rules.resolve_shot(M, S.objects, result)
-			if verdict.get("foul") or (verdict.get("winner") != null and verdict.winner != me): continue
-			if verdict.get("winner") == null and verdict.get("turn") != me: continue   # a miss: their leave is no bonus
-			if verdict.get("winner") == me:
-				selected = candidate
-				break
-			await _err_scratch(candidate)   # after the verdict: a foul or a miss is dropped without its sims (review R51-5)
-			var remaining := _objects_of(result.end)
-			if snooker and verdict.get("respot", []).size() > 0:
-				Rules.respot_colours(remaining, verdict.respot, result.end[0])
-			var follow := await _verified_leave(result.end[0], remaining, verdict)
-			var n_ids_pick: Array = Rules.legal_targets(verdict, remaining)
-			candidate.kiss = _kiss_keep(result.events, int(candidate.pot), n_ids_pick, S.get("game", "eight"), float(candidate.get("cluster", 0.0)), S.objects, result.end)
-			candidate.hooked = bool(follow.get("hooked", false))
-			candidate.next_ids = n_ids_pick
-			candidate.next = follow.info
-			candidate.ease = follow.e
-			candidate.next_checked = follow.info != null and not follow.get("estimated", false)
-			candidate.next_stroke = follow.get("stroke")
-			if follow.get("estimated", false):
-				candidate.leave_ctx = [result.end[0], remaining, verdict]
-			else:
-				candidate.erase("leave_ctx")
-			candidate.recentred = true   # _mk must not recentre again (that drops this verified leave)
-			var quality: float = qual.call(candidate, follow.e)
-			candidate.quality = quality
-			scored.append(candidate)
-			pick_log.append([candidate.get("id"), candidate.get("pocket"), candidate.get("rate"), snappedf(follow.e, .01), snappedf(quality, .01)])
-			if quality > strongest:
-				strongest = quality
-				strongest_leave = follow.e
-				selected = candidate
-		# Second review R2-1 / review R1 (2026-12-16): once the leave budget is spent the pick compares geometric
-		# estimates. The leading option's leave gets a real run, its quality is recomputed, and the options are compared
-		# again, until the leader is a checked one (at most recheck_sims() simulations past the budget, three runs; a frame-winning pot needs none).
-		if not selected.get("win", false) and scored.size():
-			prof["leave_pick"] = _leave_sims   # the follow-up checks before the re-checks: within leave_budget (round 20)
-			var runs := 0
-			while not stop:
-				scored = _sort_desc(scored, "quality")
-				var lead: Dictionary = scored[0]
-				if not lead.has("leave_ctx"):
-					selected = lead
-					break
-				if runs >= 3:
-					# out of checks: the best checked option, unless every check found no real next shot (below .3): a
-					# bounded search finding nothing is no proof, so then the unchecked leader is played, promising no
-					# next ball (round 5 review F5-2)
-					var checked: Array = scored.filter(func(c): return not c.has("leave_ctx"))
-					if checked.size() and float(checked[0].get("ease", 0.0)) >= .3:
-						selected = checked[0]
-					else:
-						selected = lead
-						selected.erase("leave_ctx")
-						selected.next = null
-						selected.next_checked = false
-						selected.erase("next_stroke")
-					break
-				runs += 1
-				var lc: Array = lead.leave_ctx
-				# its own allowance past the follow-up budget (round 20: these runs skipped the budget guard)
-				var v := await _verified_leave_run(lc[0], lc[1], lc[2], -1, maxi(0, leave_budget + recheck_sims() - _leave_sims))
-				if v.get("cut", false) and v.info == null:
-					runs = 3   # the allowance ran out before a stroke potted: no proof either way, decided as out of checks
+					# Hooked-leave replays (2026-12-15): the pick only compared other balls, so a pot that leaves the player
+					# snookered won when the same pot at another pace would not have. When the best leave is that poor,
+					# also compare up to three other paces / spins of that pot.
+					# And a much simpler pot that lost only on its leave (2026-12-16 screenshot: the pink 3 degrees into the
+					# near corner left no black on the few strokes tried, so a 50-degree cut won; other strokes of the
+					# straight pot leave the black just as well): its own grid of strokes is compared too, once.
+					var target = null
+					var hooked := false
+					if not widened and (strongest_leave < .35 or selected.get("hooked", false)) and selected.get("pot") != null:
+						target = selected
+						hooked = true
+						widened = true
+					elif not easy_tried and not selected.get("win", false):
+						easy_tried = true
+						target = _easier_lost(scored, selected)   # null: nothing simpler lost on its leave
+					if target == null and not scratch_tried and err_check and err_widen and int(selected.get("err_scratch", 0)) > 0 and selected.get("pot") != null and not selected.get("win", false):
+						scratch_tried = true
+						target = selected   # the white goes in on a small miss-hit: other strokes of this pot may keep it up
+						prof["err_widen"] = int(prof.get("err_widen", 0)) + 1
+					if target == null:
+						break
+					widen_from = mini(widen_from, options.size())
+					var same := tried.filter(func(t): return t.get("pot") == target.get("pot") and t.get("pocket") == target.get("pocket"))
+					# The few paces tried so far can all leave a hook while other strokes of the same pot do not (saved UK
+					# hooked leave, 2026-12-16: 3 compared, all hooked; 41 of 94 solid strokes were not). Try a real grid.
+					var base: Dictionary = target.duplicate()
+					for k in ["rate", "leave_ctx", "next_stroke", "next_checked", "quality", "recentred", "ease", "next", "kiss", "breakout", "freed", "free_rate", "human_lost", "unchecked"]:
+						base.erase(k)   # a widened stroke must not inherit another stroke's leave (round 5 review F5-1) or a breakout's freeing
+					var grid: Array = (await _develop([base], WIDEN_GRID)).tried
+					same.append_array(grid)
+					# Other balls whose line only LOOKS blocked (saved UK hooked leave, 2026-12-16: the 7 into another corner,
+					# 27 deg cut, "blocked" by geometry, potted over 1.8 deg and left an easy next ball): simulate up to four.
+					var others := []
+					for c in (_sort_desc(closed, "geo").slice(0, 4) if hooked else []):
+						var w = await _window_full(c, 4, .2)
+						if w != null:
+							w.full_check = true
+							others.append_array((await _develop([w], CLOSED_SHAPES)).tried.slice(0, 2))
+					same.append_array(others)
+					pick_log.append(["widen" if hooked else "widen_easier", tried.size(), same.size()])
+					for t in _sort_desc(same, "score"):
+						if options.size() >= i + 4:
+							break
+						if not seen.has(skey.call(t)):   # a stroke already compared would take a slot for nothing
+							options.append(t)
+					if i >= options.size():
+						break
+				var option: Dictionary = options[i]
+				i += 1
+				# the same stroke twice is the same answer (best is usually top3[0])
+				var sk: String = skey.call(option)
+				if seen.has(sk):
 					continue
-				var on_ids: Array = Rules.legal_targets(lc[2], lc[1])
-				var lead_hooked: bool = on_ids.size() > 0 and Rules.blocked(lc[0], lc[1], on_ids)
-				if lead_hooked:
-					v.e = minf(float(v.e), .25)
-				lead.erase("leave_ctx")
-				lead.hooked = lead_hooked
-				lead.next_ids = on_ids
-				lead.next = v.info
-				lead.ease = v.e
-				lead.next_stroke = v.get("stroke")
-				lead.next_checked = v.info != null
-				lead.quality = qual.call(lead, float(v.e))
-				pick_log.append(["next_checked", lead.get("pot"), v.info, snappedf(v.e, .01), snappedf(lead.quality, .01)])
+				seen[sk] = true
+				var candidate := await _recentre(option)
+				if candidate.get("breakout", false):
+					prof["breakout_pick"] = prof.get("breakout_pick", 0) + 1   # a breakout weighed at the final pick
+				var unrated: bool = candidate.get("rate") == null
+				if unrated:
+					await _rate_of(candidate)
+				if (unrated or i - 1 >= widen_from) and float(candidate.get("rate", 0.0)) < .5:
+					pick_log.append(["unmakeable", candidate.get("power"), candidate.get("top"), candidate.rate])
+					continue   # a different pace must still be a pot the player can make
+				var result := await _full({"angle":candidate.aim, "power":candidate.power, "top":candidate.top, "side":candidate.side})
+				var verdict: Dictionary = Rules.resolve_shot(M, S.objects, result)
+				if verdict.get("foul") or (verdict.get("winner") != null and verdict.winner != me): continue
+				if verdict.get("winner") == null and verdict.get("turn") != me: continue   # a miss: their leave is no bonus
+				if verdict.get("winner") == me:
+					selected = candidate
+					break
+				await _err_scratch(candidate)   # after the verdict: a foul or a miss is dropped without its sims (review R51-5)
+				var remaining := _objects_of(result.end)
+				if snooker and verdict.get("respot", []).size() > 0:
+					Rules.respot_colours(remaining, verdict.respot, result.end[0])
+				var follow := await _verified_leave(result.end[0], remaining, verdict)
+				var n_ids_pick: Array = Rules.legal_targets(verdict, remaining)
+				candidate.kiss = _kiss_keep(result.events, int(candidate.pot), n_ids_pick, S.get("game", "eight"), float(candidate.get("cluster", 0.0)), S.objects, result.end)
+				candidate.hooked = bool(follow.get("hooked", false))
+				candidate.next_ids = n_ids_pick
+				candidate.next = follow.info
+				candidate.ease = follow.e
+				candidate.next_checked = follow.info != null and not follow.get("estimated", false)
+				candidate.next_stroke = follow.get("stroke")
+				if follow.get("estimated", false):
+					candidate.leave_ctx = [result.end[0], remaining, verdict]
+				else:
+					candidate.erase("leave_ctx")
+				candidate.recentred = true   # _mk must not recentre again (that drops this verified leave)
+				var quality: float = qual.call(candidate, follow.e)
+				candidate.quality = quality
+				scored.append(candidate)
+				pick_log.append([candidate.get("id"), candidate.get("pocket"), candidate.get("rate"), snappedf(follow.e, .01), snappedf(quality, .01)])
+				if quality > strongest:
+					strongest = quality
+					strongest_leave = follow.e
+					selected = candidate
+			# Second review R2-1 / review R1 (2026-12-16): once the leave budget is spent the pick compares geometric
+			# estimates. The leading option's leave gets a real run, its quality is recomputed, and the options are compared
+			# again, until the leader is a checked one (at most recheck_sims() simulations past the budget, three runs; a frame-winning pot needs none).
+			if not selected.get("win", false) and scored.size():
+				if not prof.has("leave_pick"):
+					prof["leave_pick"] = _leave_sims   # the follow-up checks before the re-checks: within leave_budget (round 20; first run only, review R64-3)
+				var runs := 0
+				while not stop:
+					scored = _sort_desc(scored, "quality")
+					var lead: Dictionary = scored[0]
+					if not lead.has("leave_ctx"):
+						selected = lead
+						break
+					if runs >= 3:
+						# out of checks: the best checked option, unless every check found no real next shot (below .3): a
+						# bounded search finding nothing is no proof, so then the unchecked leader is played, promising no
+						# next ball (round 5 review F5-2)
+						var checked: Array = scored.filter(func(c): return not c.has("leave_ctx") and not c.get("unchecked", false))
+						if checked.size() and float(checked[0].get("ease", 0.0)) >= .3:
+							selected = checked[0]
+						else:
+							selected = lead
+							selected.erase("leave_ctx")
+							selected.next = null
+							selected.next_checked = false
+							selected.erase("next_stroke")
+							selected.unchecked = true   # its ease is an estimate: not a checked option on a second run (review R64-2)
+							selected.quality = qual.call(selected, 0.0)   # and rated as promising no next ball, no promise bonus (review F64-2)
+						break
+					runs += 1
+					var lc: Array = lead.leave_ctx
+					# its own allowance past the follow-up budget (round 20: these runs skipped the budget guard)
+					var v := await _verified_leave_run(lc[0], lc[1], lc[2], -1, maxi(0, leave_budget + recheck_sims() - _leave_sims))
+					if v.get("cut", false) and v.info == null:
+						runs = 3   # the allowance ran out before a stroke potted: no proof either way, decided as out of checks
+						continue
+					var on_ids: Array = Rules.legal_targets(lc[2], lc[1])
+					var lead_hooked: bool = on_ids.size() > 0 and Rules.blocked(lc[0], lc[1], on_ids)
+					if lead_hooked:
+						v.e = minf(float(v.e), .25)
+					lead.erase("leave_ctx")
+					lead.hooked = lead_hooked
+					lead.next_ids = on_ids
+					lead.next = v.info
+					lead.ease = v.e
+					lead.next_stroke = v.get("stroke")
+					lead.next_checked = v.info != null
+					lead.quality = qual.call(lead, float(v.e))
+					pick_log.append(["next_checked", lead.get("pot"), v.info, snappedf(v.e, .01), snappedf(lead.quality, .01)])
+			# a small ending whose pick still leaves no checked next shot (fix brief 24 Dec section 8, phone trap
+			# 25 Dec: the 2 first left no 3, the 3 banked first cleared 3, 2, 8): each other first ball's best stroke is
+			# compared too, and one the line checks gave no stroke gets the all-round sweep (a bank, say). Once per pick.
+			if endgame_tried or stop or selected.get("win", false) or not _endgame_on():
+				break
+			endgame_tried = true
+			if selected.get("next_checked", false) and not selected.get("hooked", false) and float(selected.get("ease", 0.0)) >= ENDGAME_WEAK:
+				break
+			var extra := await _endgame_options(scored, tried, func(t): return seen.has(skey.call(t)))
+			if extra.is_empty():
+				break
+			prof["endgame_options"] = extra.map(func(o): return int(o.pot))
+			pick_log.append(["endgame", int(selected.get("pot", -1)), prof.endgame_options])
+			# the extras must make the pot (rate .5, like every widened stroke): a first ball built on a doubtful pot is
+			# no better plan than the pick it would replace (review F64-5)
+			widen_from = mini(widen_from, options.size())
+			# measured against the pick as the re-checks left it, not the first run's estimates (review F64-6)
+			strongest = float(selected.get("quality", -INF))
+			strongest_leave = float(selected.get("ease", 0.0))
+			options.append_array(extra)
 		# a much simpler pot was there and lost on position: the card says why the harder one (handoff D)
 		if not selected.get("win", false) and _easier_lost(scored, selected) != null:
 			selected.nn_tip = "Better position than the easier pot"
