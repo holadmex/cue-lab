@@ -696,7 +696,8 @@ func choose_shot(state: Dictionary, m: Dictionary) -> Dictionary:
 				if not res.events.any(func(e): return e.type == "pot") and not res.events.any(func(e): return e.type == "scratch") and first != null and Guide._has(first, int(chosen.ball)):
 					var verdict := Rules.resolve_shot(m, state.objects, res)
 					if not verdict.get("foul"):
-						return try_shot.merged({"checked": checked}, true)
+						# offAim: an Easy/Medium miss on purpose, by this many degrees (read by the planner reports only)
+						return try_shot.merged({"checked": checked, "offAim": sgn * off * (1.0 if pro else (1.3 if medium else 1.6))}, true)
 		# Never return an unchecked angle offset that could commit an illegal foul.
 		return shot
 	var jaws = _pk(int(chosen.pocket)) if chosen.get("pocket") != null and not bank else null

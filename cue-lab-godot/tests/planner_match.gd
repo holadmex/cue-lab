@@ -84,12 +84,17 @@ static func diff(out: Dictionary, w: Dictionary) -> Dictionary:
 		"same_white": (out.get("cue") == null) == (w.cue == null) and (out.get("cue") == null or Vector2(float(out.cue.x) - float(w.cue.x), float(out.cue.y) - float(w.cue.y)).length() < 1e-6),
 		"godot_miss": bool(out.get("planMiss", false)), "js_miss": bool(w.planMiss),
 		"godot_inoff": g_inoff, "js_inoff": bool(w.inOff),
+		"godot_off_aim": out.get("offAim"),   # an Easy/Medium miss on purpose (the JS fixtures do not flag theirs)
 	}
+	if out.get("offAim") != null:
+		d.aim_left_deg = wrap_deg(d.aim_deg - float(out.offAim))   # ~0: the same aim as JS before the deliberate offset
 	var stroke_same: bool = absf(d.aim_deg) < 1e-6 and absf(d.power) < 1e-6 and absf(d.top) < 1e-6 and absf(d.side) < 1e-6
 	if stroke_same and d.same_ball and d.same_white and d.godot_miss == d.js_miss and d.godot_inoff == d.js_inoff:
 		d.kind = "identical"
 	elif d.godot_miss or d.js_miss or d.godot_inoff or d.js_inoff:
 		d.kind = "deliberate miss / in-off differs"
+	elif out.get("offAim") != null:
+		d.kind = "Easy/Medium deliberate miss (aims off on purpose)"
 	elif d.same_ball and d.same_pocket and d.same_white:
 		d.kind = "same selection, stroke differs"
 	else:

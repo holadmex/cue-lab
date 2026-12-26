@@ -81,7 +81,8 @@ jobs:
             # round 51: coach_route_chain plays ~30 coached shots in chains on all four games (~2 min here)
             # round 53: pro_self_hook plans ~60 snooker strokes (~1.5 min here); coach_plan_follow already took 143-171 s of 180
             # round 67: planner_match plans its 48 legacy cases twice (the same seed must give the same shot): ~2 min here
-            case "$t" in coach_careful|coach_nine_combo|phone_fixes|coach_route_chain|pro_self_hook|coach_plan_follow|coach_runout_practice|coach_endgame_choice|planner_match) limit=480;; esac
+            # round 68: coach_scratch plans 78 strokes: 107-180 s here depending on load (it hit 180 twice in local runs)
+            case "$t" in coach_careful|coach_nine_combo|phone_fixes|coach_route_chain|pro_self_hook|coach_plan_follow|coach_runout_practice|coach_endgame_choice|planner_match|coach_scratch) limit=480;; esac
             # every test runs; a failure is named in the run's annotations (readable without signing in) with its
             # FAIL lines, and the step fails at the end
             rc=0; timeout "$limit" "$GODOT" --headless --path cue-lab-godot "res://tests/$t.tscn" > "/tmp/$t.log" 2>&1 || rc=$?

@@ -4178,6 +4178,8 @@ func _apply_state(d: Dictionary) -> void:
 	_schedule()
 	hud.toast(short_text(str(match_state.message)))
 	if match_state.get("winner") != null and had == null:
+		if by_forfeit:
+			_metrics_end("", "forfeit")   # the frame went to them while we were away: a loss by forfeit (F67-7)
 		_close_modal()
 		_show_result.call_deferred()
 
@@ -4311,6 +4313,8 @@ func _on_net(m: Dictionary) -> void:
 					match_state.winner = m.winner
 					match_state.message = str(m.message)
 					_sync_hud()
+					# the friend left mid-frame: a win, but by forfeit, so not a first finished match (second review F67-7)
+					_metrics_end("", "forfeit")
 					_show_result()
 				else:
 					hud.toast(str(m.message))

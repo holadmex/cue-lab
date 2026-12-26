@@ -164,7 +164,9 @@ func add_credits(n: int) -> void:
 	_keep_credits()
 
 func _keep_credits() -> void:
-	if G.mode == "online" and not Net.room.is_empty():
+	# only while the frame is played: after its result (Net.finish_soon) the room stays for a rematch but its save
+	# is gone, and a late ad reward must not write it back (second review F67-8)
+	if G.mode == "online" and not Net.room.is_empty() and Net.duel_live:
 		Net.frame_coach = credits
 		Net.save_progress()
 

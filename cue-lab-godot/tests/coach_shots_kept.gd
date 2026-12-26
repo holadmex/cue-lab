@@ -50,6 +50,14 @@ func _ready() -> void:
 	g2._start_rematch()
 	await get_tree().process_frame
 	check(g2.ai.credits == 0 and Net.frame_coach == 0, "a new frame starts again at 0 (%d, %d)" % [g2.ai.credits, Net.frame_coach])
+	# the frame's result came while a COACH ad played: its reward must not save the finished frame again, or the
+	# next app start would reconnect to it (second review F67-8)
+	Net.duel_live = true
+	g2.ai.add_credits(1)
+	check(int(Net._saved().get("coach_shots", -1)) == 1, "during the frame a reward is saved")
+	Net.finish_soon()
+	g2.ai.add_credits(3)
+	check(Net._saved().is_empty(), "a reward that lands after the frame's result does not save the finished frame again")
 	g2.queue_free()
 	Net.end_online()
 	check(Net.frame_coach == 0 and Net._saved().is_empty(), "leaving the room forgets them")

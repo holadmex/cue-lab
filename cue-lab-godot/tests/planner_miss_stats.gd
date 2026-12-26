@@ -5,7 +5,10 @@ extends Node
 ## Every table of tests/planner_cases.json is replayed at easy, medium and hard with seeds 1..N (a case's match state,
 ## so its miss budget, is kept). Per board and level: the share of shots that are a deliberate miss (planMiss), an
 ## in-off (inOff / cpuScratch) and a planned pot, each with a 95% Wilson interval. Then each case whose shot differs
-## from the JS fixture is rerun with its own seed + 1..N: how often the ball and pocket stay the same.
+## from the JS fixture is rerun with N other seeds: how often the ball and pocket stay the same.
+## A deliberate miss is a Professional's budgeted one (planMiss) or an Easy/Medium one (offAim) (second review F67-1).
+## Seeds are mixed per case, level and run (mix_seed): the planner's generator gives a first draw of seed x 7.8e-6,
+## so small or neighbouring seeds all pick the same first target (second review F67-2).
 const PM = preload("res://tests/planner_match.gd")
 
 static func wilson(k: int, n: int) -> Vector2:
@@ -17,6 +20,13 @@ static func wilson(k: int, n: int) -> Vector2:
 	var mid := (p + z * z / (2 * n)) / den
 	var half := z * sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / den
 	return Vector2(maxf(0, mid - half), minf(1, mid + half))
+
+## A seed spread over the generator's whole range, different for every case, level and run (always the same for
+## the same three, so a run can be repeated).
+static func mix_seed(case_i: int, level: String, run: int) -> int:
+	var lv := ["easy", "medium", "hard", "rerun"].find(level) + 1
+	var x := (case_i + 1) * 1000003 + lv * 7919 + (run + 1) * 104729
+	return 1 + (x * 48271) % 2147483646
 
 func _ready() -> void:
 	var seeds := 6
@@ -37,9 +47,9 @@ func _ready() -> void:
 			var k: String = "%s/%s" % [cc.match.game, level]
 			var t: Dictionary = tally.get(k, {"n": 0, "miss": 0, "inoff": 0, "pot": 0})
 			for s in seeds:
-				var out: Dictionary = await PM.shot(cc, 1 + s)
+				var out: Dictionary = await PM.shot(cc, mix_seed(cases.find(c), level, s))
 				t.n += 1
-				if out.get("planMiss", false):
+				if out.get("planMiss", false) or out.get("offAim") != null:
 					t.miss += 1
 				elif out.get("inOff", false) or out.get("cpuScratch", false):
 					t.inoff += 1
@@ -66,8 +76,8 @@ func _ready() -> void:
 		var same := 0
 		var picks := {}
 		for s in seeds:
-			var out: Dictionary = await PM.shot(c, int(c.seed) + 1 + s)
-			var key := "%s/%s%s" % [out.get("ball"), out.get("pocket"), " miss" if out.get("planMiss", false) else (" in-off" if out.get("inOff", false) or out.get("cpuScratch", false) else "")]
+			var out: Dictionary = await PM.shot(c, mix_seed(i, "rerun", s))
+			var key := "%s/%s%s" % [out.get("ball"), out.get("pocket"), " miss" if (out.get("planMiss", false) or out.get("offAim") != null) else (" in-off" if out.get("inOff", false) or out.get("cpuScratch", false) else "")]
 			picks[key] = int(picks.get(key, 0)) + 1
 			if out.get("ball") == base.get("ball") and out.get("pocket") == base.get("pocket"):
 				same += 1

@@ -420,6 +420,21 @@ func _online() -> void:
 	g.match_state = {"winner": "cpu"}
 	g._metrics_end()
 	check(count("cl_match_end", {"board": "uk", "mode": "online", "result": "loss", "ended": "played"}) == 1 and count("cl_first_match_complete", {"board": "uk", "mode": "online"}) == 1, "the next frame played to its result is the first finished match")
+	# the other side of a forfeit: the friend left mid-frame, so this player wins, by forfeit (second review F67-7)
+	reset()
+	g.online = {"frame": 5}
+	g._metrics_start(false)
+	g.match_state = {"winner": "human"}
+	g._metrics_end("", "forfeit")   # what the room's end with a winner sends before the result card
+	g._metrics_end()                # the result card's own end: the frame has ended once already
+	check(count("cl_match_end", {"board": "uk", "mode": "online", "result": "win", "ended": "forfeit"}) == 1 and count("cl_match_end") == 1, "a frame won because the friend left: one end, a win by forfeit")
+	check(count("cl_first_match_complete") == 0, "a win by forfeit is not the first finished match")
+	var gsrc: String = load("res://scenes/game/game.gd").source_code
+	var ended_at := gsrc.find('"_ended":')
+	var ended_src := gsrc.substr(ended_at, gsrc.find("func _online_tick") - ended_at)
+	check(ended_src.find('_metrics_end("", "forfeit")') != -1 and ended_src.find('_metrics_end("", "forfeit")') < ended_src.find("_show_result()"), "the room's end with a winner ends the frame as a forfeit before its result card")
+	var rs := gsrc.find("if by_forfeit:\n\t\t\t_metrics_end(\"\", \"forfeit\")")
+	check(rs != -1 and rs < gsrc.find("_show_result.call_deferred()", rs), "a frame that went to the friend while we were away ends as a forfeit")
 	Net.room = keep_room
 	g.free()
 

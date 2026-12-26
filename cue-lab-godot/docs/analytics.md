@@ -86,7 +86,7 @@ Cue Lab's own events start with `cl_`, carry no money values, and use only the l
 | Event | Parameters | Sent when | Counted once per |
 |---|---|---|---|
 | `cl_match_start` | board, mode, level | `game.gd` `new_game` racks a frame | frame (online: room + frame number, so a reconnection is the same frame) |
-| `cl_match_end` | board, mode, level, result, coach (count of COACH plans shown), ended (`forfeit`: an online frame left on purpose after a shot; else `played`) | the result card, an online frame ended by a lost connection (aborted), or leaving before the result (aborted; an online forfeit after a shot: loss with ended=forfeit) | frame |
+| `cl_match_end` | board, mode, level, result, coach (count of COACH plans shown), ended (`forfeit`: an online frame left on purpose after a shot, and on the other phone the same frame won because the friend left, or a frame that went to the friend while this phone was away; else `played`) | the result card, an online frame ended by a lost connection (aborted), or leaving before the result (aborted; an online forfeit after a shot: loss with ended=forfeit) | frame |
 | `cl_first_match_complete` | board, mode | the first `cl_match_end` played to its result: not aborted, not a forfeit, not Watch or Clear Table (a Practice rack counts) | install |
 | `cl_coach_advice` | board, mode | COACH shows its first plan in a frame (the walkthrough's demo does not count) | frame |
 | `cl_lesson_complete` | board (eight or snooker), lesson (its key: contact, draw, …) | `lessons.gd` marks a lesson done | board and lesson per install |
@@ -102,6 +102,9 @@ stroke and a quit counted as a finished first match. It now sends `cl_match_end`
 only; the player's first frame played to its result sends `cl_first_match_complete`. Onboarding completion from
 builds before round 67 includes such forfeits (filter `cl_match_end` with `ended` missing and `mode=online, result=loss`
 to estimate them). Win/loss reporting is unchanged: a forfeit is still a loss.
+Round 68 (26 Dec 2026, second review): the other side of a forfeit is marked too. The player who stays when the
+friend leaves mid-frame gets `result=win, ended=forfeit`, and the player whose frame went to the friend while they
+were away gets `result=loss, ended=forfeit`. Neither is a first finished match.
 
 Once-keys are saved in `user://metrics.json` straight away, so a restart or reconnection does not count a frame
 twice. Frame and tournament keys are unique, so only the newest 400 are kept. Install-level keys (first match, each
@@ -204,7 +207,12 @@ purchase_revenue, ad_revenue_estimated, currency, build_kind` (add `package` if 
 production rows only (campaign preflight, 26 Dec 2026): a row whose `build_kind` is not `prod`, whose package is the
 test build `com.cuelab.godottest`, whose labels disagree or are blank is left out and counted in the notes, and the
 build is never guessed from the country. An export filtered to production in the exploration and saved without those
-columns is read only when a line above its header says so, for example `# filter: build_kind = prod`; any other
-unlabelled export is set aside. A blank revenue or first-match cell is unknown, not 0: that cohort's value and its
-ROAS show "unavailable". A campaign name used under two accounts or campaign IDs is not joined to cohorts. Ad spend and
-Play downloads come from their own exports and are never held back by rejected cohort rows.
+columns is read only when a line above its header says exactly that: `build_kind = prod` (or `==`, `:`), after an
+optional `#` and `filter:`, for example `# filter: build_kind = prod`. Any other unlabelled export is set aside. A
+stream or package name the report does not know (a display name) leaves the decision to `build_kind`. A blank revenue or first-match cell is unknown, not 0: that cohort's value and its
+ROAS show "unavailable". A campaign name used under two different accounts or campaign IDs is not joined to cohorts
+(one export with the Account column and one without is the same campaign). Ad spend and Play downloads come from
+their own exports and are never held back by rejected cohort rows. Each Google Ads export gives one value per day,
+campaign and country; two exports that disagree on a day, or a blank cost or conversions cell, make that
+campaign's spend or downloads "unavailable", never a sum. A report with spend only leaves downloads unavailable.
+Cohorts of one source, campaign and country that differ only by medium are added together.
