@@ -40,6 +40,10 @@ func _finish(g: Node, games_before: int, won: bool, mode := "cpu") -> void:
 func _ready() -> void:
 	for k in KEEP:
 		kept[k] = FileAccess.get_file_as_bytes(k) if FileAccess.file_exists(k) else null
+	# CI runs every test in one user folder: a shop file an earlier test saved can make a between-games ad due in the
+	# checks before the ad ones, and that ad, left up, turns away the one they expect (one ad in flight, round 62;
+	# CI 26 Dec). No ads until the ad checks switch them on.
+	Shop.enabled = false
 	var now := 2_000_000_000
 	var fresh := {"first": now - 600}   # a new player, ten minutes in
 	# rules
