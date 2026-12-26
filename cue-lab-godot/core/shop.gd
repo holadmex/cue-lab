@@ -69,6 +69,10 @@ const AD_GRACE_MS := 1500        # the plugin shows nothing, but its close repor
 const AD_STUCK_FG_MS := 15000    # the game back in focus this long while the plugin still says "showing": stuck
 var _focused := false             # the game's window has focus (a full-screen ad takes it)
 var _focus_in_at := 0             # ms when it last got focus
+## Only on Android does a full-screen ad take the game's window focus (it opens its own activity). On iOS the ad is
+## drawn over the game, which keeps focus, so the focus rule would cut a real ad off: there the plugin's word stands
+## (round 62) and the plugin's slot is never freed by the game (review O67-1).
+var ad_takes_focus := OS.get_name() == "Android"
 const AD_FAIL_BACKOFF_MS := 60000   # a full-screen ad that failed to show: none tried again for a minute (no ad loop)
 var _inter_fail_at := -AD_FAIL_BACKOFF_MS * 2
 var last_outcome := ""           # how the last ad ended (a no-ad fallback says "couldn't play" after "failed")
@@ -387,9 +391,14 @@ func ad_busy() -> bool:
 	var now := Time.get_ticks_msec()
 	var age := now - int(_ad_req.at)
 	if App.native_has(native, "adBusy") and int(_ad_req.seq) >= 0:   # a plugin that numbers its ads
-		var stuck := _focused and now - maxi(_focus_in_at, int(_ad_req.at)) >= AD_STUCK_FG_MS
-		if (bool(native.adBusy()) and not stuck) or age < AD_GRACE_MS:
+		var stuck := ad_takes_focus and _focused and now - maxi(_focus_in_at, int(_ad_req.at)) >= AD_STUCK_FG_MS
+		var up := bool(native.adBusy())
+		if (up and not stuck) or age < AD_GRACE_MS:
 			return true
+		if up and App.native_has(native, "adRelease"):
+			# its slot in the plugin is freed too, or the plugin would turn every later ad away (recheck 26 Dec §1);
+			# only this attempt's: a newer ad is never freed, and this one's late reports are still handled here
+			native.adRelease(int(_ad_req.seq))
 	elif age < AD_HOLD_MAX_MS:
 		return true
 	var req := _ad_req

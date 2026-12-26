@@ -176,3 +176,21 @@ func _keep_route(m: Dictionary) -> void:
 	g.new_game("eight", "practice")
 	await get_tree().create_timer(0.3).timeout
 	check(g.ai._shown_route.is_empty(), "a new game keeps no route from the last one")
+	# Practice: a ball moved by hand after a coached pot drops the promised "2" (recheck 26 Dec §4)
+	g.objects = [{"id": 5, "x": 200.0, "y": 85.0, "active": true}, {"id": 6, "x": 30.0, "y": 20.0, "active": true}]
+	g.cue = {"id": 0, "x": 20.0, "y": 90.0, "active": true}
+	g.ai._shown_route = [3, 5]
+	g.ai._shown_seq = g.shots
+	g.match_state.ballInHand = false
+	g.match_state.turn = "human"
+	g.match_state.winner = null
+	g.ai.on = true
+	var before := int(g.ai._state().get("prefer", -1))
+	g.drag = g.objects[0]
+	var mv := InputEventMouseMotion.new()
+	mv.position = get_viewport().get_visible_rect().size / 2
+	g._unhandled_input(mv)
+	var moved: bool = absf(float(g.objects[0].x) - 200.0) > 1.0 or absf(float(g.objects[0].y) - 85.0) > 1.0
+	g.drag = null
+	check(before == 5 and moved and g.ai._shown_route.is_empty() and not g.ai._state().has("prefer"),
+		"Practice: a ball dragged by hand after the pot drops the promised 2 (before %d, moved %s)" % [before, moved])

@@ -48,7 +48,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Google Play Billing (one-time products) and AdMob (interstitial + rewarded, behind Google's consent form) for the
@@ -76,8 +75,7 @@ public class CueLabStore extends GodotPlugin implements PurchasesUpdatedListener
     private final AtomicBoolean adsReady = new AtomicBoolean(false);
     private volatile InterstitialAd interstitial;
     private volatile RewardedAd rewarded;
-    private final AtomicBoolean adShowing = new AtomicBoolean(false);
-    private final AtomicInteger adSeq = new AtomicInteger(0);   // the number of the last ad showAd started
+    private final AdSlot adSlot = new AdSlot();   // the one ad opening or up, and the number of the last one started
     private final Set<String> acknowledging = Collections.synchronizedSet(new HashSet<>());
     private final List<String[]> pendingEvents = Collections.synchronizedList(new ArrayList<>());
     private static final int MAX_PENDING_EVENTS = 16;
@@ -533,7 +531,7 @@ public class CueLabStore extends GodotPlugin implements PurchasesUpdatedListener
 
     /** Main thread: silently drops expired unused ads without re-requesting in the background. */
     private void refreshStale() {
-        if (destroyed || !adsStarted.get() || adShowing.get()) return;
+        if (destroyed || !adsStarted.get() || adSlot.busy()) return;
         if (stale(false)) { Log.i(TAG, "Interstitial stale, cleared until next eligible match"); interstitial = null; }
         if (stale(true)) { Log.i(TAG, "Rewarded stale, cleared until next rewarded screen"); rewarded = null; }
     }
@@ -569,9 +567,9 @@ public class CueLabStore extends GodotPlugin implements PurchasesUpdatedListener
             return false;
         }
         if (stale(isRewarded)) { main.post(this::refreshStale); return false; }   // would not count: replaced instead
-        if (!adShowing.compareAndSet(false, true)) return false;
         // numbered before showAd returns, so the game's adSeq() names this attempt (fix brief 24 Dec §1)
-        final AdAttempt at = new AdAttempt(adSeq.incrementAndGet(), kind);
+        final AdAttempt at = adSlot.start(kind);
+        if (at == null) return false;
         main.post(() -> {
             Activity activity = getActivity();
             FullScreenContentCallback done = new FullScreenContentCallback() {
@@ -604,13 +602,21 @@ public class CueLabStore extends GodotPlugin implements PurchasesUpdatedListener
     /** The number of the last ad showAd started (the game keeps it with its request). */
     @UsedByGodot
     public int adSeq() {
-        return adSeq.get();
+        return adSlot.lastSeq();
     }
 
     /** True while an ad of ours is opening or on screen. */
     @UsedByGodot
     public boolean adBusy() {
-        return adShowing.get();
+        return adSlot.busy();
+    }
+
+    /** The game settled ad seq as lost: the SDK never reported it closed although the game has had the screen back
+     *  (recheck 26 Dec §1). Frees the slot only while that attempt holds it, so a newer ad is never freed; the old
+     *  attempt's later reports still reach the game (a late reward is paid once there, a late close is ignored). */
+    @UsedByGodot
+    public void adRelease(int seq) {
+        if (adSlot.release(seq)) Log.i(TAG, "ad " + seq + " released by the game (no close report)");
     }
 
     /** The one end of an attempt (a second report of it is dropped). A rewarded ad is replaced straight away, as
@@ -618,7 +624,7 @@ public class CueLabStore extends GodotPlugin implements PurchasesUpdatedListener
     private void finishAd(AdAttempt at, boolean failed) {
         String j = at.finish(failed);
         if (j == null) return;
-        adShowing.set(false);
+        adSlot.end(at);   // frees the slot only while this attempt still holds it (not after the game released it)
         Log.i(TAG, at.kind + " ad " + at.seq + " finished: " + j);
         send("ad_finished", j);
         if ("rewarded".equals(at.kind)) {

@@ -4,8 +4,10 @@ extends Node
 ## (Coach.human_errors: the pull-back pace off a few %, the spin dot a little off), and the best soft stroke of a pot
 ## is always one of them, in the quick plan (what a phone shows when the polish is late) and the polished one.
 ## Two random 8-ball tables (seed 1217, the position benchmark's 36th and 19th):
-##   table 35: full follow at pace 64 leaves the next ball only when played exactly; a stun at pace 33 leaves it
-##             nearly as well and holds up: the soft stroke must be chosen;
+##   table 35: replanned from each real leave with a person's errors (recheck 26 Dec §4), the soft 2 (pace 31, top +1)
+##             ran out 91%, the follow 3 at pace 59 62% and the stun 3 at pace 33 65% (twice the hooked leaves): the
+##             quick plan finds the soft 2; the polish prefers the 3, worse on pot rate, ease and zone, so the game
+##             keeps the quick plan's stroke (coach_ai._polished);
 ##   table 18: only a hard stroke keeps the next ball (the polished plan finds the full screw at pace 21): no soft
 ##             stroke may be forced there;
 ##   table 30: the quick plan's lead is follow at pace 52; the same pot's soft stroke (screw at pace 40) holds up
@@ -51,16 +53,27 @@ func _ready() -> void:
 	check(Coach._effort({"power": 33.0, "top": 0.0}) <= Coach.SOFT_EFFORT and Coach._effort({"power": 64.0, "top": 2.0}) > Coach.SOFT_EFFORT,
 		"_effort: a stun at 33 is soft, full follow at 64 is not")
 	var tb := _tables([18, 24, 27, 30, 35])
+	const CoachAI = preload("res://scenes/game/coach_ai.gd")
 	for i in [35, 18]:
 		var balls: Array = tb[i]
 		var st := {"game": "eight", "cue": balls[0], "objects": balls.slice(1)}
-		for polish in [true, false]:
+		var by := {}
+		for polish in [false, true]:
 			var p: Dictionary = await Coach.new().plan(st, _m(), polish)
+			by[polish] = p
 			var what := "table %d, %s plan: pot %s pace %.0f top %+.1f side %+.1f (effort %.2f)" % [i, "polished" if polish else "quick", p.get("pot"), float(p.get("power", 0)), float(p.get("top", 0)), float(p.get("side", 0)), Coach._effort(p)]
-			if i == 35:
-				check(p.get("kind") == "pot" and int(p.pot) == 3 and Coach._effort(p) <= Coach.SOFT_EFFORT, "soft where it holds up: " + what)
+			if i == 35 and not polish:
+				check(p.get("kind") == "pot" and int(p.pot) == 2 and Coach._effort(p) <= Coach.SOFT_EFFORT, "soft where it holds up: " + what)
+			elif i == 35:
+				# what COACH shows: the polished plan, unless it is no better on any measure (coach_ai._polished)
+				var shown: Dictionary = CoachAI._polished(by[false], p)
+				check(shown.get("kind") == "pot" and int(shown.pot) == 2 and Coach._effort(shown) <= Coach.SOFT_EFFORT,
+					"soft where it holds up, as shown: the quick plan's soft 2 kept over the polish's %s (rate %s/%s ease %.2f/%.2f zone %.2f/%.2f)" % [p.get("pot"),
+					by[false].get("rate"), p.get("rate"), float(by[false].get("ease", 0)), float(p.get("ease", 0)), float(by[false].get("zone", 0)), float(p.get("zone", 0))])
 			elif polish:
 				check(p.get("kind") == "pot" and int(p.pot) == 3 and float(p.top) <= -1.5, "hard where only it pays: " + what)
+				var shown18: Dictionary = CoachAI._polished(by[false], p)
+				check(int(shown18.get("pot", -1)) == 3 and float(shown18.get("top", 0)) <= -1.5, "and it is what COACH shows (the polish is better there, it wins)")
 			else:
 				# the quick plan has fewer strokes (no screw at pace 21), but no soft stroke is forced on it either
 				check(p.get("kind") == "pot" and int(p.pot) == 3 and Coach._effort(p) > Coach.SOFT_EFFORT, "no soft stroke forced where soft does not hold up: " + what)

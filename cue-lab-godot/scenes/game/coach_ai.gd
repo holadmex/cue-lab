@@ -156,6 +156,18 @@ func new_match() -> void:
 	armed = false
 	badge()
 
+## COACH shots given (an ad, a free shot of the day, one on us when no ad came): the badge, and kept with an online
+## frame's room so reopening the app keeps them (owner 26 Dec 2026).
+func add_credits(n: int) -> void:
+	credits += n
+	badge()
+	_keep_credits()
+
+func _keep_credits() -> void:
+	if G.mode == "online" and not Net.room.is_empty():
+		Net.frame_coach = credits
+		Net.save_progress()
+
 func badge() -> void:
 	if G.mode == "online" and G.coach_net != "on":
 		G.hud.set_coach_badge("…" if G.coach_net == "asked" else "ASK")
@@ -203,8 +215,7 @@ func press(v: bool) -> void:
 		return
 	if left_today() > 0:
 		use_one()
-		credits += 1
-		badge()
+		add_credits(1)
 		_go()
 		# the last free one says what comes next, so no ad starts before the player knows what it gives (brief §3)
 		G.hud.toast("Free COACH shot. %d free left today." % left_today() if left_today() > 0 else "Today's last free COACH shot. After it, a short ad gives 3 more.")
@@ -212,8 +223,7 @@ func press(v: bool) -> void:
 	Shop.rewarded_ad(func():
 		if not is_instance_valid(G) or G._leaving:
 			return false   # the ad ended after the game was left: nothing given
-		credits += 3
-		badge()
+		add_credits(3)
 		if G.match_state.get("winner") == null:
 			_go(), func(note: String): G.hud.toast(note if note != "" else ("No free COACH shots left today. Watch an ad or get Pro." if Shop.iap_enabled else "No free COACH shots left today. Watch an ad for 3 more.")),
 		_no_ad_shot, "coach")
@@ -226,8 +236,7 @@ func _no_ad_shot() -> void:
 		G.hud.toast(Shop.AD_FAILED_NOTE if Shop.last_outcome == "failed" else "No ad is ready yet. Try again in a moment.")
 		return
 	use_no_ad()
-	credits += 1
-	badge()
+	add_credits(1)
 	var left := no_ad_left_today()
 	G.hud.toast("No ad right now, so this COACH shot is free. %d more like this today." % left if left > 0 else "No ad right now, so this COACH shot is free.")
 	_go()   # last: when COACH has to wait for the next turn, that note is the one left on screen
@@ -506,9 +515,19 @@ func _check_route(my: int) -> void:
 	G._redraw_guide()
 
 ## The fine (polished) plan wins when it is different: same shot → keep the quick one, just add the landing zone.
-func _polished(a: Dictionary, b: Dictionary) -> Dictionary:
+## Unless it is no better on any measure both passes give (pot rate, next-ball ease, landing zone) and worse on one:
+## then the quick pass found the better stroke and the polish lost it (recheck 26 Dec §4, table 35: the soft 2 at
+## rate 1.0 / ease 0.84 / zone 0.61 against the polish's 3 at 0.6 / 0.67 / 0.51 ran out 91% against 62% when replayed
+## with a person's errors and replanned from each leave).
+static func _polished(a: Dictionary, b: Dictionary) -> Dictionary:
 	var same: bool = absf(_adiff(a.aim, b.aim)) < .005 and a.pot == b.pot and a.pocket == b.pocket and absf(a.power - b.power) < .5 and absf(a.top - b.top) < .05 and absf(a.get("side", 0.0) - b.get("side", 0.0)) < .05
-	return a.merged({"spread": b.get("spread"), "zone": b.get("zone")}, true) if same else b
+	if same:
+		return a.merged({"spread": b.get("spread"), "zone": b.get("zone")}, true)
+	var keys := ["rate", "ease", "zone"]
+	if keys.all(func(k): return typeof(a.get(k)) in [TYPE_FLOAT, TYPE_INT] and typeof(b.get(k)) in [TYPE_FLOAT, TYPE_INT]) \
+			and keys.all(func(k): return float(a[k]) >= float(b[k])) and keys.any(func(k): return float(a[k]) > float(b[k]) + .02):
+		return a
+	return b
 
 ## A shot was played with COACH's plan up: it uses one of this match's COACH shots (Pro: none).
 func shot_taken() -> void:
@@ -539,6 +558,7 @@ func shot_taken() -> void:
 	if coached and not unlimited() and not G.lessons.active() and not G.demo:   # (a demo shot is free)
 		credits = maxi(0, credits - 1)
 		badge()
+		_keep_credits()
 		if credits <= 0:
 			set_on(false)
 			if left_today() > 0:

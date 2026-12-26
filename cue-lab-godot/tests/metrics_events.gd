@@ -10,7 +10,7 @@ extends Node
 ##   6. real frames: eight, uk, nine, snooker x practice, cpu, tournament, watch, clear table: one start and one
 ##      end each, with board and mode (a lesson table: none, its BANK as mode lesson); a tournament entered once; the result card shown twice still one end; the first finished frame once;
 ##      a tournament ends once; BANK on twice in a frame is one event
-##   7. online: a reconnection or resume of the same room and frame is the same frame
+##   7. online: a reconnection or resume of the same room and frame is the same frame; a forfeit is a loss, not a first finish
 ##   8. COACH: the frame's first plan is one advice event; the end carries how many plans were shown
 var fails := 0
 
@@ -410,6 +410,16 @@ func _online() -> void:
 	g.online = {"frame": 3}
 	g._metrics_start(false)
 	check(count("cl_match_start", {"board": "uk", "mode": "online"}) == 2, "the next frame of the same room is a new frame")
+	# a voluntary forfeit after one stroke: a loss, but not the first finished match (recheck 26 Dec §5)
+	g.shots = 1
+	g._leave_metrics()
+	check(count("cl_match_end", {"board": "uk", "mode": "online", "result": "loss", "ended": "forfeit"}) == 1, "an online frame left after a stroke: a loss, marked as a forfeit")
+	check(count("cl_first_match_complete") == 0 and not Metrics._install.has("first_match"), "a forfeit is not the first finished match, and leaves it to come")
+	g.online = {"frame": 4}
+	g._metrics_start(false)
+	g.match_state = {"winner": "cpu"}
+	g._metrics_end()
+	check(count("cl_match_end", {"board": "uk", "mode": "online", "result": "loss", "ended": "played"}) == 1 and count("cl_first_match_complete", {"board": "uk", "mode": "online"}) == 1, "the next frame played to its result is the first finished match")
 	Net.room = keep_room
 	g.free()
 

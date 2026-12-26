@@ -1335,8 +1335,7 @@ func _on_message(m: Dictionary) -> void:
 					last_remote = int(saved.get("last", -1))
 					push_rule = bool(saved.get("push", false))   # agreed before the drop: still agreed
 					coach_allowed = bool(saved.get("coach", false))
-					var sp = saved.get("passes", {})
-					frame_passes = sp.duplicate() if sp is Dictionary and str(saved.get("code", "")) == str(m.get("code", saved.get("code", ""))) else {}
+					restore_frame_extras(saved, str(m.get("code", saved.get("code", ""))))
 					_start_game(m.game, m.role, m.opponent, maxi(0, int(saved.get("frame", 0))), true)
 					toast("Back in your game with %s." % m.opponent)
 					return
@@ -1378,6 +1377,14 @@ func _on_message(m: Dictionary) -> void:
 				return
 	game_message.emit(m)
 
+## What this phone had for the frame it reopens into: BANK / TCP passes spent and COACH shots left, only when the
+## saved room is that room.
+func restore_frame_extras(saved: Dictionary, code: String) -> void:
+	var same := str(saved.get("code", "")) == code
+	var sp = saved.get("passes", {})
+	frame_passes = sp.duplicate() if sp is Dictionary and same else {}
+	frame_coach = maxi(0, int(saved.get("coach_shots", 0))) if same else 0
+
 func _start_game(g: String, role: String, them: String, fr: int, resumed: bool) -> void:
 	if not resumed:
 		seq = 0
@@ -1385,6 +1392,7 @@ func _start_game(g: String, role: String, them: String, fr: int, resumed: bool) 
 		push_rule = false
 		coach_allowed = false
 		frame_passes = {}
+		frame_coach = 0
 	frame = fr
 	opponent = them
 	duel_live = true
@@ -1406,6 +1414,9 @@ var push_rule := false
 ## BANK / TCP passes this phone spent on the current frame of this room ({"bank": true}): kept with the room, so
 ## the same frame restored after a drop never takes a second pass (review 25 Dec §1). A new room or frame clears it.
 var frame_passes := {}
+## COACH shots this phone has for the current frame of this room (earned by an ad, a free shot): kept with the room,
+## so reopening the app into the same frame keeps them (owner 26 Dec 2026). A new room or frame clears it.
+var frame_coach := 0
 
 ## Live-only messages (aim, net): not numbered, never held by the server.
 func send_live(d: Dictionary) -> void:
@@ -1417,7 +1428,7 @@ func _save() -> void:
 		return
 	var c := ConfigFile.new()
 	var vals := {"code": room.code, "role": room.role, "game": hosting.get("game", App.launch.get("game", "eight")), "opponent": opponent, "tag": opponent_tag,
-			"frame": frame, "seq": seq, "last": last_remote, "push": push_rule, "coach": coach_allowed, "passes": frame_passes,
+			"frame": frame, "seq": seq, "last": last_remote, "push": push_rule, "coach": coach_allowed, "passes": frame_passes, "coach_shots": frame_coach,
 			"at": Time.get_unix_time_from_system()}
 	for k in vals:
 		c.set_value("online", k, vals[k])
@@ -1494,6 +1505,7 @@ func lost(msg: String, winner = null) -> void:
 	room = {}
 	hosting = {}
 	coach_allowed = false
+	frame_coach = 0
 	_reconnect_at = 0
 	_code_deadline = 0
 	if not presence_wanted() or not connected():
@@ -1512,6 +1524,7 @@ func end_online() -> void:
 	seq = 0
 	last_remote = -1
 	coach_allowed = false
+	frame_coach = 0
 	duel_live = false
 	_reconnect_at = 0
 	_code_deadline = 0

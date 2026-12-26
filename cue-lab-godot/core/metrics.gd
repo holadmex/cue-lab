@@ -15,8 +15,10 @@ extends Node
 ##
 ## Event dictionary (docs/analytics.md has the same table with trigger points):
 ##   cl_match_start        board, mode, level           a frame is racked (once per frame; an online resume is the same frame)
-##   cl_match_end          board, mode, level, result, coach   the result card (once per frame)
-##   cl_first_match_complete board, mode                 the first finished frame on this install (once per install)
+##   cl_match_end          board, mode, level, result, coach, ended   the result card (once per frame); ended is
+##                                                      "forfeit" for an online frame left on purpose (a loss), else "played"
+##   cl_first_match_complete board, mode                 the first frame played to its result on this install (once per
+##                                                      install; never a forfeit, recheck 26 Dec §5)
 ##   cl_coach_advice       board, mode                  COACH shows its first plan in a frame (once per frame)
 ##   cl_lesson_complete    board, lesson                a lesson finished (once per board and lesson per install)
 ##   cl_bank_use           board, mode                  BANK switched on in a frame (once per frame)
@@ -33,11 +35,12 @@ const MODES := ["practice", "cpu", "online", "tournament", "watch", "lesson", "c
 const LEVELS := ["easy", "medium", "hard", "pro", "none"]
 const RESULTS := ["win", "loss", "cleared", "over", "aborted"]
 const OUTCOMES := ["champion", "eliminated"]
+const ENDED := ["played", "forfeit"]
 const LABEL := "label"   # a code-chosen label: [a-z0-9_]{1,36}
 const COUNT := "count"   # a whole number 0..1000
 const EVENTS := {
 	"cl_match_start": {"board": BOARDS, "mode": MODES, "level": LEVELS},
-	"cl_match_end": {"board": BOARDS, "mode": MODES, "level": LEVELS, "result": RESULTS, "coach": COUNT},
+	"cl_match_end": {"board": BOARDS, "mode": MODES, "level": LEVELS, "result": RESULTS, "coach": COUNT, "ended": ENDED},
 	"cl_first_match_complete": {"board": BOARDS, "mode": MODES},
 	"cl_coach_advice": {"board": BOARDS, "mode": MODES},
 	"cl_lesson_complete": {"board": BOARDS, "lesson": LABEL},
@@ -114,9 +117,11 @@ static func level_of(d) -> String:
 func match_start(key: String, board: String, mode: String, level: String) -> void:
 	log_event("cl_match_start", {"board": board, "mode": mode, "level": level}, "start:" + key)
 
-func match_end(key: String, board: String, mode: String, level: String, result: String, coach: int) -> void:
-	if log_event("cl_match_end", {"board": board, "mode": mode, "level": level, "result": result, "coach": clampi(coach, 0, 1000)}, "end:" + key):
-		if result != "aborted" and mode != "watch" and mode != "clear":   # a Clear Table pot is not a match
+## ended "forfeit": an online frame the player left on purpose after it started. It stays a loss in the results, but
+## it is not a first finished match (recheck 26 Dec §5: one stroke and a quit used up the once-per-install event).
+func match_end(key: String, board: String, mode: String, level: String, result: String, coach: int, ended := "played") -> void:
+	if log_event("cl_match_end", {"board": board, "mode": mode, "level": level, "result": result, "coach": clampi(coach, 0, 1000), "ended": ended}, "end:" + key):
+		if result != "aborted" and ended != "forfeit" and mode != "watch" and mode != "clear":   # a Clear Table pot is not a match
 			log_event("cl_first_match_complete", {"board": board, "mode": mode}, "first_match")
 
 func coach_advice(key: String, board: String, mode: String) -> void:

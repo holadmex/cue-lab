@@ -81,13 +81,13 @@ Startup, shots, rewards and purchases never wait for any of this: every call is 
 
 Cue Lab's own events start with `cl_`, carry no money values, and use only the labels listed in `metrics.gd`
 (`board` ∈ eight, uk, nine, snooker; `mode` ∈ practice, cpu, online, tournament, watch, lesson, clear;
-`level` ∈ easy, medium, hard, pro, none; `result` ∈ win, loss, cleared, over, aborted).
+`level` ∈ easy, medium, hard, pro, none; `result` ∈ win, loss, cleared, over, aborted; `ended` ∈ played, forfeit).
 
 | Event | Parameters | Sent when | Counted once per |
 |---|---|---|---|
 | `cl_match_start` | board, mode, level | `game.gd` `new_game` racks a frame | frame (online: room + frame number, so a reconnection is the same frame) |
-| `cl_match_end` | board, mode, level, result, coach (count of COACH plans shown) | the result card, an online frame ended by a lost connection (aborted), or leaving before the result (aborted; an online forfeit after a shot: loss) | frame |
-| `cl_first_match_complete` | board, mode | the first `cl_match_end` that is not aborted, Watch or Clear Table (a Practice rack counts) | install |
+| `cl_match_end` | board, mode, level, result, coach (count of COACH plans shown), ended (`forfeit`: an online frame left on purpose after a shot; else `played`) | the result card, an online frame ended by a lost connection (aborted), or leaving before the result (aborted; an online forfeit after a shot: loss with ended=forfeit) | frame |
+| `cl_first_match_complete` | board, mode | the first `cl_match_end` played to its result: not aborted, not a forfeit, not Watch or Clear Table (a Practice rack counts) | install |
 | `cl_coach_advice` | board, mode | COACH shows its first plan in a frame (the walkthrough's demo does not count) | frame |
 | `cl_lesson_complete` | board (eight or snooker), lesson (its key: contact, draw, …) | `lessons.gd` marks a lesson done | board and lesson per install |
 | `cl_bank_use` | board, mode | BANK switched on | frame |
@@ -96,6 +96,12 @@ Cue Lab's own events start with `cl_`, carry no money values, and use only the l
 | `cl_reward_earned` | placement | a rewarded ad reports its reward | ad request (this run) |
 | `cl_reward_credited` | placement | the reward is actually given (not when the grant returns false: the game was left while the ad played, or the claim did not fit) | ad request (this run) |
 | `cl_purchase_confirmed` | product | Google Play reports a new purchase (`state == "ok"`) | product per install; never for restore, already-owned or repeated callbacks. A pending payment completed while the app is closed arrives as owned and is not counted here (its revenue is still in `in_app_purchase`) |
+
+Reporting change, 26 Dec 2026 (round 67): a voluntary online forfeit used to send `cl_first_match_complete`, so one
+stroke and a quit counted as a finished first match. It now sends `cl_match_end` with `result=loss, ended=forfeit`
+only; the player's first frame played to its result sends `cl_first_match_complete`. Onboarding completion from
+builds before round 67 includes such forfeits (filter `cl_match_end` with `ended` missing and `mode=online, result=loss`
+to estimate them). Win/loss reporting is unchanged: a forfeit is still a loss.
 
 Once-keys are saved in `user://metrics.json` straight away, so a restart or reconnection does not count a frame
 twice. Frame and tournament keys are unique, so only the newest 400 are kept. Install-level keys (first match, each
@@ -194,4 +200,11 @@ an existing Play test track through a tagged link.
 exports dropped in `analytics/exports/`; see its header for file names and columns. For the GA4 cohort export, use an
 exploration (or BigQuery) with one row per first-open date, source, medium, campaign and country:
 `first_open_date, acq_source, acq_medium, acq_campaign, country, first_opens, first_match_completed, d7_returned,
-purchase_revenue, ad_revenue_estimated, currency`. Filter to `build_kind = prod` first.
+purchase_revenue, ad_revenue_estimated, currency, build_kind` (add `package` if the export has it). The report reads
+production rows only (campaign preflight, 26 Dec 2026): a row whose `build_kind` is not `prod`, whose package is the
+test build `com.cuelab.godottest`, whose labels disagree or are blank is left out and counted in the notes, and the
+build is never guessed from the country. An export filtered to production in the exploration and saved without those
+columns is read only when a line above its header says so, for example `# filter: build_kind = prod`; any other
+unlabelled export is set aside. A blank revenue or first-match cell is unknown, not 0: that cohort's value and its
+ROAS show "unavailable". A campaign name used under two accounts or campaign IDs is not joined to cohorts. Ad spend and
+Play downloads come from their own exports and are never held back by rejected cohort rows.

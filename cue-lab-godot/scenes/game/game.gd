@@ -272,6 +272,8 @@ func new_game(g: String, play_mode := "", level := "", breaker := "") -> void:
 	game = g
 	if play_mode != "":
 		mode = play_mode
+	if ai != null and mode == "online":
+		ai.credits = Net.frame_coach   # this frame's COACH shots, kept with the room (0 for a new frame; owner 26 Dec)
 	if ai != null:
 		ai.badge()   # the mode is known now: online friend games show ASK on COACH
 	if level != "":
@@ -432,7 +434,7 @@ func metrics_coach() -> void:
 
 ## The frame's end (once per frame): the result card, an online abort, or leaving (forced: aborted, or loss for an
 ## online forfeit).
-func _metrics_end(forced := "") -> void:
+func _metrics_end(forced := "", ended := "played") -> void:
 	if not _metrics_frame:
 		return
 	var w = match_state.get("winner")
@@ -441,7 +443,7 @@ func _metrics_end(forced := "") -> void:
 		result = "cleared" if w == "human" else "over"
 	if forced != "":
 		result = forced
-	Metrics.match_end(metrics_key, Metrics.board_of(game), metrics_mode, _metrics_level(), result, _coach_shown)
+	Metrics.match_end(metrics_key, Metrics.board_of(game), metrics_mode, _metrics_level(), result, _coach_shown, ended)
 
 ## First play of 8-ball or snooker (handoff G): the walkthrough in Practice; in Quick Play only a mention, once,
 ## after the face-off (a match is never interrupted); never online, in Watch or in a lesson (it has its own).
@@ -912,6 +914,8 @@ func _unhandled_input(e: InputEvent) -> void:
 				drag.y = by
 				table.set_ball(drag)
 				last_full = null
+				if ai != null:
+					ai._shown_route = []   # a rearranged table: the "2" COACH promised was for the old one (recheck 26 Dec §4)
 				if hud.spin_panel.visible:
 					_dock_panel(hud.spin_panel)
 				elif hud.tcp_panel.visible:
@@ -2836,7 +2840,8 @@ func _leave_metrics() -> void:
 		var ltd: Dictionary = lt if lt is Dictionary else {}
 		Metrics.tournament_end(str(tour.get("id", activity_id)), Metrics.board_of(game), _metrics_level(), "eliminated", int(ltd.get("round", tour.get("round", 0))))
 	elif mode == "online" and not watching:
-		_metrics_end("loss" if shots > 0 else "aborted")   # a started frame left on purpose is a forfeit
+		# a started frame left on purpose is a forfeit: a loss, but not a finished first match (recheck 26 Dec §5)
+		_metrics_end("loss" if shots > 0 else "aborted", "forfeit" if shots > 0 else "played")
 	else:
 		_metrics_end("aborted")
 
@@ -4523,6 +4528,7 @@ func _start_rematch() -> void:
 	online.frame = int(online.get("frame", 0)) + 1
 	Net.frame = online.frame
 	Net.frame_passes = {}   # a new frame: BANK / TCP take a pass again
+	Net.frame_coach = 0     # and COACH shots are per frame
 	new_game(game, "online", difficulty)
 	hud.toast("New frame · your break" if match_state.get("turn") == "human" else "New frame · %s breaks" % opponent.name)
 	Net.save_progress()
