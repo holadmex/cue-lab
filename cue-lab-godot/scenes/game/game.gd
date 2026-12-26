@@ -171,6 +171,8 @@ func _ready() -> void:
 			hud.bank_button.set_pressed_no_signal(false)
 			return
 		bank_on = on
+		if on:
+			Metrics.bank_use(metrics_key, Metrics.board_of(game), metrics_mode)
 		_schedule())
 	hud.undo_pressed.connect(_undo)
 	hud.practice_open.connect(_open_practice)
@@ -389,8 +391,57 @@ func new_game(g: String, play_mode := "", level := "", breaker := "") -> void:
 		Shop.preload_interstitial_if_eligible("watch")
 	elif mode == "practice":
 		Shop.preload_rewarded()
+	_metrics_start(clear_table)
 	_maybe_tour()   # before the face-off: a resumed match calls _play_on straight away
 	_face_off(resumed)
+
+# ---------------------------------------------------------------- usage statistics (core/metrics.gd)
+var metrics_key := ""         # this frame's key for its once-per-frame events (an online frame: its room and frame)
+var metrics_mode := ""        # this frame's mode in the event dictionary's words
+var _coach_shown := 0         # COACH plans shown this frame
+var _metrics_frame := false   # this frame sent cl_match_start, so its result card sends cl_match_end
+
+## A lesson table (or the practice table behind the lesson picker opened from the menu) is not a match: lessons
+## have cl_lesson_complete; COACH and BANK there still count, as mode "lesson".
+func _metrics_start(clear_table: bool) -> void:
+	var lesson_on: bool = App.open_lessons or (lessons != null and (lessons.starting or lessons.active()))
+	metrics_mode = "watch" if watching else ("lesson" if lesson_on else ("tournament" if tour != null else ("clear" if clear_table else mode)))
+	if not (metrics_mode in Metrics.MODES):
+		metrics_mode = "practice"
+	# an online frame keeps its key through a reconnection or a resume (the room code never leaves the phone: hashed
+	# here, kept only in the local once-list)
+	metrics_key = ("online:%d" % hash(str(Net.room.get("code", "")) + ":" + str(online.get("frame", 0)))) if mode == "online" else activity_id
+	_coach_shown = 0
+	if ai != null:
+		ai._metrics_plan = null
+	_metrics_frame = metrics_mode != "lesson"
+	if not _metrics_frame:
+		return
+	if tour != null:
+		var tid := str(tour.get("id", ""))
+		Metrics.tournament_entry(tid if tid != "" else activity_id, Metrics.board_of(game), _metrics_level())
+	Metrics.match_start(metrics_key, Metrics.board_of(game), metrics_mode, _metrics_level())
+
+func _metrics_level() -> String:
+	return Metrics.level_of(difficulty) if mode == "cpu" and not watching else "none"
+
+## COACH showed a plan (coach_ai.show): the frame's first one is the advice event; each one counts for the frame.
+func metrics_coach() -> void:
+	_coach_shown += 1
+	Metrics.coach_advice(metrics_key, Metrics.board_of(game), metrics_mode)
+
+## The frame's end (once per frame): the result card, an online abort, or leaving (forced: aborted, or loss for an
+## online forfeit).
+func _metrics_end(forced := "") -> void:
+	if not _metrics_frame:
+		return
+	var w = match_state.get("winner")
+	var result := "aborted" if w == "aborted" else ("over" if watching else ("win" if w == "human" else "loss"))
+	if not watching and mode == "practice" and w != "aborted":
+		result = "cleared" if w == "human" else "over"
+	if forced != "":
+		result = forced
+	Metrics.match_end(metrics_key, Metrics.board_of(game), metrics_mode, _metrics_level(), result, _coach_shown)
 
 ## First play of 8-ball or snooker (handoff G): the walkthrough in Practice; in Quick Play only a mention, once,
 ## after the face-off (a match is never interrupted); never online, in Watch or in a lesson (it has its own).
@@ -1463,6 +1514,7 @@ func _notification(what: int) -> void:
 ## End of a match (or a cleared practice rack): result card with Play again / Menu.
 ## app showResult: the #matchResult card (ribbon, trophy, avatar, confetti) instead of a plain pop-up.
 func _show_result() -> void:
+	_metrics_end()
 	if mode == "online":
 		if match_state.get("winner") == "aborted":
 			_show_online_aborted(str(match_state.get("message", "Match ended")))
@@ -1540,10 +1592,15 @@ func _show_result() -> void:
 ## sees the trophy ceremony first. Next round goes back to the bracket on Home; out/champion: View tournament.
 func _show_tournament_result(won: bool) -> void:
 	var p: Dictionary = App.progress
+	var t_before = p.get("tournament")
 	Progress.finish_round(p, won, true)
 	App.save_progress()
 	var t = p.get("tournament")
 	var status: String = str(t.status) if t is Dictionary else "lost"
+	if status == "won" or status == "lost" or not (t is Dictionary):
+		var tb: Dictionary = t if t is Dictionary else (t_before if t_before is Dictionary else {})
+		Metrics.tournament_end(str(tb.get("id", activity_id)), Metrics.board_of(str(tb.get("game", game))), Metrics.level_of(tb.get("level", difficulty)),
+			"champion" if status == "won" else "eliminated", int(tb.get("round", 0)))
 	var champion := status == "won"
 	var lvl: String = str(Rules.DIFFICULTY_NAMES.get(_rules_level(), difficulty))
 	var info := {won = won, avatar = App.profile_avatar if won else str(opponent.get("avatar", "p0")),
@@ -2770,9 +2827,24 @@ func _open_nominate() -> void:
 		flow.add_child(b)
 	pop.box.add_child(flow)
 
+## Usage statistics for a frame left before its result: its end (aborted; an online forfeit is a loss) and, in a
+## tournament, the tournament's end (the player is out).
+func _leave_metrics() -> void:
+	if tour != null:
+		_metrics_end("aborted")
+		var lt = App.progress.get("tournament")
+		var ltd: Dictionary = lt if lt is Dictionary else {}
+		Metrics.tournament_end(str(tour.get("id", activity_id)), Metrics.board_of(game), _metrics_level(), "eliminated", int(ltd.get("round", tour.get("round", 0))))
+	elif mode == "online" and not watching:
+		_metrics_end("loss" if shots > 0 else "aborted")   # a started frame left on purpose is a forfeit
+	else:
+		_metrics_end("aborted")
+
 ## Leave: practice goes straight back; a match asks first, and quitting a started match resets the win streak.
 func _leave() -> void:
 	if not _duel() or match_state.get("winner") != null or watching:   # app: Watch leaves straight away
+		if match_state.get("winner") == null:
+			_leave_metrics()
 		if mode == "online":
 			Net.end_online()
 		App.to_menu()
@@ -2788,6 +2860,7 @@ func _leave() -> void:
 	stay.pressed.connect(_close_modal)
 	var go := UI.button("Leave tournament" if tour != null else "Leave match", "go", 30, 300)
 	go.pressed.connect(func():
+		_leave_metrics()
 		if tour != null:
 			# app leaveTournament: the round is lost (not counted for streaks/rewards) and the tournament ends
 			Progress.finish_round(App.progress, false, false)
@@ -4340,6 +4413,7 @@ func _end_disconnected_match() -> void:
 
 ## Neutral end card when a friend disconnects past reconnect timeout (no win/loss/streak/head-to-head awarded).
 func _show_online_aborted(reason: String) -> void:
+	_metrics_end()   # winner "aborted": the frame ends as aborted
 	Net.finish_soon()
 	rematch = null
 	_close_modal()

@@ -23,6 +23,10 @@ static func open(parent: Node, on_close: Callable, on_change: Callable, on_cue: 
 	box.add_child(UI.divider())
 	box.add_child(_toggle_row("Vibrate on your turn", App.vibrate_on, func(on): App.set_vibrate(on); on_change.call("vibrate")))
 	box.add_child(UI.divider())
+	# usage statistics (core/metrics.gd): only in a build that has them; off stops them and clears this phone's data
+	if Metrics.available():
+		box.add_child(_toggle_row("Share usage statistics", Metrics.sharing(), func(on): Metrics.set_sharing(on); on_change.call("metrics")))
+		box.add_child(UI.divider())
 	# table size (pool games; snooker is always the full table)
 	var sg := ButtonGroup.new()
 	var full := UI.chip("Full", sg, 28)

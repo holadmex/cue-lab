@@ -267,6 +267,8 @@ func _on_purchase(r: Dictionary) -> void:
 	var id := str(r.get("id", ""))
 	var state := str(r.get("state", ""))
 	if (state == "ok" or state == "owned") and PRODUCTS.has(id):
+		if state == "ok":
+			Metrics.purchase_confirmed(id)   # a new purchase only: never an "already owned", a restore or a repeat (once per product)
 		_bought_now[id] = _now()
 		if not purchases.has(id):
 			purchases.append(id)
@@ -508,6 +510,8 @@ func _ad_note(ev: String, kind: String, req = null) -> void:
 const NO_SHOW_MS := 1500
 const AD_FAILED_NOTE := "The ad couldn't play. Please try again."
 const AD_UNEARNED_NOTE := "Watch the ad to the end to get the reward."
+var _metrics_ad := 0   # rewarded requests this run (usage statistics keys)
+
 func rewarded_ad(on_reward: Callable, on_note: Callable, on_no_ad := Callable(), place := "") -> void:
 	if App.OFFLINE or not enabled:   # Godot local, and iPhone while it has no ads: the reward without an ad
 		on_reward.call()
@@ -515,13 +519,21 @@ func rewarded_ad(on_reward: Callable, on_note: Callable, on_no_ad := Callable(),
 	if ad_busy():
 		_ad_note("busy", "rewarded")
 		return   # a tap while our ad is up or opening: that ad keeps its reward, and nothing is given twice (R3)
+	_metrics_ad += 1
+	var mkey := str(_metrics_ad)   # this request's own key: its reward is counted once however many reports arrive
+	var mplace := place if Metrics._label_ok(place) else "other"
 	var done := func(outcome: String):
 		match outcome:
 			"earned":
 				wallet.lastAdAt = _now()   # counts as an ad, so a full-screen one never follows straight after
 				_save()
 				_ad_note("granted", "rewarded")
-				on_reward.call()
+				Metrics.reward_earned(mkey, mplace)
+				# on_reward runs the grant; it returns false when it gave nothing (the game was left while the ad
+				# played), and a grant whose scene is gone never runs: only a real grant counts as credited
+				var given = on_reward.call() if on_reward.is_valid() else false
+				if not (given is bool and given == false):
+					Metrics.reward_credited(mkey, mplace)
 			"failed":
 				if on_no_ad.is_valid():
 					on_no_ad.call()

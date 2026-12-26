@@ -294,10 +294,79 @@ public class CueLabStore extends GodotPlugin implements PurchasesUpdatedListener
                 () -> UserMessagingPlatform.loadAndShowConsentFormIfRequired(activity, formError -> {
                     if (formError != null) Log.w(TAG, "Consent form: " + formError.getMessage());
                     if (consent.canRequestAds()) startAds();
+                    applyMetricsConsent();
                     send("refresh", "{}");
                 }),
-                error -> Log.w(TAG, "Consent update: " + error.getMessage()));
+                error -> {
+                    Log.w(TAG, "Consent update: " + error.getMessage());
+                    applyMetricsConsent();   // offline: a choice made before still applies; unknown keeps collection off
+                });
         if (consent.canRequestAds()) startAds();
+        applyMetricsConsent();
+    }
+
+    // ---------------- Usage statistics (CueLabMetrics: Firebase Analytics + Play Install Referrer) ----------------
+
+    private CueLabMetrics metrics;
+
+    /** Created on first use; without a Firebase configuration in this build it stays a no-op. */
+    private synchronized CueLabMetrics metrics() {
+        if (metrics == null) {
+            Activity a = getActivity();
+            if (a == null) return null;
+            metrics = new CueLabMetrics(a, this::send);
+        }
+        return metrics;
+    }
+
+    /** Consent known (the form answered or not needed): collection follows it. Unknown: stays off. */
+    private void applyMetricsConsent() {
+        CueLabMetrics m = metrics();
+        if (m == null || consent == null) return;
+        ConsentInformation.PrivacyOptionsRequirementStatus st = consent.getPrivacyOptionsRequirementStatus();
+        if (st == ConsentInformation.PrivacyOptionsRequirementStatus.UNKNOWN) return;
+        m.applyConsent(st == ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED);
+        send("metrics_status", "{}");
+    }
+
+    private boolean metricsConsentRequired() {
+        return consent == null || consent.getPrivacyOptionsRequirementStatus() != ConsentInformation.PrivacyOptionsRequirementStatus.NOT_REQUIRED;
+    }
+
+    /** The game's Metrics: starts the once-per-install referrer read (asynchronous; the result is a "referrer" event). */
+    @UsedByGodot
+    public void metricsStart() {
+        main.post(() -> {
+            CueLabMetrics m = metrics();
+            if (m != null) m.readReferrerOnce();
+        });
+    }
+
+    @UsedByGodot
+    public String metricsStatus() {
+        CueLabMetrics m = metrics();
+        return m == null ? "{}" : m.status(metricsConsentRequired()).toString();
+    }
+
+    /** True only when the event was really handed to Analytics (collection on and allowlisted). */
+    @UsedByGodot
+    public boolean metricsEvent(String name, String json) {
+        CueLabMetrics m = metrics();
+        return m != null && m.logEvent(name, json);
+    }
+
+    /** Settings > Share usage statistics (true: switched off). */
+    @UsedByGodot
+    public void metricsOptOut(boolean out) {
+        main.post(() -> {
+            CueLabMetrics m = metrics();
+            if (m == null) return;
+            m.setOptOut(out, metricsConsentRequired());
+            if (consent == null || consent.getPrivacyOptionsRequirementStatus() == ConsentInformation.PrivacyOptionsRequirementStatus.UNKNOWN) {
+                if (out) m.applyConsent(true);   // switched off before consent is known: certainly off
+            }
+            send("metrics_status", "{}");
+        });
     }
 
     private void startAds() {
@@ -375,6 +444,7 @@ public class CueLabStore extends GodotPlugin implements PurchasesUpdatedListener
             UserMessagingPlatform.showPrivacyOptionsForm(activity, error -> {
                 if (error != null) Log.w(TAG, "Privacy options: " + error.getMessage());
                 if (consent.canRequestAds()) startAds();
+                applyMetricsConsent();   // a choice changed or withdrawn there applies to usage statistics too
             });
         });
     }

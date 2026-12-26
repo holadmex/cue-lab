@@ -1065,5 +1065,6 @@
  "Split a cluster when it costs nothing: pot an easy ball and let the white roll into the cluster at medium pace. COACH shows a breakout shot when one leaves you a pot.": "在不吃亏时拆开球堆：打进一颗容易的球，让白球以中等力度滚进球堆。若有拆球后还能留下进球机会的打法，COACH 会显示出来。",
  "Leave the white with a clear line to the ball you need next. COACH checks that next ball from where the white will stop.": "让白球停在能直接看到下一颗所需球的位置。COACH 会从白球停下的位置检查那颗下一球。",
  "After the last red, pot any colour you choose. Then pot the colours in order: yellow, green, brown, blue, pink, black.": "最后一颗红球之后，可任选一颗彩球打进。然后按顺序打彩球：黄、绿、棕、蓝、粉、黑。",
- "Reinstall Cue Lab on the same phone and your account comes back by itself: same name, friends and records, no password. Another phone cannot take it over.": "在同一部手机上重新安装 Cue Lab，你的账号会自动回来：名字、好友和纪录都一样，不需要密码。其他手机无法接管它。"
+ "Reinstall Cue Lab on the same phone and your account comes back by itself: same name, friends and records, no password. Another phone cannot take it over.": "在同一部手机上重新安装 Cue Lab，你的账号会自动回来：名字、好友和纪录都一样，不需要密码。其他手机无法接管它。",
+ "Share usage statistics": "分享使用情况统计"
 }

@@ -332,7 +332,10 @@ func start(key: String, note_lbl: Label = null) -> void:
 	else:
 		var is_replay := id in done_list()
 		Shop.rewarded_ad(
-			func(): if is_instance_valid(G) and not G._leaving: go.call(true),
+			func():
+				if not is_instance_valid(G) or G._leaving:
+					return false   # the ad ended after the lesson was left: nothing given
+				go.call(true),
 			func(note: String):
 				if is_instance_valid(G) and not G._leaving:
 					var msg := note if note != "" else ("Watch a short ad to replay this lesson" if is_replay else "Watch a short ad to start your next lesson")
@@ -1652,6 +1655,7 @@ func _act(act: String) -> void:
 	if act == "stop" or act == "finish":
 		if act == "finish":
 			mark_done(ln.id)
+			Metrics.lesson_done(str(ln.id))
 		var say := "%s lesson %s · %d/%d clean" % [ln.L.name, "complete" if act == "finish" else "ended", ln.clean, ln.tries]
 		var paid: bool = ln.paid
 		stop(say)

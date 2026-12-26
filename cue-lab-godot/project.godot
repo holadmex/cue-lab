@@ -27,6 +27,7 @@ Sfx="*res://core/sound.gd"
 Shop="*res://core/shop.gd"
 App="*res://core/app.gd"
 Net="*res://core/net.gd"
+Metrics="*res://core/metrics.gd"
 
 [display]
 window/size/viewport_width=1920

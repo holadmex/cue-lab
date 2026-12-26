@@ -104,9 +104,10 @@ static func open(parent: Node, on_close: Callable, reopen: Callable) -> Dictiona
 			Shop.preload_rewarded()   # a cold start has none loaded yet (review R62-6)
 		var claim := UI.button(("▶ Watch ad · unlock Carbon %d h" if needs_ad else "Claim Carbon · %d h") % (24 * claimable), "gold", 30)
 		var grant := func():
-			App.claim_carbon()
+			var ok := App.claim_carbon()
 			App.set_cue("carbon")
 			reopen.call()
+			return ok   # false: the claim did not fit (usage statistics: not credited)
 		claim.pressed.connect(func():
 			if needs_ad:
 				Shop.rewarded_ad(grant, func(m: String): note.text = m, Callable(), "carbon")

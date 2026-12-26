@@ -211,7 +211,7 @@ func press(v: bool) -> void:
 		return
 	Shop.rewarded_ad(func():
 		if not is_instance_valid(G) or G._leaving:
-			return   # the ad ended after the game was left
+			return false   # the ad ended after the game was left: nothing given
 		credits += 3
 		badge()
 		if G.match_state.get("winner") == null:
@@ -710,9 +710,15 @@ func ball_name(id: int) -> String:
 	var k := id - 8 if id > 8 else id
 	return "%s%s %d" % [POOL[k], " stripe" if id > 8 else "", id]
 
+var _metrics_plan = null   # the last plan counted as advice given (usage statistics: one count per plan shown)
+
 func show() -> void:
 	if not on:
 		return
+	if not busy and plan != null and plan != _metrics_plan and not G.demo:   # the walkthrough's demo is not advice
+		_metrics_plan = plan
+		if G.has_method("metrics_coach"):
+			G.metrics_coach()
 	var bb := "[color=#ffd76a]✦[/color] "
 	var ok := false
 	if busy or plan == null:
