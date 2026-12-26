@@ -162,7 +162,7 @@ An install counted by Play is not a first open: players who install and never op
 A referral check through a Play test track installs the real package (`com.holadmex.cuelab`, `build_kind=prod`).
 Install it through a link tagged `utm_campaign=cue_lab_qa`:
 
-    https://play.google.com/store/apps/details?id=com.holadmex.cuelab&referrer=utm_source%3Dreddit%26utm_medium%3Dorganic_social%26utm_campaign%3Dcue_lab_qa
+    https://play.google.com/store/apps/details?id=com.holadmex.cuelab&referrer=utm_source%3Dyoutube%26utm_medium%3Dorganic_social%26utm_campaign%3Dcue_lab_qa
 
 That install's events all carry `build_kind=qa`. Reports keep `build_kind = prod` only.
 
