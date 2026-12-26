@@ -66,6 +66,9 @@ var _ad_cid := 0                 # ephemeral attempt numbers for the local log (
 ## Local diagnostics only (the system log; a test build's own log file): counts per event, never uploaded.
 var ad_stats := {}
 const AD_GRACE_MS := 1500        # the plugin shows nothing, but its close report may still be on the way
+const AD_STUCK_FG_MS := 15000    # the game back in focus this long while the plugin still says "showing": stuck
+var _focused := false             # the game's window has focus (a full-screen ad takes it)
+var _focus_in_at := 0             # ms when it last got focus
 const AD_FAIL_BACKOFF_MS := 60000   # a full-screen ad that failed to show: none tried again for a minute (no ad loop)
 var _inter_fail_at := -AD_FAIL_BACKOFF_MS * 2
 var last_outcome := ""           # how the last ad ended (a no-ad fallback says "couldn't play" after "failed")
@@ -313,13 +316,13 @@ func interstitial_eligible_next(kind := "match") -> bool:
 
 ## Just-in-time preload: only request an interstitial when this session can actually show one.
 func preload_interstitial_if_eligible(kind := "match") -> void:
-	if native != null and native.has_method("preloadAd") and interstitial_eligible_next(kind):
+	if App.native_has(native, "preloadAd") and interstitial_eligible_next(kind):
 		_ad_note("preload", "interstitial")
 		native.preloadAd("interstitial")
 
 ## Just-in-time preload: request a rewarded ad only when entering a screen offering rewarded unlocks.
 func preload_rewarded() -> void:
-	if enabled and not has_all_pro() and native != null and native.has_method("preloadAd"):
+	if enabled and not has_all_pro() and App.native_has(native, "preloadAd"):
 		_ad_note("preload", "rewarded")
 		native.preloadAd("rewarded")
 
@@ -363,7 +366,7 @@ func run_ad(kind: String, on_done: Callable, place := "") -> bool:
 			_ad_req = {}
 			_ad_note("unavailable", kind, req)
 			return false
-		if native.has_method("adSeq"):
+		if App.native_has(native, "adSeq"):
 			req.seq = int(native.adSeq())   # -1: a plugin that cannot number its ads
 		ad_open_at = Time.get_ticks_msec()
 		return true
@@ -374,13 +377,18 @@ func run_ad(kind: String, on_done: Callable, place := "") -> bool:
 
 ## True while an ad of ours is in flight. The plugin is asked whether it still shows one; when it shows nothing but
 ## the close report never came (lost), the attempt is settled as "lost" here, with no reward and no free fallback,
-## so the next tap works. A plugin that cannot be asked gets AD_HOLD_MAX_MS.
+## so the next tap works. A plugin that cannot be asked gets AD_HOLD_MAX_MS. A full-screen ad really on screen takes
+## the game's window focus, so one the plugin still calls showing while the game has had focus for AD_STUCK_FG_MS is
+## stuck (an SDK that lost its close callback): settled too, and the screen after an interstitial opens (review
+## O66-1/F66-1). However long an ad really stays up, it is never cut off (round 62).
 func ad_busy() -> bool:
 	if _ad_req.is_empty():
 		return false
-	var age := Time.get_ticks_msec() - int(_ad_req.at)
-	if native != null and native.has_method("adBusy") and int(_ad_req.seq) >= 0:   # a plugin that numbers its ads
-		if bool(native.adBusy()) or age < AD_GRACE_MS:
+	var now := Time.get_ticks_msec()
+	var age := now - int(_ad_req.at)
+	if App.native_has(native, "adBusy") and int(_ad_req.seq) >= 0:   # a plugin that numbers its ads
+		var stuck := _focused and now - maxi(_focus_in_at, int(_ad_req.at)) >= AD_STUCK_FG_MS
+		if (bool(native.adBusy()) and not stuck) or age < AD_GRACE_MS:
 			return true
 	elif age < AD_HOLD_MAX_MS:
 		return true
@@ -394,6 +402,11 @@ func ad_busy() -> bool:
 ## Back from the background (or the ad's own window): an ad that ended without its close report is settled, so a
 ## full-screen ad between games still goes on to the next screen.
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		_focused = true
+		_focus_in_at = Time.get_ticks_msec()
+	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
+		_focused = false
 	if what == NOTIFICATION_APPLICATION_RESUMED or what == NOTIFICATION_APPLICATION_FOCUS_IN:
 		if not _ad_req.is_empty():
 			get_tree().create_timer(AD_GRACE_MS / 1000.0 + .5).timeout.connect(func(): ad_busy())

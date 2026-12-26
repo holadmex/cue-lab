@@ -1453,7 +1453,7 @@ func _tournament(pick_game := "", pick_level := "") -> void:
 	br.custom_minimum_size = Vector2(1500, 450)
 	_popup.box.add_child(br)
 	if not ended and int(t.round) == 2 and not Shop.wallet.get("adsRemoved", false) and Shop.enabled:
-		if Shop.wallet.matchesPlayed >= Shop.AD_POLICY.firstFreeMatches and Shop.native != null and Shop.native.has_method("preloadAd"):
+		if Shop.wallet.matchesPlayed >= Shop.AD_POLICY.firstFreeMatches and App.native_has(Shop.native, "preloadAd"):
 			Shop.native.preloadAd("interstitial")
 		_popup.box.add_child(UI.label("A short ad may appear before the final.", 22, UI.MUTED, false))
 	var row := []

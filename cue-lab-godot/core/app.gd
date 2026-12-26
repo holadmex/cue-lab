@@ -26,6 +26,16 @@ static func label_for(kind: String) -> String:
 		"ios_prod", "ios": return "Cue Lab " + IOS_VERSION
 		"store_prod": return VERSION
 	return "DEV · " + v
+## Whether the store plugin (or a stand-in) has this method. On a phone the plugin is a JNISingleton: its Java
+## methods are not Object methods, so has_method() is false for every one of them and only has_java_method() knows
+## (phone 26 Dec: usage statistics never started, and the ad checks behind has_method() never ran). A test's
+## stand-in is a plain object with real methods.
+static func native_has(plugin: Object, m: String) -> bool:
+	if plugin == null:
+		return false
+	if plugin.has_method(m):
+		return true
+	return plugin.has_method("has_java_method") and bool(plugin.call("has_java_method", m))
 const SAVE := "user://profile.cfg"
 const GAME_NAMES := {"eight": "8-ball", "nine": "9-ball", "uk": "UK 8-ball", "snooker": "Snooker", "empty": "Clear table"}
 const LEVEL_NAMES := {"easy": "Easy", "medium": "Medium", "pro": "Professional"}

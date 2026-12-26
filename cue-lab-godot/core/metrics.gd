@@ -64,7 +64,7 @@ func _ready() -> void:
 	_load()
 	if Engine.has_singleton("CueLabStore"):
 		var n = Engine.get_singleton("CueLabStore")
-		if n.has_method("metricsEvent"):
+		if App.native_has(n, "metricsEvent"):
 			native = n
 			n.store_event.connect(_on_native)
 			n.metricsStart()   # the once-per-install referrer read (asynchronous: a "referrer" event)
