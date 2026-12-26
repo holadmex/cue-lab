@@ -1,6 +1,7 @@
 extends Node
 ## Owner 26 Dec 2026: the COACH shots a player has in an online frame (earned by an ad, a free shot) are kept when the
 ## app is closed and reopened into the same frame, like the BANK / TCP passes; a new frame or another room starts at 0.
+const CoachAI := preload("res://scenes/game/coach_ai.gd")
 var fails := 0
 
 func check(ok: bool, what: String) -> void:
@@ -21,6 +22,13 @@ func _game(resumed: bool) -> Node3D:
 func _ready() -> void:
 	for t in ["eight", "snooker", "coach"]:
 		preload("res://scenes/game/tour.gd").set_state(t, "done")
+	# COACH shots are counted only without a COACH purchase or Pro: CI runs every test in one user folder, and an
+	# earlier test (metrics_events) saves an ai_coach purchase there, so this test sets its own shop state
+	var keep_shop := [Shop.enabled, Shop.purchases.duplicate(), Shop.grants.duplicate()]
+	Shop.enabled = true
+	Shop.purchases = []
+	Shop.grants = {}
+	check(not CoachAI.unlimited(), "setup: no COACH purchase and no Pro (COACH shots are counted)")
 	Net.room = {"code": "ABCDEFGH", "role": "host"}
 	Net.coach_allowed = true
 	Net.frame_coach = 0
@@ -61,5 +69,8 @@ func _ready() -> void:
 	g2.queue_free()
 	Net.end_online()
 	check(Net.frame_coach == 0 and Net._saved().is_empty(), "leaving the room forgets them")
+	Shop.enabled = keep_shop[0]
+	Shop.purchases = keep_shop[1]
+	Shop.grants = keep_shop[2]
 	print("COACH_SHOTS_KEPT %s (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	get_tree().quit(1 if fails > 0 else 0)
